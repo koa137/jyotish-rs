@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use jyotish_chart::{cast_chart as engine_cast, BirthData, Tz, Zone};
-use jyotish_core::{varga_position, Varga};
+use jyotish_core::{varga_position, NakshatraPosition, Varga};
 use jyotish_ephemeris::{ayanamsa_value, Settings};
 use serde::{Deserialize, Serialize};
 
@@ -55,8 +55,8 @@ struct LagnaDto {
     pada: u8,
 }
 
-/// A graha row within a divisional chart. `nakshatra`/`pada` are populated only
-/// for D1, where they are meaningful.
+/// A graha row within a divisional chart. `nakshatra`/`pada` are computed from
+/// the body's position within the divisional sign.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct VargaGrahaRow {
@@ -64,8 +64,8 @@ struct VargaGrahaRow {
     rashi: String,
     degree_in_sign: f64,
     retrograde: bool,
-    nakshatra: Option<String>,
-    pada: Option<u8>,
+    nakshatra: String,
+    pada: u8,
 }
 
 /// The lagna within a divisional chart.
@@ -74,8 +74,8 @@ struct VargaGrahaRow {
 struct VargaLagnaDto {
     rashi: String,
     degree_in_sign: f64,
-    nakshatra: Option<String>,
-    pada: Option<u8>,
+    nakshatra: String,
+    pada: u8,
 }
 
 /// One divisional chart. `planets`/`ascendant` (synthetic longitudes, sign * 30
@@ -166,11 +166,11 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
     let vargas = Varga::SHODASAVARGA
         .iter()
         .map(|&v| {
-            let is_d1 = v == Varga::D1;
             let mut planets = BTreeMap::new();
             let mut graha_rows = Vec::with_capacity(chart.grahas.len());
             for p in &chart.grahas {
                 let vp = varga_position(p.longitude, v);
+                let nak = NakshatraPosition::from_longitude(vp.longitude());
                 let name = p.graha.to_string();
                 planets.insert(
                     name.clone(),
@@ -184,12 +184,13 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
                     rashi: vp.rashi.to_string(),
                     degree_in_sign: vp.degree_in_sign,
                     retrograde: p.retrograde,
-                    // Nakshatra/pada are D1 concepts; leave them out of vargas.
-                    nakshatra: is_d1.then(|| p.nakshatra.nakshatra.to_string()),
-                    pada: is_d1.then_some(p.nakshatra.pada),
+                    // Nakshatra of the body's position within the divisional sign.
+                    nakshatra: nak.nakshatra.to_string(),
+                    pada: nak.pada,
                 });
             }
             let vlagna = varga_position(chart.lagna.longitude, v);
+            let vlagna_nak = NakshatraPosition::from_longitude(vlagna.longitude());
             VargaChartDto {
                 code: v.code().to_string(),
                 name: v.name().to_string(),
@@ -200,8 +201,8 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
                 lagna: VargaLagnaDto {
                     rashi: vlagna.rashi.to_string(),
                     degree_in_sign: vlagna.degree_in_sign,
-                    nakshatra: is_d1.then(|| chart.lagna.nakshatra.nakshatra.to_string()),
-                    pada: is_d1.then_some(chart.lagna.nakshatra.pada),
+                    nakshatra: vlagna_nak.nakshatra.to_string(),
+                    pada: vlagna_nak.pada,
                 },
             }
         })

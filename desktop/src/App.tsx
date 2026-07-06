@@ -29,15 +29,15 @@ type VargaGrahaRow = {
   rashi: string;
   degreeInSign: number;
   retrograde: boolean;
-  nakshatra: string | null;
-  pada: number | null;
+  nakshatra: string;
+  pada: number;
 };
 
 type VargaLagna = {
   rashi: string;
   degreeInSign: number;
-  nakshatra: string | null;
-  pada: number | null;
+  nakshatra: string;
+  pada: number;
 };
 
 type VargaChart = {
@@ -90,7 +90,6 @@ function App() {
   const [longitude, setLongitude] = createSignal(77.209);
   const [style, setStyle] = createSignal<"north" | "south">("north");
   const [varga, setVarga] = createSignal("D1");
-  const isD1 = () => varga() === "D1";
 
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
   const [chart, setChart] = createSignal<ChartResponse | null>(null);
@@ -265,11 +264,8 @@ function App() {
             <div class="table-pane">
               <p class="meta">
                 <strong>{selectedVarga().code} · {selectedVarga().name}</strong> — Lagna:{" "}
-                {selectedVarga().lagna.rashi} {dms(selectedVarga().lagna.degreeInSign)}
-                <Show when={selectedVarga().lagna.nakshatra}>
-                  {" · "}
-                  {selectedVarga().lagna.nakshatra} pada {selectedVarga().lagna.pada}
-                </Show>
+                {selectedVarga().lagna.rashi} {dms(selectedVarga().lagna.degreeInSign)} ·{" "}
+                {selectedVarga().lagna.nakshatra} pada {selectedVarga().lagna.pada}
               </p>
               <table>
                 <thead>
@@ -277,12 +273,8 @@ function App() {
                     <th>Graha</th>
                     <th>Rashi</th>
                     <th>Degree</th>
-                    <Show when={isD1()}>
-                      <>
-                        <th>Nakshatra</th>
-                        <th class="num">Pada</th>
-                      </>
-                    </Show>
+                    <th>Nakshatra</th>
+                    <th class="num">Pada</th>
                     <th></th>
                   </tr>
                 </thead>
@@ -293,12 +285,8 @@ function App() {
                         <td>{g.graha}</td>
                         <td>{g.rashi}</td>
                         <td class="num">{dms(g.degreeInSign)}</td>
-                        <Show when={isD1()}>
-                          <>
-                            <td>{g.nakshatra}</td>
-                            <td class="num">{g.pada}</td>
-                          </>
-                        </Show>
+                        <td>{g.nakshatra}</td>
+                        <td class="num">{g.pada}</td>
                         <td>{g.retrograde ? "℞" : ""}</td>
                       </tr>
                     )}
