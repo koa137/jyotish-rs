@@ -78,10 +78,11 @@ cargo build       # build the workspace
 ## Data attribution
 
 City search uses data from [GeoNames](https://www.geonames.org/)
-(`cities15000`), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-The embedded dataset (`crates/jyotish-geo/data/cities.tsv`) is a reduced,
-reformatted extract (city, region, country, coordinates, IANA time zone,
-population) of that source.
+(`cities500`, ~235k populated places), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The embedded dataset
+(`crates/jyotish-geo/data/cities.tsv.gz`) is a reduced, reformatted extract
+(city, region, country, coordinates, IANA time zone, population) of that source,
+stored gzip-compressed and decompressed once at startup.
 
 ## Licensing note ⚠️
 

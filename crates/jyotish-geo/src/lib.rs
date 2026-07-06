@@ -7,10 +7,11 @@
 //!
 //! ## Data
 //!
-//! Derived from [GeoNames](https://www.geonames.org/) `cities15000` (places
-//! with population > 15,000), licensed **CC BY 4.0**. Each record carries the
-//! city name, region (admin1) and country names, coordinates, IANA time zone,
-//! and population (used to rank results).
+//! Derived from [GeoNames](https://www.geonames.org/) `cities500` (places with
+//! population > 500, ~235k entries), licensed **CC BY 4.0**. Each record
+//! carries the city name, region (admin1) and country names, coordinates, IANA
+//! time zone, and population (used to rank results). The dataset is embedded
+//! gzip-compressed and decompressed once on first use.
 //!
 //! ```
 //! let hits = jyotish_geo::search("tokyo", 5);
@@ -18,6 +19,8 @@
 //! assert_eq!(hits[0].timezone, "Asia/Tokyo");
 //! ```
 
+use flate2::read::GzDecoder;
+use std::io::Read;
 use std::sync::OnceLock;
 
 /// A populated place: where it is and which time zone it keeps.
@@ -64,8 +67,16 @@ static DB: OnceLock<Database> = OnceLock::new();
 fn database() -> &'static Database {
     DB.get_or_init(|| {
         // Fields: name, asciiname, region, country, lat, lon, timezone, population.
-        // Rows are pre-sorted by descending population.
-        let raw: &'static str = include_str!("../data/cities.tsv");
+        // Rows are pre-sorted by descending population. Stored gzip-compressed;
+        // decompress once and leak the buffer so the parsed slices can be
+        // `&'static` (the database lives for the whole process anyway).
+        let compressed: &'static [u8] = include_bytes!("../data/cities.tsv.gz");
+        let mut decompressed = String::new();
+        GzDecoder::new(compressed)
+            .read_to_string(&mut decompressed)
+            .expect("embedded city dataset is valid gzip");
+        let raw: &'static str = Box::leak(decompressed.into_boxed_str());
+
         let mut cities = Vec::new();
         let mut name_lower = Vec::new();
         let mut ascii_lower = Vec::new();
@@ -175,7 +186,7 @@ mod tests {
 
     #[test]
     fn dataset_loads() {
-        assert!(city_count() > 30_000, "got {}", city_count());
+        assert!(city_count() > 200_000, "got {}", city_count());
     }
 
     #[test]

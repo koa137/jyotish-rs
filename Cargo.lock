@@ -1877,6 +1877,9 @@ dependencies = [
 [[package]]
 name = "jyotish-geo"
 version = "0.1.0"
+dependencies = [
+ "flate2",
+]
 
 [[package]]
 name = "keyboard-types"
