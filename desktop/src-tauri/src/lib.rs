@@ -1,0 +1,185 @@
+//! Tauri backend for jyotish-rs: exposes the calculation engine to the UI.
+
+use std::collections::BTreeMap;
+
+use jyotish_chart::{cast_chart as engine_cast, BirthData, Tz, Zone};
+use jyotish_ephemeris::{ayanamsa_value, Settings};
+use serde::{Deserialize, Serialize};
+
+/// Birth data sent from the UI. Local wall-clock components plus an IANA time
+/// zone name (e.g. `"Asia/Kolkata"`) and place.
+#[derive(Debug, Deserialize)]
+struct BirthInput {
+    year: i32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    minute: u32,
+    #[serde(default)]
+    second: u32,
+    timezone: String,
+    latitude: f64,
+    longitude: f64,
+}
+
+/// A planet as the `vedic-astrology-chart-solid` component consumes it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PlanetDto {
+    position: f64,
+    is_retrograde: bool,
+}
+
+/// A full graha row for the details table.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GrahaRow {
+    graha: String,
+    longitude: f64,
+    rashi: String,
+    degrees_in_rashi: f64,
+    nakshatra: String,
+    pada: u8,
+    retrograde: bool,
+}
+
+/// The ascendant details.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LagnaDto {
+    longitude: f64,
+    rashi: String,
+    degrees_in_rashi: f64,
+    nakshatra: String,
+    pada: u8,
+}
+
+/// The response: `planets` + `ascendant` + `ayanamsa` feed the chart component;
+/// `grahas` + `lagna` feed our own details table.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ChartResponse {
+    planets: BTreeMap<String, PlanetDto>,
+    ascendant: f64,
+    ayanamsa: f64,
+    grahas: Vec<GrahaRow>,
+    lagna: LagnaDto,
+    jd_ut: f64,
+}
+
+/// Cast a sidereal chart from birth data. Errors are returned as human-readable
+/// strings for the UI to display.
+#[tauri::command]
+fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
+    let tz: Tz = birth
+        .timezone
+        .parse()
+        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
+
+    let bd = BirthData {
+        year: birth.year,
+        month: birth.month,
+        day: birth.day,
+        hour: birth.hour,
+        minute: birth.minute,
+        second: birth.second,
+        zone: Zone::Iana(tz),
+        latitude: birth.latitude,
+        longitude: birth.longitude,
+    };
+
+    let chart = engine_cast(&bd, Settings::default()).map_err(|e| e.to_string())?;
+    let ayanamsa = ayanamsa_value(chart.jd_ut, chart.settings.ayanamsa).map_err(|e| e.to_string())?;
+
+    let mut planets = BTreeMap::new();
+    let mut grahas = Vec::with_capacity(chart.grahas.len());
+    for p in &chart.grahas {
+        let name = p.graha.to_string();
+        planets.insert(
+            name.clone(),
+            PlanetDto {
+                position: p.longitude,
+                is_retrograde: p.retrograde,
+            },
+        );
+        grahas.push(GrahaRow {
+            graha: name,
+            longitude: p.longitude,
+            rashi: p.rashi.to_string(),
+            degrees_in_rashi: p.degrees_in_rashi(),
+            nakshatra: p.nakshatra.nakshatra.to_string(),
+            pada: p.nakshatra.pada,
+            retrograde: p.retrograde,
+        });
+    }
+
+    let lagna = LagnaDto {
+        longitude: chart.lagna.longitude,
+        rashi: chart.lagna.rashi.to_string(),
+        degrees_in_rashi: chart.lagna.longitude.rem_euclid(30.0),
+        nakshatra: chart.lagna.nakshatra.nakshatra.to_string(),
+        pada: chart.lagna.nakshatra.pada,
+    };
+
+    Ok(ChartResponse {
+        planets,
+        ascendant: chart.lagna.longitude,
+        ayanamsa,
+        grahas,
+        lagna,
+        jd_ut: chart.jd_ut,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn delhi_1990() -> BirthInput {
+        BirthInput {
+            year: 1990,
+            month: 3,
+            day: 15,
+            hour: 14,
+            minute: 30,
+            second: 0,
+            timezone: "Asia/Kolkata".into(),
+            latitude: 28.6139,
+            longitude: 77.209,
+        }
+    }
+
+    #[test]
+    fn cast_chart_maps_engine_output() {
+        let r = cast_chart(delhi_1990()).unwrap();
+        // Nine grahas in both the component map and the details table.
+        assert_eq!(r.planets.len(), 9);
+        assert_eq!(r.grahas.len(), 9);
+        // Sun sits in Pisces on 1990-03-15 (matches the engine example).
+        let sun = r.grahas.iter().find(|g| g.graha == "Sun").unwrap();
+        assert_eq!(sun.rashi, "Pisces");
+        // Ketu stays opposite Rahu through the mapping.
+        let rahu = r.planets["Rahu"].position;
+        let ketu = r.planets["Ketu"].position;
+        assert!((((ketu - rahu).rem_euclid(360.0)) - 180.0).abs() < 1e-6);
+        // The chart's `ascendant` equals the lagna longitude.
+        assert!((r.ascendant - r.lagna.longitude).abs() < 1e-9);
+        assert!(r.ayanamsa > 23.0 && r.ayanamsa < 24.5);
+    }
+
+    #[test]
+    fn unknown_timezone_is_rejected() {
+        let mut bad = delhi_1990();
+        bad.timezone = "Nowhere/Void".into();
+        assert!(cast_chart(bad).unwrap_err().contains("Unknown time zone"));
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![cast_chart])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

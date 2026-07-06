@@ -25,8 +25,21 @@ jyotish-rs/
 │   ├── jyotish-core/       # Domain + calculation engine (no UI, no I/O) — source of truth
 │   ├── jyotish-ephemeris/  # Swiss Ephemeris wrapper — sidereal positions (UT in)
 │   └── jyotish-chart/      # Birth data (local time + tz → UT) and chart assembly
-└── src-tauri/              # (planned) Tauri desktop app wrapping the engine
+└── desktop/                # Tauri v2 + Solid.js desktop app (macOS)
+    └── src-tauri/          # Tauri backend crate (exposes cast_chart to the UI)
 ```
+
+## Running the desktop app
+
+```sh
+cd desktop
+bun install
+bun run tauri dev     # launches the native window with live reload
+```
+
+The UI takes birth data (date, time, IANA time zone, place) and renders a North
+or South Indian chart via the [`vedic-astrology-chart-solid`](https://github.com/koa137/vedic-astrology-chart-solid)
+component, plus a details table of grahas, rashis, nakshatras, and padas.
 
 - **Engine (`jyotish-core`)** — pure Rust: sidereal zodiac math, ayanamsa
   handling, nakshatras/padas, and (planned) planetary positions, divisional
@@ -45,6 +58,7 @@ jyotish-rs/
 - [x] Local-time + timezone → UT birth-data handling (IANA + fixed offset, DST)
 - [x] Chart assembly from birth data (`jyotish-chart`: grahas + lagna)
 - [ ] Full house cusps + chart angles surfaced through the engine
+- [x] Tauri v2 + Solid.js desktop shell: birth-data form → chart + details table
 - [ ] Divisional charts (vargas: D9 Navamsa, D10, …)
 - [ ] Vimshottari dasha
 - [ ] Tauri desktop shell + chart rendering

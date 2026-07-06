@@ -1,0 +1,202 @@
+import { createSignal, Show, For } from "solid-js";
+import { invoke } from "@tauri-apps/api/core";
+import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
+import "vedic-astrology-chart-solid/styles";
+import "./App.css";
+
+type PlanetDto = { position: number; isRetrograde: boolean };
+
+type GrahaRow = {
+  graha: string;
+  longitude: number;
+  rashi: string;
+  degreesInRashi: number;
+  nakshatra: string;
+  pada: number;
+  retrograde: boolean;
+};
+
+type LagnaDto = {
+  longitude: number;
+  rashi: string;
+  degreesInRashi: number;
+  nakshatra: string;
+  pada: number;
+};
+
+type ChartResponse = {
+  planets: Record<string, PlanetDto>;
+  ascendant: number;
+  ayanamsa: number;
+  grahas: GrahaRow[];
+  lagna: LagnaDto;
+  jdUt: number;
+};
+
+/** Format degrees-within-sign as D°MM′SS″. */
+function dms(deg: number): string {
+  const x = ((deg % 30) + 30) % 30;
+  const d = Math.floor(x);
+  const mFull = (x - d) * 60;
+  const m = Math.floor(mFull);
+  const s = Math.round((mFull - m) * 60);
+  return `${d}°${String(m).padStart(2, "0")}′${String(s).padStart(2, "0")}″`;
+}
+
+function App() {
+  // Prefilled with a known example (New Delhi) for immediate feedback.
+  const [date, setDate] = createSignal("1990-03-15");
+  const [time, setTime] = createSignal("14:30:00");
+  const [timezone, setTimezone] = createSignal("Asia/Kolkata");
+  const [latitude, setLatitude] = createSignal(28.6139);
+  const [longitude, setLongitude] = createSignal(77.209);
+  const [style, setStyle] = createSignal<"north" | "south">("north");
+
+  const [chart, setChart] = createSignal<ChartResponse | null>(null);
+  const [error, setError] = createSignal<string | null>(null);
+  const [loading, setLoading] = createSignal(false);
+
+  async function cast(e: Event) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const [year, month, day] = date().split("-").map(Number);
+      const [hour, minute, second = 0] = time().split(":").map(Number);
+      const result = await invoke<ChartResponse>("cast_chart", {
+        birth: {
+          year,
+          month,
+          day,
+          hour,
+          minute,
+          second,
+          timezone: timezone(),
+          latitude: latitude(),
+          longitude: longitude(),
+        },
+      });
+      setChart(result);
+    } catch (err) {
+      setChart(null);
+      setError(String(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <main class="app">
+      <header class="app-header">
+        <h1>jyotish-rs</h1>
+        <span class="subtitle">Sidereal chart · Lahiri ayanamsa</span>
+      </header>
+
+      <form class="birth-form" onSubmit={cast}>
+        <label>
+          Date
+          <input type="date" value={date()} onInput={(e) => setDate(e.currentTarget.value)} />
+        </label>
+        <label>
+          Time
+          <input type="time" step="1" value={time()} onInput={(e) => setTime(e.currentTarget.value)} />
+        </label>
+        <label>
+          Time zone
+          <input
+            type="text"
+            value={timezone()}
+            onInput={(e) => setTimezone(e.currentTarget.value)}
+            placeholder="Asia/Kolkata"
+          />
+        </label>
+        <label>
+          Latitude
+          <input
+            type="number"
+            step="any"
+            value={latitude()}
+            onInput={(e) => setLatitude(parseFloat(e.currentTarget.value))}
+          />
+        </label>
+        <label>
+          Longitude
+          <input
+            type="number"
+            step="any"
+            value={longitude()}
+            onInput={(e) => setLongitude(parseFloat(e.currentTarget.value))}
+          />
+        </label>
+        <label>
+          Style
+          <select value={style()} onChange={(e) => setStyle(e.currentTarget.value as "north" | "south")}>
+            <option value="north">North Indian</option>
+            <option value="south">South Indian</option>
+          </select>
+        </label>
+        <button type="submit" disabled={loading()}>
+          {loading() ? "Casting…" : "Cast chart"}
+        </button>
+      </form>
+
+      <Show when={error()}>
+        <p class="error">{error()}</p>
+      </Show>
+
+      <Show when={chart()}>
+        {(c) => (
+          <section class="results">
+            <div class="chart-pane">
+              <VedicChart
+                planets={c().planets as unknown as VedicChartProps["planets"]}
+                ascendant={c().ascendant}
+                ayanamsa={c().ayanamsa}
+                style={style()}
+                planetDisplayMode="names"
+                showRetrograde={true}
+                width={460}
+                height={460}
+              />
+            </div>
+
+            <div class="table-pane">
+              <p class="meta">
+                Lagna: <strong>{c().lagna.rashi}</strong> {dms(c().lagna.degreesInRashi)} ·{" "}
+                {c().lagna.nakshatra} pada {c().lagna.pada}
+              </p>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Graha</th>
+                    <th>Rashi</th>
+                    <th>Degree</th>
+                    <th>Nakshatra</th>
+                    <th>Pada</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={c().grahas}>
+                    {(g) => (
+                      <tr>
+                        <td>{g.graha}</td>
+                        <td>{g.rashi}</td>
+                        <td class="num">{dms(g.degreesInRashi)}</td>
+                        <td>{g.nakshatra}</td>
+                        <td class="num">{g.pada}</td>
+                        <td>{g.retrograde ? "℞" : ""}</td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+      </Show>
+    </main>
+  );
+}
+
+export default App;
