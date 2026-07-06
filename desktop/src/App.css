@@ -33,7 +33,9 @@ body {
   color: var(--text);
   background: var(--bg);
   min-height: 100vh;
-  padding: 1.5rem 2rem 3rem;
+  padding: 1.75rem 2.5rem 3rem;
+  max-width: 1600px;
+  margin: 0 auto;
 }
 
 .app-header {
@@ -158,8 +160,9 @@ body {
 .results {
   display: flex;
   flex-wrap: wrap;
-  gap: 2rem;
-  margin-top: 1.75rem;
+  align-items: flex-start;
+  gap: 2.5rem;
+  margin-top: 2rem;
 }
 
 .chart-pane {
@@ -186,7 +189,17 @@ body {
 
 .table-pane {
   flex: 1;
-  min-width: 320px;
+  min-width: 340px;
+  max-width: 780px;
+}
+
+.table-pane table {
+  font-size: 0.95rem;
+}
+
+.table-pane th,
+.table-pane td {
+  padding: 0.55rem 0.9rem;
 }
 
 .meta {

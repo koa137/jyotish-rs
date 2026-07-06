@@ -256,8 +256,8 @@ function App() {
                 style={style()}
                 planetDisplayMode="names"
                 showRetrograde={true}
-                width={460}
-                height={460}
+                width={560}
+                height={560}
               />
             </div>
 

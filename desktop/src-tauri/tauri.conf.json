@@ -14,7 +14,8 @@
       {
         "title": "jyotish-rs",
         "width": 1040,
-        "height": 780
+        "height": 780,
+        "maximized": true
       }
     ],
     "security": {
