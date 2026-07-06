@@ -209,13 +209,10 @@ function App() {
                       {(vc) => (
                         <div class="chart-panel">
                           <div class="panel-head">
-                            <select
-                              value={code}
-                              onChange={(e) => setPanelVarga(i(), e.currentTarget.value)}
-                            >
+                            <select onChange={(e) => setPanelVarga(i(), e.currentTarget.value)}>
                               <For each={c().vargas}>
                                 {(o) => (
-                                  <option value={o.code}>
+                                  <option value={o.code} selected={o.code === code}>
                                     {o.code} · {o.name}
                                   </option>
                                 )}
@@ -250,10 +247,10 @@ function App() {
                   {(v) => (
                     <>
                       <div class="info-head">
-                        <select value={infoVarga()} onChange={(e) => setInfoVarga(e.currentTarget.value)}>
+                        <select onChange={(e) => setInfoVarga(e.currentTarget.value)}>
                           <For each={c().vargas}>
                             {(o) => (
-                              <option value={o.code}>
+                              <option value={o.code} selected={o.code === infoVarga()}>
                                 {o.code} · {o.name}
                               </option>
                             )}
