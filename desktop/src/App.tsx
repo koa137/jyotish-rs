@@ -24,12 +24,30 @@ type LagnaDto = {
   pada: number;
 };
 
+type VargaGrahaRow = {
+  graha: string;
+  rashi: string;
+  degreeInSign: number;
+  retrograde: boolean;
+  nakshatra: string | null;
+  pada: number | null;
+};
+
+type VargaLagna = {
+  rashi: string;
+  degreeInSign: number;
+  nakshatra: string | null;
+  pada: number | null;
+};
+
 type VargaChart = {
   code: string;
   name: string;
   divisions: number;
   planets: Record<string, PlanetDto>;
   ascendant: number;
+  grahas: VargaGrahaRow[];
+  lagna: VargaLagna;
 };
 
 type ChartResponse = {
@@ -72,6 +90,7 @@ function App() {
   const [longitude, setLongitude] = createSignal(77.209);
   const [style, setStyle] = createSignal<"north" | "south">("north");
   const [varga, setVarga] = createSignal("D1");
+  const isD1 = () => varga() === "D1";
 
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
   const [chart, setChart] = createSignal<ChartResponse | null>(null);
@@ -245,8 +264,12 @@ function App() {
 
             <div class="table-pane">
               <p class="meta">
-                Lagna: <strong>{c().lagna.rashi}</strong> {dms(c().lagna.degreesInRashi)} ·{" "}
-                {c().lagna.nakshatra} pada {c().lagna.pada}
+                <strong>{selectedVarga().code} · {selectedVarga().name}</strong> — Lagna:{" "}
+                {selectedVarga().lagna.rashi} {dms(selectedVarga().lagna.degreeInSign)}
+                <Show when={selectedVarga().lagna.nakshatra}>
+                  {" · "}
+                  {selectedVarga().lagna.nakshatra} pada {selectedVarga().lagna.pada}
+                </Show>
               </p>
               <table>
                 <thead>
@@ -254,20 +277,28 @@ function App() {
                     <th>Graha</th>
                     <th>Rashi</th>
                     <th>Degree</th>
-                    <th>Nakshatra</th>
-                    <th>Pada</th>
+                    <Show when={isD1()}>
+                      <>
+                        <th>Nakshatra</th>
+                        <th class="num">Pada</th>
+                      </>
+                    </Show>
                     <th></th>
                   </tr>
                 </thead>
                 <tbody>
-                  <For each={c().grahas}>
+                  <For each={selectedVarga().grahas}>
                     {(g) => (
                       <tr>
                         <td>{g.graha}</td>
                         <td>{g.rashi}</td>
-                        <td class="num">{dms(g.degreesInRashi)}</td>
-                        <td>{g.nakshatra}</td>
-                        <td class="num">{g.pada}</td>
+                        <td class="num">{dms(g.degreeInSign)}</td>
+                        <Show when={isD1()}>
+                          <>
+                            <td>{g.nakshatra}</td>
+                            <td class="num">{g.pada}</td>
+                          </>
+                        </Show>
                         <td>{g.retrograde ? "℞" : ""}</td>
                       </tr>
                     )}
