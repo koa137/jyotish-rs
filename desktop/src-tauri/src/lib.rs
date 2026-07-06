@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use jyotish_chart::{cast_chart as engine_cast, BirthData, Tz, Zone};
-use jyotish_core::{varga_position, vimshottari, Graha, NakshatraPosition, Varga};
-use jyotish_ephemeris::{ayanamsa_value, Settings};
+use jyotish_core::{varga_position, Graha, NakshatraPosition, Varga};
+use jyotish_ephemeris::{ayanamsa_value, vimshottari_dasha, Settings};
 use serde::{Deserialize, Serialize};
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::Emitter;
@@ -238,7 +238,8 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
         .find(|p| p.graha == Graha::Moon)
         .map(|p| p.longitude)
         .expect("chart always contains the Moon");
-    let dashas = vimshottari(moon_longitude, chart.jd_ut)
+    let dashas = vimshottari_dasha(chart.jd_ut, moon_longitude, Settings::default())
+        .map_err(|e| e.to_string())?
         .into_iter()
         .map(|md| MahaDashaDto {
             lord: md.lord.to_string(),
@@ -343,12 +344,13 @@ mod tests {
         assert_eq!(d9.divisions, 9);
         assert_eq!(d9.planets.len(), 9);
 
-        // Vimshottari: nine mahadashas, each with nine antardashas, spanning a
-        // full 120-year cycle (solar-year default, matching Jagannatha Hora).
+        // Vimshottari: nine mahadashas, each with nine antardashas, spanning
+        // roughly 120 years (actual solar motion, matching Jagannatha Hora, so
+        // not an exact 365.25-day multiple).
         assert_eq!(r.dashas.len(), 9);
         assert!(r.dashas.iter().all(|m| m.antardashas.len() == 9));
         let span = r.dashas.last().unwrap().end_jd - r.dashas[0].start_jd;
-        assert!((span - 120.0 * jyotish_core::dasha::SOLAR_YEAR_DAYS).abs() < 1e-6);
+        assert!((120.0 * 365.0..120.0 * 365.5).contains(&span), "span {span}");
     }
 
     #[test]

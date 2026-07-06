@@ -24,7 +24,7 @@ pub mod varga;
 
 pub use angle::normalize_degrees;
 pub use ayanamsa::Ayanamsa;
-pub use dasha::{vimshottari, vimshottari_with, DashaPeriod, MahaDasha};
+pub use dasha::{vimshottari, vimshottari_true, vimshottari_with, DashaPeriod, MahaDasha};
 pub use graha::Graha;
 pub use nakshatra::{Nakshatra, NakshatraPosition};
 pub use rashi::Rashi;

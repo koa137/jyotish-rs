@@ -148,6 +148,95 @@ pub fn vimshottari_with(moon_longitude: f64, birth_jd: f64, year_days: f64) -> V
     mahadashas
 }
 
+/// Smallest signed angular difference `a - b` in degrees, within `(-180, 180]`.
+fn ang_diff(a: f64, b: f64) -> f64 {
+    let mut d = (a - b) % 360.0;
+    if d > 180.0 {
+        d -= 360.0;
+    } else if d <= -180.0 {
+        d += 360.0;
+    }
+    d
+}
+
+/// Julian Day at which the Sun's sidereal longitude reaches `target_mod`
+/// (degrees, `[0, 360)`), searching from `guess`. Newton iteration on the
+/// mean solar rate; `guess` is within ~3 days of the root, so the Sun moves
+/// under 3° and the residual is unambiguous.
+fn solar_time<F: Fn(f64) -> f64>(target_mod: f64, guess: f64, sun_at: &F) -> f64 {
+    const MEAN_DEG_PER_DAY: f64 = 360.0 / 365.2564; // sidereal
+    let mut jd = guess;
+    for _ in 0..8 {
+        let res = ang_diff(target_mod, sun_at(jd));
+        if res.abs() < 1e-7 {
+            break;
+        }
+        jd += res / MEAN_DEG_PER_DAY;
+    }
+    jd
+}
+
+/// Compute Vimshottari using the Sun's **actual (non-uniform) sidereal motion**
+/// for period lengths — the "actual solar year" method, matching the default
+/// in Jagannatha Hora. Because the Sun moves faster near perihelion and slower
+/// near aphelion, fractional dasha-years projected through real solar longitude
+/// land a few days off a flat-year calendar.
+///
+/// `sun_at(jd)` must return the Sun's sidereal ecliptic longitude in degrees at
+/// Julian Day `jd` (UT). A dasha-year corresponds to one full solar revolution.
+pub fn vimshottari_true<F: Fn(f64) -> f64>(
+    moon_longitude: f64,
+    birth_jd: f64,
+    sun_at: F,
+) -> Vec<MahaDasha> {
+    let np = NakshatraPosition::from_longitude(moon_longitude);
+    let order_start = np.nakshatra.index() % 9;
+    let first_lord = ORDER[order_start];
+    let sun0 = sun_at(birth_jd);
+    // Dasha-years already elapsed within the first mahadasha at birth.
+    let elapsed = dasha_years(first_lord) * np.fraction;
+
+    // JD at which `cumulative` dasha-years (measured from the dasha epoch, i.e.
+    // the start of the first mahadasha) have passed, found from the Sun's real
+    // travel since birth.
+    let boundary = |cumulative: f64| -> f64 {
+        let revolutions = cumulative - elapsed; // signed solar revolutions from birth
+        let guess = birth_jd + revolutions * SOLAR_YEAR_DAYS;
+        let target = (sun0 + revolutions * 360.0).rem_euclid(360.0);
+        solar_time(target, guess, &sun_at)
+    };
+
+    let mut mahadashas = Vec::with_capacity(9);
+    let mut cum_start = 0.0; // cumulative dasha-years at the mahadasha's start
+    for k in 0..9 {
+        let order_index = (order_start + k) % 9;
+        let lord = ORDER[order_index];
+        let maha_years = dasha_years(lord);
+
+        let mut antardashas = Vec::with_capacity(9);
+        let mut cum_ad = cum_start;
+        for j in 0..9 {
+            let sub = ORDER[(order_index + j) % 9];
+            let ad_years = maha_years * dasha_years(sub) / CYCLE_YEARS;
+            antardashas.push(DashaPeriod {
+                lord: sub,
+                start_jd: boundary(cum_ad),
+                end_jd: boundary(cum_ad + ad_years),
+            });
+            cum_ad += ad_years;
+        }
+
+        mahadashas.push(MahaDasha {
+            lord,
+            start_jd: boundary(cum_start),
+            end_jd: boundary(cum_start + maha_years),
+            antardashas,
+        });
+        cum_start += maha_years;
+    }
+    mahadashas
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,6 +297,36 @@ mod tests {
         // The mahadasha after Mars is Rahu (18 years).
         assert_eq!(md[1].lord, Graha::Rahu);
         assert!((md[1].end_jd - md[1].start_jd - 18.0 * SAVANA_YEAR_DAYS).abs() < 1e-6);
+    }
+
+    #[test]
+    fn true_dasha_with_uniform_sun_matches_fixed_cycle() {
+        // A Sun moving at a constant sidereal rate makes every revolution one
+        // sidereal year, so the actual method must reproduce a fixed cycle of
+        // that length, with correct structure and exact tiling.
+        let sidereal_year = 365.2564;
+        let rate = 360.0 / sidereal_year;
+        let birth = 2_451_545.0;
+        let sun0 = 100.0;
+        let uniform = |jd: f64| (sun0 + (jd - birth) * rate).rem_euclid(360.0);
+
+        let moon = at(Rashi::Kumbha, 2.0 + 23.0 / 60.0); // Dhanishtha -> Mars first
+        let md = vimshottari_true(moon, birth, uniform);
+
+        assert_eq!(md.len(), 9);
+        assert_eq!(md[0].lord, Graha::Mars);
+        assert!(md.iter().all(|m| m.antardashas.len() == 9));
+        // Antardashas tile each mahadasha, and mahadashas are contiguous.
+        for m in &md {
+            assert!((m.antardashas[0].start_jd - m.start_jd).abs() < 1e-4);
+            assert!((m.antardashas[8].end_jd - m.end_jd).abs() < 1e-4);
+        }
+        for w in md.windows(2) {
+            assert!((w[0].end_jd - w[1].start_jd).abs() < 1e-4);
+        }
+        // Full cycle spans 120 sidereal years.
+        let span = md.last().unwrap().end_jd - md[0].start_jd;
+        assert!((span - 120.0 * sidereal_year).abs() < 1e-2, "span {span}");
     }
 
     // VAIA §16.3 (savana): in Venus mahadasha (20y), Venus AD = 20×20/120 = 3y4m,
