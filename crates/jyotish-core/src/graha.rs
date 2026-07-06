@@ -43,6 +43,21 @@ impl Graha {
         Graha::Ketu,
     ];
 
+    /// English name for this graha — the default for display.
+    pub fn english_name(self) -> &'static str {
+        match self {
+            Graha::Sun => "Sun",
+            Graha::Moon => "Moon",
+            Graha::Mars => "Mars",
+            Graha::Mercury => "Mercury",
+            Graha::Jupiter => "Jupiter",
+            Graha::Venus => "Venus",
+            Graha::Saturn => "Saturn",
+            Graha::Rahu => "Rahu",
+            Graha::Ketu => "Ketu",
+        }
+    }
+
     /// Sanskrit name (romanized) for this graha.
     pub fn sanskrit_name(self) -> &'static str {
         match self {
@@ -60,19 +75,10 @@ impl Graha {
 }
 
 impl fmt::Display for Graha {
+    /// Defaults to the English name; use [`Graha::sanskrit_name`] for Sanskrit.
+    /// (Rahu and Ketu have no English equivalent and keep their names.)
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let name = match self {
-            Graha::Sun => "Sun",
-            Graha::Moon => "Moon",
-            Graha::Mars => "Mars",
-            Graha::Mercury => "Mercury",
-            Graha::Jupiter => "Jupiter",
-            Graha::Venus => "Venus",
-            Graha::Saturn => "Saturn",
-            Graha::Rahu => "Rahu",
-            Graha::Ketu => "Ketu",
-        };
-        f.write_str(name)
+        f.write_str(self.english_name())
     }
 }
 
@@ -93,6 +99,8 @@ mod tests {
     #[test]
     fn names_are_present() {
         assert_eq!(Graha::Jupiter.sanskrit_name(), "Guru");
+        assert_eq!(Graha::Jupiter.english_name(), "Jupiter");
+        // Display defaults to English.
         assert_eq!(Graha::Jupiter.to_string(), "Jupiter");
     }
 }

@@ -74,6 +74,24 @@ impl Rashi {
         Rashi::ALL.iter().position(|&r| r == self).unwrap()
     }
 
+    /// English (Western tropical) name for this rashi — the default for display.
+    pub fn english_name(self) -> &'static str {
+        match self {
+            Rashi::Mesha => "Aries",
+            Rashi::Vrishabha => "Taurus",
+            Rashi::Mithuna => "Gemini",
+            Rashi::Karka => "Cancer",
+            Rashi::Simha => "Leo",
+            Rashi::Kanya => "Virgo",
+            Rashi::Tula => "Libra",
+            Rashi::Vrishchika => "Scorpio",
+            Rashi::Dhanu => "Sagittarius",
+            Rashi::Makara => "Capricorn",
+            Rashi::Kumbha => "Aquarius",
+            Rashi::Meena => "Pisces",
+        }
+    }
+
     /// Sanskrit name (romanized) for this rashi.
     pub fn sanskrit_name(self) -> &'static str {
         match self {
@@ -94,8 +112,9 @@ impl Rashi {
 }
 
 impl fmt::Display for Rashi {
+    /// Defaults to the English name; use [`Rashi::sanskrit_name`] for Sanskrit.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.sanskrit_name())
+        f.write_str(self.english_name())
     }
 }
 
@@ -110,6 +129,13 @@ mod tests {
         assert_eq!(Rashi::from_longitude(30.0), Rashi::Vrishabha);
         assert_eq!(Rashi::from_longitude(330.0), Rashi::Meena);
         assert_eq!(Rashi::from_longitude(360.0), Rashi::Mesha); // wraps
+    }
+
+    #[test]
+    fn display_defaults_to_english() {
+        assert_eq!(Rashi::Mesha.to_string(), "Aries");
+        assert_eq!(Rashi::Vrishchika.to_string(), "Scorpio");
+        assert_eq!(Rashi::Mesha.sanskrit_name(), "Mesha");
     }
 
     #[test]
