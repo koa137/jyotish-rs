@@ -1,4 +1,4 @@
-import { createSignal, Show, For } from "solid-js";
+import { createSignal, Show, For, type JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
 import "vedic-astrology-chart-solid/styles";
@@ -14,14 +14,6 @@ type GrahaRow = {
   nakshatra: string;
   pada: number;
   retrograde: boolean;
-};
-
-type LagnaDto = {
-  longitude: number;
-  rashi: string;
-  degreesInRashi: number;
-  nakshatra: string;
-  pada: number;
 };
 
 type VargaGrahaRow = {
@@ -64,7 +56,7 @@ type ChartResponse = {
   ascendant: number;
   ayanamsa: number;
   grahas: GrahaRow[];
-  lagna: LagnaDto;
+  lagna: { rashi: string; degreeInRashi: number; nakshatra: string; pada: number };
   vargas: VargaChart[];
   dashas: MahaDasha[];
   jdUt: number;
@@ -79,6 +71,11 @@ type City = {
   longitude: number;
   timezone: string;
 };
+
+type Tab = "rasi" | "vargas" | "dashas";
+type Style = "north" | "south";
+
+// --- formatting helpers ------------------------------------------------------
 
 /** Julian Day (UT) → JavaScript Date. */
 function jdToDate(jd: number): Date {
@@ -110,24 +107,93 @@ function dms(deg: number): string {
   return `${d}°${String(m).padStart(2, "0")}′${String(s).padStart(2, "0")}″`;
 }
 
+// --- shared views ------------------------------------------------------------
+
+/** A divisional chart wheel beside its details table. */
+function DivisionalView(props: {
+  varga: VargaChart;
+  ayanamsa: number;
+  style: Style;
+  header?: JSX.Element;
+}): JSX.Element {
+  return (
+    <div class="chart-and-table">
+      <div class="chart-pane">
+        {props.header}
+        <VedicChart
+          planets={props.varga.planets as unknown as VedicChartProps["planets"]}
+          ascendant={props.varga.ascendant}
+          ayanamsa={props.ayanamsa}
+          style={props.style}
+          planetDisplayMode="names"
+          showRetrograde={true}
+          width={500}
+          height={500}
+        />
+      </div>
+
+      <div class="table-pane">
+        <p class="lagna-line">
+          <span class="tag">Lagna</span>
+          {props.varga.lagna.rashi} {dms(props.varga.lagna.degreeInSign)} ·{" "}
+          {props.varga.lagna.nakshatra} pada {props.varga.lagna.pada}
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Graha</th>
+              <th>Rashi</th>
+              <th class="num">Degree</th>
+              <th>Nakshatra</th>
+              <th class="num">Pada</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={props.varga.grahas}>
+              {(g) => (
+                <tr>
+                  <td class="graha">{g.graha}</td>
+                  <td>{g.rashi}</td>
+                  <td class="num">{dms(g.degreeInSign)}</td>
+                  <td>{g.nakshatra}</td>
+                  <td class="num">{g.pada}</td>
+                  <td class="retro">{g.retrograde ? "℞" : ""}</td>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function App() {
-  // Prefilled with a known example (New Delhi) for immediate feedback.
+  // Birth data — prefilled with a known example (New Delhi).
   const [place, setPlace] = createSignal("New Delhi, Delhi, India");
   const [date, setDate] = createSignal("1990-03-15");
   const [time, setTime] = createSignal("14:30:00");
   const [timezone, setTimezone] = createSignal("Asia/Kolkata");
   const [latitude, setLatitude] = createSignal(28.6139);
   const [longitude, setLongitude] = createSignal(77.209);
-  const [style, setStyle] = createSignal<"north" | "south">("north");
-  const [varga, setVarga] = createSignal("D1");
+
+  // Display + navigation.
+  const [style, setStyle] = createSignal<Style>("north");
+  const [activeTab, setActiveTab] = createSignal<Tab>("rasi");
+  const [varga, setVarga] = createSignal("D9");
 
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
-  const [openMaha, setOpenMaha] = createSignal<number | null>(null);
+  const [selectedMaha, setSelectedMaha] = createSignal(0);
   const [chart, setChart] = createSignal<ChartResponse | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [loading, setLoading] = createSignal(false);
 
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const rasiChart = () => chart()?.vargas.find((v) => v.code === "D1");
+  const selectedVarga = () =>
+    chart()?.vargas.find((v) => v.code === varga()) ?? chart()?.vargas[0];
 
   function onPlaceInput(value: string) {
     setPlace(value);
@@ -176,9 +242,8 @@ function App() {
         },
       });
       setChart(result);
-      // Expand the mahadasha running today, if any.
       const activeIndex = result.dashas.findIndex((m) => isActive(m.startJd, m.endJd));
-      setOpenMaha(activeIndex >= 0 ? activeIndex : null);
+      setSelectedMaha(activeIndex >= 0 ? activeIndex : 0);
     } catch (err) {
       setChart(null);
       setError(String(err));
@@ -188,193 +253,222 @@ function App() {
   }
 
   return (
-    <main class="app">
-      <header class="app-header">
-        <h1>jyotish-rs</h1>
-        <span class="subtitle">Sidereal chart · Lahiri ayanamsa</span>
-      </header>
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="brand">
+          <h1>jyotish-rs</h1>
+          <span class="subtitle">Sidereal · Lahiri</span>
+        </div>
 
-      <form class="birth-form" onSubmit={cast}>
-        <label class="place-field">
-          Place
-          <input
-            type="text"
-            value={place()}
-            onInput={(e) => onPlaceInput(e.currentTarget.value)}
-            onBlur={() => setTimeout(() => setSuggestions([]), 150)}
-            placeholder="Search a city…"
-            autocomplete="off"
-          />
-          <Show when={suggestions().length > 0}>
-            <ul class="suggestions">
-              <For each={suggestions()}>
-                {(c) => (
-                  <li onMouseDown={() => selectCity(c)}>
-                    <span>{c.label}</span>
-                    <span class="tz">{c.timezone}</span>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </Show>
-        </label>
-
-        <label>
-          Date
-          <input type="date" value={date()} onInput={(e) => setDate(e.currentTarget.value)} />
-        </label>
-        <label>
-          Time
-          <input type="time" step="1" value={time()} onInput={(e) => setTime(e.currentTarget.value)} />
-        </label>
-        <label>
-          Time zone
-          <input type="text" value={timezone()} onInput={(e) => setTimezone(e.currentTarget.value)} />
-        </label>
-        <label>
-          Latitude
-          <input
-            type="number"
-            step="any"
-            value={latitude()}
-            onInput={(e) => setLatitude(parseFloat(e.currentTarget.value))}
-          />
-        </label>
-        <label>
-          Longitude
-          <input
-            type="number"
-            step="any"
-            value={longitude()}
-            onInput={(e) => setLongitude(parseFloat(e.currentTarget.value))}
-          />
-        </label>
-        <label>
-          Style
-          <select value={style()} onChange={(e) => setStyle(e.currentTarget.value as "north" | "south")}>
-            <option value="north">North Indian</option>
-            <option value="south">South Indian</option>
-          </select>
-        </label>
-        <button type="submit" disabled={loading()}>
-          {loading() ? "Casting…" : "Cast chart"}
-        </button>
-      </form>
-
-      <Show when={error()}>
-        <p class="error">{error()}</p>
-      </Show>
-
-      <Show when={chart()}>
-        {(c) => {
-          const selectedVarga = () =>
-            c().vargas.find((v) => v.code === varga()) ?? c().vargas[0];
-          return (
-          <section class="results">
-            <div class="chart-pane">
-              <div class="chart-head">
-                <select value={varga()} onChange={(e) => setVarga(e.currentTarget.value)}>
-                  <For each={c().vargas}>
-                    {(v) => (
-                      <option value={v.code}>
-                        {v.code} · {v.name}
-                      </option>
-                    )}
-                  </For>
-                </select>
-              </div>
-              <VedicChart
-                planets={selectedVarga().planets as unknown as VedicChartProps["planets"]}
-                ascendant={selectedVarga().ascendant}
-                ayanamsa={c().ayanamsa}
-                style={style()}
-                planetDisplayMode="names"
-                showRetrograde={true}
-                width={560}
-                height={560}
-              />
-            </div>
-
-            <div class="table-pane">
-              <p class="meta">
-                <strong>{selectedVarga().code} · {selectedVarga().name}</strong> — Lagna:{" "}
-                {selectedVarga().lagna.rashi} {dms(selectedVarga().lagna.degreeInSign)} ·{" "}
-                {selectedVarga().lagna.nakshatra} pada {selectedVarga().lagna.pada}
-              </p>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Graha</th>
-                    <th>Rashi</th>
-                    <th>Degree</th>
-                    <th>Nakshatra</th>
-                    <th class="num">Pada</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For each={selectedVarga().grahas}>
-                    {(g) => (
-                      <tr>
-                        <td>{g.graha}</td>
-                        <td>{g.rashi}</td>
-                        <td class="num">{dms(g.degreeInSign)}</td>
-                        <td>{g.nakshatra}</td>
-                        <td class="num">{g.pada}</td>
-                        <td>{g.retrograde ? "℞" : ""}</td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
-            </div>
-
-            <div class="dasha-pane">
-              <h2>Vimshottari Dasha</h2>
-              <ul class="dasha-list">
-                <For each={c().dashas}>
-                  {(maha, i) => (
-                    <li classList={{ active: isActive(maha.startJd, maha.endJd) }}>
-                      <button
-                        type="button"
-                        class="dasha-row maha"
-                        onClick={() => setOpenMaha(openMaha() === i() ? null : i())}
-                      >
-                        <span class="lord">{maha.lord}</span>
-                        <span class="span">
-                          {fmtDate(maha.startJd)} – {fmtDate(maha.endJd)}
-                        </span>
-                        <span class="caret">{openMaha() === i() ? "▾" : "▸"}</span>
-                      </button>
-                      <Show when={openMaha() === i()}>
-                        <ul class="antardasha-list">
-                          <For each={maha.antardashas}>
-                            {(ad) => (
-                              <li
-                                class="dasha-row antar"
-                                classList={{ active: isActive(ad.startJd, ad.endJd) }}
-                              >
-                                <span class="lord">
-                                  {maha.lord}–{ad.lord}
-                                </span>
-                                <span class="span">
-                                  {fmtDate(ad.startJd)} – {fmtDate(ad.endJd)}
-                                </span>
-                              </li>
-                            )}
-                          </For>
-                        </ul>
-                      </Show>
+        <form class="birth-form" onSubmit={cast}>
+          <label class="place-field">
+            <span class="field-label">Place</span>
+            <input
+              type="text"
+              value={place()}
+              onInput={(e) => onPlaceInput(e.currentTarget.value)}
+              onBlur={() => setTimeout(() => setSuggestions([]), 150)}
+              placeholder="Search a city…"
+              autocomplete="off"
+            />
+            <Show when={suggestions().length > 0}>
+              <ul class="suggestions">
+                <For each={suggestions()}>
+                  {(c) => (
+                    <li onMouseDown={() => selectCity(c)}>
+                      <span>{c.label}</span>
+                      <span class="tz">{c.timezone}</span>
                     </li>
                   )}
                 </For>
               </ul>
+            </Show>
+          </label>
+
+          <div class="field-row">
+            <label>
+              <span class="field-label">Date</span>
+              <input type="date" value={date()} onInput={(e) => setDate(e.currentTarget.value)} />
+            </label>
+            <label>
+              <span class="field-label">Time</span>
+              <input type="time" step="1" value={time()} onInput={(e) => setTime(e.currentTarget.value)} />
+            </label>
+          </div>
+
+          <label>
+            <span class="field-label">Time zone</span>
+            <input type="text" value={timezone()} onInput={(e) => setTimezone(e.currentTarget.value)} />
+          </label>
+
+          <div class="field-row">
+            <label>
+              <span class="field-label">Latitude</span>
+              <input
+                type="number"
+                step="any"
+                value={latitude()}
+                onInput={(e) => setLatitude(parseFloat(e.currentTarget.value))}
+              />
+            </label>
+            <label>
+              <span class="field-label">Longitude</span>
+              <input
+                type="number"
+                step="any"
+                value={longitude()}
+                onInput={(e) => setLongitude(parseFloat(e.currentTarget.value))}
+              />
+            </label>
+          </div>
+
+          <button type="submit" disabled={loading()}>
+            {loading() ? "Casting…" : "Cast chart"}
+          </button>
+          <Show when={error()}>
+            <p class="error">{error()}</p>
+          </Show>
+        </form>
+
+        <div class="sidebar-section">
+          <span class="field-label">Chart style</span>
+          <div class="segmented">
+            <button
+              type="button"
+              classList={{ on: style() === "north" }}
+              onClick={() => setStyle("north")}
+            >
+              North
+            </button>
+            <button
+              type="button"
+              classList={{ on: style() === "south" }}
+              onClick={() => setStyle("south")}
+            >
+              South
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <main class="workspace">
+        <Show
+          when={chart()}
+          fallback={
+            <div class="empty-state">
+              <p>Enter birth details and cast a chart.</p>
             </div>
-          </section>
-          );
-        }}
-      </Show>
-    </main>
+          }
+        >
+          {(c) => (
+            <>
+              <nav class="tabs">
+                <button classList={{ on: activeTab() === "rasi" }} onClick={() => setActiveTab("rasi")}>
+                  Rasi
+                </button>
+                <button classList={{ on: activeTab() === "vargas" }} onClick={() => setActiveTab("vargas")}>
+                  Vargas
+                </button>
+                <button classList={{ on: activeTab() === "dashas" }} onClick={() => setActiveTab("dashas")}>
+                  Dashas
+                </button>
+              </nav>
+
+              <div class="tab-content">
+                <Show when={activeTab() === "rasi" && rasiChart()}>
+                  {(rasi) => <DivisionalView varga={rasi()} ayanamsa={c().ayanamsa} style={style()} />}
+                </Show>
+
+                <Show when={activeTab() === "vargas" && selectedVarga()}>
+                  {(v) => (
+                    <DivisionalView
+                      varga={v()}
+                      ayanamsa={c().ayanamsa}
+                      style={style()}
+                      header={
+                        <div class="varga-tabs">
+                          <For each={c().vargas}>
+                            {(vc) => (
+                              <button
+                                classList={{ on: vc.code === varga() }}
+                                onClick={() => setVarga(vc.code)}
+                                title={vc.name}
+                              >
+                                {vc.code}
+                              </button>
+                            )}
+                          </For>
+                        </div>
+                      }
+                    />
+                  )}
+                </Show>
+
+                <Show when={activeTab() === "dashas"}>
+                  <div class="dasha-view">
+                    <ul class="maha-list">
+                      <For each={c().dashas}>
+                        {(m, i) => (
+                          <li>
+                            <button
+                              classList={{
+                                on: selectedMaha() === i(),
+                                running: isActive(m.startJd, m.endJd),
+                              }}
+                              onClick={() => setSelectedMaha(i())}
+                            >
+                              <span class="lord">{m.lord}</span>
+                              <span class="span">
+                                {fmtDate(m.startJd)} – {fmtDate(m.endJd)}
+                              </span>
+                            </button>
+                          </li>
+                        )}
+                      </For>
+                    </ul>
+
+                    <Show when={c().dashas[selectedMaha()]}>
+                      {(m) => (
+                        <div class="antar-detail">
+                          <h3>
+                            {m().lord} Mahadasha
+                            <span class="detail-span">
+                              {fmtDate(m().startJd)} – {fmtDate(m().endJd)}
+                            </span>
+                          </h3>
+                          <table>
+                            <thead>
+                              <tr>
+                                <th>Antardasha</th>
+                                <th>Start</th>
+                                <th>End</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              <For each={m().antardashas}>
+                                {(ad) => (
+                                  <tr classList={{ running: isActive(ad.startJd, ad.endJd) }}>
+                                    <td class="graha">
+                                      {m().lord}–{ad.lord}
+                                    </td>
+                                    <td class="num">{fmtDate(ad.startJd)}</td>
+                                    <td class="num">{fmtDate(ad.endJd)}</td>
+                                  </tr>
+                                )}
+                              </For>
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </Show>
+                  </div>
+                </Show>
+              </div>
+            </>
+          )}
+        </Show>
+      </main>
+    </div>
   );
 }
 
