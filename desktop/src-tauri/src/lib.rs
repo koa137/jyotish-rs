@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use jyotish_chart::{cast_chart as engine_cast, BirthData, Tz, Zone};
-use jyotish_core::{varga_position, NakshatraPosition, Varga};
+use jyotish_core::{varga_position, vimshottari, Graha, NakshatraPosition, Varga};
 use jyotish_ephemeris::{ayanamsa_value, Settings};
 use serde::{Deserialize, Serialize};
 
@@ -93,9 +93,29 @@ struct VargaChartDto {
     lagna: VargaLagnaDto,
 }
 
+/// A dasha period. Boundaries are Julian Days (UT); the UI converts them to
+/// calendar dates.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DashaPeriodDto {
+    lord: String,
+    start_jd: f64,
+    end_jd: f64,
+}
+
+/// A Vimshottari mahadasha with its antardashas.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MahaDashaDto {
+    lord: String,
+    start_jd: f64,
+    end_jd: f64,
+    antardashas: Vec<DashaPeriodDto>,
+}
+
 /// The response: `planets` + `ascendant` + `ayanamsa` feed the D1 chart;
 /// `grahas` + `lagna` feed the details table; `vargas` holds all sixteen
-/// divisional charts (Shodasavarga) for instant switching in the UI.
+/// divisional charts (Shodasavarga); `dashas` holds the Vimshottari timeline.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ChartResponse {
@@ -105,6 +125,7 @@ struct ChartResponse {
     grahas: Vec<GrahaRow>,
     lagna: LagnaDto,
     vargas: Vec<VargaChartDto>,
+    dashas: Vec<MahaDashaDto>,
     jd_ut: f64,
 }
 
@@ -208,6 +229,31 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
         })
         .collect();
 
+    // Vimshottari dasha timeline, driven by the Moon's nakshatra.
+    let moon_longitude = chart
+        .grahas
+        .iter()
+        .find(|p| p.graha == Graha::Moon)
+        .map(|p| p.longitude)
+        .expect("chart always contains the Moon");
+    let dashas = vimshottari(moon_longitude, chart.jd_ut)
+        .into_iter()
+        .map(|md| MahaDashaDto {
+            lord: md.lord.to_string(),
+            start_jd: md.start_jd,
+            end_jd: md.end_jd,
+            antardashas: md
+                .antardashas
+                .into_iter()
+                .map(|ad| DashaPeriodDto {
+                    lord: ad.lord.to_string(),
+                    start_jd: ad.start_jd,
+                    end_jd: ad.end_jd,
+                })
+                .collect(),
+        })
+        .collect();
+
     Ok(ChartResponse {
         planets,
         ascendant: chart.lagna.longitude,
@@ -215,6 +261,7 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
         grahas,
         lagna,
         vargas,
+        dashas,
         jd_ut: chart.jd_ut,
     })
 }
@@ -293,6 +340,13 @@ mod tests {
         let d9 = r.vargas.iter().find(|v| v.code == "D9").unwrap();
         assert_eq!(d9.divisions, 9);
         assert_eq!(d9.planets.len(), 9);
+
+        // Vimshottari: nine mahadashas, each with nine antardashas, spanning a
+        // full 120 savana-year (× 360 day) cycle.
+        assert_eq!(r.dashas.len(), 9);
+        assert!(r.dashas.iter().all(|m| m.antardashas.len() == 9));
+        let span = r.dashas.last().unwrap().end_jd - r.dashas[0].start_jd;
+        assert!((span - 120.0 * 360.0).abs() < 1e-6);
     }
 
     #[test]

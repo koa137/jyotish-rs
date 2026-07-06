@@ -1,0 +1,190 @@
+//! Vimshottari dasha — the 120-year nakshatra-based planetary period system.
+//!
+//! The dasha sequence and starting lord are fixed by the Moon's nakshatra at
+//! birth; the balance of the first period is set by how far the Moon has moved
+//! through that nakshatra. Periods are measured in **savana years of 360 days**
+//! — the convention used by *Vedic Astrology: An Integrated Approach* (VAIA
+//! §16) and Jagannatha Hora — and laid onto the real calendar as Julian Days.
+//!
+//! Times are Julian Days (UT); the caller supplies the birth JD and receives
+//! period boundaries as JDs.
+
+use crate::graha::Graha;
+use crate::nakshatra::NakshatraPosition;
+
+/// Length of a Vimshottari (savana) year, in days.
+pub const VIMSHOTTARI_YEAR_DAYS: f64 = 360.0;
+
+/// Total Vimshottari cycle length, in years.
+pub const CYCLE_YEARS: f64 = 120.0;
+
+/// The nine dasha lords in Vimshottari order. The nakshatra lord is
+/// `ORDER[nakshatra_index % 9]`, and both mahadashas and antardashas advance
+/// cyclically through this list.
+const ORDER: [Graha; 9] = [
+    Graha::Ketu,
+    Graha::Venus,
+    Graha::Sun,
+    Graha::Moon,
+    Graha::Mars,
+    Graha::Rahu,
+    Graha::Jupiter,
+    Graha::Saturn,
+    Graha::Mercury,
+];
+
+/// A dasha lord's full period length in years.
+fn dasha_years(lord: Graha) -> f64 {
+    match lord {
+        Graha::Ketu => 7.0,
+        Graha::Venus => 20.0,
+        Graha::Sun => 6.0,
+        Graha::Moon => 10.0,
+        Graha::Mars => 7.0,
+        Graha::Rahu => 18.0,
+        Graha::Jupiter => 16.0,
+        Graha::Saturn => 19.0,
+        Graha::Mercury => 17.0,
+    }
+}
+
+/// A sub-period (antardasha): a lord and its Julian-Day span.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DashaPeriod {
+    pub lord: Graha,
+    pub start_jd: f64,
+    pub end_jd: f64,
+}
+
+/// A major period (mahadasha) with its nine antardashas.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MahaDasha {
+    pub lord: Graha,
+    pub start_jd: f64,
+    pub end_jd: f64,
+    pub antardashas: Vec<DashaPeriod>,
+}
+
+/// Divide a mahadasha of `maha_lord` (starting at `start_jd`) into its nine
+/// antardashas, beginning with the mahadasha lord.
+fn antardashas(maha_order_index: usize, maha_lord: Graha, start_jd: f64) -> Vec<DashaPeriod> {
+    let maha_years = dasha_years(maha_lord);
+    let mut periods = Vec::with_capacity(9);
+    let mut cursor = start_jd;
+    for j in 0..9 {
+        let sub = ORDER[(maha_order_index + j) % 9];
+        // AD length = (maha_years * sub_years / 120) years, in days.
+        let days = maha_years * dasha_years(sub) / CYCLE_YEARS * VIMSHOTTARI_YEAR_DAYS;
+        let end = cursor + days;
+        periods.push(DashaPeriod {
+            lord: sub,
+            start_jd: cursor,
+            end_jd: end,
+        });
+        cursor = end;
+    }
+    periods
+}
+
+/// Compute the Vimshottari mahadasha sequence for a birth: one full 120-year
+/// cycle of nine mahadashas, each with its antardashas.
+///
+/// `moon_longitude` is the Moon's sidereal ecliptic longitude in degrees;
+/// `birth_jd` is the birth moment as a Julian Day (UT). The first mahadasha
+/// (the nakshatra lord's) begins *before* birth by its already-elapsed portion.
+pub fn vimshottari(moon_longitude: f64, birth_jd: f64) -> Vec<MahaDasha> {
+    let np = NakshatraPosition::from_longitude(moon_longitude);
+    let order_start = np.nakshatra.index() % 9;
+    let first_lord = ORDER[order_start];
+
+    // The first mahadasha started when the Moon entered its nakshatra; only the
+    // unelapsed fraction remains after birth.
+    let elapsed_days = dasha_years(first_lord) * np.fraction * VIMSHOTTARI_YEAR_DAYS;
+    let mut cursor = birth_jd - elapsed_days;
+
+    let mut mahadashas = Vec::with_capacity(9);
+    for k in 0..9 {
+        let order_index = (order_start + k) % 9;
+        let lord = ORDER[order_index];
+        let start = cursor;
+        let end = start + dasha_years(lord) * VIMSHOTTARI_YEAR_DAYS;
+        mahadashas.push(MahaDasha {
+            lord,
+            start_jd: start,
+            end_jd: end,
+            antardashas: antardashas(order_index, lord, start),
+        });
+        cursor = end;
+    }
+    mahadashas
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rashi::Rashi;
+
+    fn at(rashi: Rashi, degree: f64) -> f64 {
+        rashi.index() as f64 * 30.0 + degree
+    }
+
+    #[test]
+    fn nakshatra_start_gives_full_ketu_period() {
+        // 0° Aries = start of Ashwini (Ketu). Nothing elapsed, so the first
+        // mahadasha is a full 7 years and starts exactly at birth.
+        let md = vimshottari(0.0, 2_451_545.0);
+        assert_eq!(md[0].lord, Graha::Ketu);
+        assert!((md[0].start_jd - 2_451_545.0).abs() < 1e-6);
+        assert!((md[0].end_jd - md[0].start_jd - 7.0 * 360.0).abs() < 1e-6);
+        // Next is Venus for 20 years.
+        assert_eq!(md[1].lord, Graha::Venus);
+        assert!((md[1].end_jd - md[1].start_jd - 20.0 * 360.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn full_cycle_is_120_savana_years() {
+        let md = vimshottari(at(Rashi::Kumbha, 2.0 + 23.0 / 60.0), 2_451_662.0);
+        assert_eq!(md.len(), 9);
+        let total = md.last().unwrap().end_jd - md[0].start_jd;
+        assert!((total - 120.0 * 360.0).abs() < 1e-6, "cycle was {total} days");
+    }
+
+    // VAIA Example 50: Moon at 2°23' Aquarius. Dhanishtha lord is Mars, and the
+    // balance of the Mars mahadasha at birth is 7 × 0.32125 = 2.24875 years.
+    #[test]
+    fn vaia_example_50_mars_balance() {
+        let birth = 2_451_662.9097; // arbitrary birth JD; balance is independent of it
+        let md = vimshottari(at(Rashi::Kumbha, 2.0 + 23.0 / 60.0), birth);
+        assert_eq!(md[0].lord, Graha::Mars);
+        let balance_days = md[0].end_jd - birth;
+        let expected = 2.24875 * 360.0; // 809.55 days
+        assert!(
+            (balance_days - expected).abs() < 0.05,
+            "Mars balance was {balance_days} days, expected {expected}"
+        );
+        // The mahadasha after Mars is Rahu (18 years).
+        assert_eq!(md[1].lord, Graha::Rahu);
+        assert!((md[1].end_jd - md[1].start_jd - 18.0 * 360.0).abs() < 1e-6);
+    }
+
+    // VAIA §16.3: in Venus mahadasha (20y), Venus AD = 20×20/120 = 3y4m,
+    // Sun AD = 1y, Moon AD = 1y8m, and antardashas start from Venus.
+    #[test]
+    fn vaia_venus_mahadasha_antardashas() {
+        let md = vimshottari(at(Rashi::Kumbha, 2.0 + 23.0 / 60.0), 2_451_662.0);
+        let venus = md.iter().find(|m| m.lord == Graha::Venus).unwrap();
+        assert_eq!(venus.antardashas.len(), 9);
+        assert_eq!(venus.antardashas[0].lord, Graha::Venus);
+        assert_eq!(venus.antardashas[1].lord, Graha::Sun);
+        assert_eq!(venus.antardashas[2].lord, Graha::Moon);
+
+        let ad_days = |p: &DashaPeriod| p.end_jd - p.start_jd;
+        assert!((ad_days(&venus.antardashas[0]) - 20.0 * 20.0 / 120.0 * 360.0).abs() < 1e-6); // 1200 d
+        assert!((ad_days(&venus.antardashas[1]) - 20.0 * 6.0 / 120.0 * 360.0).abs() < 1e-6); // 360 d
+        assert!((ad_days(&venus.antardashas[2]) - 20.0 * 10.0 / 120.0 * 360.0).abs() < 1e-6); // 600 d
+
+        // Antardashas exactly tile the mahadasha.
+        assert!((venus.antardashas[8].end_jd - venus.end_jd).abs() < 1e-6);
+        assert!((venus.antardashas[0].start_jd - venus.start_jd).abs() < 1e-6);
+    }
+}

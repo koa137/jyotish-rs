@@ -50,6 +50,15 @@ type VargaChart = {
   lagna: VargaLagna;
 };
 
+type DashaPeriod = { lord: string; startJd: number; endJd: number };
+
+type MahaDasha = {
+  lord: string;
+  startJd: number;
+  endJd: number;
+  antardashas: DashaPeriod[];
+};
+
 type ChartResponse = {
   planets: Record<string, PlanetDto>;
   ascendant: number;
@@ -57,6 +66,7 @@ type ChartResponse = {
   grahas: GrahaRow[];
   lagna: LagnaDto;
   vargas: VargaChart[];
+  dashas: MahaDasha[];
   jdUt: number;
 };
 
@@ -69,6 +79,26 @@ type City = {
   longitude: number;
   timezone: string;
 };
+
+/** Julian Day (UT) → JavaScript Date. */
+function jdToDate(jd: number): Date {
+  return new Date((jd - 2440587.5) * 86400000);
+}
+
+/** Format a Julian Day as a short calendar date. */
+function fmtDate(jd: number): string {
+  return jdToDate(jd).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+/** Whether "now" falls within a Julian-Day span. */
+function isActive(startJd: number, endJd: number): boolean {
+  const now = Date.now();
+  return now >= jdToDate(startJd).getTime() && now < jdToDate(endJd).getTime();
+}
 
 /** Format degrees-within-sign as D°MM′SS″. */
 function dms(deg: number): string {
@@ -92,6 +122,7 @@ function App() {
   const [varga, setVarga] = createSignal("D1");
 
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
+  const [openMaha, setOpenMaha] = createSignal<number | null>(null);
   const [chart, setChart] = createSignal<ChartResponse | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [loading, setLoading] = createSignal(false);
@@ -145,6 +176,9 @@ function App() {
         },
       });
       setChart(result);
+      // Expand the mahadasha running today, if any.
+      const activeIndex = result.dashas.findIndex((m) => isActive(m.startJd, m.endJd));
+      setOpenMaha(activeIndex >= 0 ? activeIndex : null);
     } catch (err) {
       setChart(null);
       setError(String(err));
@@ -293,6 +327,48 @@ function App() {
                   </For>
                 </tbody>
               </table>
+            </div>
+
+            <div class="dasha-pane">
+              <h2>Vimshottari Dasha</h2>
+              <ul class="dasha-list">
+                <For each={c().dashas}>
+                  {(maha, i) => (
+                    <li classList={{ active: isActive(maha.startJd, maha.endJd) }}>
+                      <button
+                        type="button"
+                        class="dasha-row maha"
+                        onClick={() => setOpenMaha(openMaha() === i() ? null : i())}
+                      >
+                        <span class="lord">{maha.lord}</span>
+                        <span class="span">
+                          {fmtDate(maha.startJd)} – {fmtDate(maha.endJd)}
+                        </span>
+                        <span class="caret">{openMaha() === i() ? "▾" : "▸"}</span>
+                      </button>
+                      <Show when={openMaha() === i()}>
+                        <ul class="antardasha-list">
+                          <For each={maha.antardashas}>
+                            {(ad) => (
+                              <li
+                                class="dasha-row antar"
+                                classList={{ active: isActive(ad.startJd, ad.endJd) }}
+                              >
+                                <span class="lord">
+                                  {maha.lord}–{ad.lord}
+                                </span>
+                                <span class="span">
+                                  {fmtDate(ad.startJd)} – {fmtDate(ad.endJd)}
+                                </span>
+                              </li>
+                            )}
+                          </For>
+                        </ul>
+                      </Show>
+                    </li>
+                  )}
+                </For>
+              </ul>
             </div>
           </section>
           );

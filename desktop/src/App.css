@@ -238,3 +238,85 @@ th.num {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+.dasha-pane {
+  flex: 0 0 320px;
+  min-width: 300px;
+}
+
+.dasha-pane h2 {
+  margin: 0 0 0.85rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.dasha-list,
+.antardasha-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dasha-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.88rem;
+  text-align: left;
+  border-radius: 6px;
+}
+
+button.dasha-row {
+  cursor: pointer;
+}
+
+button.dasha-row:hover {
+  background: var(--panel);
+}
+
+.dasha-row .lord {
+  font-weight: 600;
+  min-width: 5.5rem;
+}
+
+.dasha-row .span {
+  flex: 1;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.82rem;
+}
+
+.dasha-row .caret {
+  color: var(--muted);
+}
+
+.dasha-list > li.active > .dasha-row .lord,
+.dasha-row.antar.active .lord {
+  color: var(--accent);
+}
+
+.dasha-list > li.active > .dasha-row,
+.dasha-row.antar.active {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.antardasha-list {
+  margin: 0.15rem 0 0.5rem 0.9rem;
+  padding-left: 0.6rem;
+  border-left: 1px solid var(--border);
+}
+
+.antardasha-list .dasha-row {
+  padding: 0.3rem 0.5rem;
+  font-size: 0.83rem;
+}
+
+.antardasha-list .lord {
+  min-width: 7rem;
+  font-weight: 500;
+}

@@ -16,6 +16,7 @@
 
 pub mod angle;
 pub mod ayanamsa;
+pub mod dasha;
 pub mod graha;
 pub mod nakshatra;
 pub mod rashi;
@@ -23,6 +24,7 @@ pub mod varga;
 
 pub use angle::normalize_degrees;
 pub use ayanamsa::Ayanamsa;
+pub use dasha::{vimshottari, DashaPeriod, MahaDasha};
 pub use graha::Graha;
 pub use nakshatra::{Nakshatra, NakshatraPosition};
 pub use rashi::Rashi;
