@@ -344,11 +344,11 @@ mod tests {
         assert_eq!(d9.planets.len(), 9);
 
         // Vimshottari: nine mahadashas, each with nine antardashas, spanning a
-        // full 120 savana-year (× 360 day) cycle.
+        // full 120-year cycle (solar-year default, matching Jagannatha Hora).
         assert_eq!(r.dashas.len(), 9);
         assert!(r.dashas.iter().all(|m| m.antardashas.len() == 9));
         let span = r.dashas.last().unwrap().end_jd - r.dashas[0].start_jd;
-        assert!((span - 120.0 * 360.0).abs() < 1e-6);
+        assert!((span - 120.0 * jyotish_core::dasha::SOLAR_YEAR_DAYS).abs() < 1e-6);
     }
 
     #[test]
