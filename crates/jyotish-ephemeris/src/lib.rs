@@ -1,0 +1,312 @@
+//! Ephemeris layer for jyotish-rs.
+//!
+//! Wraps the Swiss Ephemeris (via the [`sweph`] crate) to produce **sidereal**
+//! planetary positions for the jyotish engine. The Swiss Ephemeris applies the
+//! chosen ayanamsa internally, so this layer hands back sidereal longitudes
+//! ready to be resolved into rashis, nakshatras, and padas by `jyotish-core`.
+//!
+//! # Units and time
+//!
+//! All positions are ecliptic longitudes in degrees within `[0, 360)`. All
+//! times are **Universal Time (UT)**; see [`julian_day_ut`].
+//!
+//! # A note on global state
+//!
+//! The Swiss Ephemeris keeps the active ayanamsa in process-global state. The
+//! functions here set it from [`Settings`] before each computation. In a
+//! multi-threaded program that computes charts with *different* ayanamsas
+//! concurrently, serialize those calls; a typical single-user desktop app has
+//! nothing to worry about.
+//!
+//! # Data files
+//!
+//! No Swiss Ephemeris data files are required: when `.se1` files are absent the
+//! backend transparently falls back to its built-in Moshier analytical
+//! ephemeris (accurate to about an arcsecond). Drop `.se1` files in and set the
+//! path to get full precision later.
+
+mod error;
+mod time;
+
+pub use error::EphemerisError;
+pub use time::julian_day_ut;
+
+use jyotish_core::{normalize_degrees, Ayanamsa, Graha, NakshatraPosition, Rashi};
+
+/// Result alias for this crate.
+pub type Result<T> = std::result::Result<T, EphemerisError>;
+
+/// Which lunar-node model to use for Rahu and Ketu.
+///
+/// Jyotish traditionally uses the **mean** node, which is also the default in
+/// popular software such as Jagannatha Hora.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NodeModel {
+    /// Mean lunar node (smoothed) — the jyotish default.
+    Mean,
+    /// True (osculating) lunar node.
+    True,
+}
+
+/// Which ephemeris source to request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    /// Swiss Ephemeris data files, silently falling back to the built-in
+    /// Moshier ephemeris when the files are not installed.
+    SwissWithFallback,
+    /// Force the built-in Moshier analytical ephemeris (no data files).
+    Moshier,
+}
+
+/// Configuration for a set of computations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Settings {
+    /// Ayanamsa used to obtain sidereal longitudes.
+    pub ayanamsa: Ayanamsa,
+    /// Node model for Rahu/Ketu.
+    pub node: NodeModel,
+    /// Ephemeris source.
+    pub source: Source,
+}
+
+impl Default for Settings {
+    /// Lahiri ayanamsa, mean node, Swiss-with-Moshier-fallback — the common
+    /// jyotish defaults.
+    fn default() -> Self {
+        Settings {
+            ayanamsa: Ayanamsa::Lahiri,
+            node: NodeModel::Mean,
+            source: Source::SwissWithFallback,
+        }
+    }
+}
+
+/// The computed position of a graha at a moment in UT.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GrahaPosition {
+    /// Which graha this is.
+    pub graha: Graha,
+    /// Sidereal ecliptic longitude in degrees, `[0, 360)`.
+    pub longitude: f64,
+    /// Longitudinal speed in degrees per day (negative when retrograde).
+    pub speed: f64,
+    /// Whether the graha is retrograde (moving backward through the zodiac).
+    pub retrograde: bool,
+    /// The rashi (sign) containing the longitude.
+    pub rashi: Rashi,
+    /// The nakshatra and pada containing the longitude.
+    pub nakshatra: NakshatraPosition,
+}
+
+impl GrahaPosition {
+    /// Degrees traversed into the current rashi, `[0, 30)`.
+    pub fn degrees_in_rashi(&self) -> f64 {
+        self.longitude.rem_euclid(360.0) % 30.0
+    }
+}
+
+/// The ascendant (lagna) — the rising point of the sidereal ecliptic.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lagna {
+    /// Sidereal ecliptic longitude of the ascendant, `[0, 360)`.
+    pub longitude: f64,
+    /// The rashi containing the ascendant — the lagna sign.
+    pub rashi: Rashi,
+    /// The nakshatra and pada containing the ascendant.
+    pub nakshatra: NakshatraPosition,
+}
+
+// --- internal mapping helpers ------------------------------------------------
+
+fn to_sweph_ayanamsha(a: Ayanamsa) -> Result<sweph::Ayanamsha> {
+    Ok(match a {
+        Ayanamsa::Lahiri => sweph::Ayanamsha::Lahiri,
+        Ayanamsa::Raman => sweph::Ayanamsha::Raman,
+        Ayanamsa::Krishnamurti => sweph::Ayanamsha::Krishnamurti,
+        Ayanamsa::FaganBradley => sweph::Ayanamsha::FaganBradley,
+        // Not selectable through sweph 0.2 yet.
+        Ayanamsa::TrueChitraPaksha => return Err(EphemerisError::UnsupportedAyanamsa(a)),
+    })
+}
+
+fn node_body(node: NodeModel) -> sweph::Body {
+    match node {
+        NodeModel::Mean => sweph::Body::MeanNode,
+        NodeModel::True => sweph::Body::TrueNode,
+    }
+}
+
+/// The Swiss Ephemeris body for a graha, or `None` for Ketu (which is derived
+/// as the point opposite Rahu rather than being a body in its own right).
+fn graha_body(graha: Graha, node: NodeModel) -> Option<sweph::Body> {
+    use sweph::Body;
+    Some(match graha {
+        Graha::Sun => Body::Sun,
+        Graha::Moon => Body::Moon,
+        Graha::Mars => Body::Mars,
+        Graha::Mercury => Body::Mercury,
+        Graha::Jupiter => Body::Jupiter,
+        Graha::Venus => Body::Venus,
+        Graha::Saturn => Body::Saturn,
+        Graha::Rahu => node_body(node),
+        Graha::Ketu => return None,
+    })
+}
+
+fn flags_for(source: Source) -> sweph::Flags {
+    let base = sweph::Flags::SIDEREAL;
+    match source {
+        Source::SwissWithFallback => base | sweph::Flags::SWISS,
+        Source::Moshier => base | sweph::Flags::MOSHIER,
+    }
+}
+
+/// Set the process-global sidereal mode from settings. Must be called before
+/// any sidereal calc/houses call.
+fn apply_sidereal_mode(ayanamsa: Ayanamsa) -> Result<()> {
+    sweph::set_sidereal_mode(to_sweph_ayanamsha(ayanamsa)?);
+    Ok(())
+}
+
+fn make_position(graha: Graha, longitude: f64, speed: f64) -> GrahaPosition {
+    let longitude = normalize_degrees(longitude);
+    GrahaPosition {
+        graha,
+        longitude,
+        speed,
+        retrograde: speed < 0.0,
+        rashi: Rashi::from_longitude(longitude),
+        nakshatra: NakshatraPosition::from_longitude(longitude),
+    }
+}
+
+/// Compute one graha, assuming the sidereal mode has already been set.
+fn calc_graha(jd_ut: f64, graha: Graha, node: NodeModel, flags: sweph::Flags) -> Result<GrahaPosition> {
+    match graha_body(graha, node) {
+        Some(body) => {
+            let pos = sweph::calc_with(jd_ut, body, flags)?;
+            Ok(make_position(graha, pos.longitude, pos.speed_longitude))
+        }
+        None => {
+            // Ketu: opposite Rahu. Shares Rahu's speed (they move together).
+            let rahu = sweph::calc_with(jd_ut, node_body(node), flags)?;
+            Ok(make_position(Graha::Ketu, rahu.longitude + 180.0, rahu.speed_longitude))
+        }
+    }
+}
+
+// --- public API --------------------------------------------------------------
+
+/// Compute a single graha's sidereal position at a Julian Day (UT).
+pub fn graha_position(jd_ut: f64, graha: Graha, settings: Settings) -> Result<GrahaPosition> {
+    apply_sidereal_mode(settings.ayanamsa)?;
+    calc_graha(jd_ut, graha, settings.node, flags_for(settings.source))
+}
+
+/// Compute all nine grahas at a Julian Day (UT), in the conventional order
+/// ([`Graha::ALL`]).
+pub fn compute_grahas(jd_ut: f64, settings: Settings) -> Result<Vec<GrahaPosition>> {
+    apply_sidereal_mode(settings.ayanamsa)?;
+    let flags = flags_for(settings.source);
+    Graha::ALL
+        .iter()
+        .map(|&g| calc_graha(jd_ut, g, settings.node, flags))
+        .collect()
+}
+
+/// Compute the ascendant (lagna) for a Julian Day (UT) and geographic position
+/// (degrees; north and east positive).
+///
+/// The ascendant longitude is independent of house system; whole-sign houses
+/// (the jyotish norm) are used internally.
+pub fn lagna(jd_ut: f64, latitude: f64, longitude: f64, settings: Settings) -> Result<Lagna> {
+    apply_sidereal_mode(settings.ayanamsa)?;
+    let houses = sweph::houses_with(
+        jd_ut,
+        latitude,
+        longitude,
+        sweph::HouseSystem::WholeSign,
+        sweph::Flags::SIDEREAL,
+    )?;
+    let asc = normalize_degrees(houses.ascendant);
+    Ok(Lagna {
+        longitude: asc,
+        rashi: Rashi::from_longitude(asc),
+        nakshatra: NakshatraPosition::from_longitude(asc),
+    })
+}
+
+/// The ayanamsa value (tropical minus sidereal longitude, in degrees) at a
+/// Julian Day (UT).
+pub fn ayanamsa_value(jd_ut: f64, ayanamsa: Ayanamsa) -> Result<f64> {
+    Ok(sweph::ayanamsha(jd_ut, to_sweph_ayanamsha(ayanamsa)?)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 2000-01-01 12:00 UT — the J2000 epoch, a convenient fixed reference.
+    fn j2000_ut() -> f64 {
+        julian_day_ut(2000, 1, 1, 12, 0, 0.0)
+    }
+
+    #[test]
+    fn lahiri_ayanamsa_matches_published_value_at_2000() {
+        // Lahiri ayanamsa at the start of 2000 is about 23°51′ ≈ 23.85°.
+        let a = ayanamsa_value(j2000_ut(), Ayanamsa::Lahiri).unwrap();
+        assert!(
+            (23.8..23.9).contains(&a),
+            "Lahiri ayanamsa at J2000 was {a}, expected ~23.85"
+        );
+    }
+
+    #[test]
+    fn sun_is_in_sagittarius_at_2000_01_01() {
+        // On 2000-01-01 the sidereal Sun sits in Dhanu (Sagittarius); it does
+        // not cross into Makara (Capricorn) until Makara Sankranti ~Jan 14.
+        let p = graha_position(j2000_ut(), Graha::Sun, Settings::default()).unwrap();
+        assert_eq!(p.rashi, Rashi::Dhanu);
+        assert_eq!(p.rashi.english_name(), "Sagittarius");
+        assert!((0.0..30.0).contains(&p.degrees_in_rashi()));
+    }
+
+    #[test]
+    fn ketu_is_opposite_rahu() {
+        let s = Settings::default();
+        let rahu = graha_position(j2000_ut(), Graha::Rahu, s).unwrap();
+        let ketu = graha_position(j2000_ut(), Graha::Ketu, s).unwrap();
+        let expected = normalize_degrees(rahu.longitude + 180.0);
+        assert!(
+            (ketu.longitude - expected).abs() < 1e-6,
+            "Ketu {} not opposite Rahu {}",
+            ketu.longitude,
+            rahu.longitude
+        );
+    }
+
+    #[test]
+    fn mean_node_is_retrograde() {
+        // The mean lunar node always regresses, so Rahu (and Ketu) are always
+        // retrograde under the mean-node model.
+        let rahu = graha_position(j2000_ut(), Graha::Rahu, Settings::default()).unwrap();
+        assert!(rahu.retrograde, "mean-node Rahu should be retrograde");
+        assert!(rahu.speed < 0.0);
+    }
+
+    #[test]
+    fn compute_grahas_returns_all_nine_in_order() {
+        let all = compute_grahas(j2000_ut(), Settings::default()).unwrap();
+        assert_eq!(all.len(), 9);
+        for (got, &want) in all.iter().zip(Graha::ALL.iter()) {
+            assert_eq!(got.graha, want);
+            assert!((0.0..360.0).contains(&got.longitude));
+        }
+    }
+
+    #[test]
+    fn unsupported_ayanamsa_is_reported() {
+        let err = ayanamsa_value(j2000_ut(), Ayanamsa::TrueChitraPaksha).unwrap_err();
+        assert_eq!(err, EphemerisError::UnsupportedAyanamsa(Ayanamsa::TrueChitraPaksha));
+    }
+}

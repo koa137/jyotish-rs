@@ -3,5 +3,53 @@
 version = 4
 
 [[package]]
+name = "cc"
+version = "1.2.66"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5d6cac793997bd970000024b2934968efe83b382de4fdcf4fcb46b6ee4ad996"
+dependencies = [
+ "find-msvc-tools",
+ "shlex",
+]
+
+[[package]]
+name = "find-msvc-tools"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582"
+
+[[package]]
 name = "jyotish-core"
 version = "0.1.0"
+
+[[package]]
+name = "jyotish-ephemeris"
+version = "0.1.0"
+dependencies = [
+ "jyotish-core",
+ "sweph",
+]
+
+[[package]]
+name = "shlex"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "sweph"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2cbe3580065633a191cba570e14eb689a49f0eb168c663800b74df72d3b3b7a4"
+dependencies = [
+ "sweph-sys",
+]
+
+[[package]]
+name = "sweph-sys"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ff9a18e8025ebdfac11bebf3eb8d744e634f6d2671f6a98820c641b3985a2de0"
+dependencies = [
+ "cc",
+]

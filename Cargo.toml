@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/jyotish-core"]
+members = ["crates/jyotish-core", "crates/jyotish-ephemeris"]
 
 [workspace.package]
 edition = "2021"
