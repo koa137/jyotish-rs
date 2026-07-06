@@ -1,0 +1,9 @@
+[package]
+name = "jyotish-geo"
+version = "0.1.0"
+description = "Offline city search (name → coordinates + IANA time zone) for jyotish-rs"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]

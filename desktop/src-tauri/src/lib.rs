@@ -131,6 +131,37 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
     })
 }
 
+/// A city search result for the UI's place picker.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CityDto {
+    label: String,
+    name: String,
+    region: String,
+    country: String,
+    latitude: f64,
+    longitude: f64,
+    timezone: String,
+}
+
+/// Search the offline city database. Selecting a result fills the birth-place
+/// coordinates and time zone in the UI.
+#[tauri::command]
+fn search_cities(query: String, limit: Option<usize>) -> Vec<CityDto> {
+    jyotish_geo::search(&query, limit.unwrap_or(8))
+        .into_iter()
+        .map(|c| CityDto {
+            label: c.label(),
+            name: c.name.to_string(),
+            region: c.region.to_string(),
+            country: c.country.to_string(),
+            latitude: c.latitude,
+            longitude: c.longitude,
+            timezone: c.timezone.to_string(),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,13 +204,25 @@ mod tests {
         bad.timezone = "Nowhere/Void".into();
         assert!(cast_chart(bad).unwrap_err().contains("Unknown time zone"));
     }
+
+    #[test]
+    fn search_cities_returns_usable_place() {
+        let hits = search_cities("mumbai".into(), Some(5));
+        assert!(!hits.is_empty());
+        let m = &hits[0];
+        assert_eq!(m.timezone, "Asia/Kolkata");
+        assert!(m.label.contains("Mumbai"));
+        // The returned time zone must be castable by the engine path.
+        let tz: Tz = m.timezone.parse().unwrap();
+        assert!(matches!(Zone::Iana(tz), Zone::Iana(_)));
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![cast_chart])
+        .invoke_handler(tauri::generate_handler![cast_chart, search_cities])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

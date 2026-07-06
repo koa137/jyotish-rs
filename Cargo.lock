@@ -708,6 +708,7 @@ dependencies = [
  "jyotish-chart",
  "jyotish-core",
  "jyotish-ephemeris",
+ "jyotish-geo",
  "serde",
  "serde_json",
  "tauri",
@@ -1872,6 +1873,10 @@ dependencies = [
  "jyotish-core",
  "sweph",
 ]
+
+[[package]]
+name = "jyotish-geo"
+version = "0.1.0"
 
 [[package]]
 name = "keyboard-types"

@@ -24,7 +24,8 @@ jyotish-rs/
 ├── crates/
 │   ├── jyotish-core/       # Domain + calculation engine (no UI, no I/O) — source of truth
 │   ├── jyotish-ephemeris/  # Swiss Ephemeris wrapper — sidereal positions (UT in)
-│   └── jyotish-chart/      # Birth data (local time + tz → UT) and chart assembly
+│   ├── jyotish-chart/      # Birth data (local time + tz → UT) and chart assembly
+│   └── jyotish-geo/        # Offline city search → coordinates + IANA time zone
 └── desktop/                # Tauri v2 + Solid.js desktop app (macOS)
     └── src-tauri/          # Tauri backend crate (exposes cast_chart to the UI)
 ```
@@ -59,6 +60,7 @@ component, plus a details table of grahas, rashis, nakshatras, and padas.
 - [x] Chart assembly from birth data (`jyotish-chart`: grahas + lagna)
 - [ ] Full house cusps + chart angles surfaced through the engine
 - [x] Tauri v2 + Solid.js desktop shell: birth-data form → chart + details table
+- [x] Offline city search: place name → coordinates + IANA time zone
 - [ ] Divisional charts (vargas: D9 Navamsa, D10, …)
 - [ ] Vimshottari dasha
 - [ ] Tauri desktop shell + chart rendering
@@ -72,6 +74,14 @@ Requires a recent stable Rust toolchain.
 cargo test        # run the engine's unit and doc tests
 cargo build       # build the workspace
 ```
+
+## Data attribution
+
+City search uses data from [GeoNames](https://www.geonames.org/)
+(`cities15000`), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The embedded dataset (`crates/jyotish-geo/data/cities.tsv`) is a reduced,
+reformatted extract (city, region, country, coordinates, IANA time zone,
+population) of that source.
 
 ## Licensing note ⚠️
 

@@ -25,4 +25,5 @@ serde_json = "1"
 jyotish-core = { path = "../../crates/jyotish-core" }
 jyotish-ephemeris = { path = "../../crates/jyotish-ephemeris" }
 jyotish-chart = { path = "../../crates/jyotish-chart" }
+jyotish-geo = { path = "../../crates/jyotish-geo" }
 

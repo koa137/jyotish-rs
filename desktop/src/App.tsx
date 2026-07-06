@@ -33,6 +33,16 @@ type ChartResponse = {
   jdUt: number;
 };
 
+type City = {
+  label: string;
+  name: string;
+  region: string;
+  country: string;
+  latitude: number;
+  longitude: number;
+  timezone: string;
+};
+
 /** Format degrees-within-sign as D°MM′SS″. */
 function dms(deg: number): string {
   const x = ((deg % 30) + 30) % 30;
@@ -45,6 +55,7 @@ function dms(deg: number): string {
 
 function App() {
   // Prefilled with a known example (New Delhi) for immediate feedback.
+  const [place, setPlace] = createSignal("New Delhi, Delhi, India");
   const [date, setDate] = createSignal("1990-03-15");
   const [time, setTime] = createSignal("14:30:00");
   const [timezone, setTimezone] = createSignal("Asia/Kolkata");
@@ -52,13 +63,42 @@ function App() {
   const [longitude, setLongitude] = createSignal(77.209);
   const [style, setStyle] = createSignal<"north" | "south">("north");
 
+  const [suggestions, setSuggestions] = createSignal<City[]>([]);
   const [chart, setChart] = createSignal<ChartResponse | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [loading, setLoading] = createSignal(false);
 
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function onPlaceInput(value: string) {
+    setPlace(value);
+    if (searchTimer) clearTimeout(searchTimer);
+    if (value.trim().length < 2) {
+      setSuggestions([]);
+      return;
+    }
+    searchTimer = setTimeout(async () => {
+      try {
+        const results = await invoke<City[]>("search_cities", { query: value, limit: 8 });
+        setSuggestions(results);
+      } catch {
+        setSuggestions([]);
+      }
+    }, 180);
+  }
+
+  function selectCity(c: City) {
+    setPlace(c.label);
+    setLatitude(c.latitude);
+    setLongitude(c.longitude);
+    setTimezone(c.timezone);
+    setSuggestions([]);
+  }
+
   async function cast(e: Event) {
     e.preventDefault();
     setError(null);
+    setSuggestions([]);
     setLoading(true);
     try {
       const [year, month, day] = date().split("-").map(Number);
@@ -93,6 +133,30 @@ function App() {
       </header>
 
       <form class="birth-form" onSubmit={cast}>
+        <label class="place-field">
+          Place
+          <input
+            type="text"
+            value={place()}
+            onInput={(e) => onPlaceInput(e.currentTarget.value)}
+            onBlur={() => setTimeout(() => setSuggestions([]), 150)}
+            placeholder="Search a city…"
+            autocomplete="off"
+          />
+          <Show when={suggestions().length > 0}>
+            <ul class="suggestions">
+              <For each={suggestions()}>
+                {(c) => (
+                  <li onMouseDown={() => selectCity(c)}>
+                    <span>{c.label}</span>
+                    <span class="tz">{c.timezone}</span>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Show>
+        </label>
+
         <label>
           Date
           <input type="date" value={date()} onInput={(e) => setDate(e.currentTarget.value)} />
@@ -103,12 +167,7 @@ function App() {
         </label>
         <label>
           Time zone
-          <input
-            type="text"
-            value={timezone()}
-            onInput={(e) => setTimezone(e.currentTarget.value)}
-            placeholder="Asia/Kolkata"
-          />
+          <input type="text" value={timezone()} onInput={(e) => setTimezone(e.currentTarget.value)} />
         </label>
         <label>
           Latitude
