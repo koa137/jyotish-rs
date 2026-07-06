@@ -1,0 +1,13 @@
+[package]
+name = "jyotish-chart"
+version = "0.1.0"
+description = "Birth-data handling (local time + timezone to UT) and chart assembly for jyotish-rs"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+jyotish-core = { path = "../jyotish-core" }
+jyotish-ephemeris = { path = "../jyotish-ephemeris" }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+chrono-tz = "0.10.4"

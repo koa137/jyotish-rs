@@ -22,8 +22,10 @@ reference charts.
 ```
 jyotish-rs/
 ├── crates/
-│   └── jyotish-core/     # Calculation engine (no UI, no I/O) — the source of truth
-└── src-tauri/            # (planned) Tauri desktop app wrapping the engine
+│   ├── jyotish-core/       # Domain + calculation engine (no UI, no I/O) — source of truth
+│   ├── jyotish-ephemeris/  # Swiss Ephemeris wrapper — sidereal positions (UT in)
+│   └── jyotish-chart/      # Birth data (local time + tz → UT) and chart assembly
+└── src-tauri/              # (planned) Tauri desktop app wrapping the engine
 ```
 
 - **Engine (`jyotish-core`)** — pure Rust: sidereal zodiac math, ayanamsa
@@ -40,8 +42,9 @@ jyotish-rs/
 - [x] Swiss Ephemeris binding + sidereal pipeline (via `sweph`, Moshier fallback)
 - [x] Graha positions (D1 / Rashi): rashi, nakshatra/pada, speed, retrograde
 - [x] Ascendant (lagna) via sidereal whole-sign houses
+- [x] Local-time + timezone → UT birth-data handling (IANA + fixed offset, DST)
+- [x] Chart assembly from birth data (`jyotish-chart`: grahas + lagna)
 - [ ] Full house cusps + chart angles surfaced through the engine
-- [ ] Local-time + timezone → UT birth-data handling
 - [ ] Divisional charts (vargas: D9 Navamsa, D10, …)
 - [ ] Vimshottari dasha
 - [ ] Tauri desktop shell + chart rendering
