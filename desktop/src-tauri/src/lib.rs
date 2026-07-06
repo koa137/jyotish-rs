@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use jyotish_chart::{cast_chart as engine_cast, BirthData, Tz, Zone};
+use jyotish_core::{varga_position, Varga};
 use jyotish_ephemeris::{ayanamsa_value, Settings};
 use serde::{Deserialize, Serialize};
 
@@ -54,8 +55,22 @@ struct LagnaDto {
     pada: u8,
 }
 
-/// The response: `planets` + `ascendant` + `ayanamsa` feed the chart component;
-/// `grahas` + `lagna` feed our own details table.
+/// One divisional chart's wheel data. `planets`/`ascendant` are synthetic
+/// longitudes (sign * 30 + amsa degree) so a whole-sign renderer places bodies
+/// in the divisional signs.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct VargaChartDto {
+    code: String,
+    name: String,
+    divisions: u16,
+    planets: BTreeMap<String, PlanetDto>,
+    ascendant: f64,
+}
+
+/// The response: `planets` + `ascendant` + `ayanamsa` feed the D1 chart;
+/// `grahas` + `lagna` feed the details table; `vargas` holds all sixteen
+/// divisional charts (Shodasavarga) for instant switching in the UI.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ChartResponse {
@@ -64,6 +79,7 @@ struct ChartResponse {
     ayanamsa: f64,
     grahas: Vec<GrahaRow>,
     lagna: LagnaDto,
+    vargas: Vec<VargaChartDto>,
     jd_ut: f64,
 }
 
@@ -121,12 +137,41 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
         pada: chart.lagna.nakshatra.pada,
     };
 
+    // Compute all sixteen divisional charts from the D1 longitudes.
+    let vargas = Varga::SHODASAVARGA
+        .iter()
+        .map(|&v| {
+            let planets = chart
+                .grahas
+                .iter()
+                .map(|p| {
+                    let vp = varga_position(p.longitude, v);
+                    (
+                        p.graha.to_string(),
+                        PlanetDto {
+                            position: vp.longitude(),
+                            is_retrograde: p.retrograde,
+                        },
+                    )
+                })
+                .collect();
+            VargaChartDto {
+                code: v.code().to_string(),
+                name: v.name().to_string(),
+                divisions: v.divisions(),
+                planets,
+                ascendant: varga_position(chart.lagna.longitude, v).longitude(),
+            }
+        })
+        .collect();
+
     Ok(ChartResponse {
         planets,
         ascendant: chart.lagna.longitude,
         ayanamsa,
         grahas,
         lagna,
+        vargas,
         jd_ut: chart.jd_ut,
     })
 }
@@ -196,6 +241,15 @@ mod tests {
         // The chart's `ascendant` equals the lagna longitude.
         assert!((r.ascendant - r.lagna.longitude).abs() < 1e-9);
         assert!(r.ayanamsa > 23.0 && r.ayanamsa < 24.5);
+
+        // All sixteen divisional charts are present, D1 first and identical to
+        // the top-level (rasi) placement.
+        assert_eq!(r.vargas.len(), 16);
+        assert_eq!(r.vargas[0].code, "D1");
+        assert_eq!(r.vargas[0].planets["Sun"].position, r.planets["Sun"].position);
+        let d9 = r.vargas.iter().find(|v| v.code == "D9").unwrap();
+        assert_eq!(d9.divisions, 9);
+        assert_eq!(d9.planets.len(), 9);
     }
 
     #[test]

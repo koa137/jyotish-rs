@@ -19,9 +19,11 @@ pub mod ayanamsa;
 pub mod graha;
 pub mod nakshatra;
 pub mod rashi;
+pub mod varga;
 
 pub use angle::normalize_degrees;
 pub use ayanamsa::Ayanamsa;
 pub use graha::Graha;
 pub use nakshatra::{Nakshatra, NakshatraPosition};
 pub use rashi::Rashi;
+pub use varga::{varga_position, Varga, VargaPosition};

@@ -24,12 +24,21 @@ type LagnaDto = {
   pada: number;
 };
 
+type VargaChart = {
+  code: string;
+  name: string;
+  divisions: number;
+  planets: Record<string, PlanetDto>;
+  ascendant: number;
+};
+
 type ChartResponse = {
   planets: Record<string, PlanetDto>;
   ascendant: number;
   ayanamsa: number;
   grahas: GrahaRow[];
   lagna: LagnaDto;
+  vargas: VargaChart[];
   jdUt: number;
 };
 
@@ -62,6 +71,7 @@ function App() {
   const [latitude, setLatitude] = createSignal(28.6139);
   const [longitude, setLongitude] = createSignal(77.209);
   const [style, setStyle] = createSignal<"north" | "south">("north");
+  const [varga, setVarga] = createSignal("D1");
 
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
   const [chart, setChart] = createSignal<ChartResponse | null>(null);
@@ -204,12 +214,26 @@ function App() {
       </Show>
 
       <Show when={chart()}>
-        {(c) => (
+        {(c) => {
+          const selectedVarga = () =>
+            c().vargas.find((v) => v.code === varga()) ?? c().vargas[0];
+          return (
           <section class="results">
             <div class="chart-pane">
+              <div class="chart-head">
+                <select value={varga()} onChange={(e) => setVarga(e.currentTarget.value)}>
+                  <For each={c().vargas}>
+                    {(v) => (
+                      <option value={v.code}>
+                        {v.code} · {v.name}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </div>
               <VedicChart
-                planets={c().planets as unknown as VedicChartProps["planets"]}
-                ascendant={c().ascendant}
+                planets={selectedVarga().planets as unknown as VedicChartProps["planets"]}
+                ascendant={selectedVarga().ascendant}
                 ayanamsa={c().ayanamsa}
                 style={style()}
                 planetDisplayMode="names"
@@ -252,7 +276,8 @@ function App() {
               </table>
             </div>
           </section>
-        )}
+          );
+        }}
       </Show>
     </main>
   );

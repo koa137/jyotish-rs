@@ -169,6 +169,21 @@ body {
   padding: 1rem;
 }
 
+.chart-head {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 0.75rem;
+}
+
+.chart-head select {
+  font-size: 0.85rem;
+  padding: 0.35rem 0.6rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
 .table-pane {
   flex: 1;
   min-width: 320px;

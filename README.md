@@ -61,7 +61,8 @@ component, plus a details table of grahas, rashis, nakshatras, and padas.
 - [ ] Full house cusps + chart angles surfaced through the engine
 - [x] Tauri v2 + Solid.js desktop shell: birth-data form → chart + details table
 - [x] Offline city search: place name → coordinates + IANA time zone
-- [ ] Divisional charts (vargas: D9 Navamsa, D10, …)
+- [x] Divisional charts — full Shodasavarga (D1–D60), verified against VAIA
+- [ ] Vimshottari dasha
 - [ ] Vimshottari dasha
 - [ ] Tauri desktop shell + chart rendering
 - [ ] Verification suite against published reference charts
