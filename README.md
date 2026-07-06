@@ -37,9 +37,11 @@ jyotish-rs/
 ## Roadmap
 
 - [x] Workspace + core domain primitives (grahas, rashis, nakshatras, ayanamsa)
-- [ ] Swiss Ephemeris FFI binding + tropical→sidereal pipeline
-- [ ] Birth-chart (D1 / Rashi) computation with Lahiri ayanamsa
-- [ ] House systems and ascendant (lagna)
+- [x] Swiss Ephemeris binding + sidereal pipeline (via `sweph`, Moshier fallback)
+- [x] Graha positions (D1 / Rashi): rashi, nakshatra/pada, speed, retrograde
+- [x] Ascendant (lagna) via sidereal whole-sign houses
+- [ ] Full house cusps + chart angles surfaced through the engine
+- [ ] Local-time + timezone → UT birth-data handling
 - [ ] Divisional charts (vargas: D9 Navamsa, D10, …)
 - [ ] Vimshottari dasha
 - [ ] Tauri desktop shell + chart rendering
