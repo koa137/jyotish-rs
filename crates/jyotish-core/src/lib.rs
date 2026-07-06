@@ -1,0 +1,27 @@
+//! # jyotish-core
+//!
+//! Core calculation engine for Vedic (jyotish) astrology.
+//!
+//! This crate is intentionally free of any UI or I/O concerns so that the
+//! astronomical and astrological logic can be verified in isolation against
+//! known reference charts. Higher layers (e.g. the Tauri desktop app) depend
+//! on this crate for all computation.
+//!
+//! ## Status
+//!
+//! Early scaffolding. The domain primitives below (grahas, rashis,
+//! nakshatras, ayanamsa) are in place and tested. Ephemeris integration
+//! (Swiss Ephemeris) and derived calculations (vargas, dashas, ashtakavarga)
+//! are planned — see the repository roadmap.
+
+pub mod angle;
+pub mod ayanamsa;
+pub mod graha;
+pub mod nakshatra;
+pub mod rashi;
+
+pub use angle::normalize_degrees;
+pub use ayanamsa::Ayanamsa;
+pub use graha::Graha;
+pub use nakshatra::{Nakshatra, NakshatraPosition};
+pub use rashi::Rashi;

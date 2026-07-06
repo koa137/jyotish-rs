@@ -1,0 +1,65 @@
+# jyotish-rs
+
+A modern, native Vedic astrology (jyotish) application written in Rust.
+
+Existing jyotish software (Jagannatha Hora, Parashara's Light, and others) is
+capable but aging and closed-source. **jyotish-rs** aims to provide an
+accurate, fast, open, and cross-platform alternative — starting with a native
+macOS desktop app — built on a rigorously tested calculation engine.
+
+## Status
+
+🚧 **Early scaffolding.** The core domain model (grahas, rashis, nakshatras,
+ayanamsa) is in place and unit-tested. Ephemeris integration and the desktop
+UI are the next milestones.
+
+## Architecture
+
+The project is a Cargo workspace. Computation is deliberately separated from
+presentation so the astrology can be verified in isolation against known
+reference charts.
+
+```
+jyotish-rs/
+├── crates/
+│   └── jyotish-core/     # Calculation engine (no UI, no I/O) — the source of truth
+└── src-tauri/            # (planned) Tauri desktop app wrapping the engine
+```
+
+- **Engine (`jyotish-core`)** — pure Rust: sidereal zodiac math, ayanamsa
+  handling, nakshatras/padas, and (planned) planetary positions, divisional
+  charts (vargas), dashas, and ashtakavarga.
+- **Ephemeris** — planetary positions will come from the
+  [Swiss Ephemeris](https://www.astro.com/swisseph/) via FFI.
+- **Desktop app** — [Tauri](https://tauri.app/) (Rust backend + web UI) for a
+  small, native macOS binary.
+
+## Roadmap
+
+- [x] Workspace + core domain primitives (grahas, rashis, nakshatras, ayanamsa)
+- [ ] Swiss Ephemeris FFI binding + tropical→sidereal pipeline
+- [ ] Birth-chart (D1 / Rashi) computation with Lahiri ayanamsa
+- [ ] House systems and ascendant (lagna)
+- [ ] Divisional charts (vargas: D9 Navamsa, D10, …)
+- [ ] Vimshottari dasha
+- [ ] Tauri desktop shell + chart rendering
+- [ ] Verification suite against published reference charts
+
+## Building
+
+Requires a recent stable Rust toolchain.
+
+```sh
+cargo test        # run the engine's unit and doc tests
+cargo build       # build the workspace
+```
+
+## Licensing note ⚠️
+
+This project is licensed under **AGPL-3.0-only**. That choice is deliberate:
+the Swiss Ephemeris is offered under a dual license — **AGPL** for open-source
+use, or a **paid commercial license**. Linking it under the free option
+requires the combined work to be AGPL. If a commercial Swiss Ephemeris license
+is obtained later, this project's license can be revisited.
+
+See [LICENSE](./LICENSE).

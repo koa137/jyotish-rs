@@ -1,0 +1,31 @@
+# Rust
+/target
+**/*.rs.bk
+*.pdb
+
+# Tauri (added when the desktop app is scaffolded)
+/src-tauri/target
+/src-tauri/gen
+
+# Node / frontend
+node_modules
+dist
+dist-ssr
+.vite
+
+# Swiss Ephemeris data files (large binary ephemeris; distributed separately)
+/ephe
+*.se1
+
+# Environment / secrets
+.env
+.env.local
+
+# macOS
+.DS_Store
+
+# Editors
+.idea
+.vscode/*
+!.vscode/extensions.json
+*.swp
