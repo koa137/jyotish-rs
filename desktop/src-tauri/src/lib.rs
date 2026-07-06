@@ -6,6 +6,8 @@ use jyotish_chart::{cast_chart as engine_cast, BirthData, Tz, Zone};
 use jyotish_core::{varga_position, vimshottari, Graha, NakshatraPosition, Varga};
 use jyotish_ephemeris::{ayanamsa_value, Settings};
 use serde::{Deserialize, Serialize};
+use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+use tauri::Emitter;
 
 /// Birth data sent from the UI. Local wall-clock components plus an IANA time
 /// zone name (e.g. `"Asia/Kolkata"`) and place.
@@ -373,6 +375,68 @@ mod tests {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .menu(|handle| {
+            // Config lives in the native menu bar, keeping the canvas for outputs.
+            let app_menu = SubmenuBuilder::new(handle, "jyotish-rs")
+                .about(None)
+                .separator()
+                .hide()
+                .hide_others()
+                .show_all()
+                .separator()
+                .quit()
+                .build()?;
+
+            let new_chart = MenuItemBuilder::with_id("new_chart", "New Chart…")
+                .accelerator("CmdOrCtrl+N")
+                .build(handle)?;
+            let file_menu = SubmenuBuilder::new(handle, "File")
+                .item(&new_chart)
+                .separator()
+                .close_window()
+                .build()?;
+
+            let edit_menu = SubmenuBuilder::new(handle, "Edit")
+                .undo()
+                .redo()
+                .separator()
+                .cut()
+                .copy()
+                .paste()
+                .select_all()
+                .build()?;
+
+            // View → Chart Style → North / South (emitted to the frontend).
+            let style_north = MenuItemBuilder::with_id("style_north", "North Indian").build(handle)?;
+            let style_south = MenuItemBuilder::with_id("style_south", "South Indian").build(handle)?;
+            let style_menu = SubmenuBuilder::new(handle, "Chart Style")
+                .item(&style_north)
+                .item(&style_south)
+                .build()?;
+            let view_menu = SubmenuBuilder::new(handle, "View").item(&style_menu).build()?;
+
+            let window_menu = SubmenuBuilder::new(handle, "Window")
+                .minimize()
+                .separator()
+                .fullscreen()
+                .build()?;
+
+            MenuBuilder::new(handle)
+                .items(&[&app_menu, &file_menu, &edit_menu, &view_menu, &window_menu])
+                .build()
+        })
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "new_chart" => {
+                let _ = app.emit("menu-new-chart", ());
+            }
+            "style_north" => {
+                let _ = app.emit("menu-style", "north");
+            }
+            "style_south" => {
+                let _ = app.emit("menu-style", "south");
+            }
+            _ => {}
+        })
         .invoke_handler(tauri::generate_handler![cast_chart, search_cities])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
