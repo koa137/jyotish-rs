@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use jyotish_chart::{cast_chart as engine_cast, BirthData, Tz, Zone};
 use jyotish_core::{varga_position, Graha, NakshatraPosition, Varga};
-use jyotish_ephemeris::{ayanamsa_value, vimshottari_dasha, Settings};
+use jyotish_ephemeris::{ayanamsa_value, dasha_mahadashas, dasha_subdivide, Settings};
 use serde::{Deserialize, Serialize};
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::Emitter;
@@ -95,24 +95,29 @@ struct VargaChartDto {
     lagna: VargaLagnaDto,
 }
 
-/// A dasha period. Boundaries are Julian Days (UT); the UI converts them to
-/// calendar dates.
+/// A dasha period at any level. Boundaries are Julian Days (UT); the UI
+/// converts them to calendar dates. `spanStart`/`spanEnd` are opaque handles
+/// (cumulative dasha-years) the UI passes back to `expand_dasha` to drill in.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct DashaPeriodDto {
+struct DashaSpanDto {
     lord: String,
+    span_start: f64,
+    span_end: f64,
     start_jd: f64,
     end_jd: f64,
 }
 
-/// A Vimshottari mahadasha with its antardashas.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct MahaDashaDto {
-    lord: String,
-    start_jd: f64,
-    end_jd: f64,
-    antardashas: Vec<DashaPeriodDto>,
+impl From<jyotish_ephemeris::DashaSpan> for DashaSpanDto {
+    fn from(s: jyotish_ephemeris::DashaSpan) -> Self {
+        DashaSpanDto {
+            lord: s.lord.to_string(),
+            span_start: s.span_start,
+            span_end: s.span_end,
+            start_jd: s.start_jd,
+            end_jd: s.end_jd,
+        }
+    }
 }
 
 /// The response: `planets` + `ascendant` + `ayanamsa` feed the D1 chart;
@@ -127,7 +132,9 @@ struct ChartResponse {
     grahas: Vec<GrahaRow>,
     lagna: LagnaDto,
     vargas: Vec<VargaChartDto>,
-    dashas: Vec<MahaDashaDto>,
+    /// The nine mahadashas (top level); deeper levels are fetched lazily via
+    /// `expand_dasha`.
+    dashas: Vec<DashaSpanDto>,
     jd_ut: f64,
 }
 
@@ -238,23 +245,10 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
         .find(|p| p.graha == Graha::Moon)
         .map(|p| p.longitude)
         .expect("chart always contains the Moon");
-    let dashas = vimshottari_dasha(chart.jd_ut, moon_longitude, Settings::default())
+    let dashas = dasha_mahadashas(chart.jd_ut, moon_longitude, Settings::default())
         .map_err(|e| e.to_string())?
         .into_iter()
-        .map(|md| MahaDashaDto {
-            lord: md.lord.to_string(),
-            start_jd: md.start_jd,
-            end_jd: md.end_jd,
-            antardashas: md
-                .antardashas
-                .into_iter()
-                .map(|ad| DashaPeriodDto {
-                    lord: ad.lord.to_string(),
-                    start_jd: ad.start_jd,
-                    end_jd: ad.end_jd,
-                })
-                .collect(),
-        })
+        .map(DashaSpanDto::from)
         .collect();
 
     Ok(ChartResponse {
@@ -267,6 +261,53 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
         dashas,
         jd_ut: chart.jd_ut,
     })
+}
+
+/// Resolve birth input to `(jd_ut, sidereal Moon longitude)` — the context the
+/// dasha drill-down needs.
+fn birth_jd_and_moon(birth: &BirthInput) -> Result<(f64, f64), String> {
+    let tz: Tz = birth
+        .timezone
+        .parse()
+        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
+    let bd = BirthData {
+        year: birth.year,
+        month: birth.month,
+        day: birth.day,
+        hour: birth.hour,
+        minute: birth.minute,
+        second: birth.second,
+        zone: Zone::Iana(tz),
+        latitude: birth.latitude,
+        longitude: birth.longitude,
+    };
+    let jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
+    let moon = jyotish_ephemeris::graha_position(jd, Graha::Moon, Settings::default())
+        .map_err(|e| e.to_string())?
+        .longitude;
+    Ok((jd, moon))
+}
+
+/// Look up a graha by its English display name.
+fn graha_from_name(name: &str) -> Option<Graha> {
+    Graha::ALL.iter().copied().find(|g| g.to_string() == name)
+}
+
+/// Expand a dasha period into its nine sub-periods (one level deeper), for lazy
+/// drill-down in the UI — antardasha, pratyantardasha, and beyond. `span_start`
+/// / `span_end` / `lord` come from the [`DashaSpanDto`] being expanded.
+#[tauri::command]
+fn expand_dasha(
+    birth: BirthInput,
+    span_start: f64,
+    span_end: f64,
+    lord: String,
+) -> Result<Vec<DashaSpanDto>, String> {
+    let (jd, moon) = birth_jd_and_moon(&birth)?;
+    let lord = graha_from_name(&lord).ok_or_else(|| format!("Unknown graha: {lord}"))?;
+    let subs = dasha_subdivide(jd, moon, Settings::default(), span_start, span_end, lord)
+        .map_err(|e| e.to_string())?;
+    Ok(subs.into_iter().map(DashaSpanDto::from).collect())
 }
 
 /// A city search result for the UI's place picker.
@@ -344,13 +385,28 @@ mod tests {
         assert_eq!(d9.divisions, 9);
         assert_eq!(d9.planets.len(), 9);
 
-        // Vimshottari: nine mahadashas, each with nine antardashas, spanning
-        // roughly 120 years (actual solar motion, matching Jagannatha Hora, so
-        // not an exact 365.25-day multiple).
+        // Vimshottari: nine mahadashas spanning ~120 years (actual solar motion,
+        // so not an exact 365.25-day multiple).
         assert_eq!(r.dashas.len(), 9);
-        assert!(r.dashas.iter().all(|m| m.antardashas.len() == 9));
         let span = r.dashas.last().unwrap().end_jd - r.dashas[0].start_jd;
         assert!((120.0 * 365.0..120.0 * 365.5).contains(&span), "span {span}");
+    }
+
+    #[test]
+    fn expand_dasha_drills_down() {
+        let r = cast_chart(delhi_1990()).unwrap();
+        let md = &r.dashas[0];
+        // One level down: nine antardashas that tile the mahadasha exactly and
+        // begin with the mahadasha lord.
+        let ad = expand_dasha(delhi_1990(), md.span_start, md.span_end, md.lord.clone()).unwrap();
+        assert_eq!(ad.len(), 9);
+        assert_eq!(ad[0].lord, md.lord);
+        assert!((ad[0].start_jd - md.start_jd).abs() < 1e-3);
+        assert!((ad[8].end_jd - md.end_jd).abs() < 1e-3);
+        // Two levels down: pratyantardashas of the first antardasha.
+        let pd = expand_dasha(delhi_1990(), ad[0].span_start, ad[0].span_end, ad[0].lord.clone()).unwrap();
+        assert_eq!(pd.len(), 9);
+        assert!((pd[8].end_jd - ad[0].end_jd).abs() < 1e-3);
     }
 
     #[test]
@@ -439,7 +495,7 @@ pub fn run() {
             }
             _ => {}
         })
-        .invoke_handler(tauri::generate_handler![cast_chart, search_cities])
+        .invoke_handler(tauri::generate_handler![cast_chart, search_cities, expand_dasha])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

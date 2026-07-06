@@ -62,7 +62,8 @@ component, plus a details table of grahas, rashis, nakshatras, and padas.
 - [x] Tauri v2 + Solid.js desktop shell: birth-data form → chart + details table
 - [x] Offline city search: place name → coordinates + IANA time zone
 - [x] Divisional charts — full Shodasavarga (D1–D60), verified against VAIA
-- [x] Vimshottari dasha (mahadasha + antardasha), verified against VAIA
+- [x] Vimshottari dasha with unlimited drill-down (Maha → Antar → … → Deha),
+      actual-solar-motion method matching Jagannatha Hora
 - [ ] Vimshottari dasha
 - [ ] Tauri desktop shell + chart rendering
 - [ ] Verification suite against published reference charts

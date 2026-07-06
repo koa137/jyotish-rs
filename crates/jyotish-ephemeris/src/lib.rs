@@ -32,7 +32,7 @@ pub use error::EphemerisError;
 pub use time::julian_day_ut;
 
 // Re-export the dasha types so callers get the whole chart pipeline from here.
-pub use jyotish_core::{vimshottari_true, DashaPeriod, MahaDasha};
+pub use jyotish_core::{DashaSpan, TrueDasha};
 
 use jyotish_core::{normalize_degrees, Ayanamsa, Graha, NakshatraPosition, Rashi};
 
@@ -245,25 +245,46 @@ pub fn ayanamsa_value(jd_ut: f64, ayanamsa: Ayanamsa) -> Result<f64> {
     Ok(sweph::ayanamsha(jd_ut, to_sweph_ayanamsha(ayanamsa)?)?)
 }
 
-/// The Vimshottari dasha timeline for a birth, using the Sun's **actual**
-/// sidereal motion for period lengths (the Jagannatha Hora default). Boundaries
-/// are Julian Days (UT).
+/// Build a [`TrueDasha`] context for a birth: the Sun's **actual** sidereal
+/// motion drives period lengths (the Jagannatha Hora default). Validates the
+/// ayanamsa up front so the Sun closure cannot fail during root-finding.
 ///
-/// `moon_longitude` is the natal sidereal Moon longitude (as returned by
-/// [`graha_position`]); the Sun is computed internally at the same settings.
-pub fn vimshottari_dasha(
+/// `moon_longitude` is the natal sidereal Moon longitude (from
+/// [`graha_position`]); the Sun is computed internally at the same `settings`.
+fn true_dasha(
     jd_ut: f64,
     moon_longitude: f64,
     settings: Settings,
-) -> Result<Vec<MahaDasha>> {
-    // Validate the ayanamsa up front so the Sun closure can't fail mid-search.
+) -> Result<TrueDasha<impl Fn(f64) -> f64>> {
     let _ = graha_position(jd_ut, Graha::Sun, settings)?;
-    let sun_at = |jd: f64| {
+    let sun_at = move |jd: f64| {
         graha_position(jd, Graha::Sun, settings)
             .expect("sun position (settings validated above)")
             .longitude
     };
-    Ok(vimshottari_true(moon_longitude, jd_ut, sun_at))
+    Ok(TrueDasha::new(moon_longitude, jd_ut, sun_at))
+}
+
+/// The nine Vimshottari mahadashas for a birth (actual solar motion).
+pub fn dasha_mahadashas(
+    jd_ut: f64,
+    moon_longitude: f64,
+    settings: Settings,
+) -> Result<Vec<DashaSpan>> {
+    Ok(true_dasha(jd_ut, moon_longitude, settings)?.mahadashas())
+}
+
+/// The nine sub-periods of the dasha period `[span_start, span_end]` ruled by
+/// `lord` — for lazy drill-down (antardasha, pratyantardasha, and deeper).
+pub fn dasha_subdivide(
+    jd_ut: f64,
+    moon_longitude: f64,
+    settings: Settings,
+    span_start: f64,
+    span_end: f64,
+    lord: Graha,
+) -> Result<Vec<DashaSpan>> {
+    Ok(true_dasha(jd_ut, moon_longitude, settings)?.subdivide(span_start, span_end, lord))
 }
 
 #[cfg(test)]
@@ -297,10 +318,13 @@ mod tests {
     #[test]
     fn true_dasha_matches_jhora_transition() {
         let jd = julian_day_ut(2000, 9, 10, 14, 25, 30.0);
-        let moon = graha_position(jd, Graha::Moon, Settings::default()).unwrap().longitude;
-        let md = vimshottari_dasha(jd, moon, Settings::default()).unwrap();
+        let s = Settings::default();
+        let moon = graha_position(jd, Graha::Moon, s).unwrap().longitude;
+        let md = dasha_mahadashas(jd, moon, s).unwrap();
         let rahu = md.iter().find(|m| m.lord == Graha::Rahu).unwrap();
-        let sun_ad = rahu.antardashas.iter().find(|a| a.lord == Graha::Sun).unwrap();
+        // Drill into Rahu's antardashas and find the Sun sub-period.
+        let ad = dasha_subdivide(jd, moon, s, rahu.span_start, rahu.span_end, rahu.lord).unwrap();
+        let sun_ad = ad.iter().find(|a| a.lord == Graha::Sun).unwrap();
         let (y, m, d) = jd_ymd(sun_ad.start_jd);
         assert_eq!((y, m), (2026, 4), "got {y}-{m}-{d}");
         assert!((24..=26).contains(&d), "Rahu/Sun start day was {d}, expected ~25");

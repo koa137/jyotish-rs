@@ -33,19 +33,31 @@ type VargaChart = {
   lagna: VargaLagna;
 };
 
-type DashaPeriod = { lord: string; startJd: number; endJd: number };
-
-type MahaDasha = {
+type DashaSpan = {
   lord: string;
+  spanStart: number;
+  spanEnd: number;
   startJd: number;
   endJd: number;
-  antardashas: DashaPeriod[];
+};
+
+/** The birth payload sent to the backend (also reused for dasha drill-down). */
+type BirthPayload = {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+  timezone: string;
+  latitude: number;
+  longitude: number;
 };
 
 type ChartResponse = {
   ayanamsa: number;
   vargas: VargaChart[];
-  dashas: MahaDasha[];
+  dashas: DashaSpan[];
   jdUt: number;
 };
 
@@ -90,6 +102,70 @@ function dms(deg: number): string {
   return `${d}°${String(m).padStart(2, "0")}′${String(s).padStart(2, "0")}″`;
 }
 
+/** Vimshottari level names, deepest last. A node at level `i` can be drilled
+ * into while `i < DASHA_LEVELS.length - 1`. */
+const DASHA_LEVELS = ["Maha", "Antar", "Pratyantar", "Sookshma", "Prana", "Deha"];
+
+/** A recursive dasha row that lazily fetches its sub-periods on expand. */
+function DashaNode(props: { node: DashaSpan; level: number; birth: BirthPayload; autoOpen?: boolean }) {
+  const [open, setOpen] = createSignal(props.autoOpen ?? false);
+  const [children, setChildren] = createSignal<DashaSpan[] | null>(null);
+  const canExpand = () => props.level < DASHA_LEVELS.length - 1;
+
+  async function fetchChildren() {
+    if (children() !== null) return;
+    const kids = await invoke<DashaSpan[]>("expand_dasha", {
+      birth: props.birth,
+      spanStart: props.node.spanStart,
+      spanEnd: props.node.spanEnd,
+      lord: props.node.lord,
+    });
+    setChildren(kids);
+  }
+
+  async function toggle() {
+    if (!canExpand()) return;
+    if (!open()) await fetchChildren();
+    setOpen(!open());
+  }
+
+  // Auto-open the running path one level deep on mount.
+  onMount(() => {
+    if (open() && canExpand()) fetchChildren();
+  });
+
+  return (
+    <li>
+      <button
+        class="dasha-row"
+        classList={{ running: isActive(props.node.startJd, props.node.endJd) }}
+        style={{ "padding-left": `${0.4 + props.level * 0.85}rem` }}
+        onClick={toggle}
+      >
+        <span class="caret">{canExpand() ? (open() ? "▾" : "▸") : "·"}</span>
+        <span class="lord">{props.node.lord}</span>
+        <span class="span">
+          {fmtDate(props.node.startJd)} – {fmtDate(props.node.endJd)}
+        </span>
+      </button>
+      <Show when={open() && children()}>
+        <ul class="dasha-children">
+          <For each={children()!}>
+            {(child) => (
+              <DashaNode
+                node={child}
+                level={props.level + 1}
+                birth={props.birth}
+                autoOpen={props.autoOpen && isActive(child.startJd, child.endJd)}
+              />
+            )}
+          </For>
+        </ul>
+      </Show>
+    </li>
+  );
+}
+
 function App() {
   // Birth data.
   const [place, setPlace] = createSignal("New Delhi, Delhi, India");
@@ -103,7 +179,9 @@ function App() {
   const [style, setStyle] = createSignal<Style>("north");
   const [panelVargas, setPanelVargas] = createSignal<string[]>(["D1", "D9", "D10"]);
   const [infoVarga, setInfoVarga] = createSignal("D1");
-  const [selectedMaha, setSelectedMaha] = createSignal(0);
+  // The exact birth payload used for the current chart — reused for dasha
+  // drill-down so sub-periods are computed against the same moment.
+  const [castBirth, setCastBirth] = createSignal<BirthPayload | null>(null);
 
   const [sheetOpen, setSheetOpen] = createSignal(false);
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
@@ -150,22 +228,20 @@ function App() {
     try {
       const [year, month, day] = date().split("-").map(Number);
       const [hour, minute, second = 0] = time().split(":").map(Number);
-      const result = await invoke<ChartResponse>("cast_chart", {
-        birth: {
-          year,
-          month,
-          day,
-          hour,
-          minute,
-          second,
-          timezone: timezone(),
-          latitude: latitude(),
-          longitude: longitude(),
-        },
-      });
+      const birth: BirthPayload = {
+        year,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+        timezone: timezone(),
+        latitude: latitude(),
+        longitude: longitude(),
+      };
+      const result = await invoke<ChartResponse>("cast_chart", { birth });
       setChart(result);
-      const activeIndex = result.dashas.findIndex((m) => isActive(m.startJd, m.endJd));
-      setSelectedMaha(activeIndex >= 0 ? activeIndex : 0);
+      setCastBirth(birth);
       setSheetOpen(false);
     } catch (err) {
       setError(String(err));
@@ -292,43 +368,25 @@ function App() {
                 </Show>
               </section>
 
-              {/* Vimshottari panel. */}
+              {/* Vimshottari panel — drill down Maha → Antar → … → Deha. */}
               <section class="vimshottari-panel">
-                <h3>Vimshottari</h3>
-                <ul class="maha-list">
-                  <For each={c().dashas}>
-                    {(m, i) => (
-                      <li>
-                        <button
-                          classList={{
-                            on: selectedMaha() === i(),
-                            running: isActive(m.startJd, m.endJd),
-                          }}
-                          onClick={() => setSelectedMaha(selectedMaha() === i() ? -1 : i())}
-                        >
-                          <span class="lord">{m.lord}</span>
-                          <span class="span">
-                            {fmtDate(m.startJd)} – {fmtDate(m.endJd)}
-                          </span>
-                        </button>
-                        <Show when={selectedMaha() === i()}>
-                          <ul class="antar-list">
-                            <For each={m.antardashas}>
-                              {(ad) => (
-                                <li classList={{ running: isActive(ad.startJd, ad.endJd) }}>
-                                  <span class="lord">
-                                    {m.lord}–{ad.lord}
-                                  </span>
-                                  <span class="span">{fmtDate(ad.startJd)}</span>
-                                </li>
-                              )}
-                            </For>
-                          </ul>
-                        </Show>
-                      </li>
-                    )}
-                  </For>
-                </ul>
+                <h3>Vimshottari <span class="hint">click to drill down</span></h3>
+                <Show when={castBirth()}>
+                  {(birth) => (
+                    <ul class="dasha-tree">
+                      <For each={c().dashas}>
+                        {(m) => (
+                          <DashaNode
+                            node={m}
+                            level={0}
+                            birth={birth()}
+                            autoOpen={isActive(m.startJd, m.endJd)}
+                          />
+                        )}
+                      </For>
+                    </ul>
+                  )}
+                </Show>
               </section>
             </div>
           </div>

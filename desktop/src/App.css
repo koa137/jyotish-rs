@@ -220,11 +220,12 @@ td.retro {
   text-align: center;
 }
 
-/* ---------- Vimshottari ---------- */
+/* ---------- Vimshottari (drill-down tree) ---------- */
 
 .vimshottari-panel {
-  flex: 0 0 300px;
-  max-height: 520px;
+  flex: 1 1 340px;
+  min-width: 320px;
+  max-height: 620px;
   overflow-y: auto;
   background: var(--panel);
   border: 1px solid var(--border);
@@ -236,86 +237,79 @@ td.retro {
 .vimshottari-panel h3 {
   margin: 0 0 0.75rem;
   font-size: 0.95rem;
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
 }
 
-.maha-list,
-.antar-list {
+.vimshottari-panel .hint {
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: var(--faint);
+}
+
+.dasha-tree,
+.dasha-children {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.maha-list > li > button {
+.dasha-row {
   display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
+  align-items: baseline;
+  gap: 0.5rem;
   width: 100%;
-  padding: 0.4rem 0.55rem;
+  padding: 0.32rem 0.5rem;
   text-align: left;
   background: transparent;
   border: none;
-  border-radius: 7px;
+  border-radius: 6px;
   cursor: pointer;
   color: var(--text);
+  font-family: inherit;
 }
 
-.maha-list > li > button:hover {
+.dasha-row:hover {
   background: var(--panel-2);
 }
 
-.maha-list > li > button.on {
-  background: var(--panel-2);
+.dasha-row .caret {
+  color: var(--faint);
+  font-size: 0.7rem;
+  width: 0.8rem;
+  flex-shrink: 0;
 }
 
-.maha-list .lord {
+.dasha-row .lord {
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
+  min-width: 4.5rem;
 }
 
-.maha-list button.running .lord {
-  color: var(--accent);
-}
-
-.maha-list button.running .lord::after {
-  content: "● now";
-  margin-left: 0.45rem;
-  font-size: 0.62rem;
-  font-weight: 700;
-  color: var(--accent);
-}
-
-.maha-list .span {
+.dasha-row .span {
+  flex: 1;
   color: var(--muted);
   font-size: 0.76rem;
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
 }
 
-.antar-list {
-  margin: 0.2rem 0 0.5rem 0.8rem;
-  padding-left: 0.6rem;
-  border-left: 1px solid var(--border);
-}
-
-.antar-list li {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.6rem;
-  padding: 0.25rem 0.4rem;
-  font-size: 0.8rem;
-  border-radius: 5px;
-}
-
-.antar-list li.running {
+.dasha-row.running {
   background: var(--accent-soft);
 }
 
-.antar-list .lord {
-  font-weight: 500;
+.dasha-row.running .lord {
+  color: var(--accent);
 }
 
-.antar-list .span {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+.dasha-row.running .lord::after {
+  content: "● now";
+  margin-left: 0.4rem;
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: var(--accent);
 }
 
 /* ---------- Birth-data sheet ---------- */

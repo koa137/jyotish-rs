@@ -176,65 +176,97 @@ fn solar_time<F: Fn(f64) -> f64>(target_mod: f64, guess: f64, sun_at: &F) -> f64
     jd
 }
 
-/// Compute Vimshottari using the Sun's **actual (non-uniform) sidereal motion**
-/// for period lengths — the "actual solar year" method, matching the default
-/// in Jagannatha Hora. Because the Sun moves faster near perihelion and slower
-/// near aphelion, fractional dasha-years projected through real solar longitude
-/// land a few days off a flat-year calendar.
+/// A dasha period at any level of the hierarchy (mahadasha, antardasha,
+/// pratyantardasha, …). It is located by its cumulative-dasha-year span
+/// `[span_start, span_end]` from the dasha epoch — which also lets it be
+/// subdivided further — and carries its resolved Julian-Day bounds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DashaSpan {
+    pub lord: Graha,
+    /// Cumulative dasha-years from the epoch at the start of this period.
+    pub span_start: f64,
+    /// Cumulative dasha-years from the epoch at the end of this period.
+    pub span_end: f64,
+    pub start_jd: f64,
+    pub end_jd: f64,
+}
+
+/// Vimshottari for one birth using the Sun's **actual (non-uniform) sidereal
+/// motion** for period lengths — the "actual solar year" method, matching the
+/// default in Jagannatha Hora. Supports lazy drill-down to any depth: compute
+/// the [`TrueDasha::mahadashas`] top level, then [`TrueDasha::subdivide`] any
+/// period into its nine sub-periods on demand.
 ///
-/// `sun_at(jd)` must return the Sun's sidereal ecliptic longitude in degrees at
-/// Julian Day `jd` (UT). A dasha-year corresponds to one full solar revolution.
-pub fn vimshottari_true<F: Fn(f64) -> f64>(
-    moon_longitude: f64,
+/// `sun_at(jd)` must return the Sun's sidereal ecliptic longitude (degrees) at
+/// Julian Day `jd` (UT). One dasha-year is one full solar revolution.
+pub struct TrueDasha<F: Fn(f64) -> f64> {
+    nakshatra_lord: Graha,
+    /// Dasha-years already elapsed within the first mahadasha at birth.
+    elapsed: f64,
+    sun0: f64,
     birth_jd: f64,
     sun_at: F,
-) -> Vec<MahaDasha> {
-    let np = NakshatraPosition::from_longitude(moon_longitude);
-    let order_start = np.nakshatra.index() % 9;
-    let first_lord = ORDER[order_start];
-    let sun0 = sun_at(birth_jd);
-    // Dasha-years already elapsed within the first mahadasha at birth.
-    let elapsed = dasha_years(first_lord) * np.fraction;
+}
 
-    // JD at which `cumulative` dasha-years (measured from the dasha epoch, i.e.
-    // the start of the first mahadasha) have passed, found from the Sun's real
-    // travel since birth.
-    let boundary = |cumulative: f64| -> f64 {
-        let revolutions = cumulative - elapsed; // signed solar revolutions from birth
-        let guess = birth_jd + revolutions * SOLAR_YEAR_DAYS;
-        let target = (sun0 + revolutions * 360.0).rem_euclid(360.0);
-        solar_time(target, guess, &sun_at)
-    };
-
-    let mut mahadashas = Vec::with_capacity(9);
-    let mut cum_start = 0.0; // cumulative dasha-years at the mahadasha's start
-    for k in 0..9 {
-        let order_index = (order_start + k) % 9;
-        let lord = ORDER[order_index];
-        let maha_years = dasha_years(lord);
-
-        let mut antardashas = Vec::with_capacity(9);
-        let mut cum_ad = cum_start;
-        for j in 0..9 {
-            let sub = ORDER[(order_index + j) % 9];
-            let ad_years = maha_years * dasha_years(sub) / CYCLE_YEARS;
-            antardashas.push(DashaPeriod {
-                lord: sub,
-                start_jd: boundary(cum_ad),
-                end_jd: boundary(cum_ad + ad_years),
-            });
-            cum_ad += ad_years;
+impl<F: Fn(f64) -> f64> TrueDasha<F> {
+    /// Build the context from the natal sidereal Moon longitude and birth JD.
+    pub fn new(moon_longitude: f64, birth_jd: f64, sun_at: F) -> Self {
+        let np = NakshatraPosition::from_longitude(moon_longitude);
+        let nakshatra_lord = ORDER[np.nakshatra.index() % 9];
+        let elapsed = dasha_years(nakshatra_lord) * np.fraction;
+        let sun0 = sun_at(birth_jd);
+        TrueDasha {
+            nakshatra_lord,
+            elapsed,
+            sun0,
+            birth_jd,
+            sun_at,
         }
-
-        mahadashas.push(MahaDasha {
-            lord,
-            start_jd: boundary(cum_start),
-            end_jd: boundary(cum_start + maha_years),
-            antardashas,
-        });
-        cum_start += maha_years;
     }
-    mahadashas
+
+    /// JD at which `cumulative` dasha-years (from the epoch) have passed, from
+    /// the Sun's real travel since birth.
+    fn boundary(&self, cumulative: f64) -> f64 {
+        let revolutions = cumulative - self.elapsed;
+        let guess = self.birth_jd + revolutions * SOLAR_YEAR_DAYS;
+        let target = (self.sun0 + revolutions * 360.0).rem_euclid(360.0);
+        solar_time(target, guess, &self.sun_at)
+    }
+
+    /// The nine mahadashas — the top level of the hierarchy.
+    pub fn mahadashas(&self) -> Vec<DashaSpan> {
+        self.subdivide(0.0, CYCLE_YEARS, self.nakshatra_lord)
+    }
+
+    /// The nine sub-periods of a period `[span_start, span_end]` ruled by
+    /// `lord`. Sub-periods begin with `lord` and proceed in Vimshottari order,
+    /// each taking its lord's share (`lord_years / 120`) of the parent's
+    /// duration. Applying this to a mahadasha yields antardashas, to an
+    /// antardasha yields pratyantardashas, and so on without limit.
+    pub fn subdivide(&self, span_start: f64, span_end: f64, lord: Graha) -> Vec<DashaSpan> {
+        let duration = span_end - span_start;
+        let start_idx = ORDER
+            .iter()
+            .position(|&g| g == lord)
+            .expect("lord is a Vimshottari graha");
+        let mut out = Vec::with_capacity(9);
+        let mut cum = span_start;
+        for i in 0..9 {
+            let sub = ORDER[(start_idx + i) % 9];
+            let sub_years = dasha_years(sub) / CYCLE_YEARS * duration;
+            let s = cum;
+            let e = cum + sub_years;
+            out.push(DashaSpan {
+                lord: sub,
+                span_start: s,
+                span_end: e,
+                start_jd: self.boundary(s),
+                end_jd: self.boundary(e),
+            });
+            cum = e;
+        }
+        out
+    }
 }
 
 #[cfg(test)]
@@ -303,7 +335,7 @@ mod tests {
     fn true_dasha_with_uniform_sun_matches_fixed_cycle() {
         // A Sun moving at a constant sidereal rate makes every revolution one
         // sidereal year, so the actual method must reproduce a fixed cycle of
-        // that length, with correct structure and exact tiling.
+        // that length, with correct structure and exact tiling — at every level.
         let sidereal_year = 365.2564;
         let rate = 360.0 / sidereal_year;
         let birth = 2_451_545.0;
@@ -311,22 +343,31 @@ mod tests {
         let uniform = |jd: f64| (sun0 + (jd - birth) * rate).rem_euclid(360.0);
 
         let moon = at(Rashi::Kumbha, 2.0 + 23.0 / 60.0); // Dhanishtha -> Mars first
-        let md = vimshottari_true(moon, birth, uniform);
+        let td = TrueDasha::new(moon, birth, uniform);
+        let md = td.mahadashas();
 
         assert_eq!(md.len(), 9);
         assert_eq!(md[0].lord, Graha::Mars);
-        assert!(md.iter().all(|m| m.antardashas.len() == 9));
-        // Antardashas tile each mahadasha, and mahadashas are contiguous.
-        for m in &md {
-            assert!((m.antardashas[0].start_jd - m.start_jd).abs() < 1e-4);
-            assert!((m.antardashas[8].end_jd - m.end_jd).abs() < 1e-4);
-        }
+        // Mahadashas are contiguous and span 120 sidereal years.
         for w in md.windows(2) {
             assert!((w[0].end_jd - w[1].start_jd).abs() < 1e-4);
         }
-        // Full cycle spans 120 sidereal years.
         let span = md.last().unwrap().end_jd - md[0].start_jd;
         assert!((span - 120.0 * sidereal_year).abs() < 1e-2, "span {span}");
+
+        // Drill down: antardashas of the first (Mars) mahadasha tile it exactly
+        // and begin with Mars; pratyantardashas of the first antardasha likewise.
+        let ad = td.subdivide(md[0].span_start, md[0].span_end, md[0].lord);
+        assert_eq!(ad.len(), 9);
+        assert_eq!(ad[0].lord, Graha::Mars);
+        assert!((ad[0].start_jd - md[0].start_jd).abs() < 1e-4);
+        assert!((ad[8].end_jd - md[0].end_jd).abs() < 1e-4);
+
+        let pd = td.subdivide(ad[0].span_start, ad[0].span_end, ad[0].lord);
+        assert_eq!(pd.len(), 9);
+        assert_eq!(pd[0].lord, Graha::Mars);
+        assert!((pd[0].start_jd - ad[0].start_jd).abs() < 1e-4);
+        assert!((pd[8].end_jd - ad[0].end_jd).abs() < 1e-4);
     }
 
     // VAIA §16.3 (savana): in Venus mahadasha (20y), Venus AD = 20×20/120 = 3y4m,
