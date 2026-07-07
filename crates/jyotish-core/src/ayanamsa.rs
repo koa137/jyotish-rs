@@ -33,6 +33,9 @@ pub enum Ayanamsa {
     FaganBradley,
     /// True Chitra Paksha (Chitra star fixed at exactly 180°).
     TrueChitraPaksha,
+    /// Pushya-Paksha (P. V. R. Narasimha Rao, 2013): Delta Cancri (Asellus
+    /// Australis) fixed at 16° Cancer (106°).
+    PushyaPaksha,
 }
 
 impl Ayanamsa {
@@ -44,6 +47,7 @@ impl Ayanamsa {
             Ayanamsa::Krishnamurti => "Krishnamurti (KP)",
             Ayanamsa::FaganBradley => "Fagan–Bradley",
             Ayanamsa::TrueChitraPaksha => "True Chitra Paksha",
+            Ayanamsa::PushyaPaksha => "Pushya-Paksha",
         }
     }
 

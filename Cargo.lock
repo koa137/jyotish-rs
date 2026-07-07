@@ -1872,6 +1872,7 @@ version = "0.1.0"
 dependencies = [
  "jyotish-core",
  "sweph",
+ "sweph-sys",
 ]
 
 [[package]]

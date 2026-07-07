@@ -121,14 +121,23 @@ pub struct Lagna {
 
 // --- internal mapping helpers ------------------------------------------------
 
+/// Swiss Ephemeris sidereal-mode id for True Pushya / Pushya-Paksha
+/// (P. V. R. Narasimha Rao). The safe `sweph` enum omits it, so we set it
+/// through raw FFI with this stable constant.
+const SE_SIDM_TRUE_PUSHYA: std::os::raw::c_int = 29;
+
+/// Map to the `sweph` wrapper's enum. Ayanamsas the wrapper doesn't expose
+/// (Pushya-Paksha, True Chitra) are handled separately via raw FFI, not here.
 fn to_sweph_ayanamsha(a: Ayanamsa) -> Result<sweph::Ayanamsha> {
     Ok(match a {
         Ayanamsa::Lahiri => sweph::Ayanamsha::Lahiri,
         Ayanamsa::Raman => sweph::Ayanamsha::Raman,
         Ayanamsa::Krishnamurti => sweph::Ayanamsha::Krishnamurti,
         Ayanamsa::FaganBradley => sweph::Ayanamsha::FaganBradley,
-        // Not selectable through sweph 0.2 yet.
-        Ayanamsa::TrueChitraPaksha => return Err(EphemerisError::UnsupportedAyanamsa(a)),
+        // Not selectable through the safe wrapper.
+        Ayanamsa::PushyaPaksha | Ayanamsa::TrueChitraPaksha => {
+            return Err(EphemerisError::UnsupportedAyanamsa(a))
+        }
     })
 }
 
@@ -166,8 +175,18 @@ fn flags_for(source: Source) -> sweph::Flags {
 
 /// Set the process-global sidereal mode from settings. Must be called before
 /// any sidereal calc/houses call.
+///
+/// Like all sidereal mode state, this is process-global; the crate docs note
+/// that concurrent charts with *different* ayanamsas must be serialized.
 fn apply_sidereal_mode(ayanamsa: Ayanamsa) -> Result<()> {
-    sweph::set_sidereal_mode(to_sweph_ayanamsha(ayanamsa)?);
+    match ayanamsa {
+        // Reach True Pushya through raw FFI (the safe enum omits it). Our calc
+        // path (`sweph::calc_with` with SIDEREAL) reads this global mode.
+        Ayanamsa::PushyaPaksha => unsafe {
+            sweph_sys::swe_set_sid_mode(SE_SIDM_TRUE_PUSHYA, 0.0, 0.0);
+        },
+        other => sweph::set_sidereal_mode(to_sweph_ayanamsha(other)?),
+    }
     Ok(())
 }
 
@@ -242,7 +261,29 @@ pub fn lagna(jd_ut: f64, latitude: f64, longitude: f64, settings: Settings) -> R
 /// The ayanamsa value (tropical minus sidereal longitude, in degrees) at a
 /// Julian Day (UT).
 pub fn ayanamsa_value(jd_ut: f64, ayanamsa: Ayanamsa) -> Result<f64> {
-    Ok(sweph::ayanamsha(jd_ut, to_sweph_ayanamsha(ayanamsa)?)?)
+    match ayanamsa {
+        Ayanamsa::PushyaPaksha => {
+            let mut daya = 0.0f64;
+            let mut serr = [0 as std::os::raw::c_char; 256];
+            // set mode + query under one call sequence (single-threaded cast).
+            let ret = unsafe {
+                sweph_sys::swe_set_sid_mode(SE_SIDM_TRUE_PUSHYA, 0.0, 0.0);
+                sweph_sys::swe_get_ayanamsa_ex_ut(
+                    jd_ut,
+                    sweph_sys::SEFLG_SWIEPH,
+                    &mut daya,
+                    serr.as_mut_ptr(),
+                )
+            };
+            if ret < 0 {
+                return Err(EphemerisError::Backend(
+                    "failed to compute Pushya-Paksha ayanamsa".into(),
+                ));
+            }
+            Ok(daya)
+        }
+        other => Ok(sweph::ayanamsha(jd_ut, to_sweph_ayanamsha(other)?)?),
+    }
 }
 
 /// Build a [`TrueDasha`] context for a birth: the Sun's **actual** sidereal
@@ -328,6 +369,25 @@ mod tests {
         let (y, m, d) = jd_ymd(sun_ad.start_jd);
         assert_eq!((y, m), (2026, 4), "got {y}-{m}-{d}");
         assert!((24..=26).contains(&d), "Rahu/Sun start day was {d}, expected ~25");
+    }
+
+    #[test]
+    fn pushya_paksha_ayanamsa_is_supported_and_distinct() {
+        // Pushya-Paksha (PVR, True Pushya) fixes Delta Cancri at 16° Cancer.
+        // At J2000 it is ~22°43' (22.72°) — about 1.1° less than Lahiri.
+        let jd = j2000_ut();
+        let pp = ayanamsa_value(jd, Ayanamsa::PushyaPaksha).unwrap();
+        let lahiri = ayanamsa_value(jd, Ayanamsa::Lahiri).unwrap();
+        assert!((22.0..23.0).contains(&pp), "Pushya-Paksha at J2000 was {pp}");
+        assert!((lahiri - pp).abs() > 0.5, "should differ clearly from Lahiri");
+
+        // It resolves planet positions (i.e. the sidereal mode actually applies).
+        let s = Settings {
+            ayanamsa: Ayanamsa::PushyaPaksha,
+            ..Settings::default()
+        };
+        let sun = graha_position(jd, Graha::Sun, s).unwrap();
+        assert!((0.0..360.0).contains(&sun.longitude));
     }
 
     #[test]
