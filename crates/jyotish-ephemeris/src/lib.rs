@@ -457,8 +457,10 @@ mod tests {
         let venus = md.iter().find(|m| m.lord == Graha::Venus).unwrap();
         let (y, m, d) = jd_ymd(venus.start_jd);
         // Periods are 1..8 (Moon..Rahu): Venus is the 7th mahadasha, ~21y in,
-        // landing early 2021 — vs the old equal-4.5 bug that gave 2024. (JHora
-        // shows 2021-01-04; a residual ~1-month balance-convention gap remains.)
+        // landing early 2021 — vs the old equal-4.5 bug that gave 2024. The app
+        // (full Swiss Ephemeris) matches JHora's 2021-01-04 to the day; this
+        // test runs on the Moshier fallback so the Moon is ~1° off, which for a
+        // 1-year period shifts the balance ~a month — hence the year-only check.
         assert_eq!(y, 2021, "Venus maha starts {y}-{m}-{d}, expected 2021");
     }
 
