@@ -229,6 +229,13 @@ function App() {
   const [node, setNode] = createSignal("Mean");
   // Drekkana (D3) calculation method, "1".."5" (JHora order); "1" = standard.
   const [drekkana, setDrekkana] = createSignal("1");
+  const DREKKANA_NAMES: Record<string, string> = {
+    "1": "Parasara",
+    "2": "Parivritti-traya",
+    "3": "Somanatha",
+    "4": "Jagannatha",
+    "5": "Uma-Shambhu",
+  };
   const [dashaType, setDashaType] = createSignal("Vimshottari");
   const [dashaList, setDashaList] = createSignal<
     { name: string; condition: string; seed: string; backward: boolean }[]
@@ -598,6 +605,15 @@ function App() {
                             >
                               {panelChalit()[i()] ? "Chalit" : "Rasi"}
                             </button>
+                            {/* Which D3 method this panel is drawn with. */}
+                            <Show when={code === "D3"}>
+                              <span
+                                class="rounded-md bg-panel-2 px-2 py-1 text-[0.72rem] font-semibold text-muted"
+                                title="Drekkana method (change in View → Varga Methods)"
+                              >
+                                {DREKKANA_NAMES[drekkana()] ?? "Parasara"}
+                              </span>
+                            </Show>
                           </div>
                           <VedicChart
                             planets={vc().planets as unknown as VedicChartProps["planets"]}
