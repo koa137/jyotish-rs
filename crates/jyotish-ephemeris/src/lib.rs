@@ -54,10 +54,15 @@ pub enum NodeModel {
 /// Which ephemeris source to request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
-    /// Swiss Ephemeris data files, silently falling back to the built-in
-    /// Moshier ephemeris when the files are not installed.
+    /// Swiss Ephemeris data files. **Requires the `.se1` files to be present**
+    /// (set the path with the C library first). Without them the C library's
+    /// silent Moshier fallback is not fully graceful — e.g. a true-star
+    /// ayanamsa (True Chitra/Pushya) combined with the osculating true node
+    /// errors — so prefer [`Source::Moshier`] until data files are bundled.
     SwissWithFallback,
-    /// Force the built-in Moshier analytical ephemeris (no data files).
+    /// The built-in Moshier analytical ephemeris (no data files). Accurate to
+    /// well under an arcsecond for our purposes and robust across all
+    /// ayanamsa/node combinations.
     Moshier,
 }
 
@@ -73,13 +78,13 @@ pub struct Settings {
 }
 
 impl Default for Settings {
-    /// Lahiri ayanamsa, mean node, Swiss-with-Moshier-fallback — the common
-    /// jyotish defaults.
+    /// Lahiri ayanamsa, mean node, and the Moshier ephemeris — the robust
+    /// default (no data files needed; works for every ayanamsa/node combo).
     fn default() -> Self {
         Settings {
             ayanamsa: Ayanamsa::Lahiri,
             node: NodeModel::Mean,
-            source: Source::SwissWithFallback,
+            source: Source::Moshier,
         }
     }
 }
@@ -341,6 +346,14 @@ pub fn dasha_subdivide(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Mutex, MutexGuard};
+
+    /// The Swiss Ephemeris sidereal mode is process-global, so tests that set
+    /// it (any that compute positions/ayanamsa) must run one at a time.
+    static SIDEREAL_LOCK: Mutex<()> = Mutex::new(());
+    fn serial() -> MutexGuard<'static, ()> {
+        SIDEREAL_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
 
     /// 2000-01-01 12:00 UT — the J2000 epoch, a convenient fixed reference.
     fn j2000_ut() -> f64 {
@@ -368,6 +381,7 @@ mod tests {
     // 2026-04-28.
     #[test]
     fn true_dasha_matches_jhora_transition() {
+        let _g = serial();
         let jd = julian_day_ut(2000, 9, 10, 14, 25, 30.0);
         let s = Settings::default();
         let moon = graha_position(jd, Graha::Moon, s).unwrap().longitude;
@@ -383,6 +397,7 @@ mod tests {
 
     #[test]
     fn pushya_paksha_ayanamsa_is_supported_and_distinct() {
+        let _g = serial();
         // Pushya-Paksha (PVR, True Pushya) fixes Delta Cancri at 16° Cancer.
         // At J2000 it is ~22°43' (22.72°) — about 1.1° less than Lahiri.
         let jd = j2000_ut();
@@ -401,7 +416,29 @@ mod tests {
     }
 
     #[test]
+    fn true_star_ayanamsa_with_true_node_works() {
+        let _g = serial();
+        // Regression: True Pushya/Chitra + the osculating true node used to hit
+        // a broken Swiss->Moshier fallback path and error. The Moshier default
+        // handles every combination.
+        let jd = julian_day_ut(2000, 9, 10, 14, 25, 30.0);
+        for ayan in [Ayanamsa::PushyaPaksha, Ayanamsa::TrueChitraPaksha] {
+            let s = Settings {
+                ayanamsa: ayan,
+                node: NodeModel::True,
+                ..Settings::default()
+            };
+            let rahu = graha_position(jd, Graha::Rahu, s).unwrap();
+            let ketu = graha_position(jd, Graha::Ketu, s).unwrap();
+            assert!((0.0..360.0).contains(&rahu.longitude));
+            let opp = (ketu.longitude - rahu.longitude).rem_euclid(360.0);
+            assert!((opp - 180.0).abs() < 1e-6);
+        }
+    }
+
+    #[test]
     fn true_chitra_ayanamsa_is_supported_and_near_lahiri() {
+        let _g = serial();
         // True Chitra fixes Spica at exactly 180°; it sits within ~1' of Lahiri
         // (which approximates the same anchor) around 2000.
         let jd = j2000_ut();
@@ -413,6 +450,7 @@ mod tests {
 
     #[test]
     fn lahiri_ayanamsa_matches_published_value_at_2000() {
+        let _g = serial();
         // Lahiri ayanamsa at the start of 2000 is about 23°51′ ≈ 23.85°.
         let a = ayanamsa_value(j2000_ut(), Ayanamsa::Lahiri).unwrap();
         assert!(
@@ -423,6 +461,7 @@ mod tests {
 
     #[test]
     fn sun_is_in_sagittarius_at_2000_01_01() {
+        let _g = serial();
         // On 2000-01-01 the sidereal Sun sits in Dhanu (Sagittarius); it does
         // not cross into Makara (Capricorn) until Makara Sankranti ~Jan 14.
         let p = graha_position(j2000_ut(), Graha::Sun, Settings::default()).unwrap();
@@ -433,6 +472,7 @@ mod tests {
 
     #[test]
     fn ketu_is_opposite_rahu() {
+        let _g = serial();
         let s = Settings::default();
         let rahu = graha_position(j2000_ut(), Graha::Rahu, s).unwrap();
         let ketu = graha_position(j2000_ut(), Graha::Ketu, s).unwrap();
@@ -447,6 +487,7 @@ mod tests {
 
     #[test]
     fn mean_node_is_retrograde() {
+        let _g = serial();
         // The mean lunar node always regresses, so Rahu (and Ketu) are always
         // retrograde under the mean-node model.
         let rahu = graha_position(j2000_ut(), Graha::Rahu, Settings::default()).unwrap();
@@ -456,6 +497,7 @@ mod tests {
 
     #[test]
     fn compute_grahas_returns_all_nine_in_order() {
+        let _g = serial();
         let all = compute_grahas(j2000_ut(), Settings::default()).unwrap();
         assert_eq!(all.len(), 9);
         for (got, &want) in all.iter().zip(Graha::ALL.iter()) {

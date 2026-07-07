@@ -53,6 +53,15 @@ fn node_from_name(name: &str) -> NodeModel {
     }
 }
 
+/// Reject Julian Days outside the ephemeris' usable range (~3000 BC – 3000 AD)
+/// with a clear message instead of a raw backend error.
+fn check_jd_range(jd: f64) -> Result<(), String> {
+    if !(625001.0..=2817999.0).contains(&jd) {
+        return Err("Birth date is outside the supported range (about 3000 BC to 3000 AD).".into());
+    }
+    Ok(())
+}
+
 /// Calculation settings for a birth, honoring its selected ayanamsa and node.
 fn settings_for(birth: &BirthInput) -> Settings {
     Settings {
@@ -206,6 +215,7 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
         longitude: birth.longitude,
     };
 
+    check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
     let settings = settings_for(&birth);
     let chart = engine_cast(&bd, settings).map_err(|e| e.to_string())?;
     let ayanamsa = ayanamsa_value(chart.jd_ut, chart.settings.ayanamsa).map_err(|e| e.to_string())?;
@@ -332,6 +342,7 @@ fn birth_jd_and_moon(birth: &BirthInput) -> Result<(f64, f64), String> {
         longitude: birth.longitude,
     };
     let jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
+    check_jd_range(jd)?;
     let moon = jyotish_ephemeris::graha_position(jd, Graha::Moon, settings_for(birth))
         .map_err(|e| e.to_string())?
         .longitude;

@@ -230,10 +230,21 @@ function App() {
 
   async function castChart() {
     setError(null);
+    const [year, month, day] = date().split("-").map(Number);
+    const [hour, minute, second = 0] = time().split(":").map(Number);
+    // Validate before hitting the backend, so bad/partial input gives a clear
+    // message instead of a cryptic ephemeris error.
+    const fields = [year, month, day, hour, minute, second, latitude(), longitude()];
+    if (!fields.every((n) => Number.isFinite(n))) {
+      setError("Please enter a valid date, time, and coordinates.");
+      return;
+    }
+    if (year < 1 || year > 3000) {
+      setError("Year must be between 1 and 3000.");
+      return;
+    }
     setLoading(true);
     try {
-      const [year, month, day] = date().split("-").map(Number);
-      const [hour, minute, second = 0] = time().split(":").map(Number);
       const birth: BirthPayload = {
         year,
         month,
