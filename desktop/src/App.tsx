@@ -121,6 +121,19 @@ function dms(deg: number): string {
  * into while `i < DASHA_LEVELS.length - 1`. */
 const DASHA_LEVELS = ["Maha", "Antar", "Pratyantar", "Sookshma", "Prana", "Deha"];
 
+// Shared Tailwind class strings for the repeated form controls.
+const CONTROL =
+  "text-fg bg-panel-2 border border-line-strong rounded-lg focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft";
+const INPUT = `w-full text-[0.9rem] px-2.5 py-2 ${CONTROL}`;
+const SELECT = `text-[0.85rem] px-2.5 py-1.5 cursor-pointer ${CONTROL}`;
+const BTN_PRIMARY =
+  "px-4 py-2 text-[0.9rem] font-semibold text-white bg-accent rounded-[9px] cursor-pointer disabled:opacity-60 disabled:cursor-default";
+const BTN_SECONDARY =
+  "px-4 py-2 text-[0.9rem] font-semibold text-fg bg-panel-2 border border-line-strong rounded-[9px] cursor-pointer";
+const FIELD_LABEL =
+  "block text-[0.72rem] font-semibold uppercase tracking-[0.04em] text-faint mb-[0.3rem]";
+const PANEL = "bg-panel border border-line rounded-panel shadow-[var(--shadow)]";
+
 /** A recursive dasha row that lazily fetches its sub-periods on expand. */
 function DashaNode(props: { node: DashaSpan; level: number; birth: BirthPayload; dasha: string }) {
   const [open, setOpen] = createSignal(false);
@@ -142,22 +155,30 @@ function DashaNode(props: { node: DashaSpan; level: number; birth: BirthPayload;
     setOpen(!open());
   }
 
+  const running = () => isActive(props.node.startJd, props.node.endJd);
   return (
     <li>
       <button
-        class="dasha-row"
-        classList={{ running: isActive(props.node.startJd, props.node.endJd) }}
+        class="flex w-full items-baseline gap-2 rounded-md py-[0.32rem] px-2 text-left text-fg hover:bg-panel-2"
+        classList={{ "bg-accent-soft": running() }}
         style={{ "padding-left": `${0.4 + props.level * 0.85}rem` }}
         onClick={toggle}
       >
-        <span class="caret">{canExpand() ? (open() ? "▾" : "▸") : "·"}</span>
-        <span class="lord">{props.node.lord}</span>
-        <span class="span">
+        <span class="w-3 shrink-0 text-[0.7rem] text-faint">
+          {canExpand() ? (open() ? "▾" : "▸") : "·"}
+        </span>
+        <span class="min-w-[4.5rem] text-[0.85rem] font-semibold" classList={{ "text-accent": running() }}>
+          {props.node.lord}
+          <Show when={running()}>
+            <span class="ml-1.5 text-[0.6rem] font-bold text-accent">● now</span>
+          </Show>
+        </span>
+        <span class="flex-1 whitespace-nowrap text-right text-[0.76rem] text-muted tabular-nums">
           {fmtDate(props.node.startJd)} – {fmtDate(props.node.endJd)}
         </span>
       </button>
       <Show when={open() && children()}>
-        <ul class="dasha-children">
+        <ul>
           <For each={children()!}>
             {(child) => (
               <DashaNode node={child} level={props.level + 1} birth={props.birth} dasha={props.dasha} />
@@ -412,31 +433,36 @@ function App() {
     `${name() ? name() + " · " : ""}${place()} · ${date()} ${time()} · ${timezone()}`;
 
   return (
-    <div class="app">
+    <div class="min-h-screen">
       <Show
         when={chart()}
         fallback={
-          <div class="empty-state">
+          <div class="flex h-screen flex-col items-center justify-center gap-4 text-faint">
             <p>{loading() ? "Casting…" : "No chart yet."}</p>
-            <button onClick={() => setSheetOpen(true)}>New chart</button>
+            <button class={BTN_PRIMARY} onClick={() => setSheetOpen(true)}>
+              New chart
+            </button>
             <Show when={error()}>
-              <p class="error">{error()}</p>
+              <p class="text-[0.84rem] text-error">{error()}</p>
             </Show>
           </div>
         }
       >
         {(c) => (
-          <div class="dashboard">
-            <div class="chart-row">
+          <div class="flex flex-col gap-5 p-5">
+            <div class="flex flex-wrap gap-5">
               <For each={panelVargas()}>
                 {(code, i) => {
                   const v = () => vargaByCode(code);
                   return (
                     <Show when={v()}>
                       {(vc) => (
-                        <div class="chart-panel">
-                          <div class="panel-head">
-                            <select onChange={(e) => setPanelVarga(i(), e.currentTarget.value)}>
+                        <div class={`flex flex-1 min-w-[420px] flex-col items-center p-[0.9rem] ${PANEL}`}>
+                          <div class="mb-3 flex w-full justify-center">
+                            <select
+                              class={SELECT}
+                              onChange={(e) => setPanelVarga(i(), e.currentTarget.value)}
+                            >
                               <For each={c().vargas}>
                                 {(o) => (
                                   <option value={o.code} selected={o.code === code}>
@@ -468,20 +494,24 @@ function App() {
               </For>
             </div>
 
-            <div class="panel-row">
+            <div class="flex flex-wrap items-start gap-5">
               {/* Info panel: birth summary + varga picker + positions table. */}
-              <section class="info-panel">
-                <button class="birth-summary" onClick={() => setSheetOpen(true)} title="Edit birth data">
+              <section class={`min-w-[420px] flex-[1_1_640px] px-5 py-[1.1rem] ${PANEL}`}>
+                <button
+                  class="-mx-2 -mt-[0.35rem] mb-[0.9rem] block w-full rounded-md border border-transparent px-2 py-[0.35rem] text-left text-[0.86rem] text-muted hover:border-line hover:bg-panel-2 hover:text-fg"
+                  onClick={() => setSheetOpen(true)}
+                  title="Edit birth data"
+                >
                   {birthSummary()}
                 </button>
-                <p class="ayanamsa-line">
+                <p class="mb-[0.9rem] text-[0.76rem] text-faint tabular-nums">
                   Sidereal · {c().ayanamsaName} {c().ayanamsa.toFixed(4)}°
                 </p>
                 <Show when={vargaByCode(infoVarga())}>
                   {(v) => (
                     <>
-                      <div class="info-head">
-                        <select onChange={(e) => setInfoVarga(e.currentTarget.value)}>
+                      <div class="mb-[0.9rem] flex items-center gap-4">
+                        <select class={SELECT} onChange={(e) => setInfoVarga(e.currentTarget.value)}>
                           <For each={c().vargas}>
                             {(o) => (
                               <option value={o.code} selected={o.code === infoVarga()}>
@@ -490,32 +520,34 @@ function App() {
                             )}
                           </For>
                         </select>
-                        <span class="lagna">
-                          <span class="tag">Lagna</span>
+                        <span class="text-[0.9rem] text-muted">
+                          <span class="mr-2 inline-block rounded-[5px] bg-accent-soft px-2 py-[0.1rem] text-[0.66rem] font-bold uppercase tracking-[0.05em] text-accent">
+                            Lagna
+                          </span>
                           {v().lagna.rashi} {dms(v().lagna.degreeInSign)}
                         </span>
                       </div>
-                      <table>
+                      <table class="w-full border-collapse text-[0.9rem]">
                         <thead>
-                          <tr>
+                          <tr class="[&>th]:border-b [&>th]:border-line [&>th]:px-[0.8rem] [&>th]:py-2 [&>th]:text-left [&>th]:text-[0.7rem] [&>th]:font-semibold [&>th]:uppercase [&>th]:tracking-[0.04em] [&>th]:text-faint">
                             <th>Graha</th>
                             <th>Rashi</th>
-                            <th class="num">Degree</th>
+                            <th class="text-right">Degree</th>
                             <th>Nakshatra</th>
-                            <th class="num">Pada</th>
+                            <th class="text-right">Pada</th>
                             <th></th>
                           </tr>
                         </thead>
                         <tbody>
                           <For each={v().grahas}>
                             {(g) => (
-                              <tr>
-                                <td class="graha">{g.graha}</td>
+                              <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
+                                <td class="font-semibold">{g.graha}</td>
                                 <td>{g.rashi}</td>
-                                <td class="num">{dms(g.degreeInSign)}</td>
+                                <td class="text-right tabular-nums">{dms(g.degreeInSign)}</td>
                                 <td>{g.nakshatra}</td>
-                                <td class="num">{g.pada}</td>
-                                <td class="retro">{g.retrograde ? "℞" : ""}</td>
+                                <td class="text-right tabular-nums">{g.pada}</td>
+                                <td class="text-center text-accent">{g.retrograde ? "℞" : ""}</td>
                               </tr>
                             )}
                           </For>
@@ -527,9 +559,12 @@ function App() {
               </section>
 
               {/* Dasha panel — drill down Maha → Antar → … → Deha. */}
-              <section class="vimshottari-panel">
-                <div class="dasha-head">
+              <section
+                class={`min-w-[320px] flex-[1_1_340px] max-h-[620px] overflow-y-auto px-[1.1rem] pt-[1.1rem] pb-5 ${PANEL}`}
+              >
+                <div class="mb-3 flex items-center gap-[0.7rem]">
                   <select
+                    class={`font-semibold ${SELECT}`}
                     onChange={(e) => {
                       setDashaType(e.currentTarget.value);
                       loadDasha();
@@ -543,14 +578,16 @@ function App() {
                       )}
                     </For>
                   </select>
-                  <span class="hint">click to drill down</span>
+                  <span class="text-[0.7rem] text-faint">click to drill down</span>
                 </div>
                 <Show when={dashaCondition()}>
-                  <p class="dasha-condition">{dashaCondition()}</p>
+                  <p class="mt-[-0.35rem] mb-[0.85rem] text-[0.78rem] leading-snug text-muted">
+                    {dashaCondition()}
+                  </p>
                 </Show>
                 <Show when={castBirth()}>
                   {(birth) => (
-                    <ul class="dasha-tree">
+                    <ul>
                       <For each={dashaMahadashas()}>
                         {(m) => <DashaNode node={m} level={0} birth={birth()} dasha={dashaType()} />}
                       </For>
@@ -565,19 +602,20 @@ function App() {
 
       {/* Birth-data sheet. */}
       <Show when={sheetOpen()}>
-        <div class="sheet-backdrop">
+        <div class="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 pt-[12vh]">
           <form
-            class="sheet"
+            class={`flex w-[420px] max-w-[90vw] flex-col gap-[0.9rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]`}
             onSubmit={(e) => {
               e.preventDefault();
               castChart();
             }}
           >
-            <h2>Birth data</h2>
+            <h2 class="mb-1 text-[1.15rem] font-semibold">Birth data</h2>
 
-            <label>
-              <span class="field-label">Name</span>
+            <label class="block">
+              <span class={FIELD_LABEL}>Name</span>
               <input
+                class={INPUT}
                 type="text"
                 value={name()}
                 onInput={(e) => setName(e.currentTarget.value)}
@@ -585,9 +623,10 @@ function App() {
               />
             </label>
 
-            <label class="place-field">
-              <span class="field-label">Place</span>
+            <label class="relative block">
+              <span class={FIELD_LABEL}>Place</span>
               <input
+                class={INPUT}
                 type="text"
                 value={place()}
                 onInput={(e) => onPlaceInput(e.currentTarget.value)}
@@ -595,12 +634,15 @@ function App() {
                 autocomplete="off"
               />
               <Show when={suggestions().length > 0}>
-                <ul class="suggestions">
+                <ul class="absolute inset-x-0 top-full z-20 mt-1 max-h-[240px] overflow-y-auto rounded-[10px] border border-line-strong bg-panel p-1 shadow-[var(--shadow)]">
                   <For each={suggestions()}>
                     {(c) => (
-                      <li onMouseDown={() => selectCity(c)}>
+                      <li
+                        class="flex cursor-pointer items-baseline justify-between gap-3 rounded-md px-[0.55rem] py-[0.42rem] text-[0.85rem] hover:bg-panel-2"
+                        onMouseDown={() => selectCity(c)}
+                      >
                         <span>{c.label}</span>
-                        <span class="tz">{c.timezone}</span>
+                        <span class="whitespace-nowrap text-[0.72rem] text-muted">{c.timezone}</span>
                       </li>
                     )}
                   </For>
@@ -608,35 +650,43 @@ function App() {
               </Show>
             </label>
 
-            <div class="field-row">
-              <label>
-                <span class="field-label">Date</span>
-                <input type="date" value={date()} onInput={(e) => setDate(e.currentTarget.value)} />
+            <div class="flex gap-[0.7rem]">
+              <label class="min-w-0 flex-1">
+                <span class={FIELD_LABEL}>Date</span>
+                <input class={INPUT} type="date" value={date()} onInput={(e) => setDate(e.currentTarget.value)} />
               </label>
-              <label>
-                <span class="field-label">Time</span>
-                <input type="time" step="1" value={time()} onInput={(e) => setTime(e.currentTarget.value)} />
+              <label class="min-w-0 flex-1">
+                <span class={FIELD_LABEL}>Time</span>
+                <input
+                  class={INPUT}
+                  type="time"
+                  step="1"
+                  value={time()}
+                  onInput={(e) => setTime(e.currentTarget.value)}
+                />
               </label>
             </div>
 
-            <label>
-              <span class="field-label">Time zone</span>
-              <input type="text" value={timezone()} onInput={(e) => setTimezone(e.currentTarget.value)} />
+            <label class="block">
+              <span class={FIELD_LABEL}>Time zone</span>
+              <input class={INPUT} type="text" value={timezone()} onInput={(e) => setTimezone(e.currentTarget.value)} />
             </label>
 
-            <div class="field-row">
-              <label>
-                <span class="field-label">Latitude</span>
+            <div class="flex gap-[0.7rem]">
+              <label class="min-w-0 flex-1">
+                <span class={FIELD_LABEL}>Latitude</span>
                 <input
+                  class={INPUT}
                   type="number"
                   step="any"
                   value={latitude()}
                   onInput={(e) => setLatitude(parseFloat(e.currentTarget.value))}
                 />
               </label>
-              <label>
-                <span class="field-label">Longitude</span>
+              <label class="min-w-0 flex-1">
+                <span class={FIELD_LABEL}>Longitude</span>
                 <input
+                  class={INPUT}
                   type="number"
                   step="any"
                   value={longitude()}
@@ -646,16 +696,16 @@ function App() {
             </div>
 
             <Show when={error()}>
-              <p class="error">{error()}</p>
+              <p class="text-[0.84rem] text-error">{error()}</p>
             </Show>
 
-            <div class="sheet-actions">
-              <button type="button" class="secondary" onClick={() => setSheetOpen(false)}>
+            <div class="mt-[0.4rem] flex justify-end gap-[0.65rem]">
+              <button type="button" class={BTN_SECONDARY} onClick={() => setSheetOpen(false)}>
                 Cancel
               </button>
               <button
                 type="button"
-                class="secondary"
+                class={BTN_SECONDARY}
                 onClick={async () => {
                   await saveCurrentChart();
                   castChart();
@@ -663,7 +713,7 @@ function App() {
               >
                 Save
               </button>
-              <button type="submit" disabled={loading()}>
+              <button type="submit" class={BTN_PRIMARY} disabled={loading()}>
                 {loading() ? "Casting…" : "Cast chart"}
               </button>
             </div>
@@ -673,25 +723,32 @@ function App() {
 
       {/* Open-chart picker. */}
       <Show when={pickerOpen()}>
-        <div class="sheet-backdrop">
-          <div class="sheet">
-            <h2>Open chart</h2>
+        <div class="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 pt-[12vh]">
+          <div class="flex w-[420px] max-w-[90vw] flex-col gap-[0.9rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]">
+            <h2 class="mb-1 text-[1.15rem] font-semibold">Open chart</h2>
             <Show
               when={savedCharts().length > 0}
-              fallback={<p class="muted-note">No saved charts yet. Use File → Save Chart.</p>}
+              fallback={
+                <p class="my-[0.4rem] text-[0.88rem] text-muted">
+                  No saved charts yet. Use File → Save Chart.
+                </p>
+              }
             >
-              <ul class="chart-list">
+              <ul class="max-h-[50vh] overflow-y-auto">
                 <For each={savedCharts()}>
                   {(c) => (
-                    <li>
-                      <button class="chart-item" onClick={() => openSavedChart(c)}>
-                        <span class="chart-name">{c.name}</span>
-                        <span class="chart-meta">
+                    <li class="flex items-stretch gap-[0.35rem]">
+                      <button
+                        class="flex flex-1 cursor-pointer flex-col gap-[0.15rem] rounded-lg border border-transparent px-[0.6rem] py-2 text-left text-fg hover:border-line hover:bg-panel-2"
+                        onClick={() => openSavedChart(c)}
+                      >
+                        <span class="text-[0.9rem] font-semibold">{c.name}</span>
+                        <span class="text-[0.78rem] text-muted tabular-nums">
                           {c.place} · {c.date} {c.time}
                         </span>
                       </button>
                       <button
-                        class="chart-delete"
+                        class="w-8 shrink-0 cursor-pointer rounded-lg border border-transparent bg-transparent text-[1.1rem] text-faint hover:bg-panel-2 hover:text-error"
                         title="Delete"
                         onClick={() => deleteSavedChart(c.id)}
                       >
@@ -702,8 +759,8 @@ function App() {
                 </For>
               </ul>
             </Show>
-            <div class="sheet-actions">
-              <button type="button" class="secondary" onClick={() => setPickerOpen(false)}>
+            <div class="mt-[0.4rem] flex justify-end gap-[0.65rem]">
+              <button type="button" class={BTN_SECONDARY} onClick={() => setPickerOpen(false)}>
                 Close
               </button>
             </div>
