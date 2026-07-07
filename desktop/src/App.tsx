@@ -373,10 +373,9 @@ function App() {
 
       {/* Birth-data sheet. */}
       <Show when={sheetOpen()}>
-        <div class="sheet-backdrop" onClick={() => setSheetOpen(false)}>
+        <div class="sheet-backdrop">
           <form
             class="sheet"
-            onClick={(e) => e.stopPropagation()}
             onSubmit={(e) => {
               e.preventDefault();
               castChart();
