@@ -35,6 +35,7 @@ fn ayanamsa_from_name(name: &str) -> Ayanamsa {
         "Raman" => Ayanamsa::Raman,
         "Krishnamurti" => Ayanamsa::Krishnamurti,
         "FaganBradley" => Ayanamsa::FaganBradley,
+        "TrueChitraPaksha" => Ayanamsa::TrueChitraPaksha,
         "PushyaPaksha" => Ayanamsa::PushyaPaksha,
         _ => Ayanamsa::Lahiri,
     }
@@ -526,6 +527,9 @@ pub fn run() {
                 MenuItemBuilder::with_id("ayan:Krishnamurti", "Krishnamurti (KP)").build(handle)?;
             let ayan_fagan =
                 MenuItemBuilder::with_id("ayan:FaganBradley", "Fagan–Bradley").build(handle)?;
+            let ayan_true_citra =
+                MenuItemBuilder::with_id("ayan:TrueChitraPaksha", "True Chitra Paksha")
+                    .build(handle)?;
             let ayan_pushya =
                 MenuItemBuilder::with_id("ayan:PushyaPaksha", "Pushya-Paksha").build(handle)?;
             let ayan_menu = SubmenuBuilder::new(handle, "Ayanamsa")
@@ -533,6 +537,7 @@ pub fn run() {
                 .item(&ayan_raman)
                 .item(&ayan_kp)
                 .item(&ayan_fagan)
+                .item(&ayan_true_citra)
                 .item(&ayan_pushya)
                 .build()?;
 

@@ -121,13 +121,23 @@ pub struct Lagna {
 
 // --- internal mapping helpers ------------------------------------------------
 
-/// Swiss Ephemeris sidereal-mode id for True Pushya / Pushya-Paksha
-/// (P. V. R. Narasimha Rao). The safe `sweph` enum omits it, so we set it
-/// through raw FFI with this stable constant.
+/// Swiss Ephemeris sidereal-mode ids for the true-star ayanamsas the safe
+/// `sweph` enum omits; we set these through raw FFI.
+const SE_SIDM_TRUE_CITRA: std::os::raw::c_int = 27;
 const SE_SIDM_TRUE_PUSHYA: std::os::raw::c_int = 29;
 
+/// The raw Swiss Ephemeris sidereal-mode id for ayanamsas the `sweph` wrapper
+/// doesn't expose, or `None` if it does (use [`to_sweph_ayanamsha`] then).
+fn raw_sid_mode(a: Ayanamsa) -> Option<std::os::raw::c_int> {
+    match a {
+        Ayanamsa::TrueChitraPaksha => Some(SE_SIDM_TRUE_CITRA),
+        Ayanamsa::PushyaPaksha => Some(SE_SIDM_TRUE_PUSHYA),
+        _ => None,
+    }
+}
+
 /// Map to the `sweph` wrapper's enum. Ayanamsas the wrapper doesn't expose
-/// (Pushya-Paksha, True Chitra) are handled separately via raw FFI, not here.
+/// (True Chitra, Pushya-Paksha) are handled separately via raw FFI, not here.
 fn to_sweph_ayanamsha(a: Ayanamsa) -> Result<sweph::Ayanamsha> {
     Ok(match a {
         Ayanamsa::Lahiri => sweph::Ayanamsha::Lahiri,
@@ -179,13 +189,13 @@ fn flags_for(source: Source) -> sweph::Flags {
 /// Like all sidereal mode state, this is process-global; the crate docs note
 /// that concurrent charts with *different* ayanamsas must be serialized.
 fn apply_sidereal_mode(ayanamsa: Ayanamsa) -> Result<()> {
-    match ayanamsa {
-        // Reach True Pushya through raw FFI (the safe enum omits it). Our calc
-        // path (`sweph::calc_with` with SIDEREAL) reads this global mode.
-        Ayanamsa::PushyaPaksha => unsafe {
-            sweph_sys::swe_set_sid_mode(SE_SIDM_TRUE_PUSHYA, 0.0, 0.0);
+    match raw_sid_mode(ayanamsa) {
+        // Reach true-star ayanamsas through raw FFI (the safe enum omits them).
+        // Our calc path (`sweph::calc_with` with SIDEREAL) reads this global mode.
+        Some(mode) => unsafe {
+            sweph_sys::swe_set_sid_mode(mode, 0.0, 0.0);
         },
-        other => sweph::set_sidereal_mode(to_sweph_ayanamsha(other)?),
+        None => sweph::set_sidereal_mode(to_sweph_ayanamsha(ayanamsa)?),
     }
     Ok(())
 }
@@ -261,13 +271,13 @@ pub fn lagna(jd_ut: f64, latitude: f64, longitude: f64, settings: Settings) -> R
 /// The ayanamsa value (tropical minus sidereal longitude, in degrees) at a
 /// Julian Day (UT).
 pub fn ayanamsa_value(jd_ut: f64, ayanamsa: Ayanamsa) -> Result<f64> {
-    match ayanamsa {
-        Ayanamsa::PushyaPaksha => {
+    match raw_sid_mode(ayanamsa) {
+        Some(mode) => {
             let mut daya = 0.0f64;
             let mut serr = [0 as std::os::raw::c_char; 256];
             // set mode + query under one call sequence (single-threaded cast).
             let ret = unsafe {
-                sweph_sys::swe_set_sid_mode(SE_SIDM_TRUE_PUSHYA, 0.0, 0.0);
+                sweph_sys::swe_set_sid_mode(mode, 0.0, 0.0);
                 sweph_sys::swe_get_ayanamsa_ex_ut(
                     jd_ut,
                     sweph_sys::SEFLG_SWIEPH,
@@ -276,13 +286,13 @@ pub fn ayanamsa_value(jd_ut: f64, ayanamsa: Ayanamsa) -> Result<f64> {
                 )
             };
             if ret < 0 {
-                return Err(EphemerisError::Backend(
-                    "failed to compute Pushya-Paksha ayanamsa".into(),
-                ));
+                return Err(EphemerisError::Backend(format!(
+                    "failed to compute {ayanamsa} ayanamsa"
+                )));
             }
             Ok(daya)
         }
-        other => Ok(sweph::ayanamsha(jd_ut, to_sweph_ayanamsha(other)?)?),
+        None => Ok(sweph::ayanamsha(jd_ut, to_sweph_ayanamsha(ayanamsa)?)?),
     }
 }
 
@@ -391,6 +401,17 @@ mod tests {
     }
 
     #[test]
+    fn true_chitra_ayanamsa_is_supported_and_near_lahiri() {
+        // True Chitra fixes Spica at exactly 180°; it sits within ~1' of Lahiri
+        // (which approximates the same anchor) around 2000.
+        let jd = j2000_ut();
+        let tc = ayanamsa_value(jd, Ayanamsa::TrueChitraPaksha).unwrap();
+        let lahiri = ayanamsa_value(jd, Ayanamsa::Lahiri).unwrap();
+        assert!((23.0..24.5).contains(&tc), "True Chitra at J2000 was {tc}");
+        assert!((tc - lahiri).abs() < 0.1, "True Chitra should be close to Lahiri");
+    }
+
+    #[test]
     fn lahiri_ayanamsa_matches_published_value_at_2000() {
         // Lahiri ayanamsa at the start of 2000 is about 23°51′ ≈ 23.85°.
         let a = ayanamsa_value(j2000_ut(), Ayanamsa::Lahiri).unwrap();
@@ -441,11 +462,5 @@ mod tests {
             assert_eq!(got.graha, want);
             assert!((0.0..360.0).contains(&got.longitude));
         }
-    }
-
-    #[test]
-    fn unsupported_ayanamsa_is_reported() {
-        let err = ayanamsa_value(j2000_ut(), Ayanamsa::TrueChitraPaksha).unwrap_err();
-        assert_eq!(err, EphemerisError::UnsupportedAyanamsa(Ayanamsa::TrueChitraPaksha));
     }
 }
