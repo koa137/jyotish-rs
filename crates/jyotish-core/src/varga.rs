@@ -234,9 +234,32 @@ fn trio_sign(z: usize, div: usize, dcf: usize, method: u8, std: usize) -> usize 
     }
 }
 
+/// D7 / D10 traditional Parasara with even-sign direction variants (Chugh/PVR
+/// PyJHora). Odd signs count forward from the sign; even signs use the varga's
+/// even-start offset (`even_k`: 7th=6 for D7, 9th=8 for D10) with method 1 =
+/// forward, 2/3 = the two reverse variants. Method 4 = Parivritti (Ojha).
+fn parasara_d7_d10(z: usize, div: usize, dcf: usize, method: u8) -> usize {
+    if method == 4 {
+        return parivritti_sign(z, div, dcf, Parivritti::Cyclic);
+    }
+    if z % 2 == 0 {
+        return (z + div) % 12; // odd sign: from the sign, forward
+    }
+    let (z, div) = (z as isize, div as isize);
+    let sign = match (dcf, method) {
+        (7, 2) => z - div - 6, // even from 7th, reverse
+        (7, 3) => z - div,     // even reverse, ending at the 7th
+        (7, _) => z + div + 6, // method 1: even from 7th, forward
+        (10, 2) => z - div - 4, // even from 9th, reverse
+        (10, 3) => z - div - 8, // even reverse, from the reverse 9th
+        (_, _) => z + div + 8,  // method 1: even from 9th, forward
+    };
+    sign.rem_euclid(12) as usize
+}
+
 /// Equal-width varga where each division steps one sign forward from a starting
-/// sign — the shared pattern for D7, D9, D10, D12, D16, D20, D24, D27, D40,
-/// D45, D60. `method` selects the traditional mapping (1) or a parivritti family.
+/// sign — the shared pattern for D9, D16, D20, D24, D27, D40, D45.
+/// `method` selects the traditional mapping (1) or a parivritti family.
 fn cyclic(total_min: f64, count: usize, start: usize, z: usize, method: u8) -> (usize, f64) {
     let width = 1800.0 / count as f64; // 30° * 60'
     let part = ((total_min / width).floor() as usize).min(count - 1);
@@ -325,10 +348,36 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> Varg
                 amsa_degree(total_min, width, part as f64),
             )
         }
-        Varga::D7 => cyclic(total_min, 7, odd_even_start(z, z, (z + 6) % 12), z, method),
+        // D7/D10: odd signs count forward from the sign; even signs have
+        // traditional forward/reverse variants (2/3) plus Parivritti (Ojha).
+        Varga::D7 => {
+            let width = 1800.0 / 7.0;
+            let div = ((total_min / width).floor() as usize).min(6);
+            (
+                parasara_d7_d10(z, div, 7, method),
+                amsa_degree(total_min, width, div as f64),
+            )
+        }
         Varga::D9 => cyclic(total_min, 9, element_start(z, z, (z + 8) % 12, (z + 4) % 12), z, method),
-        Varga::D10 => cyclic(total_min, 10, odd_even_start(z, z, (z + 8) % 12), z, method),
-        Varga::D12 => cyclic(total_min, 12, z, z, method),
+        Varga::D10 => {
+            let width = 1800.0 / 10.0;
+            let div = ((total_min / width).floor() as usize).min(9);
+            (
+                parasara_d7_d10(z, div, 10, method),
+                amsa_degree(total_min, width, div as f64),
+            )
+        }
+        Varga::D12 => {
+            let width = 150.0; // 2°30'
+            let div = ((total_min / width).floor() as usize).min(11);
+            // 1 traditional (from sign); 2 even-sign reversal; 3 Parivritti (Ojha).
+            let sign = match method {
+                3 => parivritti_sign(z, div, 12, Parivritti::Cyclic),
+                2 if z % 2 == 1 => (z as isize - div as isize).rem_euclid(12) as usize,
+                _ => (z + div) % 12,
+            };
+            (sign, amsa_degree(total_min, width, div as f64))
+        }
         Varga::D16 => cyclic(total_min, 16, element_start(z, 0, 4, 8), z, method),
         Varga::D20 => cyclic(total_min, 20, element_start(z, 0, 8, 4), z, method),
         Varga::D24 => cyclic(total_min, 24, odd_even_start(z, 4, 3), z, method),
@@ -336,7 +385,18 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> Varg
         Varga::D30 => trimsamsa(z, rem),
         Varga::D40 => cyclic(total_min, 40, odd_even_start(z, 0, 6), z, method),
         Varga::D45 => cyclic(total_min, 45, element_start(z, 0, 4, 8), z, method),
-        Varga::D60 => cyclic(total_min, 60, z, z, method),
+        Varga::D60 => {
+            let width = 30.0; // 0°30'
+            let div = ((total_min / width).floor() as usize).min(59);
+            // 1 traditional (from sign); 2 Parivritti (Ojha, from Aries);
+            // 3 even-sign reversal (from sign).
+            let sign = match method {
+                2 => parivritti_sign(z, div, 60, Parivritti::Cyclic),
+                3 if z % 2 == 1 => (z as isize - div as isize).rem_euclid(12) as usize,
+                _ => (z + div) % 12,
+            };
+            (sign, amsa_degree(total_min, width, div as f64))
+        }
     };
 
     VargaPosition {
@@ -386,6 +446,31 @@ mod tests {
         // 5 Uma-Shambhu (even-reverse): even sign reverses div order → Vi, Le, Cn.
         assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D3, 5), Rashi::Kanya);
         assert_eq!(sign_m(at(Rashi::Vrishabha, 25.0), Varga::D3, 5), Rashi::Karka);
+    }
+
+    // D7/D10/D12/D60 traditional even-reversal variants: method 1 must be
+    // identical to the plain default, and even signs must move under method 2.
+    #[test]
+    fn traditional_even_reversal_variants() {
+        // Method 1 is identical to the plain default for these vargas.
+        for v in [Varga::D7, Varga::D10, Varga::D12, Varga::D60] {
+            for (r, d) in [
+                (Rashi::Mesha, 3.0),
+                (Rashi::Vrishabha, 7.0),
+                (Rashi::Mithuna, 20.0),
+                (Rashi::Vrishabha, 25.0),
+            ] {
+                assert_eq!(sign_m(at(r, d), v, 1), sign(at(r, d), v), "{v:?} method 1");
+            }
+        }
+        // Odd signs are unaffected by the even-reversal variants.
+        assert_eq!(
+            sign_m(at(Rashi::Mesha, 7.0), Varga::D10, 2),
+            sign_m(at(Rashi::Mesha, 7.0), Varga::D10, 1)
+        );
+        // D10 Taurus at 7° (div 2): m1 = 1+2+8 = 11 (Pi); m2 = 1-2-4 = 7 (Sc).
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 7.0), Varga::D10, 1), Rashi::Meena);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 7.0), Varga::D10, 2), Rashi::Vrishchika);
     }
 
     // A parivritti method for a cyclic varga (D9, dcf=9): cyclic = (9r+d)%12.

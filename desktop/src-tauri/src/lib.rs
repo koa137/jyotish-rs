@@ -57,17 +57,47 @@ const VARGA_METHODS: &[(&str, &[(u8, &str)])] = &[
         ],
     ),
     ("D4", OJHA),
-    ("D7", OJHA),
+    (
+        "D7",
+        &[
+            (1, "Traditional (even 7th, forward)"),
+            (2, "Even from 7th, reverse"),
+            (3, "Even reverse, ends at 7th"),
+            (4, "Parivritti (Ojha)"),
+        ],
+    ),
     ("D9", OJHA),
-    ("D10", OJHA),
-    ("D12", OJHA),
+    (
+        "D10",
+        &[
+            (1, "Traditional (even 9th, forward)"),
+            (2, "Even from 9th, reverse"),
+            (3, "Even reverse, from reverse 9th"),
+            (4, "Parivritti (Ojha)"),
+        ],
+    ),
+    (
+        "D12",
+        &[
+            (1, "Traditional Parasara"),
+            (2, "Even-sign reversal"),
+            (3, "Parivritti (Ojha)"),
+        ],
+    ),
     ("D16", OJHA),
     ("D20", OJHA),
     ("D24", OJHA),
     ("D27", OJHA),
     ("D40", OJHA),
     ("D45", OJHA),
-    ("D60", OJHA),
+    (
+        "D60",
+        &[
+            (1, "Traditional Parasara"),
+            (2, "Parivritti (Ojha)"),
+            (3, "Even-sign reversal"),
+        ],
+    ),
 ];
 
 /// The calculation method to use for a given varga; missing = 1 (standard).
