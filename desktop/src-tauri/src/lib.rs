@@ -86,7 +86,14 @@ const VARGA_METHODS: &[(&str, &[(u8, &str)])] = &[
     ),
     ("D16", OJHA),
     ("D20", OJHA),
-    ("D24", OJHA),
+    (
+        "D24",
+        &[
+            (1, "Traditional Parasara (Even Cn→Ge)"),
+            (2, "Even-sign reversal (Even Cn→Le)"),
+            (3, "Even-sign double reversal (Even Le→Cn)"),
+        ],
+    ),
     ("D27", OJHA),
     ("D40", OJHA),
     ("D45", OJHA),

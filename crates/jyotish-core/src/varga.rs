@@ -380,7 +380,23 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> Varg
         }
         Varga::D16 => cyclic(total_min, 16, element_start(z, 0, 4, 8), z, method),
         Varga::D20 => cyclic(total_min, 20, element_start(z, 0, 8, 4), z, method),
-        Varga::D24 => cyclic(total_min, 24, odd_even_start(z, 4, 3), z, method),
+        Varga::D24 => {
+            let width = 75.0; // 1°15'
+            let div = ((total_min / width).floor() as usize).min(23);
+            // Siddhamsa: odd signs always Leo→ (4+l). Even signs: 1 traditional
+            // Cancer→ (3+l), 2 even-reversal Cancer← (3-l), 3 double-reversal
+            // Leo→ (4+l, same as odd).
+            let sign = if z % 2 == 0 {
+                (4 + div) % 12
+            } else {
+                match method {
+                    2 => (3 - div as isize).rem_euclid(12) as usize,
+                    3 => (4 + div) % 12,
+                    _ => (3 + div) % 12,
+                }
+            };
+            (sign, amsa_degree(total_min, width, div as f64))
+        }
         Varga::D27 => cyclic(total_min, 27, [0, 3, 6, 9][z % 4], z, method),
         Varga::D30 => trimsamsa(z, rem),
         Varga::D40 => cyclic(total_min, 40, odd_even_start(z, 0, 6), z, method),
@@ -471,6 +487,21 @@ mod tests {
         // D10 Taurus at 7° (div 2): m1 = 1+2+8 = 11 (Pi); m2 = 1-2-4 = 7 (Sc).
         assert_eq!(sign_m(at(Rashi::Vrishabha, 7.0), Varga::D10, 1), Rashi::Meena);
         assert_eq!(sign_m(at(Rashi::Vrishabha, 7.0), Varga::D10, 2), Rashi::Vrishchika);
+    }
+
+    // D24 Siddhamsa variants (JHora: Odd Le→, Even Cn→ / Cn← / Le→).
+    #[test]
+    fn siddhamsa_d24_variants() {
+        // Method 1 = our traditional default (unchanged).
+        for (r, d) in [(Rashi::Mesha, 3.0), (Rashi::Vrishabha, 3.0), (Rashi::Mithuna, 20.0)] {
+            assert_eq!(sign_m(at(r, d), Varga::D24, 1), sign(at(r, d), Varga::D24));
+        }
+        // Odd sign (Aries) is Leo-based and identical across the three methods.
+        assert_eq!(sign_m(at(Rashi::Mesha, 3.0), Varga::D24, 2), sign_m(at(Rashi::Mesha, 3.0), Varga::D24, 1));
+        // Even sign Taurus at 3° (div 2): m1 Cn+2=Vi, m2 Cn-2=Ta, m3 Le+2=Li.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D24, 1), Rashi::Kanya);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D24, 2), Rashi::Vrishabha);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D24, 3), Rashi::Tula);
     }
 
     // A parivritti method for a cyclic varga (D9, dcf=9): cyclic = (9r+d)%12.
