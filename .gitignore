@@ -13,9 +13,11 @@ dist
 dist-ssr
 .vite
 
-# Swiss Ephemeris data files (large binary ephemeris; distributed separately)
+# Swiss Ephemeris scratch/download dir and stray .se1 files.
 /ephe
 *.se1
+# ...but the bundled resource files (shipped in the app) are tracked.
+!desktop/src-tauri/ephe/*.se1
 
 # Environment / secrets
 .env

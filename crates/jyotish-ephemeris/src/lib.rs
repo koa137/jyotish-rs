@@ -78,13 +78,14 @@ pub struct Settings {
 }
 
 impl Default for Settings {
-    /// Lahiri ayanamsa, mean node, and the Moshier ephemeris — the robust
-    /// default (no data files needed; works for every ayanamsa/node combo).
+    /// Lahiri ayanamsa, mean node, and Swiss-with-Moshier-fallback: full Swiss
+    /// Ephemeris once [`set_ephemeris_path`] has been called, otherwise the
+    /// robust built-in Moshier ephemeris.
     fn default() -> Self {
         Settings {
             ayanamsa: Ayanamsa::Lahiri,
             node: NodeModel::Mean,
-            source: Source::Moshier,
+            source: Source::SwissWithFallback,
         }
     }
 }
@@ -180,11 +181,27 @@ fn graha_body(graha: Graha, node: NodeModel) -> Option<sweph::Body> {
     })
 }
 
+/// Whether Swiss Ephemeris `.se1` data files have been made available via
+/// [`set_ephemeris_path`]. Until they are, `SwissWithFallback` stays on Moshier
+/// (the C library's silent SWISS→Moshier fallback is not fully graceful).
+static EPHE_AVAILABLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Point the Swiss Ephemeris at a directory of `.se1` data files. Once set,
+/// [`Source::SwissWithFallback`] computes from the full Swiss Ephemeris; until
+/// then it uses the robust built-in Moshier ephemeris.
+pub fn set_ephemeris_path(path: &str) {
+    sweph::set_ephe_path(path);
+    EPHE_AVAILABLE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 fn flags_for(source: Source) -> sweph::Flags {
     let base = sweph::Flags::SIDEREAL;
-    match source {
-        Source::SwissWithFallback => base | sweph::Flags::SWISS,
-        Source::Moshier => base | sweph::Flags::MOSHIER,
+    let use_swiss = matches!(source, Source::SwissWithFallback)
+        && EPHE_AVAILABLE.load(std::sync::atomic::Ordering::Relaxed);
+    if use_swiss {
+        base | sweph::Flags::SWISS
+    } else {
+        base | sweph::Flags::MOSHIER
     }
 }
 

@@ -843,6 +843,16 @@ pub fn run() {
                 .build()
         })
         .setup(|app| {
+            // Point the Swiss Ephemeris at the bundled .se1 data files so charts
+            // use the full ephemeris instead of the Moshier fallback.
+            if let Ok(dir) = app.path().resolve("ephe", tauri::path::BaseDirectory::Resource) {
+                if dir.join("semo_18.se1").exists() {
+                    if let Some(path) = dir.to_str() {
+                        jyotish_ephemeris::set_ephemeris_path(path);
+                    }
+                }
+            }
+
             // Path resolver is ready here, so apply the persisted selection to
             // the (default-checked) menu items.
             let (style, ayan, node) = saved_selection(app.handle());
