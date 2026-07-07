@@ -323,11 +323,27 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> Varg
     let (sign_index, degree_in_sign) = match varga {
         Varga::D1 => (z, rem),
         Varga::D2 => {
+            // (1st-hora sign, 2nd-hora sign) per rasi — Raman's Hora (PyJHora).
+            const HORA_RAMAN: [(usize, usize); 12] = [
+                (7, 9), (1, 11), (5, 0), (3, 6), (4, 2), (2, 3),
+                (6, 4), (0, 5), (11, 1), (9, 7), (10, 8), (8, 10),
+            ];
             let width = 900.0; // 15°
             let div = ((total_min / width).floor() as usize).min(1);
-            let is_odd_sign = z % 2 == 0;
-            let is_sun_hora = if is_odd_sign { div == 0 } else { div == 1 };
-            let sign = if is_sun_hora { 4 } else { 3 }; // Leo (Sun) or Cancer (Moon)
+            let sign = match method {
+                2 => parivritti_sign(z, div, 2, Parivritti::EvenReverse), // Uma-Shambhu
+                3 => parivritti_sign(z, div, 2, Parivritti::Cyclic),      // Parivritti-dwaya
+                4 => parivritti_sign(z, div, 2, Parivritti::Alternate),   // Somanatha
+                5 => {
+                    let (h1, h2) = HORA_RAMAN[z];
+                    if div == 0 { h1 } else { h2 }
+                }
+                // 1: Traditional Parasara — Sun's hora is Leo, Moon's is Cancer.
+                _ => {
+                    let is_sun_hora = if z % 2 == 0 { div == 0 } else { div == 1 };
+                    if is_sun_hora { 4 } else { 3 }
+                }
+            };
             (sign, amsa_degree(total_min, width, div as f64))
         }
         Varga::D3 => {
@@ -487,6 +503,24 @@ mod tests {
         // D10 Taurus at 7° (div 2): m1 = 1+2+8 = 11 (Pi); m2 = 1-2-4 = 7 (Sc).
         assert_eq!(sign_m(at(Rashi::Vrishabha, 7.0), Varga::D10, 1), Rashi::Meena);
         assert_eq!(sign_m(at(Rashi::Vrishabha, 7.0), Varga::D10, 2), Rashi::Vrishchika);
+    }
+
+    // D2 Hora methods (PyJHora).
+    #[test]
+    fn hora_d2_variants() {
+        // Method 1 = traditional Cn-Le (unchanged default).
+        for (r, d) in [(Rashi::Mesha, 3.0), (Rashi::Mesha, 20.0), (Rashi::Vrishabha, 20.0)] {
+            assert_eq!(sign_m(at(r, d), Varga::D2, 1), sign(at(r, d), Varga::D2));
+        }
+        // Traditional: Aries (odd) 1st hora → Leo (Sun), 2nd → Cancer (Moon).
+        assert_eq!(sign_m(at(Rashi::Mesha, 3.0), Varga::D2, 1), Rashi::Simha);
+        assert_eq!(sign_m(at(Rashi::Mesha, 20.0), Varga::D2, 1), Rashi::Karka);
+        // Parivritti-dwaya (cyclic): Aries → Ar, Ta.
+        assert_eq!(sign_m(at(Rashi::Mesha, 3.0), Varga::D2, 3), Rashi::Mesha);
+        assert_eq!(sign_m(at(Rashi::Mesha, 20.0), Varga::D2, 3), Rashi::Vrishabha);
+        // Raman: Aries → (Scorpio, Capricorn).
+        assert_eq!(sign_m(at(Rashi::Mesha, 3.0), Varga::D2, 5), Rashi::Vrishchika);
+        assert_eq!(sign_m(at(Rashi::Mesha, 20.0), Varga::D2, 5), Rashi::Makara);
     }
 
     // D24 Siddhamsa variants (JHora: Odd Le→, Even Cn→ / Cn← / Le→).

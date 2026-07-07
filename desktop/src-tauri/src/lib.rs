@@ -47,6 +47,16 @@ struct BirthInput {
 const OJHA: &[(u8, &str)] = &[(1, "Traditional Parasara"), (2, "Parivritti (Ojha)")];
 const VARGA_METHODS: &[(&str, &[(u8, &str)])] = &[
     (
+        "D2",
+        &[
+            (1, "Traditional Parasara (Cn-Le)"),
+            (2, "Uma-Shambhu (re-interpreted)"),
+            (3, "Parivritti-dwaya (bi-cyclical)"),
+            (4, "Somanatha"),
+            (5, "Raman"),
+        ],
+    ),
+    (
         "D3",
         &[
             (1, "Standard Parasara"),
