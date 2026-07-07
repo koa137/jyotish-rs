@@ -184,8 +184,10 @@ function App() {
   const [ayanamsa, setAyanamsa] = createSignal("Lahiri");
   const [node, setNode] = createSignal("Mean");
   const [dashaType, setDashaType] = createSignal("Vimshottari");
-  const [dashaList, setDashaList] = createSignal<string[]>(["Vimshottari"]);
+  const [dashaList, setDashaList] = createSignal<{ name: string; condition: string }[]>([]);
   const [dashaMahadashas, setDashaMahadashas] = createSignal<DashaSpan[]>([]);
+  const dashaCondition = () =>
+    dashaList().find((d) => d.name === dashaType())?.condition ?? "";
   const [panelVargas, setPanelVargas] = createSignal<string[]>(["D1", "D9", "D10"]);
   const [infoVarga, setInfoVarga] = createSignal("D1");
   // The exact birth payload used for the current chart — reused for dasha
@@ -387,9 +389,9 @@ function App() {
       if (chart()) castChart();
     });
 
-    // Available dasha systems for the selector.
+    // Available dasha systems (with their applicability conditions).
     try {
-      setDashaList(await invoke<string[]>("list_dashas"));
+      setDashaList(await invoke<{ name: string; condition: string }[]>("list_dashas"));
     } catch {
       /* keep default */
     }
@@ -534,15 +536,18 @@ function App() {
                     }}
                   >
                     <For each={dashaList()}>
-                      {(name) => (
-                        <option value={name} selected={name === dashaType()}>
-                          {name}
+                      {(d) => (
+                        <option value={d.name} selected={d.name === dashaType()}>
+                          {d.name}
                         </option>
                       )}
                     </For>
                   </select>
                   <span class="hint">click to drill down</span>
                 </div>
+                <Show when={dashaCondition()}>
+                  <p class="dasha-condition">{dashaCondition()}</p>
+                </Show>
                 <Show when={castBirth()}>
                   {(birth) => (
                     <ul class="dasha-tree">

@@ -96,6 +96,8 @@ pub struct MahaDasha {
 pub struct DashaScheme {
     /// Display name, e.g. `"Vimshottari"`.
     pub name: &'static str,
+    /// The chart condition under which this dasha is traditionally applicable.
+    pub condition: &'static str,
     /// `(lord, full period in years)` in cycle order.
     pub periods: &'static [(Graha, f64)],
     /// Nakshatra the count starts from.
@@ -140,6 +142,7 @@ impl DashaScheme {
 /// Vimshottari (120 years) — the primary nakshatra dasha.
 pub const VIMSHOTTARI: DashaScheme = DashaScheme {
     name: "Vimshottari",
+    condition: "The primary nakshatra dasha — always applicable.",
     periods: &[
         (Graha::Ketu, 7.0),
         (Graha::Venus, 20.0),
@@ -158,6 +161,7 @@ pub const VIMSHOTTARI: DashaScheme = DashaScheme {
 /// Dwisaptati Sama (72) — lagna lord in 7th, or 7th lord in lagna.
 pub const DWISAPTATI_SAMA: DashaScheme = DashaScheme {
     name: "Dwisaptati Sama",
+    condition: "Lagna lord in the 7th, or the 7th lord in lagna.",
     periods: &[
         (Graha::Sun, 9.0),
         (Graha::Moon, 9.0),
@@ -175,6 +179,7 @@ pub const DWISAPTATI_SAMA: DashaScheme = DashaScheme {
 /// Shattrimsa Sama (36) — day birth + Sun's hora, or night birth + Moon's hora.
 pub const SHATTRIMSA_SAMA: DashaScheme = DashaScheme {
     name: "Shattrimsa Sama",
+    condition: "Lagna in Sun's hora in daytime, or Moon's hora at night.",
     periods: &[
         (Graha::Moon, 4.5),
         (Graha::Sun, 4.5),
@@ -192,6 +197,7 @@ pub const SHATTRIMSA_SAMA: DashaScheme = DashaScheme {
 /// Dwadasottari (112) — lagna in Taurus/Libra navamsa. Counts janma→Revati.
 pub const DWADASOTTARI: DashaScheme = DashaScheme {
     name: "Dwadasottari",
+    condition: "Lagna in a navamsa of Venus (Taurus or Libra navamsa).",
     periods: &[
         (Graha::Sun, 7.0),
         (Graha::Jupiter, 9.0),
@@ -209,6 +215,7 @@ pub const DWADASOTTARI: DashaScheme = DashaScheme {
 /// Chaturashiti Sama (84) — 10th lord in the 10th house.
 pub const CHATURASHITI_SAMA: DashaScheme = DashaScheme {
     name: "Chaturashiti Sama",
+    condition: "The 10th lord placed in the 10th house.",
     periods: &[
         (Graha::Sun, 12.0),
         (Graha::Moon, 12.0),
@@ -225,6 +232,7 @@ pub const CHATURASHITI_SAMA: DashaScheme = DashaScheme {
 /// Shatabdika (100) — vargottama lagna (same sign in rasi and navamsa).
 pub const SHATABDIKA: DashaScheme = DashaScheme {
     name: "Shatabdika",
+    condition: "Vargottama lagna — same sign in rasi and navamsa.",
     periods: &[
         (Graha::Sun, 5.0),
         (Graha::Moon, 5.0),
@@ -241,6 +249,7 @@ pub const SHATABDIKA: DashaScheme = DashaScheme {
 /// Shodasottari (116) — Krishna paksha + Moon's hora, or Shukla + Sun's hora.
 pub const SHODASOTTARI: DashaScheme = DashaScheme {
     name: "Shodasottari",
+    condition: "Lagna in Sun's hora in Sukla paksha, or Moon's hora in Krishna paksha.",
     periods: &[
         (Graha::Sun, 11.0),
         (Graha::Mars, 12.0),
@@ -258,6 +267,7 @@ pub const SHODASOTTARI: DashaScheme = DashaScheme {
 /// Panchottari (105) — Cancer lagna with Cancer dwadasamsa lagna.
 pub const PANCHOTTARI: DashaScheme = DashaScheme {
     name: "Panchottari",
+    condition: "Lagna in Cancer dwadasamsa (lagna between Cancer 0° and 2°30′).",
     periods: &[
         (Graha::Sun, 12.0),
         (Graha::Mercury, 13.0),

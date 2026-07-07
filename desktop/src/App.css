@@ -252,6 +252,13 @@ td.retro {
   font-weight: 600;
 }
 
+.dasha-condition {
+  margin: -0.35rem 0 0.85rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
 .vimshottari-panel h3 {
   margin: 0 0 0.75rem;
   font-size: 0.95rem;

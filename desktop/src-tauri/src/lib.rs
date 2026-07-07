@@ -357,10 +357,24 @@ fn graha_from_name(name: &str) -> Option<Graha> {
     Graha::ALL.iter().copied().find(|g| g.to_string() == name)
 }
 
+/// A dasha system and the chart condition it applies under.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DashaInfo {
+    name: String,
+    condition: String,
+}
+
 /// The available nakshatra-dasha systems (Vimshottari + conditional dashas).
 #[tauri::command]
-fn list_dashas() -> Vec<String> {
-    SCHEMES.iter().map(|s| s.name.to_string()).collect()
+fn list_dashas() -> Vec<DashaInfo> {
+    SCHEMES
+        .iter()
+        .map(|s| DashaInfo {
+            name: s.name.to_string(),
+            condition: s.condition.to_string(),
+        })
+        .collect()
 }
 
 /// The top-level mahadashas for a chosen dasha system — for switching the
@@ -626,9 +640,10 @@ mod tests {
     #[test]
     fn conditional_dasha_available_and_computes() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
-        let names = list_dashas();
-        assert_eq!(names[0], "Vimshottari");
-        assert!(names.contains(&"Shodasottari".to_string()));
+        let dashas = list_dashas();
+        assert_eq!(dashas[0].name, "Vimshottari");
+        assert!(dashas.iter().any(|d| d.name == "Shodasottari"));
+        assert!(dashas.iter().all(|d| !d.condition.is_empty()));
         // A conditional dasha computes a full cycle of mahadashas.
         let md = get_dasha(delhi_1990(), "Shodasottari".into()).unwrap();
         assert_eq!(md.len(), 8);
