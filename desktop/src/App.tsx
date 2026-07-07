@@ -287,6 +287,10 @@ function App() {
                             style={style()}
                             planetDisplayMode="names"
                             showRetrograde={true}
+                            // Honor the Ketu position we compute per varga (nodes
+                            // aren't always opposite in divisional charts) instead
+                            // of forcing Ketu = Rahu + 180°.
+                            allowKetuOverride={true}
                             width={400}
                             height={400}
                           />
