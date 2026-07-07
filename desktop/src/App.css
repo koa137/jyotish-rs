@@ -241,6 +241,17 @@ td.retro {
   box-shadow: var(--shadow);
 }
 
+.dasha-head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-bottom: 0.75rem;
+}
+
+.dasha-head select {
+  font-weight: 600;
+}
+
 .vimshottari-panel h3 {
   margin: 0 0 0.75rem;
   font-size: 0.95rem;

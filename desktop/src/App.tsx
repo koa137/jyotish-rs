@@ -122,7 +122,7 @@ function dms(deg: number): string {
 const DASHA_LEVELS = ["Maha", "Antar", "Pratyantar", "Sookshma", "Prana", "Deha"];
 
 /** A recursive dasha row that lazily fetches its sub-periods on expand. */
-function DashaNode(props: { node: DashaSpan; level: number; birth: BirthPayload }) {
+function DashaNode(props: { node: DashaSpan; level: number; birth: BirthPayload; dasha: string }) {
   const [open, setOpen] = createSignal(false);
   const [children, setChildren] = createSignal<DashaSpan[] | null>(null);
   const canExpand = () => props.level < DASHA_LEVELS.length - 1;
@@ -132,6 +132,7 @@ function DashaNode(props: { node: DashaSpan; level: number; birth: BirthPayload 
     if (children() === null) {
       const kids = await invoke<DashaSpan[]>("expand_dasha", {
         birth: props.birth,
+        dasha: props.dasha,
         spanStart: props.node.spanStart,
         spanEnd: props.node.spanEnd,
         lord: props.node.lord,
@@ -158,7 +159,9 @@ function DashaNode(props: { node: DashaSpan; level: number; birth: BirthPayload 
       <Show when={open() && children()}>
         <ul class="dasha-children">
           <For each={children()!}>
-            {(child) => <DashaNode node={child} level={props.level + 1} birth={props.birth} />}
+            {(child) => (
+              <DashaNode node={child} level={props.level + 1} birth={props.birth} dasha={props.dasha} />
+            )}
           </For>
         </ul>
       </Show>
@@ -180,6 +183,9 @@ function App() {
   const [style, setStyle] = createSignal<Style>("north");
   const [ayanamsa, setAyanamsa] = createSignal("Lahiri");
   const [node, setNode] = createSignal("Mean");
+  const [dashaType, setDashaType] = createSignal("Vimshottari");
+  const [dashaList, setDashaList] = createSignal<string[]>(["Vimshottari"]);
+  const [dashaMahadashas, setDashaMahadashas] = createSignal<DashaSpan[]>([]);
   const [panelVargas, setPanelVargas] = createSignal<string[]>(["D1", "D9", "D10"]);
   const [infoVarga, setInfoVarga] = createSignal("D1");
   // The exact birth payload used for the current chart — reused for dasha
@@ -262,10 +268,29 @@ function App() {
       setChart(result);
       setCastBirth(birth);
       setSheetOpen(false);
+      loadDasha();
     } catch (err) {
       setError(String(err));
     } finally {
       setLoading(false);
+    }
+  }
+
+  // Load the top-level mahadashas for the selected dasha system. Vimshottari
+  // comes free with the cast; others are fetched on demand.
+  async function loadDasha() {
+    const birth = castBirth();
+    const c = chart();
+    if (!birth || !c) return;
+    if (dashaType() === "Vimshottari") {
+      setDashaMahadashas(c.dashas);
+      return;
+    }
+    try {
+      setDashaMahadashas(await invoke<DashaSpan[]>("get_dasha", { birth, dasha: dashaType() }));
+    } catch (err) {
+      setDashaMahadashas([]);
+      setError(String(err));
     }
   }
 
@@ -361,6 +386,13 @@ function App() {
       saveSettings();
       if (chart()) castChart();
     });
+
+    // Available dasha systems for the selector.
+    try {
+      setDashaList(await invoke<string[]>("list_dashas"));
+    } catch {
+      /* keep default */
+    }
 
     // Restore saved settings, then cast the (example or restored) chart.
     try {
@@ -492,14 +524,30 @@ function App() {
                 </Show>
               </section>
 
-              {/* Vimshottari panel — drill down Maha → Antar → … → Deha. */}
+              {/* Dasha panel — drill down Maha → Antar → … → Deha. */}
               <section class="vimshottari-panel">
-                <h3>Vimshottari <span class="hint">click to drill down</span></h3>
+                <div class="dasha-head">
+                  <select
+                    onChange={(e) => {
+                      setDashaType(e.currentTarget.value);
+                      loadDasha();
+                    }}
+                  >
+                    <For each={dashaList()}>
+                      {(name) => (
+                        <option value={name} selected={name === dashaType()}>
+                          {name}
+                        </option>
+                      )}
+                    </For>
+                  </select>
+                  <span class="hint">click to drill down</span>
+                </div>
                 <Show when={castBirth()}>
                   {(birth) => (
                     <ul class="dasha-tree">
-                      <For each={c().dashas}>
-                        {(m) => <DashaNode node={m} level={0} birth={birth()} />}
+                      <For each={dashaMahadashas()}>
+                        {(m) => <DashaNode node={m} level={0} birth={birth()} dasha={dashaType()} />}
                       </For>
                     </ul>
                   )}

@@ -32,7 +32,7 @@ pub use error::EphemerisError;
 pub use time::julian_day_ut;
 
 // Re-export the dasha types so callers get the whole chart pipeline from here.
-pub use jyotish_core::{DashaSpan, TrueDasha};
+pub use jyotish_core::{scheme_by_name, DashaScheme, DashaSpan, TrueDasha, SCHEMES};
 
 use jyotish_core::{normalize_degrees, Ayanamsa, Graha, NakshatraPosition, Rashi};
 
@@ -308,6 +308,7 @@ pub fn ayanamsa_value(jd_ut: f64, ayanamsa: Ayanamsa) -> Result<f64> {
 /// `moon_longitude` is the natal sidereal Moon longitude (from
 /// [`graha_position`]); the Sun is computed internally at the same `settings`.
 fn true_dasha(
+    scheme: &'static DashaScheme,
     jd_ut: f64,
     moon_longitude: f64,
     settings: Settings,
@@ -318,21 +319,23 @@ fn true_dasha(
             .expect("sun position (settings validated above)")
             .longitude
     };
-    Ok(TrueDasha::new(moon_longitude, jd_ut, sun_at))
+    Ok(TrueDasha::new(scheme, moon_longitude, jd_ut, sun_at))
 }
 
-/// The nine Vimshottari mahadashas for a birth (actual solar motion).
+/// The mahadashas of `scheme` for a birth (actual solar motion).
 pub fn dasha_mahadashas(
+    scheme: &'static DashaScheme,
     jd_ut: f64,
     moon_longitude: f64,
     settings: Settings,
 ) -> Result<Vec<DashaSpan>> {
-    Ok(true_dasha(jd_ut, moon_longitude, settings)?.mahadashas())
+    Ok(true_dasha(scheme, jd_ut, moon_longitude, settings)?.mahadashas())
 }
 
-/// The nine sub-periods of the dasha period `[span_start, span_end]` ruled by
-/// `lord` — for lazy drill-down (antardasha, pratyantardasha, and deeper).
+/// The sub-periods of the dasha period `[span_start, span_end]` ruled by `lord`
+/// — for lazy drill-down (antardasha, pratyantardasha, and deeper).
 pub fn dasha_subdivide(
+    scheme: &'static DashaScheme,
     jd_ut: f64,
     moon_longitude: f64,
     settings: Settings,
@@ -340,7 +343,7 @@ pub fn dasha_subdivide(
     span_end: f64,
     lord: Graha,
 ) -> Result<Vec<DashaSpan>> {
-    Ok(true_dasha(jd_ut, moon_longitude, settings)?.subdivide(span_start, span_end, lord))
+    Ok(true_dasha(scheme, jd_ut, moon_longitude, settings)?.subdivide(span_start, span_end, lord))
 }
 
 #[cfg(test)]
@@ -385,10 +388,19 @@ mod tests {
         let jd = julian_day_ut(2000, 9, 10, 14, 25, 30.0);
         let s = Settings::default();
         let moon = graha_position(jd, Graha::Moon, s).unwrap().longitude;
-        let md = dasha_mahadashas(jd, moon, s).unwrap();
+        let md = dasha_mahadashas(&jyotish_core::dasha::VIMSHOTTARI, jd, moon, s).unwrap();
         let rahu = md.iter().find(|m| m.lord == Graha::Rahu).unwrap();
         // Drill into Rahu's antardashas and find the Sun sub-period.
-        let ad = dasha_subdivide(jd, moon, s, rahu.span_start, rahu.span_end, rahu.lord).unwrap();
+        let ad = dasha_subdivide(
+            &jyotish_core::dasha::VIMSHOTTARI,
+            jd,
+            moon,
+            s,
+            rahu.span_start,
+            rahu.span_end,
+            rahu.lord,
+        )
+        .unwrap();
         let sun_ad = ad.iter().find(|a| a.lord == Graha::Sun).unwrap();
         let (y, m, d) = jd_ymd(sun_ad.start_jd);
         assert_eq!((y, m), (2026, 4), "got {y}-{m}-{d}");

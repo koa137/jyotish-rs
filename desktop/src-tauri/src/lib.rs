@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 
 use jyotish_chart::{cast_chart as engine_cast, BirthData, Tz, Zone};
 use jyotish_core::{varga_position, Ayanamsa, Graha, NakshatraPosition, Varga};
-use jyotish_ephemeris::{ayanamsa_value, dasha_mahadashas, dasha_subdivide, NodeModel, Settings};
+use jyotish_ephemeris::{
+    ayanamsa_value, dasha_mahadashas, dasha_subdivide, scheme_by_name, NodeModel, Settings, SCHEMES,
+};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::menu::{CheckMenuItem, CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
@@ -304,7 +306,8 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
         .find(|p| p.graha == Graha::Moon)
         .map(|p| p.longitude)
         .expect("chart always contains the Moon");
-    let dashas = dasha_mahadashas(chart.jd_ut, moon_longitude, settings)
+    // Default dasha view is Vimshottari (SCHEMES[0]); the UI can switch.
+    let dashas = dasha_mahadashas(SCHEMES[0], chart.jd_ut, moon_longitude, settings)
         .map_err(|e| e.to_string())?
         .into_iter()
         .map(DashaSpanDto::from)
@@ -354,19 +357,37 @@ fn graha_from_name(name: &str) -> Option<Graha> {
     Graha::ALL.iter().copied().find(|g| g.to_string() == name)
 }
 
-/// Expand a dasha period into its nine sub-periods (one level deeper), for lazy
-/// drill-down in the UI — antardasha, pratyantardasha, and beyond. `span_start`
-/// / `span_end` / `lord` come from the [`DashaSpanDto`] being expanded.
+/// The available nakshatra-dasha systems (Vimshottari + conditional dashas).
+#[tauri::command]
+fn list_dashas() -> Vec<String> {
+    SCHEMES.iter().map(|s| s.name.to_string()).collect()
+}
+
+/// The top-level mahadashas for a chosen dasha system — for switching the
+/// dasha view without recasting the whole chart.
+#[tauri::command]
+fn get_dasha(birth: BirthInput, dasha: String) -> Result<Vec<DashaSpanDto>, String> {
+    let scheme = scheme_by_name(&dasha).ok_or_else(|| format!("Unknown dasha: {dasha}"))?;
+    let (jd, moon) = birth_jd_and_moon(&birth)?;
+    let md = dasha_mahadashas(scheme, jd, moon, settings_for(&birth)).map_err(|e| e.to_string())?;
+    Ok(md.into_iter().map(DashaSpanDto::from).collect())
+}
+
+/// Expand a dasha period into its sub-periods (one level deeper), for lazy
+/// drill-down in the UI. `dasha` is the system; `span_start`/`span_end`/`lord`
+/// come from the [`DashaSpanDto`] being expanded.
 #[tauri::command]
 fn expand_dasha(
     birth: BirthInput,
+    dasha: String,
     span_start: f64,
     span_end: f64,
     lord: String,
 ) -> Result<Vec<DashaSpanDto>, String> {
+    let scheme = scheme_by_name(&dasha).ok_or_else(|| format!("Unknown dasha: {dasha}"))?;
     let (jd, moon) = birth_jd_and_moon(&birth)?;
     let lord = graha_from_name(&lord).ok_or_else(|| format!("Unknown graha: {lord}"))?;
-    let subs = dasha_subdivide(jd, moon, settings_for(&birth), span_start, span_end, lord)
+    let subs = dasha_subdivide(scheme, jd, moon, settings_for(&birth), span_start, span_end, lord)
         .map_err(|e| e.to_string())?;
     Ok(subs.into_iter().map(DashaSpanDto::from).collect())
 }
@@ -588,15 +609,29 @@ mod tests {
         let md = &r.dashas[0];
         // One level down: nine antardashas that tile the mahadasha exactly and
         // begin with the mahadasha lord.
-        let ad = expand_dasha(delhi_1990(), md.span_start, md.span_end, md.lord.clone()).unwrap();
+        let v = "Vimshottari".to_string();
+        let ad = expand_dasha(delhi_1990(), v.clone(), md.span_start, md.span_end, md.lord.clone())
+            .unwrap();
         assert_eq!(ad.len(), 9);
         assert_eq!(ad[0].lord, md.lord);
         assert!((ad[0].start_jd - md.start_jd).abs() < 1e-3);
         assert!((ad[8].end_jd - md.end_jd).abs() < 1e-3);
         // Two levels down: pratyantardashas of the first antardasha.
-        let pd = expand_dasha(delhi_1990(), ad[0].span_start, ad[0].span_end, ad[0].lord.clone()).unwrap();
+        let pd = expand_dasha(delhi_1990(), v, ad[0].span_start, ad[0].span_end, ad[0].lord.clone())
+            .unwrap();
         assert_eq!(pd.len(), 9);
         assert!((pd[8].end_jd - ad[0].end_jd).abs() < 1e-3);
+    }
+
+    #[test]
+    fn conditional_dasha_available_and_computes() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let names = list_dashas();
+        assert_eq!(names[0], "Vimshottari");
+        assert!(names.contains(&"Shodasottari".to_string()));
+        // A conditional dasha computes a full cycle of mahadashas.
+        let md = get_dasha(delhi_1990(), "Shodasottari".into()).unwrap();
+        assert_eq!(md.len(), 8);
     }
 
     #[test]
@@ -832,6 +867,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             cast_chart,
             search_cities,
+            list_dashas,
+            get_dasha,
             expand_dasha,
             load_settings,
             save_settings,

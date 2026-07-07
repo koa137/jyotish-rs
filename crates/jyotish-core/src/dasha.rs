@@ -19,7 +19,7 @@
 //! period boundaries as JDs.
 
 use crate::graha::Graha;
-use crate::nakshatra::NakshatraPosition;
+use crate::nakshatra::{Nakshatra, NakshatraPosition};
 
 /// Solar-year length in days — the default, matching Jagannatha Hora.
 pub const SOLAR_YEAR_DAYS: f64 = 365.25;
@@ -78,6 +78,214 @@ pub struct MahaDasha {
     pub start_jd: f64,
     pub end_jd: f64,
     pub antardashas: Vec<DashaPeriod>,
+}
+
+// ---------------------------------------------------------------------------
+// Nakshatra dasha schemes (Vimshottari and Parashara's conditional dashas)
+// ---------------------------------------------------------------------------
+
+/// A nakshatra-based dasha system: a cyclic order of `(lord, period-years)`
+/// seeded at a nakshatra. The lord running at birth is found by counting
+/// nakshatras from the seed to the Moon's nakshatra, mod the cycle length.
+///
+/// This "cyclic" form (one nakshatra per step) covers Vimshottari and the
+/// Parashari conditional dashas whose lord is picked by a simple count.
+/// (Ashtottari and Shashtihayani use unequal nakshatra *groups* and are not
+/// yet modelled here.)
+#[derive(Debug, Clone, Copy)]
+pub struct DashaScheme {
+    /// Display name, e.g. `"Vimshottari"`.
+    pub name: &'static str,
+    /// `(lord, full period in years)` in cycle order.
+    pub periods: &'static [(Graha, f64)],
+    /// Nakshatra the count starts from.
+    pub seed: Nakshatra,
+    /// If true, count from the Moon's nakshatra back to the seed (used by
+    /// Dwadasottari, whose rule counts "from janma to Revati").
+    pub backward: bool,
+}
+
+impl DashaScheme {
+    /// Total length of one full cycle, in years.
+    pub fn total_years(&self) -> f64 {
+        self.periods.iter().map(|(_, y)| y).sum()
+    }
+
+    fn len(&self) -> usize {
+        self.periods.len()
+    }
+
+    fn index_of(&self, lord: Graha) -> usize {
+        self.periods
+            .iter()
+            .position(|(g, _)| *g == lord)
+            .expect("lord belongs to this dasha scheme")
+    }
+
+    /// `(index of the starting lord in `periods`, fraction of that period
+    /// already elapsed at birth)`, from the Moon's sidereal longitude.
+    fn start(&self, moon_longitude: f64) -> (usize, f64) {
+        let np = NakshatraPosition::from_longitude(moon_longitude);
+        let nak = np.nakshatra.index();
+        let seed = self.seed.index();
+        let offset = if self.backward {
+            (seed + 27 - nak) % 27
+        } else {
+            (nak + 27 - seed) % 27
+        };
+        (offset % self.len(), np.fraction)
+    }
+}
+
+/// Vimshottari (120 years) — the primary nakshatra dasha.
+pub const VIMSHOTTARI: DashaScheme = DashaScheme {
+    name: "Vimshottari",
+    periods: &[
+        (Graha::Ketu, 7.0),
+        (Graha::Venus, 20.0),
+        (Graha::Sun, 6.0),
+        (Graha::Moon, 10.0),
+        (Graha::Mars, 7.0),
+        (Graha::Rahu, 18.0),
+        (Graha::Jupiter, 16.0),
+        (Graha::Saturn, 19.0),
+        (Graha::Mercury, 17.0),
+    ],
+    seed: Nakshatra::Ashwini,
+    backward: false,
+};
+
+/// Dwisaptati Sama (72) — lagna lord in 7th, or 7th lord in lagna.
+pub const DWISAPTATI_SAMA: DashaScheme = DashaScheme {
+    name: "Dwisaptati Sama",
+    periods: &[
+        (Graha::Sun, 9.0),
+        (Graha::Moon, 9.0),
+        (Graha::Mars, 9.0),
+        (Graha::Mercury, 9.0),
+        (Graha::Jupiter, 9.0),
+        (Graha::Venus, 9.0),
+        (Graha::Saturn, 9.0),
+        (Graha::Rahu, 9.0),
+    ],
+    seed: Nakshatra::Mula,
+    backward: false,
+};
+
+/// Shattrimsa Sama (36) — day birth + Sun's hora, or night birth + Moon's hora.
+pub const SHATTRIMSA_SAMA: DashaScheme = DashaScheme {
+    name: "Shattrimsa Sama",
+    periods: &[
+        (Graha::Moon, 4.5),
+        (Graha::Sun, 4.5),
+        (Graha::Jupiter, 4.5),
+        (Graha::Mars, 4.5),
+        (Graha::Mercury, 4.5),
+        (Graha::Saturn, 4.5),
+        (Graha::Venus, 4.5),
+        (Graha::Rahu, 4.5),
+    ],
+    seed: Nakshatra::Shravana,
+    backward: false,
+};
+
+/// Dwadasottari (112) — lagna in Taurus/Libra navamsa. Counts janma→Revati.
+pub const DWADASOTTARI: DashaScheme = DashaScheme {
+    name: "Dwadasottari",
+    periods: &[
+        (Graha::Sun, 7.0),
+        (Graha::Jupiter, 9.0),
+        (Graha::Ketu, 11.0),
+        (Graha::Mercury, 13.0),
+        (Graha::Rahu, 15.0),
+        (Graha::Mars, 17.0),
+        (Graha::Saturn, 19.0),
+        (Graha::Moon, 21.0),
+    ],
+    seed: Nakshatra::Revati,
+    backward: true,
+};
+
+/// Chaturashiti Sama (84) — 10th lord in the 10th house.
+pub const CHATURASHITI_SAMA: DashaScheme = DashaScheme {
+    name: "Chaturashiti Sama",
+    periods: &[
+        (Graha::Sun, 12.0),
+        (Graha::Moon, 12.0),
+        (Graha::Mars, 12.0),
+        (Graha::Mercury, 12.0),
+        (Graha::Jupiter, 12.0),
+        (Graha::Venus, 12.0),
+        (Graha::Saturn, 12.0),
+    ],
+    seed: Nakshatra::Swati,
+    backward: false,
+};
+
+/// Shatabdika (100) — vargottama lagna (same sign in rasi and navamsa).
+pub const SHATABDIKA: DashaScheme = DashaScheme {
+    name: "Shatabdika",
+    periods: &[
+        (Graha::Sun, 5.0),
+        (Graha::Moon, 5.0),
+        (Graha::Venus, 10.0),
+        (Graha::Mercury, 10.0),
+        (Graha::Jupiter, 20.0),
+        (Graha::Mars, 20.0),
+        (Graha::Saturn, 30.0),
+    ],
+    seed: Nakshatra::Revati,
+    backward: false,
+};
+
+/// Shodasottari (116) — Krishna paksha + Moon's hora, or Shukla + Sun's hora.
+pub const SHODASOTTARI: DashaScheme = DashaScheme {
+    name: "Shodasottari",
+    periods: &[
+        (Graha::Sun, 11.0),
+        (Graha::Mars, 12.0),
+        (Graha::Jupiter, 13.0),
+        (Graha::Saturn, 14.0),
+        (Graha::Ketu, 15.0),
+        (Graha::Moon, 16.0),
+        (Graha::Mercury, 17.0),
+        (Graha::Venus, 18.0),
+    ],
+    seed: Nakshatra::Pushya,
+    backward: false,
+};
+
+/// Panchottari (105) — Cancer lagna with Cancer dwadasamsa lagna.
+pub const PANCHOTTARI: DashaScheme = DashaScheme {
+    name: "Panchottari",
+    periods: &[
+        (Graha::Sun, 12.0),
+        (Graha::Mercury, 13.0),
+        (Graha::Saturn, 14.0),
+        (Graha::Mars, 15.0),
+        (Graha::Venus, 16.0),
+        (Graha::Moon, 17.0),
+        (Graha::Jupiter, 18.0),
+    ],
+    seed: Nakshatra::Anuradha,
+    backward: false,
+};
+
+/// All cyclic nakshatra-dasha schemes, Vimshottari first.
+pub const SCHEMES: &[&DashaScheme] = &[
+    &VIMSHOTTARI,
+    &DWISAPTATI_SAMA,
+    &SHATTRIMSA_SAMA,
+    &DWADASOTTARI,
+    &CHATURASHITI_SAMA,
+    &SHATABDIKA,
+    &SHODASOTTARI,
+    &PANCHOTTARI,
+];
+
+/// Look up a scheme by its `name`.
+pub fn scheme_by_name(name: &str) -> Option<&'static DashaScheme> {
+    SCHEMES.iter().copied().find(|s| s.name == name)
 }
 
 /// Divide a mahadasha of `maha_lord` (starting at `start_jd`) into its nine
@@ -191,16 +399,19 @@ pub struct DashaSpan {
     pub end_jd: f64,
 }
 
-/// Vimshottari for one birth using the Sun's **actual (non-uniform) sidereal
-/// motion** for period lengths — the "actual solar year" method, matching the
-/// default in Jagannatha Hora. Supports lazy drill-down to any depth: compute
-/// the [`TrueDasha::mahadashas`] top level, then [`TrueDasha::subdivide`] any
-/// period into its nine sub-periods on demand.
+/// A nakshatra dasha for one birth using the Sun's **actual (non-uniform)
+/// sidereal motion** for period lengths — the "actual solar year" method,
+/// matching Jagannatha Hora. Works for any [`DashaScheme`] (Vimshottari or a
+/// conditional dasha). Supports lazy drill-down to any depth: compute the
+/// [`TrueDasha::mahadashas`] top level, then [`TrueDasha::subdivide`] any period
+/// into its sub-periods on demand.
 ///
 /// `sun_at(jd)` must return the Sun's sidereal ecliptic longitude (degrees) at
 /// Julian Day `jd` (UT). One dasha-year is one full solar revolution.
 pub struct TrueDasha<F: Fn(f64) -> f64> {
-    nakshatra_lord: Graha,
+    scheme: &'static DashaScheme,
+    /// Index in `scheme.periods` of the mahadasha running at birth.
+    start_index: usize,
     /// Dasha-years already elapsed within the first mahadasha at birth.
     elapsed: f64,
     sun0: f64,
@@ -209,14 +420,15 @@ pub struct TrueDasha<F: Fn(f64) -> f64> {
 }
 
 impl<F: Fn(f64) -> f64> TrueDasha<F> {
-    /// Build the context from the natal sidereal Moon longitude and birth JD.
-    pub fn new(moon_longitude: f64, birth_jd: f64, sun_at: F) -> Self {
-        let np = NakshatraPosition::from_longitude(moon_longitude);
-        let nakshatra_lord = ORDER[np.nakshatra.index() % 9];
-        let elapsed = dasha_years(nakshatra_lord) * np.fraction;
+    /// Build the context from a scheme, the natal sidereal Moon longitude, and
+    /// the birth JD (UT).
+    pub fn new(scheme: &'static DashaScheme, moon_longitude: f64, birth_jd: f64, sun_at: F) -> Self {
+        let (start_index, fraction) = scheme.start(moon_longitude);
+        let elapsed = scheme.periods[start_index].1 * fraction;
         let sun0 = sun_at(birth_jd);
         TrueDasha {
-            nakshatra_lord,
+            scheme,
+            start_index,
             elapsed,
             sun0,
             birth_jd,
@@ -233,27 +445,41 @@ impl<F: Fn(f64) -> f64> TrueDasha<F> {
         solar_time(target, guess, &self.sun_at)
     }
 
-    /// The nine mahadashas — the top level of the hierarchy.
+    /// The mahadashas — the top level of the hierarchy, one per lord in the
+    /// scheme, in cycle order starting from the lord running at birth.
     pub fn mahadashas(&self) -> Vec<DashaSpan> {
-        self.subdivide(0.0, CYCLE_YEARS, self.nakshatra_lord)
+        let n = self.scheme.len();
+        let mut out = Vec::with_capacity(n);
+        let mut cum = 0.0;
+        for k in 0..n {
+            let (lord, years) = self.scheme.periods[(self.start_index + k) % n];
+            out.push(DashaSpan {
+                lord,
+                span_start: cum,
+                span_end: cum + years,
+                start_jd: self.boundary(cum),
+                end_jd: self.boundary(cum + years),
+            });
+            cum += years;
+        }
+        out
     }
 
-    /// The nine sub-periods of a period `[span_start, span_end]` ruled by
-    /// `lord`. Sub-periods begin with `lord` and proceed in Vimshottari order,
-    /// each taking its lord's share (`lord_years / 120`) of the parent's
+    /// The sub-periods of a period `[span_start, span_end]` ruled by `lord`.
+    /// Sub-periods begin with `lord` and proceed in the scheme's cycle order,
+    /// each taking its lord's share (`lord_years / total`) of the parent's
     /// duration. Applying this to a mahadasha yields antardashas, to an
     /// antardasha yields pratyantardashas, and so on without limit.
     pub fn subdivide(&self, span_start: f64, span_end: f64, lord: Graha) -> Vec<DashaSpan> {
+        let n = self.scheme.len();
+        let total = self.scheme.total_years();
         let duration = span_end - span_start;
-        let start_idx = ORDER
-            .iter()
-            .position(|&g| g == lord)
-            .expect("lord is a Vimshottari graha");
-        let mut out = Vec::with_capacity(9);
+        let start_idx = self.scheme.index_of(lord);
+        let mut out = Vec::with_capacity(n);
         let mut cum = span_start;
-        for i in 0..9 {
-            let sub = ORDER[(start_idx + i) % 9];
-            let sub_years = dasha_years(sub) / CYCLE_YEARS * duration;
+        for i in 0..n {
+            let (sub, sub_full) = self.scheme.periods[(start_idx + i) % n];
+            let sub_years = sub_full / total * duration;
             let s = cum;
             let e = cum + sub_years;
             out.push(DashaSpan {
@@ -332,6 +558,49 @@ mod tests {
     }
 
     #[test]
+    fn conditional_scheme_totals_are_correct() {
+        let expected = [
+            ("Vimshottari", 120.0, 9),
+            ("Dwisaptati Sama", 72.0, 8),
+            ("Shattrimsa Sama", 36.0, 8),
+            ("Dwadasottari", 112.0, 8),
+            ("Chaturashiti Sama", 84.0, 7),
+            ("Shatabdika", 100.0, 7),
+            ("Shodasottari", 116.0, 8),
+            ("Panchottari", 105.0, 7),
+        ];
+        for (name, total, count) in expected {
+            let s = scheme_by_name(name).unwrap_or_else(|| panic!("missing {name}"));
+            assert!((s.total_years() - total).abs() < 1e-9, "{name} total");
+            assert_eq!(s.periods.len(), count, "{name} count");
+        }
+    }
+
+    #[test]
+    fn conditional_dasha_cycle_tiles_and_sums() {
+        // For a conditional scheme, mahadashas are contiguous and span the
+        // scheme's total (with a uniform Sun so a dasha-year is one revolution).
+        let sidereal_year = 365.2564;
+        let rate = 360.0 / sidereal_year;
+        let birth = 2_451_545.0;
+        let uniform = |jd: f64| (100.0 + (jd - birth) * rate).rem_euclid(360.0);
+        let scheme = scheme_by_name("Shodasottari").unwrap();
+        let td = TrueDasha::new(scheme, at(Rashi::Mithuna, 11.0), birth, uniform);
+        let md = td.mahadashas();
+        assert_eq!(md.len(), 8);
+        for w in md.windows(2) {
+            assert!((w[0].end_jd - w[1].start_jd).abs() < 1e-4);
+        }
+        let span = md.last().unwrap().end_jd - md[0].start_jd;
+        assert!((span - 116.0 * sidereal_year).abs() < 1e-2, "span {span}");
+        // Antardashas of the first mahadasha tile it and begin with its lord.
+        let ad = td.subdivide(md[0].span_start, md[0].span_end, md[0].lord);
+        assert_eq!(ad.len(), 8);
+        assert_eq!(ad[0].lord, md[0].lord);
+        assert!((ad[7].end_jd - md[0].end_jd).abs() < 1e-4);
+    }
+
+    #[test]
     fn true_dasha_with_uniform_sun_matches_fixed_cycle() {
         // A Sun moving at a constant sidereal rate makes every revolution one
         // sidereal year, so the actual method must reproduce a fixed cycle of
@@ -343,7 +612,7 @@ mod tests {
         let uniform = |jd: f64| (sun0 + (jd - birth) * rate).rem_euclid(360.0);
 
         let moon = at(Rashi::Kumbha, 2.0 + 23.0 / 60.0); // Dhanishtha -> Mars first
-        let td = TrueDasha::new(moon, birth, uniform);
+        let td = TrueDasha::new(&VIMSHOTTARI, moon, birth, uniform);
         let md = td.mahadashas();
 
         assert_eq!(md.len(), 9);
