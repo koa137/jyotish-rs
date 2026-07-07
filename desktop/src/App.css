@@ -1,3 +1,10 @@
+/* Tailwind CSS — utilities + theme only. Preflight (the CSS reset) is left out
+   on purpose so it doesn't override the hand-tuned styles below; enable it
+   during a full migration to Tailwind. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
 :root {
   --bg: #f4f4f2;
   --panel: #ffffff;
