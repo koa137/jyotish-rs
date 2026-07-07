@@ -708,6 +708,26 @@ mod tests {
         assert!((md[1].end_jd - md[1].start_jd - 18.0 * SAVANA_YEAR_DAYS).abs() < 1e-6);
     }
 
+    // Seed nakshatras per the standard reference (deity in comments).
+    #[test]
+    fn seed_nakshatras_match_reference() {
+        let expected = [
+            ("Vimshottari", Nakshatra::Krittika),   // Sun
+            ("Dwisaptati Sama", Nakshatra::Mula),   // Nirriti
+            ("Shattrimsa Sama", Nakshatra::Shravana), // Vishnu
+            ("Dwadasottari", Nakshatra::Revati),    // Pushan
+            ("Chaturashiti Sama", Nakshatra::Swati), // Vayu
+            ("Shatabdika", Nakshatra::Revati),      // Pushan
+            ("Shodasottari", Nakshatra::Pushya),    // Jupiter
+            ("Panchottari", Nakshatra::Anuradha),   // Mitra
+            ("Ashtottari", Nakshatra::Ardra),       // Rudra
+            ("Shashtihayani", Nakshatra::Ashwini),  // Ashwins
+        ];
+        for (name, seed) in expected {
+            assert_eq!(scheme_by_name(name).unwrap().seed, seed, "{name} seed");
+        }
+    }
+
     #[test]
     fn conditional_scheme_totals_are_correct() {
         let expected = [
