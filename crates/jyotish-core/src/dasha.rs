@@ -125,17 +125,25 @@ impl DashaScheme {
     }
 
     /// `(index of the starting lord in `periods`, fraction of that period
-    /// already elapsed at birth)`, from the Moon's sidereal longitude.
-    fn start(&self, moon_longitude: f64) -> (usize, f64) {
+    /// already elapsed at birth)`, from the seed-point's sidereal longitude,
+    /// counting from a given seed nakshatra in the given direction. `seed` and
+    /// `backward` override the scheme's defaults (for JHora-style experiments:
+    /// shifted nakshatra ownership / antizodiacal reckoning).
+    fn start_from(&self, moon_longitude: f64, seed: Nakshatra, backward: bool) -> (usize, f64) {
         let np = NakshatraPosition::from_longitude(moon_longitude);
         let nak = np.nakshatra.index();
-        let seed = self.seed.index();
-        let offset = if self.backward {
+        let seed = seed.index();
+        let offset = if backward {
             (seed + 27 - nak) % 27
         } else {
             (nak + 27 - seed) % 27
         };
         (offset % self.len(), np.fraction)
+    }
+
+    /// [`start_from`](Self::start_from) with the scheme's own seed and direction.
+    fn start(&self, moon_longitude: f64) -> (usize, f64) {
+        self.start_from(moon_longitude, self.seed, self.backward)
     }
 }
 
@@ -180,15 +188,18 @@ pub const DWISAPTATI_SAMA: DashaScheme = DashaScheme {
 pub const SHATTRIMSA_SAMA: DashaScheme = DashaScheme {
     name: "Shattrimsa Sama",
     condition: "Lagna in Sun's hora in daytime, or Moon's hora at night.",
+    // Periods increase 1..8 (Moon..Rahu), summing to 36 — not equal, despite
+    // "sama" (Chugh, Conditional Dasas of Sage Parasara, Table 4.1). Ketu is
+    // omitted; the lords follow weekday order (as in Yogini dasa).
     periods: &[
-        (Graha::Moon, 4.5),
-        (Graha::Sun, 4.5),
-        (Graha::Jupiter, 4.5),
-        (Graha::Mars, 4.5),
-        (Graha::Mercury, 4.5),
-        (Graha::Saturn, 4.5),
-        (Graha::Venus, 4.5),
-        (Graha::Rahu, 4.5),
+        (Graha::Moon, 1.0),
+        (Graha::Sun, 2.0),
+        (Graha::Jupiter, 3.0),
+        (Graha::Mars, 4.0),
+        (Graha::Mercury, 5.0),
+        (Graha::Saturn, 6.0),
+        (Graha::Venus, 7.0),
+        (Graha::Rahu, 8.0),
     ],
     seed: Nakshatra::Shravana,
     backward: false,
@@ -431,9 +442,24 @@ pub struct TrueDasha<F: Fn(f64) -> f64> {
 
 impl<F: Fn(f64) -> f64> TrueDasha<F> {
     /// Build the context from a scheme, the natal sidereal Moon longitude, and
-    /// the birth JD (UT).
+    /// the birth JD (UT), using the scheme's own seed nakshatra and direction.
     pub fn new(scheme: &'static DashaScheme, moon_longitude: f64, birth_jd: f64, sun_at: F) -> Self {
-        let (start_index, fraction) = scheme.start(moon_longitude);
+        Self::new_with(scheme, moon_longitude, birth_jd, sun_at, scheme.seed, scheme.backward)
+    }
+
+    /// Like [`new`](Self::new) but with an explicit seed nakshatra and direction,
+    /// overriding the scheme's defaults (shifted nakshatra ownership /
+    /// antizodiacal reckoning). `moon_longitude` is the seed-point longitude,
+    /// which may be taken from any body in any divisional chart.
+    pub fn new_with(
+        scheme: &'static DashaScheme,
+        moon_longitude: f64,
+        birth_jd: f64,
+        sun_at: F,
+        seed: Nakshatra,
+        backward: bool,
+    ) -> Self {
+        let (start_index, fraction) = scheme.start_from(moon_longitude, seed, backward);
         let elapsed = scheme.periods[start_index].1 * fraction;
         let sun0 = sun_at(birth_jd);
         TrueDasha {

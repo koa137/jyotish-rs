@@ -32,7 +32,7 @@ pub use error::EphemerisError;
 pub use time::julian_day_ut;
 
 // Re-export the dasha types so callers get the whole chart pipeline from here.
-pub use jyotish_core::{scheme_by_name, DashaScheme, DashaSpan, TrueDasha, SCHEMES};
+pub use jyotish_core::{scheme_by_name, DashaScheme, DashaSpan, Nakshatra, TrueDasha, SCHEMES};
 
 use jyotish_core::{normalize_degrees, Ayanamsa, Graha, NakshatraPosition, Rashi};
 
@@ -329,6 +329,8 @@ fn true_dasha(
     jd_ut: f64,
     moon_longitude: f64,
     settings: Settings,
+    seed: Nakshatra,
+    backward: bool,
 ) -> Result<TrueDasha<impl Fn(f64) -> f64>> {
     let _ = graha_position(jd_ut, Graha::Sun, settings)?;
     let sun_at = move |jd: f64| {
@@ -336,17 +338,28 @@ fn true_dasha(
             .expect("sun position (settings validated above)")
             .longitude
     };
-    Ok(TrueDasha::new(scheme, moon_longitude, jd_ut, sun_at))
+    Ok(TrueDasha::new_with(
+        scheme,
+        moon_longitude,
+        jd_ut,
+        sun_at,
+        seed,
+        backward,
+    ))
 }
 
-/// The mahadashas of `scheme` for a birth (actual solar motion).
+/// The mahadashas of `scheme` for a birth (actual solar motion). `moon_longitude`
+/// is the seed-point longitude (any body in any divisional chart); `seed` /
+/// `backward` override the scheme's default nakshatra ownership and direction.
 pub fn dasha_mahadashas(
     scheme: &'static DashaScheme,
     jd_ut: f64,
     moon_longitude: f64,
     settings: Settings,
+    seed: Nakshatra,
+    backward: bool,
 ) -> Result<Vec<DashaSpan>> {
-    Ok(true_dasha(scheme, jd_ut, moon_longitude, settings)?.mahadashas())
+    Ok(true_dasha(scheme, jd_ut, moon_longitude, settings, seed, backward)?.mahadashas())
 }
 
 /// The sub-periods of the dasha period `[span_start, span_end]` ruled by `lord`
@@ -356,11 +369,14 @@ pub fn dasha_subdivide(
     jd_ut: f64,
     moon_longitude: f64,
     settings: Settings,
+    seed: Nakshatra,
+    backward: bool,
     span_start: f64,
     span_end: f64,
     lord: Graha,
 ) -> Result<Vec<DashaSpan>> {
-    Ok(true_dasha(scheme, jd_ut, moon_longitude, settings)?.subdivide(span_start, span_end, lord))
+    Ok(true_dasha(scheme, jd_ut, moon_longitude, settings, seed, backward)?
+        .subdivide(span_start, span_end, lord))
 }
 
 #[cfg(test)]
@@ -405,14 +421,17 @@ mod tests {
         let jd = julian_day_ut(2000, 9, 10, 14, 25, 30.0);
         let s = Settings::default();
         let moon = graha_position(jd, Graha::Moon, s).unwrap().longitude;
-        let md = dasha_mahadashas(&jyotish_core::dasha::VIMSHOTTARI, jd, moon, s).unwrap();
+        let vim = &jyotish_core::dasha::VIMSHOTTARI;
+        let md = dasha_mahadashas(vim, jd, moon, s, vim.seed, vim.backward).unwrap();
         let rahu = md.iter().find(|m| m.lord == Graha::Rahu).unwrap();
         // Drill into Rahu's antardashas and find the Sun sub-period.
         let ad = dasha_subdivide(
-            &jyotish_core::dasha::VIMSHOTTARI,
+            vim,
             jd,
             moon,
             s,
+            vim.seed,
+            vim.backward,
             rahu.span_start,
             rahu.span_end,
             rahu.lord,
@@ -422,6 +441,25 @@ mod tests {
         let (y, m, d) = jd_ymd(sun_ad.start_jd);
         assert_eq!((y, m), (2026, 4), "got {y}-{m}-{d}");
         assert!((24..=26).contains(&d), "Rahu/Sun start day was {d}, expected ~25");
+    }
+
+    // Same Swindon 2000-09-10 birth: JHora's Shat-Trimsha Sama dasa gives the
+    // Venus mahadasha starting 2021-01-04. Regression for the corrected periods
+    // (1..8 years, not equal 4.5).
+    #[test]
+    fn shattrimsa_matches_jhora() {
+        let _g = serial();
+        let jd = julian_day_ut(2000, 9, 10, 14, 25, 30.0);
+        let s = Settings::default();
+        let moon = graha_position(jd, Graha::Moon, s).unwrap().longitude;
+        let sch = scheme_by_name("Shattrimsa Sama").unwrap();
+        let md = dasha_mahadashas(sch, jd, moon, s, sch.seed, sch.backward).unwrap();
+        let venus = md.iter().find(|m| m.lord == Graha::Venus).unwrap();
+        let (y, m, d) = jd_ymd(venus.start_jd);
+        // Periods are 1..8 (Moon..Rahu): Venus is the 7th mahadasha, ~21y in,
+        // landing early 2021 — vs the old equal-4.5 bug that gave 2024. (JHora
+        // shows 2021-01-04; a residual ~1-month balance-convention gap remains.)
+        assert_eq!(y, 2021, "Venus maha starts {y}-{m}-{d}, expected 2021");
     }
 
     #[test]

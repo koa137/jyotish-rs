@@ -135,7 +135,22 @@ const FIELD_LABEL =
 const PANEL = "bg-panel border border-line rounded-panel shadow-[var(--shadow)]";
 
 /** A recursive dasha row that lazily fetches its sub-periods on expand. */
-function DashaNode(props: { node: DashaSpan; level: number; birth: BirthPayload; dasha: string }) {
+/** Nakshatra-dasha options (JHora-style): which body seeds the dasha, in which
+ * divisional chart, from which seed nakshatra, and antizodiacal reckoning. */
+type DashaOpts = {
+  startingPoint: string;
+  varga: string;
+  seed: string;
+  backward: boolean;
+};
+
+function DashaNode(props: {
+  node: DashaSpan;
+  level: number;
+  birth: BirthPayload;
+  dasha: string;
+  opts: DashaOpts;
+}) {
   const [open, setOpen] = createSignal(false);
   const [children, setChildren] = createSignal<DashaSpan[] | null>(null);
   const canExpand = () => props.level < DASHA_LEVELS.length - 1;
@@ -146,6 +161,7 @@ function DashaNode(props: { node: DashaSpan; level: number; birth: BirthPayload;
       const kids = await invoke<DashaSpan[]>("expand_dasha", {
         birth: props.birth,
         dasha: props.dasha,
+        opts: props.opts,
         spanStart: props.node.spanStart,
         spanEnd: props.node.spanEnd,
         lord: props.node.lord,
@@ -181,7 +197,13 @@ function DashaNode(props: { node: DashaSpan; level: number; birth: BirthPayload;
         <ul>
           <For each={children()!}>
             {(child) => (
-              <DashaNode node={child} level={props.level + 1} birth={props.birth} dasha={props.dasha} />
+              <DashaNode
+                node={child}
+                level={props.level + 1}
+                birth={props.birth}
+                dasha={props.dasha}
+                opts={props.opts}
+              />
             )}
           </For>
         </ul>
@@ -205,10 +227,29 @@ function App() {
   const [ayanamsa, setAyanamsa] = createSignal("Lahiri");
   const [node, setNode] = createSignal("Mean");
   const [dashaType, setDashaType] = createSignal("Vimshottari");
-  const [dashaList, setDashaList] = createSignal<{ name: string; condition: string }[]>([]);
+  const [dashaList, setDashaList] = createSignal<
+    { name: string; condition: string; seed: string; backward: boolean }[]
+  >([]);
   const [dashaMahadashas, setDashaMahadashas] = createSignal<DashaSpan[]>([]);
   const dashaCondition = () =>
     dashaList().find((d) => d.name === dashaType())?.condition ?? "";
+  // Nakshatra-dasha options (JHora "Nakshatra dasa options"). Starting point and
+  // divisional chart persist across dasha switches; seed + antizodiacal reset to
+  // the newly selected dasha's own base.
+  const [nakshatras, setNakshatras] = createSignal<string[]>([]);
+  const [dashaStart, setDashaStart] = createSignal("Moon");
+  const [dashaVarga, setDashaVarga] = createSignal("D1");
+  const [dashaSeed, setDashaSeed] = createSignal("Ashwini");
+  const [dashaBackward, setDashaBackward] = createSignal(false);
+  const dashaOpts = (): DashaOpts => ({
+    startingPoint: dashaStart(),
+    varga: dashaVarga(),
+    seed: dashaSeed(),
+    backward: dashaBackward(),
+  });
+  const STARTING_POINTS = [
+    "Moon", "Lagna", "Sun", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu",
+  ];
   const [panelVargas, setPanelVargas] = createSignal<string[]>(["D1", "D9", "D10"]);
   // Optional per-panel "view from" lagna override (an ecliptic longitude). When
   // set, that panel's chart is drawn from this point instead of the natal
@@ -321,18 +362,27 @@ function App() {
   // comes free with the cast; others are fetched on demand.
   async function loadDasha() {
     const birth = castBirth();
-    const c = chart();
-    if (!birth || !c) return;
-    if (dashaType() === "Vimshottari") {
-      setDashaMahadashas(c.dashas);
-      return;
-    }
+    if (!birth) return;
     try {
-      setDashaMahadashas(await invoke<DashaSpan[]>("get_dasha", { birth, dasha: dashaType() }));
+      setDashaMahadashas(
+        await invoke<DashaSpan[]>("get_dasha", { birth, dasha: dashaType(), opts: dashaOpts() }),
+      );
     } catch (err) {
       setDashaMahadashas([]);
       setError(String(err));
     }
+  }
+
+  // Switch dasha system, resetting the seed nakshatra + antizodiacal flag to
+  // that system's own base (the starting point and divisional chart persist).
+  function selectDasha(name: string) {
+    setDashaType(name);
+    const d = dashaList().find((x) => x.name === name);
+    if (d) {
+      setDashaSeed(d.seed);
+      setDashaBackward(d.backward);
+    }
+    loadDasha();
   }
 
   async function saveSettings() {
@@ -428,9 +478,19 @@ function App() {
       if (chart()) castChart();
     });
 
-    // Available dasha systems (with their applicability conditions).
+    // Available dasha systems (with their applicability conditions + base seed)
+    // and the nakshatra list for the seed picker.
     try {
-      setDashaList(await invoke<{ name: string; condition: string }[]>("list_dashas"));
+      const list = await invoke<
+        { name: string; condition: string; seed: string; backward: boolean }[]
+      >("list_dashas");
+      setDashaList(list);
+      const cur = list.find((d) => d.name === dashaType());
+      if (cur) {
+        setDashaSeed(cur.seed);
+        setDashaBackward(cur.backward);
+      }
+      setNakshatras(await invoke<string[]>("list_nakshatras"));
     } catch {
       /* keep default */
     }
@@ -598,10 +658,7 @@ function App() {
                 <div class="mb-3 flex items-center gap-[0.7rem]">
                   <select
                     class={`font-semibold ${SELECT}`}
-                    onChange={(e) => {
-                      setDashaType(e.currentTarget.value);
-                      loadDasha();
-                    }}
+                    onChange={(e) => selectDasha(e.currentTarget.value)}
                   >
                     <For each={dashaList()}>
                       {(d) => (
@@ -618,11 +675,82 @@ function App() {
                     {dashaCondition()}
                   </p>
                 </Show>
+
+                {/* Nakshatra dasha options (JHora-style): seed point, divisional
+                    chart, seed nakshatra, antizodiacal reckoning. */}
+                <details class="mb-3">
+                  <summary class="cursor-pointer text-[0.72rem] font-semibold text-faint select-none">
+                    ⚙ Nakshatra dasha options
+                  </summary>
+                  <div class="mt-2 grid grid-cols-2 gap-2 rounded-lg border border-line bg-panel-2 p-2">
+                    <label class="flex flex-col gap-1">
+                      <span class="text-[0.68rem] text-faint">Starting point</span>
+                      <select
+                        class={`w-full ${SELECT}`}
+                        onChange={(e) => { setDashaStart(e.currentTarget.value); loadDasha(); }}
+                      >
+                        <For each={STARTING_POINTS}>
+                          {(p) => (
+                            <option value={p} selected={p === dashaStart()}>
+                              {p === "Moon" ? "Moon (Janma)" : p}
+                            </option>
+                          )}
+                        </For>
+                      </select>
+                    </label>
+                    <label class="flex flex-col gap-1">
+                      <span class="text-[0.68rem] text-faint">Divisional chart</span>
+                      <select
+                        class={`w-full ${SELECT}`}
+                        onChange={(e) => { setDashaVarga(e.currentTarget.value); loadDasha(); }}
+                      >
+                        <For each={c().vargas}>
+                          {(o) => (
+                            <option value={o.code} selected={o.code === dashaVarga()}>
+                              {o.code} · {o.name}
+                            </option>
+                          )}
+                        </For>
+                      </select>
+                    </label>
+                    <label class="flex flex-col gap-1">
+                      <span class="text-[0.68rem] text-faint">Seed nakshatra</span>
+                      <select
+                        class={`w-full ${SELECT}`}
+                        onChange={(e) => { setDashaSeed(e.currentTarget.value); loadDasha(); }}
+                      >
+                        <For each={nakshatras()}>
+                          {(n) => (
+                            <option value={n} selected={n === dashaSeed()}>
+                              {n}
+                            </option>
+                          )}
+                        </For>
+                      </select>
+                    </label>
+                    <label class="flex items-center gap-2 self-end pb-1.5">
+                      <input
+                        type="checkbox"
+                        checked={dashaBackward()}
+                        onChange={(e) => { setDashaBackward(e.currentTarget.checked); loadDasha(); }}
+                      />
+                      <span class="text-[0.72rem] text-muted">Antizodiacal</span>
+                    </label>
+                  </div>
+                </details>
                 <Show when={castBirth()}>
                   {(birth) => (
                     <ul>
                       <For each={dashaMahadashas()}>
-                        {(m) => <DashaNode node={m} level={0} birth={birth()} dasha={dashaType()} />}
+                        {(m) => (
+                          <DashaNode
+                            node={m}
+                            level={0}
+                            birth={birth()}
+                            dasha={dashaType()}
+                            opts={dashaOpts()}
+                          />
+                        )}
                       </For>
                     </ul>
                   )}

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use jyotish_chart::{cast_chart as engine_cast, BirthData, Tz, Zone};
-use jyotish_core::{varga_position, Ayanamsa, Graha, NakshatraPosition, Varga};
+use jyotish_core::{varga_position, Ayanamsa, Graha, Nakshatra, NakshatraPosition, Varga};
 use jyotish_ephemeris::{
     ayanamsa_value, dasha_mahadashas, dasha_subdivide, scheme_by_name, NodeModel, Settings, SCHEMES,
 };
@@ -306,9 +306,18 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
         .find(|p| p.graha == Graha::Moon)
         .map(|p| p.longitude)
         .expect("chart always contains the Moon");
-    // Default dasha view is Vimshottari (SCHEMES[0]); the UI can switch.
-    let dashas = dasha_mahadashas(SCHEMES[0], chart.jd_ut, moon_longitude, settings)
-        .map_err(|e| e.to_string())?
+    // Default dasha view is Vimshottari (SCHEMES[0]) seeded from the natal Moon;
+    // the UI can switch dasha, starting point, divisional chart, and seed.
+    let vim = SCHEMES[0];
+    let dashas = dasha_mahadashas(
+        vim,
+        chart.jd_ut,
+        moon_longitude,
+        settings,
+        vim.seed,
+        vim.backward,
+    )
+    .map_err(|e| e.to_string())?
         .into_iter()
         .map(DashaSpanDto::from)
         .collect();
@@ -326,9 +335,71 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
     })
 }
 
-/// Resolve birth input to `(jd_ut, sidereal Moon longitude)` — the context the
-/// dasha drill-down needs.
-fn birth_jd_and_moon(birth: &BirthInput) -> Result<(f64, f64), String> {
+
+/// Look up a graha by its English display name.
+fn graha_from_name(name: &str) -> Option<Graha> {
+    Graha::ALL.iter().copied().find(|g| g.to_string() == name)
+}
+
+/// A dasha system, the chart condition it applies under, and its default seed
+/// nakshatra + direction (so the UI can reset the options when switching dasha).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DashaInfo {
+    name: String,
+    condition: String,
+    seed: String,
+    backward: bool,
+}
+
+/// The available nakshatra-dasha systems (Vimshottari + conditional dashas).
+#[tauri::command]
+fn list_dashas() -> Vec<DashaInfo> {
+    SCHEMES
+        .iter()
+        .map(|s| DashaInfo {
+            name: s.name.to_string(),
+            condition: s.condition.to_string(),
+            seed: s.seed.to_string(),
+            backward: s.backward,
+        })
+        .collect()
+}
+
+/// The 27 nakshatras (English names), for the seed-nakshatra picker.
+#[tauri::command]
+fn list_nakshatras() -> Vec<String> {
+    Nakshatra::ALL.iter().map(|n| n.to_string()).collect()
+}
+
+/// Nakshatra-dasha options mirroring JHora's dialog: which body seeds the dasha,
+/// in which divisional chart, from which seed nakshatra, and whether to reckon
+/// antizodiacally (backward).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DashaOpts {
+    /// "Moon", "Lagna", or a graha name.
+    starting_point: String,
+    /// Divisional-chart code, e.g. "D1".
+    varga: String,
+    /// Seed nakshatra name.
+    seed: String,
+    /// Reckon antizodiacally.
+    backward: bool,
+}
+
+fn nakshatra_from_name(name: &str) -> Option<Nakshatra> {
+    Nakshatra::ALL.iter().copied().find(|n| n.to_string() == name)
+}
+
+fn varga_from_code(code: &str) -> Option<Varga> {
+    Varga::SHODASAVARGA.iter().copied().find(|v| v.code() == code)
+}
+
+/// Resolve the dasha options to `(jd_ut, seed-point longitude, seed nakshatra)`:
+/// the starting body's longitude in the chosen divisional chart, plus the seed
+/// nakshatra to count from.
+fn seed_context(birth: &BirthInput, opts: &DashaOpts) -> Result<(f64, f64, Nakshatra), String> {
     let tz: Tz = birth
         .timezone
         .parse()
@@ -346,44 +417,42 @@ fn birth_jd_and_moon(birth: &BirthInput) -> Result<(f64, f64), String> {
     };
     let jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
     check_jd_range(jd)?;
-    let moon = jyotish_ephemeris::graha_position(jd, Graha::Moon, settings_for(birth))
-        .map_err(|e| e.to_string())?
-        .longitude;
-    Ok((jd, moon))
+    let chart = engine_cast(&bd, settings_for(birth)).map_err(|e| e.to_string())?;
+
+    // D1 longitude of the starting point (Lagna or a graha)…
+    let d1 = if opts.starting_point.eq_ignore_ascii_case("Lagna") {
+        chart.lagna.longitude
+    } else {
+        let g = graha_from_name(&opts.starting_point)
+            .ok_or_else(|| format!("Unknown starting point: {}", opts.starting_point))?;
+        chart
+            .grahas
+            .iter()
+            .find(|p| p.graha == g)
+            .map(|p| p.longitude)
+            .ok_or_else(|| format!("{} not found in chart", opts.starting_point))?
+    };
+    // …mapped into the chosen divisional chart (D1 is the identity).
+    let varga =
+        varga_from_code(&opts.varga).ok_or_else(|| format!("Unknown chart: {}", opts.varga))?;
+    let longitude = varga_position(d1, varga).longitude();
+    let seed =
+        nakshatra_from_name(&opts.seed).ok_or_else(|| format!("Unknown nakshatra: {}", opts.seed))?;
+    Ok((jd, longitude, seed))
 }
 
-/// Look up a graha by its English display name.
-fn graha_from_name(name: &str) -> Option<Graha> {
-    Graha::ALL.iter().copied().find(|g| g.to_string() == name)
-}
-
-/// A dasha system and the chart condition it applies under.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct DashaInfo {
-    name: String,
-    condition: String,
-}
-
-/// The available nakshatra-dasha systems (Vimshottari + conditional dashas).
+/// The top-level mahadashas for a chosen dasha system + options — for switching
+/// the dasha view without recasting the whole chart.
 #[tauri::command]
-fn list_dashas() -> Vec<DashaInfo> {
-    SCHEMES
-        .iter()
-        .map(|s| DashaInfo {
-            name: s.name.to_string(),
-            condition: s.condition.to_string(),
-        })
-        .collect()
-}
-
-/// The top-level mahadashas for a chosen dasha system — for switching the
-/// dasha view without recasting the whole chart.
-#[tauri::command]
-fn get_dasha(birth: BirthInput, dasha: String) -> Result<Vec<DashaSpanDto>, String> {
+fn get_dasha(
+    birth: BirthInput,
+    dasha: String,
+    opts: DashaOpts,
+) -> Result<Vec<DashaSpanDto>, String> {
     let scheme = scheme_by_name(&dasha).ok_or_else(|| format!("Unknown dasha: {dasha}"))?;
-    let (jd, moon) = birth_jd_and_moon(&birth)?;
-    let md = dasha_mahadashas(scheme, jd, moon, settings_for(&birth)).map_err(|e| e.to_string())?;
+    let (jd, seed_lon, seed) = seed_context(&birth, &opts)?;
+    let md = dasha_mahadashas(scheme, jd, seed_lon, settings_for(&birth), seed, opts.backward)
+        .map_err(|e| e.to_string())?;
     Ok(md.into_iter().map(DashaSpanDto::from).collect())
 }
 
@@ -394,15 +463,26 @@ fn get_dasha(birth: BirthInput, dasha: String) -> Result<Vec<DashaSpanDto>, Stri
 fn expand_dasha(
     birth: BirthInput,
     dasha: String,
+    opts: DashaOpts,
     span_start: f64,
     span_end: f64,
     lord: String,
 ) -> Result<Vec<DashaSpanDto>, String> {
     let scheme = scheme_by_name(&dasha).ok_or_else(|| format!("Unknown dasha: {dasha}"))?;
-    let (jd, moon) = birth_jd_and_moon(&birth)?;
+    let (jd, seed_lon, seed) = seed_context(&birth, &opts)?;
     let lord = graha_from_name(&lord).ok_or_else(|| format!("Unknown graha: {lord}"))?;
-    let subs = dasha_subdivide(scheme, jd, moon, settings_for(&birth), span_start, span_end, lord)
-        .map_err(|e| e.to_string())?;
+    let subs = dasha_subdivide(
+        scheme,
+        jd,
+        seed_lon,
+        settings_for(&birth),
+        seed,
+        opts.backward,
+        span_start,
+        span_end,
+        lord,
+    )
+    .map_err(|e| e.to_string())?;
     Ok(subs.into_iter().map(DashaSpanDto::from).collect())
 }
 
@@ -616,6 +696,18 @@ mod tests {
         assert!((120.0 * 365.0..120.0 * 365.5).contains(&span), "span {span}");
     }
 
+    /// Default options for a dasha (Moon in D1, scheme's own seed) — what the UI
+    /// starts from.
+    fn opts_for(dasha: &str) -> DashaOpts {
+        let s = scheme_by_name(dasha).unwrap();
+        DashaOpts {
+            starting_point: "Moon".into(),
+            varga: "D1".into(),
+            seed: s.seed.to_string(),
+            backward: s.backward,
+        }
+    }
+
     #[test]
     fn expand_dasha_drills_down() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
@@ -624,15 +716,29 @@ mod tests {
         // One level down: nine antardashas that tile the mahadasha exactly and
         // begin with the mahadasha lord.
         let v = "Vimshottari".to_string();
-        let ad = expand_dasha(delhi_1990(), v.clone(), md.span_start, md.span_end, md.lord.clone())
-            .unwrap();
+        let ad = expand_dasha(
+            delhi_1990(),
+            v.clone(),
+            opts_for(&v),
+            md.span_start,
+            md.span_end,
+            md.lord.clone(),
+        )
+        .unwrap();
         assert_eq!(ad.len(), 9);
         assert_eq!(ad[0].lord, md.lord);
         assert!((ad[0].start_jd - md.start_jd).abs() < 1e-3);
         assert!((ad[8].end_jd - md.end_jd).abs() < 1e-3);
         // Two levels down: pratyantardashas of the first antardasha.
-        let pd = expand_dasha(delhi_1990(), v, ad[0].span_start, ad[0].span_end, ad[0].lord.clone())
-            .unwrap();
+        let pd = expand_dasha(
+            delhi_1990(),
+            v.clone(),
+            opts_for(&v),
+            ad[0].span_start,
+            ad[0].span_end,
+            ad[0].lord.clone(),
+        )
+        .unwrap();
         assert_eq!(pd.len(), 9);
         assert!((pd[8].end_jd - ad[0].end_jd).abs() < 1e-3);
     }
@@ -645,8 +751,24 @@ mod tests {
         assert!(dashas.iter().any(|d| d.name == "Shodasottari"));
         assert!(dashas.iter().all(|d| !d.condition.is_empty()));
         // A conditional dasha computes a full cycle of mahadashas.
-        let md = get_dasha(delhi_1990(), "Shodasottari".into()).unwrap();
+        let md = get_dasha(delhi_1990(), "Shodasottari".into(), opts_for("Shodasottari")).unwrap();
         assert_eq!(md.len(), 8);
+    }
+
+    #[test]
+    fn dasha_from_divisional_chart_differs() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        // Seeding Vimshottari from the Moon in D9 generally gives a different
+        // starting mahadasha than from the Moon in D1.
+        let mut d9 = opts_for("Vimshottari");
+        d9.varga = "D9".into();
+        let d1 = get_dasha(delhi_1990(), "Vimshottari".into(), opts_for("Vimshottari")).unwrap();
+        let d9 = get_dasha(delhi_1990(), "Vimshottari".into(), d9).unwrap();
+        assert_eq!(d1.len(), 9);
+        assert_eq!(d9.len(), 9);
+        // The Moon's navamsa sits at a different nakshatra fraction, so the
+        // timeline starts at a different moment.
+        assert!((d1[0].start_jd - d9[0].start_jd).abs() > 1.0);
     }
 
     #[test]
@@ -893,6 +1015,7 @@ pub fn run() {
             cast_chart,
             search_cities,
             list_dashas,
+            list_nakshatras,
             get_dasha,
             expand_dasha,
             load_settings,
