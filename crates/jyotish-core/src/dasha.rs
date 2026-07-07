@@ -326,12 +326,12 @@ pub const PANCHOTTARI: DashaScheme = DashaScheme {
 // on nakshatra lines without rounding drift.
 const NAK: f64 = 40.0 / 3.0;
 
-/// Ashtottari (108) — grouped dasha (Ardra-adi). Day birth in Krishna paksha,
-/// or night birth in Shukla paksha. Each lord owns a contiguous arc; balance is
-/// measured over the whole arc (Chugh, Table 10.2). Ketu gets no period.
+/// Ashtottari (108) — grouped dasha (Ardra-adi). Each lord owns a contiguous
+/// arc; balance is measured over the whole arc (Chugh, Table 10.2). Ketu gets
+/// no period.
 pub const ASHTOTTARI: DashaScheme = DashaScheme {
     name: "Ashtottari",
-    condition: "Day birth in Krishna paksha, or night birth in Shukla paksha.",
+    condition: "Rahu in a quadrant/trine from lagna lord, but not in lagna.",
     periods: &[
         (Graha::Sun, 6.0),
         (Graha::Moon, 15.0),
