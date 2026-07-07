@@ -870,6 +870,27 @@ mod tests {
     }
 
     #[test]
+    fn dasha_uses_selected_varga_method() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let d3_opts = || {
+            let mut o = opts_for("Vimshottari");
+            o.varga = "D3".into();
+            o
+        };
+        // Same D3-seeded dasha, but a non-default D3 method (Jagannatha) places
+        // the Moon in a different drekkana → a different timeline.
+        let default = get_dasha(delhi_1990(), "Vimshottari".into(), d3_opts()).unwrap();
+        let mut birth = delhi_1990();
+        birth.varga_methods = Some(std::collections::BTreeMap::from([("D3".to_string(), 2u8)]));
+        let cyclic = get_dasha(birth, "Vimshottari".into(), d3_opts()).unwrap();
+        assert!(
+            default[0].lord != cyclic[0].lord
+                || (default[0].start_jd - cyclic[0].start_jd).abs() > 1.0,
+            "D3 method change should shift the dasha"
+        );
+    }
+
+    #[test]
     fn unknown_timezone_is_rejected() {
         let mut bad = delhi_1990();
         bad.timezone = "Nowhere/Void".into();
