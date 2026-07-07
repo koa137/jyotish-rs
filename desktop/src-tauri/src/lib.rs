@@ -7,8 +7,8 @@ use jyotish_core::{varga_position, Ayanamsa, Graha, NakshatraPosition, Varga};
 use jyotish_ephemeris::{ayanamsa_value, dasha_mahadashas, dasha_subdivide, Settings};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::menu::{CheckMenuItem, CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+use tauri::{AppHandle, Emitter, Manager, Wry};
 
 /// Birth data sent from the UI. Local wall-clock components plus an IANA time
 /// zone name (e.g. `"Asia/Kolkata"`) and place. `ayanamsa` is a scheme name
@@ -597,6 +597,31 @@ mod tests {
     }
 }
 
+/// Checkable menu items grouped so a selection acts as a radio group. Held in
+/// app state so `on_menu_event` can update the checkmarks.
+struct MenuChecks {
+    style: Vec<(String, CheckMenuItem<Wry>)>,
+    ayanamsa: Vec<(String, CheckMenuItem<Wry>)>,
+}
+
+/// Check exactly the item whose id equals `selected`, unchecking the rest.
+fn check_only(group: &[(String, CheckMenuItem<Wry>)], selected: &str) {
+    for (id, item) in group {
+        let _ = item.set_checked(id == selected);
+    }
+}
+
+/// The persisted style/ayanamsa, for setting the initial menu checkmarks.
+fn saved_selection(handle: &AppHandle) -> (String, String) {
+    let settings: AppSettings = config_dir(handle)
+        .and_then(|d| read_json(&d.join("settings.json")))
+        .unwrap_or_default();
+    (
+        settings.style.unwrap_or_else(|| "north".into()),
+        settings.ayanamsa.unwrap_or_else(|| "Lahiri".into()),
+    )
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -640,34 +665,47 @@ pub fn run() {
                 .select_all()
                 .build()?;
 
-            // View → Chart Style → North / South (emitted to the frontend).
-            let style_north = MenuItemBuilder::with_id("style_north", "North Indian").build(handle)?;
-            let style_south = MenuItemBuilder::with_id("style_south", "South Indian").build(handle)?;
-            let style_menu = SubmenuBuilder::new(handle, "Chart Style")
-                .item(&style_north)
-                .item(&style_south)
-                .build()?;
+            // Initial checkmarks reflect the persisted selection.
+            let (cur_style, cur_ayan) = saved_selection(handle);
 
-            // View → Ayanamsa (emitted to the frontend, which re-casts).
-            let ayan_lahiri = MenuItemBuilder::with_id("ayan:Lahiri", "Lahiri").build(handle)?;
-            let ayan_raman = MenuItemBuilder::with_id("ayan:Raman", "Raman").build(handle)?;
-            let ayan_kp =
-                MenuItemBuilder::with_id("ayan:Krishnamurti", "Krishnamurti (KP)").build(handle)?;
-            let ayan_fagan =
-                MenuItemBuilder::with_id("ayan:FaganBradley", "Fagan–Bradley").build(handle)?;
-            let ayan_true_citra =
-                MenuItemBuilder::with_id("ayan:TrueChitraPaksha", "True Chitra Paksha")
+            // View → Chart Style → North / South (checkable radio group).
+            let mut style_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
+            let mut style_builder = SubmenuBuilder::new(handle, "Chart Style");
+            for (id, label) in [("style_north", "North Indian"), ("style_south", "South Indian")] {
+                let value = id.trim_start_matches("style_"); // "north" / "south"
+                let item = CheckMenuItemBuilder::with_id(id, label)
+                    .checked(value == cur_style)
                     .build(handle)?;
-            let ayan_pushya =
-                MenuItemBuilder::with_id("ayan:PushyaPaksha", "Pushya-Paksha").build(handle)?;
-            let ayan_menu = SubmenuBuilder::new(handle, "Ayanamsa")
-                .item(&ayan_lahiri)
-                .item(&ayan_raman)
-                .item(&ayan_kp)
-                .item(&ayan_fagan)
-                .item(&ayan_true_citra)
-                .item(&ayan_pushya)
-                .build()?;
+                style_builder = style_builder.item(&item);
+                style_items.push((id.to_string(), item));
+            }
+            let style_menu = style_builder.build()?;
+
+            // View → Ayanamsa (checkable radio group; emits to the frontend).
+            let ayan_defs = [
+                ("Lahiri", "Lahiri"),
+                ("Raman", "Raman"),
+                ("Krishnamurti", "Krishnamurti (KP)"),
+                ("FaganBradley", "Fagan–Bradley"),
+                ("TrueChitraPaksha", "True Chitra Paksha"),
+                ("PushyaPaksha", "Pushya-Paksha"),
+            ];
+            let mut ayan_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
+            let mut ayan_builder = SubmenuBuilder::new(handle, "Ayanamsa");
+            for (scheme, label) in ayan_defs {
+                let id = format!("ayan:{scheme}");
+                let item = CheckMenuItemBuilder::with_id(&id, label)
+                    .checked(scheme == cur_ayan)
+                    .build(handle)?;
+                ayan_builder = ayan_builder.item(&item);
+                ayan_items.push((id, item));
+            }
+            let ayan_menu = ayan_builder.build()?;
+
+            handle.manage(MenuChecks {
+                style: style_items,
+                ayanamsa: ayan_items,
+            });
 
             let view_menu = SubmenuBuilder::new(handle, "View")
                 .item(&style_menu)
@@ -696,13 +734,12 @@ pub fn run() {
                 "save_chart" => {
                     let _ = app.emit("menu-save-chart", ());
                 }
-                "style_north" => {
-                    let _ = app.emit("menu-style", "north");
-                }
-                "style_south" => {
-                    let _ = app.emit("menu-style", "south");
+                "style_north" | "style_south" => {
+                    check_only(&app.state::<MenuChecks>().style, id);
+                    let _ = app.emit("menu-style", id.trim_start_matches("style_"));
                 }
                 _ if id.starts_with("ayan:") => {
+                    check_only(&app.state::<MenuChecks>().ayanamsa, id);
                     let _ = app.emit("menu-ayanamsa", &id["ayan:".len()..]);
                 }
                 _ => {}
