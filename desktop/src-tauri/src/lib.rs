@@ -3,14 +3,15 @@
 use std::collections::BTreeMap;
 
 use jyotish_chart::{cast_chart as engine_cast, BirthData, Tz, Zone};
-use jyotish_core::{varga_position, Graha, NakshatraPosition, Varga};
+use jyotish_core::{varga_position, Ayanamsa, Graha, NakshatraPosition, Varga};
 use jyotish_ephemeris::{ayanamsa_value, dasha_mahadashas, dasha_subdivide, Settings};
 use serde::{Deserialize, Serialize};
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::Emitter;
 
 /// Birth data sent from the UI. Local wall-clock components plus an IANA time
-/// zone name (e.g. `"Asia/Kolkata"`) and place.
+/// zone name (e.g. `"Asia/Kolkata"`) and place. `ayanamsa` is a scheme name
+/// (see [`ayanamsa_from_name`]); absent means Lahiri.
 #[derive(Debug, Deserialize)]
 struct BirthInput {
     year: i32,
@@ -23,6 +24,31 @@ struct BirthInput {
     timezone: String,
     latitude: f64,
     longitude: f64,
+    #[serde(default)]
+    ayanamsa: Option<String>,
+}
+
+/// Map an ayanamsa scheme name (as sent from the menu) to the engine enum,
+/// defaulting to Lahiri for anything unknown or absent.
+fn ayanamsa_from_name(name: &str) -> Ayanamsa {
+    match name {
+        "Raman" => Ayanamsa::Raman,
+        "Krishnamurti" => Ayanamsa::Krishnamurti,
+        "FaganBradley" => Ayanamsa::FaganBradley,
+        _ => Ayanamsa::Lahiri,
+    }
+}
+
+/// Calculation settings for a birth, honoring its selected ayanamsa.
+fn settings_for(birth: &BirthInput) -> Settings {
+    Settings {
+        ayanamsa: birth
+            .ayanamsa
+            .as_deref()
+            .map(ayanamsa_from_name)
+            .unwrap_or(Ayanamsa::Lahiri),
+        ..Settings::default()
+    }
 }
 
 /// A planet as the `vedic-astrology-chart-solid` component consumes it.
@@ -129,6 +155,8 @@ struct ChartResponse {
     planets: BTreeMap<String, PlanetDto>,
     ascendant: f64,
     ayanamsa: f64,
+    /// Display name of the ayanamsa in effect, e.g. "Lahiri (Chitrapaksha)".
+    ayanamsa_name: String,
     grahas: Vec<GrahaRow>,
     lagna: LagnaDto,
     vargas: Vec<VargaChartDto>,
@@ -159,8 +187,10 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
         longitude: birth.longitude,
     };
 
-    let chart = engine_cast(&bd, Settings::default()).map_err(|e| e.to_string())?;
+    let settings = settings_for(&birth);
+    let chart = engine_cast(&bd, settings).map_err(|e| e.to_string())?;
     let ayanamsa = ayanamsa_value(chart.jd_ut, chart.settings.ayanamsa).map_err(|e| e.to_string())?;
+    let ayanamsa_name = chart.settings.ayanamsa.to_string();
 
     let mut planets = BTreeMap::new();
     let mut grahas = Vec::with_capacity(chart.grahas.len());
@@ -245,7 +275,7 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
         .find(|p| p.graha == Graha::Moon)
         .map(|p| p.longitude)
         .expect("chart always contains the Moon");
-    let dashas = dasha_mahadashas(chart.jd_ut, moon_longitude, Settings::default())
+    let dashas = dasha_mahadashas(chart.jd_ut, moon_longitude, settings)
         .map_err(|e| e.to_string())?
         .into_iter()
         .map(DashaSpanDto::from)
@@ -255,6 +285,7 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
         planets,
         ascendant: chart.lagna.longitude,
         ayanamsa,
+        ayanamsa_name,
         grahas,
         lagna,
         vargas,
@@ -282,7 +313,7 @@ fn birth_jd_and_moon(birth: &BirthInput) -> Result<(f64, f64), String> {
         longitude: birth.longitude,
     };
     let jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
-    let moon = jyotish_ephemeris::graha_position(jd, Graha::Moon, Settings::default())
+    let moon = jyotish_ephemeris::graha_position(jd, Graha::Moon, settings_for(birth))
         .map_err(|e| e.to_string())?
         .longitude;
     Ok((jd, moon))
@@ -305,7 +336,7 @@ fn expand_dasha(
 ) -> Result<Vec<DashaSpanDto>, String> {
     let (jd, moon) = birth_jd_and_moon(&birth)?;
     let lord = graha_from_name(&lord).ok_or_else(|| format!("Unknown graha: {lord}"))?;
-    let subs = dasha_subdivide(jd, moon, Settings::default(), span_start, span_end, lord)
+    let subs = dasha_subdivide(jd, moon, settings_for(&birth), span_start, span_end, lord)
         .map_err(|e| e.to_string())?;
     Ok(subs.into_iter().map(DashaSpanDto::from).collect())
 }
@@ -356,7 +387,22 @@ mod tests {
             timezone: "Asia/Kolkata".into(),
             latitude: 28.6139,
             longitude: 77.209,
+            ayanamsa: None,
         }
+    }
+
+    #[test]
+    fn ayanamsa_selection_changes_positions() {
+        let lahiri = cast_chart(delhi_1990()).unwrap();
+        assert!(lahiri.ayanamsa_name.contains("Lahiri"));
+
+        let mut b = delhi_1990();
+        b.ayanamsa = Some("Raman".into());
+        let raman = cast_chart(b).unwrap();
+        assert_eq!(raman.ayanamsa_name, "Raman");
+        // Different ayanamsa -> different ayanamsa value and Sun longitude.
+        assert!((lahiri.ayanamsa - raman.ayanamsa).abs() > 0.01);
+        assert_ne!(lahiri.planets["Sun"].position, raman.planets["Sun"].position);
     }
 
     #[test]
@@ -471,7 +517,25 @@ pub fn run() {
                 .item(&style_north)
                 .item(&style_south)
                 .build()?;
-            let view_menu = SubmenuBuilder::new(handle, "View").item(&style_menu).build()?;
+
+            // View → Ayanamsa (emitted to the frontend, which re-casts).
+            let ayan_lahiri = MenuItemBuilder::with_id("ayan:Lahiri", "Lahiri").build(handle)?;
+            let ayan_raman = MenuItemBuilder::with_id("ayan:Raman", "Raman").build(handle)?;
+            let ayan_kp =
+                MenuItemBuilder::with_id("ayan:Krishnamurti", "Krishnamurti (KP)").build(handle)?;
+            let ayan_fagan =
+                MenuItemBuilder::with_id("ayan:FaganBradley", "Fagan–Bradley").build(handle)?;
+            let ayan_menu = SubmenuBuilder::new(handle, "Ayanamsa")
+                .item(&ayan_lahiri)
+                .item(&ayan_raman)
+                .item(&ayan_kp)
+                .item(&ayan_fagan)
+                .build()?;
+
+            let view_menu = SubmenuBuilder::new(handle, "View")
+                .item(&style_menu)
+                .item(&ayan_menu)
+                .build()?;
 
             let window_menu = SubmenuBuilder::new(handle, "Window")
                 .minimize()
@@ -483,17 +547,23 @@ pub fn run() {
                 .items(&[&app_menu, &file_menu, &edit_menu, &view_menu, &window_menu])
                 .build()
         })
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "new_chart" => {
-                let _ = app.emit("menu-new-chart", ());
+        .on_menu_event(|app, event| {
+            let id = event.id().as_ref();
+            match id {
+                "new_chart" => {
+                    let _ = app.emit("menu-new-chart", ());
+                }
+                "style_north" => {
+                    let _ = app.emit("menu-style", "north");
+                }
+                "style_south" => {
+                    let _ = app.emit("menu-style", "south");
+                }
+                _ if id.starts_with("ayan:") => {
+                    let _ = app.emit("menu-ayanamsa", &id["ayan:".len()..]);
+                }
+                _ => {}
             }
-            "style_north" => {
-                let _ = app.emit("menu-style", "north");
-            }
-            "style_south" => {
-                let _ = app.emit("menu-style", "south");
-            }
-            _ => {}
         })
         .invoke_handler(tauri::generate_handler![cast_chart, search_cities, expand_dasha])
         .run(tauri::generate_context!())

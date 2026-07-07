@@ -52,10 +52,12 @@ type BirthPayload = {
   timezone: string;
   latitude: number;
   longitude: number;
+  ayanamsa: string;
 };
 
 type ChartResponse = {
   ayanamsa: number;
+  ayanamsaName: string;
   vargas: VargaChart[];
   dashas: DashaSpan[];
   jdUt: number;
@@ -162,6 +164,7 @@ function App() {
 
   // Display + navigation.
   const [style, setStyle] = createSignal<Style>("north");
+  const [ayanamsa, setAyanamsa] = createSignal("Lahiri");
   const [panelVargas, setPanelVargas] = createSignal<string[]>(["D1", "D9", "D10"]);
   const [infoVarga, setInfoVarga] = createSignal("D1");
   // The exact birth payload used for the current chart — reused for dasha
@@ -223,6 +226,7 @@ function App() {
         timezone: timezone(),
         latitude: latitude(),
         longitude: longitude(),
+        ayanamsa: ayanamsa(),
       };
       const result = await invoke<ChartResponse>("cast_chart", { birth });
       setChart(result);
@@ -241,6 +245,11 @@ function App() {
     // Native menu-bar actions.
     listen("menu-new-chart", () => setSheetOpen(true));
     listen<string>("menu-style", (e) => setStyle(e.payload as Style));
+    listen<string>("menu-ayanamsa", (e) => {
+      setAyanamsa(e.payload);
+      // Re-cast the current chart with the newly selected ayanamsa.
+      if (chart()) castChart();
+    });
   });
 
   const birthSummary = () => `${place()} · ${date()} ${time()} · ${timezone()}`;
@@ -308,6 +317,9 @@ function App() {
                 <button class="birth-summary" onClick={() => setSheetOpen(true)} title="Edit birth data">
                   {birthSummary()}
                 </button>
+                <p class="ayanamsa-line">
+                  Sidereal · {c().ayanamsaName} {c().ayanamsa.toFixed(4)}°
+                </p>
                 <Show when={vargaByCode(infoVarga())}>
                   {(v) => (
                     <>
