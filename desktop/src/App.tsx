@@ -75,6 +75,17 @@ type City = {
 
 type Style = "north" | "south";
 
+type SavedChart = {
+  id: string;
+  name: string;
+  place: string;
+  date: string;
+  time: string;
+  timezone: string;
+  latitude: number;
+  longitude: number;
+};
+
 // --- formatting helpers ------------------------------------------------------
 
 function jdToDate(jd: number): Date {
@@ -156,6 +167,7 @@ function DashaNode(props: { node: DashaSpan; level: number; birth: BirthPayload 
 
 function App() {
   // Birth data.
+  const [name, setName] = createSignal("");
   const [place, setPlace] = createSignal("New Delhi, Delhi, India");
   const [date, setDate] = createSignal("1990-03-15");
   const [time, setTime] = createSignal("14:30:00");
@@ -173,6 +185,9 @@ function App() {
   const [castBirth, setCastBirth] = createSignal<BirthPayload | null>(null);
 
   const [sheetOpen, setSheetOpen] = createSignal(false);
+  const [pickerOpen, setPickerOpen] = createSignal(false);
+  const [savedCharts, setSavedCharts] = createSignal<SavedChart[]>([]);
+  const [currentChartId, setCurrentChartId] = createSignal<string | null>(null);
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
   const [chart, setChart] = createSignal<ChartResponse | null>(null);
   const [error, setError] = createSignal<string | null>(null);
@@ -240,20 +255,105 @@ function App() {
     }
   }
 
-  onMount(() => {
-    // Show the confirmed example immediately so the dashboard isn't empty.
+  async function saveSettings() {
+    try {
+      await invoke("save_settings", { settings: { style: style(), ayanamsa: ayanamsa() } });
+    } catch {
+      /* best-effort */
+    }
+  }
+
+  function newChart() {
+    setCurrentChartId(null);
+    setName("");
+    setSheetOpen(true);
+  }
+
+  function newId(): string {
+    return typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : Date.now().toString(36) + Math.random().toString(36).slice(2);
+  }
+
+  async function saveCurrentChart() {
+    const id = currentChartId() ?? newId();
+    setCurrentChartId(id);
+    const record: SavedChart = {
+      id,
+      name: name().trim() || place(),
+      place: place(),
+      date: date(),
+      time: time(),
+      timezone: timezone(),
+      latitude: latitude(),
+      longitude: longitude(),
+    };
+    try {
+      setSavedCharts(await invoke<SavedChart[]>("save_chart", { chart: record }));
+    } catch (err) {
+      setError(String(err));
+    }
+  }
+
+  async function openPicker() {
+    try {
+      setSavedCharts(await invoke<SavedChart[]>("list_charts"));
+    } catch {
+      setSavedCharts([]);
+    }
+    setPickerOpen(true);
+  }
+
+  function openSavedChart(c: SavedChart) {
+    setName(c.name);
+    setPlace(c.place);
+    setDate(c.date);
+    setTime(c.time);
+    setTimezone(c.timezone);
+    setLatitude(c.latitude);
+    setLongitude(c.longitude);
+    setCurrentChartId(c.id);
+    setPickerOpen(false);
     castChart();
+  }
+
+  async function deleteSavedChart(id: string) {
+    try {
+      setSavedCharts(await invoke<SavedChart[]>("delete_chart", { id }));
+      if (currentChartId() === id) setCurrentChartId(null);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  onMount(async () => {
     // Native menu-bar actions.
-    listen("menu-new-chart", () => setSheetOpen(true));
-    listen<string>("menu-style", (e) => setStyle(e.payload as Style));
+    listen("menu-new-chart", () => newChart());
+    listen("menu-open-chart", () => openPicker());
+    listen("menu-save-chart", () => saveCurrentChart());
+    listen<string>("menu-style", (e) => {
+      setStyle(e.payload as Style);
+      saveSettings();
+    });
     listen<string>("menu-ayanamsa", (e) => {
       setAyanamsa(e.payload);
-      // Re-cast the current chart with the newly selected ayanamsa.
+      saveSettings();
       if (chart()) castChart();
     });
+
+    // Restore saved settings, then cast the (example or restored) chart.
+    try {
+      const s = await invoke<{ style?: string; ayanamsa?: string }>("load_settings");
+      if (s.style === "north" || s.style === "south") setStyle(s.style);
+      if (s.ayanamsa) setAyanamsa(s.ayanamsa);
+    } catch {
+      /* defaults */
+    }
+    castChart();
   });
 
-  const birthSummary = () => `${place()} · ${date()} ${time()} · ${timezone()}`;
+  const birthSummary = () =>
+    `${name() ? name() + " · " : ""}${place()} · ${date()} ${time()} · ${timezone()}`;
 
   return (
     <div class="app">
@@ -400,6 +500,16 @@ function App() {
           >
             <h2>Birth data</h2>
 
+            <label>
+              <span class="field-label">Name</span>
+              <input
+                type="text"
+                value={name()}
+                onInput={(e) => setName(e.currentTarget.value)}
+                placeholder="Chart name (optional)"
+              />
+            </label>
+
             <label class="place-field">
               <span class="field-label">Place</span>
               <input
@@ -468,11 +578,61 @@ function App() {
               <button type="button" class="secondary" onClick={() => setSheetOpen(false)}>
                 Cancel
               </button>
+              <button
+                type="button"
+                class="secondary"
+                onClick={async () => {
+                  await saveCurrentChart();
+                  castChart();
+                }}
+              >
+                Save
+              </button>
               <button type="submit" disabled={loading()}>
                 {loading() ? "Casting…" : "Cast chart"}
               </button>
             </div>
           </form>
+        </div>
+      </Show>
+
+      {/* Open-chart picker. */}
+      <Show when={pickerOpen()}>
+        <div class="sheet-backdrop">
+          <div class="sheet">
+            <h2>Open chart</h2>
+            <Show
+              when={savedCharts().length > 0}
+              fallback={<p class="muted-note">No saved charts yet. Use File → Save Chart.</p>}
+            >
+              <ul class="chart-list">
+                <For each={savedCharts()}>
+                  {(c) => (
+                    <li>
+                      <button class="chart-item" onClick={() => openSavedChart(c)}>
+                        <span class="chart-name">{c.name}</span>
+                        <span class="chart-meta">
+                          {c.place} · {c.date} {c.time}
+                        </span>
+                      </button>
+                      <button
+                        class="chart-delete"
+                        title="Delete"
+                        onClick={() => deleteSavedChart(c.id)}
+                      >
+                        ×
+                      </button>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
+            <div class="sheet-actions">
+              <button type="button" class="secondary" onClick={() => setPickerOpen(false)}>
+                Close
+              </button>
+            </div>
+          </div>
         </div>
       </Show>
     </div>

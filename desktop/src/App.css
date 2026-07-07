@@ -432,6 +432,73 @@ td.retro {
   white-space: nowrap;
 }
 
+.muted-note {
+  margin: 0.4rem 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.chart-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.chart-list li {
+  display: flex;
+  align-items: stretch;
+  gap: 0.35rem;
+}
+
+.chart-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.5rem 0.6rem;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--text);
+  font-family: inherit;
+}
+
+.chart-item:hover {
+  background: var(--panel-2);
+  border-color: var(--border);
+}
+
+.chart-name {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.chart-meta {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-delete {
+  flex-shrink: 0;
+  width: 2rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--faint);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.chart-delete:hover {
+  color: var(--error);
+  background: var(--panel-2);
+}
+
 .sheet-actions {
   display: flex;
   justify-content: flex-end;

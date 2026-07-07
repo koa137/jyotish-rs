@@ -6,8 +6,9 @@ use jyotish_chart::{cast_chart as engine_cast, BirthData, Tz, Zone};
 use jyotish_core::{varga_position, Ayanamsa, Graha, NakshatraPosition, Varga};
 use jyotish_ephemeris::{ayanamsa_value, dasha_mahadashas, dasha_subdivide, Settings};
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
-use tauri::Emitter;
+use tauri::{AppHandle, Emitter, Manager};
 
 /// Birth data sent from the UI. Local wall-clock components plus an IANA time
 /// zone name (e.g. `"Asia/Kolkata"`) and place. `ayanamsa` is a scheme name
@@ -374,6 +375,93 @@ fn search_cities(query: String, limit: Option<usize>) -> Vec<CityDto> {
         .collect()
 }
 
+// --- persistence: settings + saved charts -----------------------------------
+
+/// Persisted app configuration.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AppSettings {
+    #[serde(default)]
+    style: Option<String>,
+    #[serde(default)]
+    ayanamsa: Option<String>,
+}
+
+/// A saved chart: a name plus the birth data needed to recreate it (stored as
+/// the UI's display fields so opening restores the form directly).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedChart {
+    id: String,
+    name: String,
+    place: String,
+    date: String,
+    time: String,
+    timezone: String,
+    latitude: f64,
+    longitude: f64,
+}
+
+/// The app's config directory, created if missing.
+fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+/// Read and deserialize a JSON file, or return the default if it doesn't exist.
+fn read_json<T: serde::de::DeserializeOwned + Default>(path: &PathBuf) -> Result<T, String> {
+    match std::fs::read_to_string(path) {
+        Ok(s) => serde_json::from_str(&s).map_err(|e| e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+fn write_json<T: Serialize>(path: &PathBuf, value: &T) -> Result<(), String> {
+    let s = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    std::fs::write(path, s).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn load_settings(app: AppHandle) -> Result<AppSettings, String> {
+    read_json(&config_dir(&app)?.join("settings.json"))
+}
+
+#[tauri::command]
+fn save_settings(app: AppHandle, settings: AppSettings) -> Result<(), String> {
+    write_json(&config_dir(&app)?.join("settings.json"), &settings)
+}
+
+#[tauri::command]
+fn list_charts(app: AppHandle) -> Result<Vec<SavedChart>, String> {
+    read_json(&config_dir(&app)?.join("charts.json"))
+}
+
+/// Insert or update a chart (matched by `id`), returning the full list sorted
+/// by name.
+#[tauri::command]
+fn save_chart(app: AppHandle, chart: SavedChart) -> Result<Vec<SavedChart>, String> {
+    let path = config_dir(&app)?.join("charts.json");
+    let mut charts: Vec<SavedChart> = read_json(&path)?;
+    match charts.iter_mut().find(|c| c.id == chart.id) {
+        Some(existing) => *existing = chart,
+        None => charts.push(chart),
+    }
+    charts.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    write_json(&path, &charts)?;
+    Ok(charts)
+}
+
+#[tauri::command]
+fn delete_chart(app: AppHandle, id: String) -> Result<Vec<SavedChart>, String> {
+    let path = config_dir(&app)?.join("charts.json");
+    let mut charts: Vec<SavedChart> = read_json(&path)?;
+    charts.retain(|c| c.id != id);
+    write_json(&path, &charts)?;
+    Ok(charts)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -475,6 +563,38 @@ mod tests {
         let tz: Tz = m.timezone.parse().unwrap();
         assert!(matches!(Zone::Iana(tz), Zone::Iana(_)));
     }
+
+    #[test]
+    fn persistence_json_roundtrip_and_missing_defaults() {
+        let dir = std::env::temp_dir().join(format!("jyotish-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("charts.json");
+        let _ = std::fs::remove_file(&path);
+
+        // Missing file yields the default (empty list / default settings).
+        let empty: Vec<SavedChart> = read_json(&path).unwrap();
+        assert!(empty.is_empty());
+        let settings: AppSettings = read_json(&dir.join("nope.json")).unwrap();
+        assert!(settings.style.is_none() && settings.ayanamsa.is_none());
+
+        // Round-trip a chart list through disk.
+        let charts = vec![SavedChart {
+            id: "abc".into(),
+            name: "Test".into(),
+            place: "New Delhi".into(),
+            date: "1990-03-15".into(),
+            time: "14:30:00".into(),
+            timezone: "Asia/Kolkata".into(),
+            latitude: 28.6139,
+            longitude: 77.209,
+        }];
+        write_json(&path, &charts).unwrap();
+        let back: Vec<SavedChart> = read_json(&path).unwrap();
+        assert_eq!(back.len(), 1);
+        assert_eq!(back[0].name, "Test");
+        assert_eq!(back[0].timezone, "Asia/Kolkata");
+        let _ = std::fs::remove_file(&path);
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -496,8 +616,16 @@ pub fn run() {
             let new_chart = MenuItemBuilder::with_id("new_chart", "New Chart…")
                 .accelerator("CmdOrCtrl+N")
                 .build(handle)?;
+            let open_chart = MenuItemBuilder::with_id("open_chart", "Open Chart…")
+                .accelerator("CmdOrCtrl+O")
+                .build(handle)?;
+            let save_chart = MenuItemBuilder::with_id("save_chart", "Save Chart")
+                .accelerator("CmdOrCtrl+S")
+                .build(handle)?;
             let file_menu = SubmenuBuilder::new(handle, "File")
                 .item(&new_chart)
+                .item(&open_chart)
+                .item(&save_chart)
                 .separator()
                 .close_window()
                 .build()?;
@@ -562,6 +690,12 @@ pub fn run() {
                 "new_chart" => {
                     let _ = app.emit("menu-new-chart", ());
                 }
+                "open_chart" => {
+                    let _ = app.emit("menu-open-chart", ());
+                }
+                "save_chart" => {
+                    let _ = app.emit("menu-save-chart", ());
+                }
                 "style_north" => {
                     let _ = app.emit("menu-style", "north");
                 }
@@ -574,7 +708,16 @@ pub fn run() {
                 _ => {}
             }
         })
-        .invoke_handler(tauri::generate_handler![cast_chart, search_cities, expand_dasha])
+        .invoke_handler(tauri::generate_handler![
+            cast_chart,
+            search_cities,
+            expand_dasha,
+            load_settings,
+            save_settings,
+            list_charts,
+            save_chart,
+            delete_chart
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
