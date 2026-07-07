@@ -54,7 +54,7 @@ type BirthPayload = {
   longitude: number;
   ayanamsa: string;
   node: string;
-  drekkana_method: number;
+  varga_methods: Record<string, number>;
 };
 
 type ChartResponse = {
@@ -227,15 +227,16 @@ function App() {
   const [style, setStyle] = createSignal<Style>("north");
   const [ayanamsa, setAyanamsa] = createSignal("Lahiri");
   const [node, setNode] = createSignal("Mean");
-  // Drekkana (D3) calculation method, "1".."5" (JHora order); "1" = standard.
-  const [drekkana, setDrekkana] = createSignal("1");
-  const DREKKANA_NAMES: Record<string, string> = {
-    "1": "Parasara",
-    "2": "Parivritti-traya",
-    "3": "Somanatha",
-    "4": "Jagannatha",
-    "5": "Uma-Shambhu",
-  };
+  // Per-varga calculation method (varga code → method number); default 1.
+  const [vargaMethods, setVargaMethods] = createSignal<Record<string, number>>({});
+  // varga code → { method number → label }, from list_varga_methods.
+  const [vargaMethodNames, setVargaMethodNames] = createSignal<
+    Record<string, Record<number, string>>
+  >({});
+  // A varga shows a method badge only when a non-default (≠ 1) method is active.
+  const vargaMethodCustom = (code: string) => (vargaMethods()[code] ?? 1) !== 1;
+  const vargaMethodLabel = (code: string) =>
+    vargaMethodNames()[code]?.[vargaMethods()[code] ?? 1] ?? "";
   const [dashaType, setDashaType] = createSignal("Vimshottari");
   const [dashaList, setDashaList] = createSignal<
     { name: string; condition: string; seed: string; backward: boolean }[]
@@ -367,7 +368,7 @@ function App() {
         longitude: longitude(),
         ayanamsa: ayanamsa(),
         node: node(),
-        drekkana_method: parseInt(drekkana(), 10),
+        varga_methods: vargaMethods(),
       };
       const result = await invoke<ChartResponse>("cast_chart", { birth });
       setChart(result);
@@ -412,7 +413,12 @@ function App() {
   async function saveSettings() {
     try {
       await invoke("save_settings", {
-        settings: { style: style(), ayanamsa: ayanamsa(), node: node(), drekkana: drekkana() },
+        settings: {
+          style: style(),
+          ayanamsa: ayanamsa(),
+          node: node(),
+          vargaMethods: vargaMethods(),
+        },
       });
     } catch {
       /* best-effort */
@@ -502,8 +508,10 @@ function App() {
       saveSettings();
       if (chart()) castChart();
     });
-    listen<string>("menu-drekkana", (e) => {
-      setDrekkana(e.payload);
+    listen<string>("menu-varga-method", (e) => {
+      // payload "code:num", e.g. "D9:3".
+      const [code, num] = e.payload.split(":");
+      setVargaMethods({ ...vargaMethods(), [code]: parseInt(num, 10) });
       saveSettings();
       if (chart()) castChart();
     });
@@ -521,6 +529,15 @@ function App() {
         setDashaBackward(cur.backward);
       }
       setNakshatras(await invoke<string[]>("list_nakshatras"));
+      // Per-varga method labels (varga code → { number → label }).
+      const vm = await invoke<{ varga: string; methods: [number, string][] }[]>(
+        "list_varga_methods",
+      );
+      const names: Record<string, Record<number, string>> = {};
+      for (const v of vm) {
+        names[v.varga] = Object.fromEntries(v.methods);
+      }
+      setVargaMethodNames(names);
     } catch {
       /* keep default */
     }
@@ -531,12 +548,12 @@ function App() {
         style?: string;
         ayanamsa?: string;
         node?: string;
-        drekkana?: string;
+        vargaMethods?: Record<string, number>;
       }>("load_settings");
       if (s.style === "north" || s.style === "south") setStyle(s.style);
       if (s.ayanamsa) setAyanamsa(s.ayanamsa);
       if (s.node) setNode(s.node);
-      if (s.drekkana) setDrekkana(s.drekkana);
+      if (s.vargaMethods) setVargaMethods(s.vargaMethods);
     } catch {
       /* defaults */
     }
@@ -605,13 +622,13 @@ function App() {
                             >
                               {panelChalit()[i()] ? "Chalit" : "Rasi"}
                             </button>
-                            {/* Which D3 method this panel is drawn with. */}
-                            <Show when={code === "D3"}>
+                            {/* Flag when this varga uses a non-default method. */}
+                            <Show when={vargaMethodCustom(code)}>
                               <span
-                                class="rounded-md bg-panel-2 px-2 py-1 text-[0.72rem] font-semibold text-muted"
-                                title="Drekkana method (change in View → Varga Methods)"
+                                class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
+                                title="Varga method (change in View → Varga Methods)"
                               >
-                                {DREKKANA_NAMES[drekkana()] ?? "Parasara"}
+                                {vargaMethodLabel(code)}
                               </span>
                             </Show>
                           </div>

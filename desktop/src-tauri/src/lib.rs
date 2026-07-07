@@ -31,18 +31,54 @@ struct BirthInput {
     ayanamsa: Option<String>,
     #[serde(default)]
     node: Option<String>,
-    /// Drekkana (D3) calculation method, 1–5 (JHora order); absent = 1 (standard).
+    /// Per-varga calculation method (varga code → method number); a varga absent
+    /// from the map uses method 1 (its traditional/standard calculation).
     #[serde(default)]
-    drekkana_method: Option<u8>,
+    varga_methods: Option<BTreeMap<String, u8>>,
 }
 
-/// The calculation method to use for a given varga. Only D3 has alternatives so
-/// far; every other varga uses its standard method (1).
+/// The available calculation methods for each varga (varga code → `(number,
+/// label)`), method 1 being the traditional/standard one. The single source of
+/// truth for the native menu and the `list_varga_methods` command. Vargas absent
+/// here have only the standard method.
+const TRIO: &[(u8, &str)] = &[
+    (1, "Traditional Parasara"),
+    (2, "Parivritti Cyclic"),
+    (3, "Parivritti Even-Reverse"),
+    (4, "Somanatha (Alternate)"),
+];
+const VARGA_METHODS: &[(&str, &[(u8, &str)])] = &[
+    (
+        "D3",
+        &[
+            (1, "Standard Parasara"),
+            (2, "Parivritti Cyclic"),
+            (3, "Parivritti Even-Reverse"),
+            (4, "Somanatha (Alternate)"),
+            (5, "Jagannatha"),
+        ],
+    ),
+    ("D4", TRIO),
+    ("D7", TRIO),
+    ("D9", TRIO),
+    ("D10", TRIO),
+    ("D12", TRIO),
+    ("D16", TRIO),
+    ("D20", TRIO),
+    ("D24", TRIO),
+    ("D27", TRIO),
+    ("D40", TRIO),
+    ("D45", TRIO),
+    ("D60", TRIO),
+];
+
+/// The calculation method to use for a given varga; missing = 1 (standard).
 fn varga_method(birth: &BirthInput, varga: Varga) -> u8 {
-    match varga {
-        Varga::D3 => birth.drekkana_method.unwrap_or(1),
-        _ => 1,
-    }
+    birth
+        .varga_methods
+        .as_ref()
+        .and_then(|m| m.get(varga.code()).copied())
+        .unwrap_or(1)
 }
 
 /// Map an ayanamsa scheme name (as sent from the menu) to the engine enum,
@@ -542,9 +578,9 @@ struct AppSettings {
     ayanamsa: Option<String>,
     #[serde(default)]
     node: Option<String>,
-    /// Drekkana (D3) method, "1".."5".
+    /// Per-varga method (varga code → method number).
     #[serde(default)]
-    drekkana: Option<String>,
+    varga_methods: Option<BTreeMap<String, u8>>,
 }
 
 /// A saved chart: a name plus the birth data needed to recreate it (stored as
@@ -644,7 +680,7 @@ mod tests {
             longitude: 77.209,
             ayanamsa: None,
             node: None,
-            drekkana_method: None,
+            varga_methods: None,
         }
     }
 
@@ -846,7 +882,8 @@ struct MenuChecks {
     style: Vec<(String, CheckMenuItem<Wry>)>,
     ayanamsa: Vec<(String, CheckMenuItem<Wry>)>,
     node: Vec<(String, CheckMenuItem<Wry>)>,
-    drekkana: Vec<(String, CheckMenuItem<Wry>)>,
+    /// All per-varga method items, id `vm:<code>:<num>` (one radio group per varga).
+    varga: Vec<(String, CheckMenuItem<Wry>)>,
 }
 
 /// Check exactly the item whose id equals `selected`, unchecking the rest.
@@ -856,8 +893,20 @@ fn check_only(group: &[(String, CheckMenuItem<Wry>)], selected: &str) {
     }
 }
 
-/// The persisted style/ayanamsa/node/drekkana, for the initial menu checkmarks.
-fn saved_selection(handle: &AppHandle) -> (String, String, String, String) {
+/// Radio-check within one varga's group: `selected` is `vm:<code>:<num>`;
+/// only items sharing the `vm:<code>:` prefix are touched.
+fn check_varga(group: &[(String, CheckMenuItem<Wry>)], selected: &str) {
+    let Some(cut) = selected.rfind(':') else { return };
+    let prefix = &selected[..=cut]; // "vm:<code>:"
+    for (id, item) in group {
+        if id.starts_with(prefix) {
+            let _ = item.set_checked(id == selected);
+        }
+    }
+}
+
+/// The persisted style/ayanamsa/node/varga-methods, for the initial checkmarks.
+fn saved_selection(handle: &AppHandle) -> (String, String, String, BTreeMap<String, u8>) {
     let settings: AppSettings = config_dir(handle)
         .and_then(|d| read_json(&d.join("settings.json")))
         .unwrap_or_default();
@@ -865,8 +914,28 @@ fn saved_selection(handle: &AppHandle) -> (String, String, String, String) {
         settings.style.unwrap_or_else(|| "north".into()),
         settings.ayanamsa.unwrap_or_else(|| "Lahiri".into()),
         settings.node.unwrap_or_else(|| "Mean".into()),
-        settings.drekkana.unwrap_or_else(|| "1".into()),
+        settings.varga_methods.unwrap_or_default(),
     )
+}
+
+/// A varga's available calculation methods, for the UI (badges/labels).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct VargaMethodInfo {
+    varga: String,
+    methods: Vec<(u8, String)>,
+}
+
+/// The per-varga method table (mirrors the native menu) for the frontend.
+#[tauri::command]
+fn list_varga_methods() -> Vec<VargaMethodInfo> {
+    VARGA_METHODS
+        .iter()
+        .map(|(code, methods)| VargaMethodInfo {
+            varga: code.to_string(),
+            methods: methods.iter().map(|(n, l)| (*n, l.to_string())).collect(),
+        })
+        .collect()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -961,34 +1030,28 @@ pub fn run() {
             }
             let node_menu = node_builder.build()?;
 
-            // View → Varga Methods → Drekkana (D3) (checkable radio group).
-            let drek_defs = [
-                ("1", "Standard Parasara"),
-                ("2", "Parivritti-traya (cyclical)"),
-                ("3", "Somanatha"),
-                ("4", "Jagannatha"),
-                ("5", "Uma-Shambhu"),
-            ];
-            let mut drek_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
-            let mut drek_builder = SubmenuBuilder::new(handle, "Drekkana (D3)");
-            for (num, label) in drek_defs {
-                let id = format!("drek:{num}");
-                let item = CheckMenuItemBuilder::with_id(&id, label)
-                    .checked(num == "1")
-                    .build(handle)?;
-                drek_builder = drek_builder.item(&item);
-                drek_items.push((id, item));
+            // View → Varga Methods → <each varga> → <its methods> (radio groups).
+            let mut varga_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
+            let mut varga_builder = SubmenuBuilder::new(handle, "Varga Methods");
+            for (code, methods) in VARGA_METHODS {
+                let mut sub = SubmenuBuilder::new(handle, *code);
+                for (num, label) in *methods {
+                    let id = format!("vm:{code}:{num}");
+                    let item = CheckMenuItemBuilder::with_id(&id, *label)
+                        .checked(*num == 1)
+                        .build(handle)?;
+                    sub = sub.item(&item);
+                    varga_items.push((id, item));
+                }
+                varga_builder = varga_builder.item(&sub.build()?);
             }
-            let drek_menu = drek_builder.build()?;
-            let varga_menu = SubmenuBuilder::new(handle, "Varga Methods")
-                .item(&drek_menu)
-                .build()?;
+            let varga_menu = varga_builder.build()?;
 
             handle.manage(MenuChecks {
                 style: style_items,
                 ayanamsa: ayan_items,
                 node: node_items,
-                drekkana: drek_items,
+                varga: varga_items,
             });
 
             let view_menu = SubmenuBuilder::new(handle, "View")
@@ -1021,12 +1084,16 @@ pub fn run() {
 
             // Path resolver is ready here, so apply the persisted selection to
             // the (default-checked) menu items.
-            let (style, ayan, node, drek) = saved_selection(app.handle());
+            let (style, ayan, node, vargas) = saved_selection(app.handle());
             let checks = app.state::<MenuChecks>();
             check_only(&checks.style, &format!("style_{style}"));
             check_only(&checks.ayanamsa, &format!("ayan:{ayan}"));
             check_only(&checks.node, &format!("node:{node}"));
-            check_only(&checks.drekkana, &format!("drek:{drek}"));
+            // Each varga defaults to method 1; apply any persisted overrides.
+            for (code, _) in VARGA_METHODS {
+                let m = vargas.get(*code).copied().unwrap_or(1);
+                check_varga(&checks.varga, &format!("vm:{code}:{m}"));
+            }
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -1053,9 +1120,10 @@ pub fn run() {
                     check_only(&app.state::<MenuChecks>().node, id);
                     let _ = app.emit("menu-node", &id["node:".len()..]);
                 }
-                _ if id.starts_with("drek:") => {
-                    check_only(&app.state::<MenuChecks>().drekkana, id);
-                    let _ = app.emit("menu-drekkana", &id["drek:".len()..]);
+                _ if id.starts_with("vm:") => {
+                    check_varga(&app.state::<MenuChecks>().varga, id);
+                    // Payload "code:num" (e.g. "D9:3").
+                    let _ = app.emit("menu-varga-method", &id["vm:".len()..]);
                 }
                 _ => {}
             }
@@ -1065,6 +1133,7 @@ pub fn run() {
             search_cities,
             list_dashas,
             list_nakshatras,
+            list_varga_methods,
             get_dasha,
             expand_dasha,
             load_settings,
