@@ -84,14 +84,15 @@ pub struct MahaDasha {
 // Nakshatra dasha schemes (Vimshottari and Parashara's conditional dashas)
 // ---------------------------------------------------------------------------
 
-/// A nakshatra-based dasha system: a cyclic order of `(lord, period-years)`
-/// seeded at a nakshatra. The lord running at birth is found by counting
-/// nakshatras from the seed to the Moon's nakshatra, mod the cycle length.
+/// A nakshatra-based dasha system: a cyclic order of `(lord, period-years)`.
 ///
-/// This "cyclic" form (one nakshatra per step) covers Vimshottari and the
-/// Parashari conditional dashas whose lord is picked by a simple count.
-/// (Ashtottari and Shashtihayani use unequal nakshatra *groups* and are not
-/// yet modelled here.)
+/// Two forms are supported. **Cyclic** schemes (`arcs: None`) assign one
+/// nakshatra per step: the lord running at birth is found by counting
+/// nakshatras from the seed to the Moon's nakshatra, mod the cycle length —
+/// Vimshottari and most Parashari conditional dashas. **Grouped** schemes
+/// (`arcs: Some(..)`) give each lord a contiguous ecliptic *arc* (Ashtottari,
+/// Shashtihayani); the lord and balance come from which arc holds the Moon and
+/// how far through it the Moon is.
 #[derive(Debug, Clone, Copy)]
 pub struct DashaScheme {
     /// Display name, e.g. `"Vimshottari"`.
@@ -100,11 +101,15 @@ pub struct DashaScheme {
     pub condition: &'static str,
     /// `(lord, full period in years)` in cycle order.
     pub periods: &'static [(Graha, f64)],
-    /// Nakshatra the count starts from.
+    /// Nakshatra the count starts from (cyclic schemes; nominal for grouped).
     pub seed: Nakshatra,
     /// If true, count from the Moon's nakshatra back to the seed (used by
     /// Dwadasottari, whose rule counts "from janma to Revati").
     pub backward: bool,
+    /// Grouped schemes only: `(arc-start longitude, arc span)` in degrees,
+    /// parallel to `periods`. The arcs tile 360° (they may wrap). `None` for
+    /// cyclic schemes.
+    pub arcs: Option<&'static [(f64, f64)]>,
 }
 
 impl DashaScheme {
@@ -130,6 +135,23 @@ impl DashaScheme {
     /// `backward` override the scheme's defaults (for JHora-style experiments:
     /// shifted nakshatra ownership / antizodiacal reckoning).
     fn start_from(&self, moon_longitude: f64, seed: Nakshatra, backward: bool) -> (usize, f64) {
+        // Grouped schemes: the arc holding the Moon is the one whose start is
+        // the nearest below it (smallest forward distance); the balance is the
+        // fraction through that arc. Choosing the minimum distance puts an exact
+        // boundary in the arc that starts there. Seed/direction don't apply.
+        if let Some(arcs) = self.arcs {
+            let l = moon_longitude.rem_euclid(360.0);
+            let mut best = 0usize;
+            let mut best_d = f64::INFINITY;
+            for (i, &(start, _)) in arcs.iter().enumerate() {
+                let d = (l - start).rem_euclid(360.0);
+                if d < best_d {
+                    best_d = d;
+                    best = i;
+                }
+            }
+            return (best, best_d / arcs[best].1);
+        }
         let np = NakshatraPosition::from_longitude(moon_longitude);
         let nak = np.nakshatra.index();
         let seed = seed.index();
@@ -164,6 +186,7 @@ pub const VIMSHOTTARI: DashaScheme = DashaScheme {
     ],
     seed: Nakshatra::Ashwini,
     backward: false,
+    arcs: None,
 };
 
 /// Dwisaptati Sama (72) — lagna lord in 7th, or 7th lord in lagna.
@@ -182,6 +205,7 @@ pub const DWISAPTATI_SAMA: DashaScheme = DashaScheme {
     ],
     seed: Nakshatra::Mula,
     backward: false,
+    arcs: None,
 };
 
 /// Shattrimsa Sama (36) — day birth + Sun's hora, or night birth + Moon's hora.
@@ -203,6 +227,7 @@ pub const SHATTRIMSA_SAMA: DashaScheme = DashaScheme {
     ],
     seed: Nakshatra::Shravana,
     backward: false,
+    arcs: None,
 };
 
 /// Dwadasottari (112) — lagna in Taurus/Libra navamsa. Counts janma→Revati.
@@ -221,6 +246,7 @@ pub const DWADASOTTARI: DashaScheme = DashaScheme {
     ],
     seed: Nakshatra::Revati,
     backward: true,
+    arcs: None,
 };
 
 /// Chaturashiti Sama (84) — 10th lord in the 10th house.
@@ -238,6 +264,7 @@ pub const CHATURASHITI_SAMA: DashaScheme = DashaScheme {
     ],
     seed: Nakshatra::Swati,
     backward: false,
+    arcs: None,
 };
 
 /// Shatabdika (100) — vargottama lagna (same sign in rasi and navamsa).
@@ -255,6 +282,7 @@ pub const SHATABDIKA: DashaScheme = DashaScheme {
     ],
     seed: Nakshatra::Revati,
     backward: false,
+    arcs: None,
 };
 
 /// Shodasottari (116) — Krishna paksha + Moon's hora, or Shukla + Sun's hora.
@@ -273,6 +301,7 @@ pub const SHODASOTTARI: DashaScheme = DashaScheme {
     ],
     seed: Nakshatra::Pushya,
     backward: false,
+    arcs: None,
 };
 
 /// Panchottari (105) — Cancer lagna with Cancer dwadasamsa lagna.
@@ -290,9 +319,77 @@ pub const PANCHOTTARI: DashaScheme = DashaScheme {
     ],
     seed: Nakshatra::Anuradha,
     backward: false,
+    arcs: None,
 };
 
-/// All cyclic nakshatra-dasha schemes, Vimshottari first.
+// One nakshatra span, 13°20′, as an exact fraction to keep the arc boundaries
+// on nakshatra lines without rounding drift.
+const NAK: f64 = 40.0 / 3.0;
+
+/// Ashtottari (108) — grouped dasha (Ardra-adi). Day birth in Krishna paksha,
+/// or night birth in Shukla paksha. Each lord owns a contiguous arc; balance is
+/// measured over the whole arc (Chugh, Table 10.2). Ketu gets no period.
+pub const ASHTOTTARI: DashaScheme = DashaScheme {
+    name: "Ashtottari",
+    condition: "Day birth in Krishna paksha, or night birth in Shukla paksha.",
+    periods: &[
+        (Graha::Sun, 6.0),
+        (Graha::Moon, 15.0),
+        (Graha::Mars, 8.0),
+        (Graha::Mercury, 17.0),
+        (Graha::Saturn, 10.0),
+        (Graha::Jupiter, 19.0),
+        (Graha::Rahu, 12.0),
+        (Graha::Venus, 21.0),
+    ],
+    seed: Nakshatra::Ardra,
+    backward: false,
+    // (arc-start, span); parallel to `periods`. Sun starts at Ardra (nak 6).
+    arcs: Some(&[
+        (5.0 * NAK, 4.0 * NAK),  // Sun:     Ardra..Aslesha   (66°40′, 53°20′)
+        (9.0 * NAK, 3.0 * NAK),  // Moon:    Magha..U.Phalguni (120°, 40°)
+        (12.0 * NAK, 4.0 * NAK), // Mars:    Hasta..Vishakha  (160°, 53°20′)
+        (16.0 * NAK, 3.0 * NAK), // Mercury: Anuradha..Moola  (213°20′, 40°)
+        (19.0 * NAK, 3.0 * NAK), // Saturn:  P.Ashadha..Shravana (253°20′, 40°)
+        (22.0 * NAK, 3.0 * NAK), // Jupiter: Dhanishta..P.Bhadra (293°20′, 40°)
+        (25.0 * NAK, 4.0 * NAK), // Rahu:    U.Bhadra..Bharani (333°20′, 53°20′)
+        (2.0 * NAK, 3.0 * NAK),  // Venus:   Krittika..Mrigashira (26°40′, 40°)
+    ]),
+};
+
+/// Shashtihayani / Shashtisama (60) — grouped dasha with Sun in the lagna. Uses
+/// 28 nakshatras: Abhijit (276°40′–280°53′20″) starts Saturn's arc, so the arcs
+/// are not all nakshatra-aligned (Chugh, Table 11.2). Ketu gets no period.
+pub const SHASHTIHAYANI: DashaScheme = DashaScheme {
+    name: "Shashtihayani",
+    condition: "The Sun in the ascendant (lagna).",
+    periods: &[
+        (Graha::Jupiter, 10.0),
+        (Graha::Sun, 10.0),
+        (Graha::Mars, 10.0),
+        (Graha::Moon, 6.0),
+        (Graha::Mercury, 6.0),
+        (Graha::Venus, 6.0),
+        (Graha::Saturn, 6.0),
+        (Graha::Rahu, 6.0),
+    ],
+    seed: Nakshatra::Ashwini,
+    backward: false,
+    // (arc-start, span); parallel to `periods`. Venus's arc is cut short at
+    // Abhijit (276°40′), which opens Saturn's 30° arc.
+    arcs: Some(&[
+        (0.0, 3.0 * NAK),         // Jupiter: Ashwini..Krittika (0°, 40°)
+        (3.0 * NAK, 4.0 * NAK),   // Sun:     Rohini..Punarvasu (40°, 53°20′)
+        (7.0 * NAK, 3.0 * NAK),   // Mars:    Pushya..Magha     (93°20′, 40°)
+        (10.0 * NAK, 4.0 * NAK),  // Moon:    P.Phalguni..Chitra (133°20′, 53°20′)
+        (14.0 * NAK, 3.0 * NAK),  // Mercury: Swati..Anuradha   (186°40′, 40°)
+        (17.0 * NAK, 50.0),       // Venus:   Jyeshtha..(pre-Abhijit) (226°40′, 50°)
+        (830.0 / 3.0, 30.0),      // Saturn:  Abhijit..Dhanishta (276°40′, 30°)
+        (920.0 / 3.0, 4.0 * NAK), // Rahu:    Shatabhisha..Revati (306°40′, 53°20′)
+    ]),
+};
+
+/// All nakshatra-dasha schemes, Vimshottari first.
 pub const SCHEMES: &[&DashaScheme] = &[
     &VIMSHOTTARI,
     &DWISAPTATI_SAMA,
@@ -302,6 +399,8 @@ pub const SCHEMES: &[&DashaScheme] = &[
     &SHATABDIKA,
     &SHODASOTTARI,
     &PANCHOTTARI,
+    &ASHTOTTARI,
+    &SHASHTIHAYANI,
 ];
 
 /// Look up a scheme by its `name`.
@@ -604,12 +703,63 @@ mod tests {
             ("Shatabdika", 100.0, 7),
             ("Shodasottari", 116.0, 8),
             ("Panchottari", 105.0, 7),
+            ("Ashtottari", 108.0, 8),
+            ("Shashtihayani", 60.0, 8),
         ];
         for (name, total, count) in expected {
             let s = scheme_by_name(name).unwrap_or_else(|| panic!("missing {name}"));
             assert!((s.total_years() - total).abs() < 1e-9, "{name} total");
             assert_eq!(s.periods.len(), count, "{name} count");
         }
+    }
+
+    #[test]
+    fn grouped_arcs_tile_360() {
+        // Spans summing to 360° plus no-gaps (every longitude in ≥1 arc) implies
+        // an exact tiling (a real overlap would force a gap to keep the sum).
+        for name in ["Ashtottari", "Shashtihayani"] {
+            let arcs = scheme_by_name(name).unwrap().arcs.unwrap();
+            let sum: f64 = arcs.iter().map(|(_, span)| span).sum();
+            assert!((sum - 360.0).abs() < 1e-9, "{name} spans sum to {sum}");
+            for deg in 0..3600 {
+                let l = deg as f64 / 10.0;
+                let hits = arcs
+                    .iter()
+                    .filter(|(start, span)| (l - start).rem_euclid(360.0) < *span)
+                    .count();
+                assert!(hits >= 1, "{name} at {l}° is in no arc (gap)");
+            }
+        }
+    }
+
+    #[test]
+    fn grouped_dasha_matches_book_examples() {
+        // Chugh's worked examples for the two grouped dashas.
+        let sidereal_year = 365.2564;
+        let rate = 360.0 / sidereal_year;
+        let birth = 2_451_545.0;
+        let uniform = |jd: f64| (100.0 + (jd - birth) * rate).rem_euclid(360.0);
+
+        // Ashtottari, Moon at 6s18°20′ (198°20′) → Mars, balance 2.25 y.
+        let asht = scheme_by_name("Ashtottari").unwrap();
+        let td = TrueDasha::new(asht, 6.0 * 30.0 + 18.0 + 20.0 / 60.0, birth, uniform);
+        let md = td.mahadashas();
+        assert_eq!(md.len(), 8);
+        assert_eq!(md[0].lord, Graha::Mars);
+        let bal = (md[0].end_jd - birth) / sidereal_year;
+        assert!((bal - 2.25).abs() < 1e-3, "Ashtottari Mars balance {bal}");
+        assert!(
+            (md.last().unwrap().end_jd - md[0].start_jd - 108.0 * sidereal_year).abs() < 1e-2
+        );
+
+        // Shashtihayani, Moon at 9s26°11′ (296°11′) → Saturn, balance 2Y1M5D
+        // (≈2.0967 y); the Moon is in Dhanishta, inside Saturn's Abhijit-led arc.
+        let sha = scheme_by_name("Shashtihayani").unwrap();
+        let td = TrueDasha::new(sha, 9.0 * 30.0 + 26.0 + 11.0 / 60.0, birth, uniform);
+        let md = td.mahadashas();
+        assert_eq!(md[0].lord, Graha::Saturn);
+        let bal = (md[0].end_jd - birth) / sidereal_year;
+        assert!((bal - 2.0967).abs() < 2e-3, "Shashtihayani Saturn balance {bal}");
     }
 
     #[test]
