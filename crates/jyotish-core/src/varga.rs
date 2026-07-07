@@ -224,7 +224,45 @@ fn trimsamsa(z: usize, deg_in_sign: f64) -> (usize, f64) {
 
 /// Compute a body's placement in a divisional chart from its sidereal
 /// ecliptic longitude (degrees).
-pub fn varga_position(sidereal_longitude: f64, varga: Varga) -> VargaPosition {
+/// The three Drekkana (D3) sign, for the drekkana `d` (0/1/2) of rasi `z`, under
+/// the given `method` (JHora's Drekkana options; 1 = Standard Parasara default).
+/// See the D3 methods table (from PVR Rao's PyJHora).
+fn drekkana_sign(z: usize, d: usize, method: u8) -> usize {
+    match method {
+        // Parivritti-traya (tri-cyclical): 36 drekkanas counted straight from Aries.
+        2 => (3 * z + d) % 12,
+        // Somanatha (hybrid-cyclical): odd signs count up from Aries, even signs
+        // count down from Pisces.
+        3 => {
+            if z % 2 == 0 {
+                (3 * (z / 2) + d) % 12
+            } else {
+                (11 + 24 - 3 * ((z - 1) / 2) - d) % 12
+            }
+        }
+        // Jagannatha: the element's three signs, reckoned from that element's
+        // movable sign (fire→Ar, earth→Cp, air→Li, water→Cn).
+        4 => {
+            const BASE: [[usize; 3]; 4] = [[0, 4, 8], [9, 1, 5], [6, 10, 2], [3, 7, 11]];
+            BASE[z % 4][d]
+        }
+        // Uma-Shambhu (re-interpreted Parasara): cyclical, drekkana order reversed
+        // within even signs.
+        5 => {
+            if z % 2 == 0 {
+                (3 * z + d) % 12
+            } else {
+                (3 * z + 2 - d) % 12
+            }
+        }
+        // Standard Parasara (default): same / 5th / 9th (trines).
+        _ => (z + 4 * d) % 12,
+    }
+}
+
+/// `method` selects an alternate calculation where one exists (currently only
+/// D3); pass `1` for the standard/default method of every varga.
+pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> VargaPosition {
     let long = normalize_degrees(sidereal_longitude);
     let z = ((long / 30.0) as usize).min(11);
     let rem = long - 30.0 * z as f64; // degrees into the sign, [0, 30)
@@ -243,8 +281,10 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga) -> VargaPosition {
         Varga::D3 => {
             let width = 600.0; // 10°
             let div = ((total_min / width).floor() as usize).min(2);
-            let start = [0, 4, 8][div]; // same, 5th, 9th (trines)
-            ((z + start) % 12, amsa_degree(total_min, width, div as f64))
+            (
+                drekkana_sign(z, div, method),
+                amsa_degree(total_min, width, div as f64),
+            )
         }
         Varga::D4 => {
             let width = 450.0; // 7°30'
@@ -282,7 +322,40 @@ mod tests {
     }
 
     fn sign(long: f64, v: Varga) -> Rashi {
-        varga_position(long, v).rashi
+        varga_position(long, v, 1).rashi
+    }
+
+    fn sign_m(long: f64, v: Varga, method: u8) -> Rashi {
+        varga_position(long, v, method).rashi
+    }
+
+    // Drekkana methods (PVR Rao's PyJHora). Check the three drekkanas of a couple
+    // of signs against each method's rule.
+    #[test]
+    fn drekkana_methods() {
+        // Standard Parasara (1): same / 5th / 9th (trine).
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D3, 1), Rashi::Vrishabha);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 15.0), Varga::D3, 1), Rashi::Kanya); // 5th
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 25.0), Varga::D3, 1), Rashi::Makara); // 9th
+        // Parivritti-traya (2): rasi index r → (3r, 3r+1, 3r+2). Taurus (r=1) → Cn,Le,Vi.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D3, 2), Rashi::Karka);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 15.0), Varga::D3, 2), Rashi::Simha);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 25.0), Varga::D3, 2), Rashi::Kanya);
+        // Somanatha (3): even sign Taurus counts down from Pisces → Pi, Aq, Cp.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D3, 3), Rashi::Meena);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 15.0), Varga::D3, 3), Rashi::Kumbha);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 25.0), Varga::D3, 3), Rashi::Makara);
+        // odd sign Aries counts up from Aries → Ar, Ta, Ge.
+        assert_eq!(sign_m(at(Rashi::Mesha, 3.0), Varga::D3, 3), Rashi::Mesha);
+        assert_eq!(sign_m(at(Rashi::Mesha, 25.0), Varga::D3, 3), Rashi::Mithuna);
+        // Jagannatha (4): earth sign Taurus → Cp, Ta, Vi (from movable Capricorn).
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D3, 4), Rashi::Makara);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 15.0), Varga::D3, 4), Rashi::Vrishabha);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 25.0), Varga::D3, 4), Rashi::Kanya);
+        // Uma-Shambhu (5): even sign Taurus reverses → 3r+2, +1, +0 = Vi, Le, Cn.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D3, 5), Rashi::Kanya);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 15.0), Varga::D3, 5), Rashi::Simha);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 25.0), Varga::D3, 5), Rashi::Karka);
     }
 
     #[test]
@@ -414,7 +487,7 @@ mod tests {
 
     #[test]
     fn synthetic_longitude_round_trips_to_same_sign() {
-        let p = varga_position(at(Rashi::Vrishchika, 19.0), Varga::D9);
+        let p = varga_position(at(Rashi::Vrishchika, 19.0), Varga::D9, 1);
         assert_eq!(Rashi::from_longitude(p.longitude()), p.rashi);
     }
 }

@@ -54,6 +54,7 @@ type BirthPayload = {
   longitude: number;
   ayanamsa: string;
   node: string;
+  drekkana_method: number;
 };
 
 type ChartResponse = {
@@ -226,6 +227,8 @@ function App() {
   const [style, setStyle] = createSignal<Style>("north");
   const [ayanamsa, setAyanamsa] = createSignal("Lahiri");
   const [node, setNode] = createSignal("Mean");
+  // Drekkana (D3) calculation method, "1".."5" (JHora order); "1" = standard.
+  const [drekkana, setDrekkana] = createSignal("1");
   const [dashaType, setDashaType] = createSignal("Vimshottari");
   const [dashaList, setDashaList] = createSignal<
     { name: string; condition: string; seed: string; backward: boolean }[]
@@ -357,6 +360,7 @@ function App() {
         longitude: longitude(),
         ayanamsa: ayanamsa(),
         node: node(),
+        drekkana_method: parseInt(drekkana(), 10),
       };
       const result = await invoke<ChartResponse>("cast_chart", { birth });
       setChart(result);
@@ -401,7 +405,7 @@ function App() {
   async function saveSettings() {
     try {
       await invoke("save_settings", {
-        settings: { style: style(), ayanamsa: ayanamsa(), node: node() },
+        settings: { style: style(), ayanamsa: ayanamsa(), node: node(), drekkana: drekkana() },
       });
     } catch {
       /* best-effort */
@@ -491,6 +495,11 @@ function App() {
       saveSettings();
       if (chart()) castChart();
     });
+    listen<string>("menu-drekkana", (e) => {
+      setDrekkana(e.payload);
+      saveSettings();
+      if (chart()) castChart();
+    });
 
     // Available dasha systems (with their applicability conditions + base seed)
     // and the nakshatra list for the seed picker.
@@ -511,10 +520,16 @@ function App() {
 
     // Restore saved settings, then cast the (example or restored) chart.
     try {
-      const s = await invoke<{ style?: string; ayanamsa?: string; node?: string }>("load_settings");
+      const s = await invoke<{
+        style?: string;
+        ayanamsa?: string;
+        node?: string;
+        drekkana?: string;
+      }>("load_settings");
       if (s.style === "north" || s.style === "south") setStyle(s.style);
       if (s.ayanamsa) setAyanamsa(s.ayanamsa);
       if (s.node) setNode(s.node);
+      if (s.drekkana) setDrekkana(s.drekkana);
     } catch {
       /* defaults */
     }
@@ -684,7 +699,7 @@ function App() {
               <section
                 class={`min-w-[320px] flex-[1_1_340px] max-h-[620px] overflow-y-auto px-[1.1rem] pt-[1.1rem] pb-5 ${PANEL}`}
               >
-                <div class="mb-3 flex items-center gap-[0.7rem]">
+                <div class="mb-3 flex flex-wrap items-center gap-2">
                   <select
                     class={`font-semibold ${SELECT}`}
                     onChange={(e) => selectDasha(e.currentTarget.value)}
@@ -697,6 +712,14 @@ function App() {
                       )}
                     </For>
                   </select>
+                  {/* Which chart + starting point the dasha is computed from. */}
+                  <span
+                    class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
+                    title="Divisional chart used for this dasha (change in options below)"
+                  >
+                    {dashaVarga()}
+                    {dashaStart() !== "Moon" ? ` · from ${dashaStart()}` : ""}
+                  </span>
                   <span class="text-[0.7rem] text-faint">click to drill down</span>
                 </div>
                 <Show when={dashaCondition()}>

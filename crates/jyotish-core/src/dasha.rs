@@ -162,11 +162,6 @@ impl DashaScheme {
         };
         (offset % self.len(), np.fraction)
     }
-
-    /// [`start_from`](Self::start_from) with the scheme's own seed and direction.
-    fn start(&self, moon_longitude: f64) -> (usize, f64) {
-        self.start_from(moon_longitude, self.seed, self.backward)
-    }
 }
 
 /// Vimshottari (120 years) — the primary nakshatra dasha.
@@ -542,8 +537,20 @@ pub struct TrueDasha<F: Fn(f64) -> f64> {
 impl<F: Fn(f64) -> f64> TrueDasha<F> {
     /// Build the context from a scheme, the natal sidereal Moon longitude, and
     /// the birth JD (UT), using the scheme's own seed nakshatra and direction.
-    pub fn new(scheme: &'static DashaScheme, moon_longitude: f64, birth_jd: f64, sun_at: F) -> Self {
-        Self::new_with(scheme, moon_longitude, birth_jd, sun_at, scheme.seed, scheme.backward)
+    pub fn new(
+        scheme: &'static DashaScheme,
+        moon_longitude: f64,
+        birth_jd: f64,
+        sun_at: F,
+    ) -> Self {
+        Self::new_with(
+            scheme,
+            moon_longitude,
+            birth_jd,
+            sun_at,
+            scheme.seed,
+            scheme.backward,
+        )
     }
 
     /// Like [`new`](Self::new) but with an explicit seed nakshatra and direction,
@@ -657,7 +664,10 @@ mod tests {
         let md = vimshottari(at(Rashi::Kumbha, 2.0 + 23.0 / 60.0), 2_451_662.0);
         assert_eq!(md.len(), 9);
         let total = md.last().unwrap().end_jd - md[0].start_jd;
-        assert!((total - 120.0 * SOLAR_YEAR_DAYS).abs() < 1e-6, "cycle was {total} days");
+        assert!(
+            (total - 120.0 * SOLAR_YEAR_DAYS).abs() < 1e-6,
+            "cycle was {total} days"
+        );
     }
 
     #[test]
@@ -679,7 +689,11 @@ mod tests {
     #[test]
     fn vaia_example_50_mars_balance() {
         let birth = 2_451_662.9097; // arbitrary birth JD; balance is independent of it
-        let md = vimshottari_with(at(Rashi::Kumbha, 2.0 + 23.0 / 60.0), birth, SAVANA_YEAR_DAYS);
+        let md = vimshottari_with(
+            at(Rashi::Kumbha, 2.0 + 23.0 / 60.0),
+            birth,
+            SAVANA_YEAR_DAYS,
+        );
         assert_eq!(md[0].lord, Graha::Mars);
         let balance_days = md[0].end_jd - birth;
         let expected = 2.24875 * SAVANA_YEAR_DAYS; // 809.55 days
@@ -748,9 +762,7 @@ mod tests {
         assert_eq!(md[0].lord, Graha::Mars);
         let bal = (md[0].end_jd - birth) / sidereal_year;
         assert!((bal - 2.25).abs() < 1e-3, "Ashtottari Mars balance {bal}");
-        assert!(
-            (md.last().unwrap().end_jd - md[0].start_jd - 108.0 * sidereal_year).abs() < 1e-2
-        );
+        assert!((md.last().unwrap().end_jd - md[0].start_jd - 108.0 * sidereal_year).abs() < 1e-2);
 
         // Shashtihayani, Moon at 9s26°11′ (296°11′) → Saturn, balance 2Y1M5D
         // (≈2.0967 y); the Moon is in Dhanishta, inside Saturn's Abhijit-led arc.
@@ -759,7 +771,10 @@ mod tests {
         let md = td.mahadashas();
         assert_eq!(md[0].lord, Graha::Saturn);
         let bal = (md[0].end_jd - birth) / sidereal_year;
-        assert!((bal - 2.0967).abs() < 2e-3, "Shashtihayani Saturn balance {bal}");
+        assert!(
+            (bal - 2.0967).abs() < 2e-3,
+            "Shashtihayani Saturn balance {bal}"
+        );
     }
 
     #[test]
@@ -829,7 +844,11 @@ mod tests {
     // Sun AD = 1y, Moon AD = 1y8m, and antardashas start from Venus.
     #[test]
     fn vaia_venus_mahadasha_antardashas() {
-        let md = vimshottari_with(at(Rashi::Kumbha, 2.0 + 23.0 / 60.0), 2_451_662.0, SAVANA_YEAR_DAYS);
+        let md = vimshottari_with(
+            at(Rashi::Kumbha, 2.0 + 23.0 / 60.0),
+            2_451_662.0,
+            SAVANA_YEAR_DAYS,
+        );
         let venus = md.iter().find(|m| m.lord == Graha::Venus).unwrap();
         assert_eq!(venus.antardashas.len(), 9);
         assert_eq!(venus.antardashas[0].lord, Graha::Venus);

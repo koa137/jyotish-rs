@@ -31,6 +31,18 @@ struct BirthInput {
     ayanamsa: Option<String>,
     #[serde(default)]
     node: Option<String>,
+    /// Drekkana (D3) calculation method, 1–5 (JHora order); absent = 1 (standard).
+    #[serde(default)]
+    drekkana_method: Option<u8>,
+}
+
+/// The calculation method to use for a given varga. Only D3 has alternatives so
+/// far; every other varga uses its standard method (1).
+fn varga_method(birth: &BirthInput, varga: Varga) -> u8 {
+    match varga {
+        Varga::D3 => birth.drekkana_method.unwrap_or(1),
+        _ => 1,
+    }
 }
 
 /// Map an ayanamsa scheme name (as sent from the menu) to the engine enum,
@@ -259,8 +271,9 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
         .map(|&v| {
             let mut planets = BTreeMap::new();
             let mut graha_rows = Vec::with_capacity(chart.grahas.len());
+            let method = varga_method(&birth, v);
             for p in &chart.grahas {
-                let vp = varga_position(p.longitude, v);
+                let vp = varga_position(p.longitude, v, method);
                 let nak = NakshatraPosition::from_longitude(vp.longitude());
                 let name = p.graha.to_string();
                 planets.insert(
@@ -280,7 +293,7 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
                     pada: nak.pada,
                 });
             }
-            let vlagna = varga_position(chart.lagna.longitude, v);
+            let vlagna = varga_position(chart.lagna.longitude, v, method);
             let vlagna_nak = NakshatraPosition::from_longitude(vlagna.longitude());
             VargaChartDto {
                 code: v.code().to_string(),
@@ -435,7 +448,7 @@ fn seed_context(birth: &BirthInput, opts: &DashaOpts) -> Result<(f64, f64, Naksh
     // …mapped into the chosen divisional chart (D1 is the identity).
     let varga =
         varga_from_code(&opts.varga).ok_or_else(|| format!("Unknown chart: {}", opts.varga))?;
-    let longitude = varga_position(d1, varga).longitude();
+    let longitude = varga_position(d1, varga, varga_method(birth, varga)).longitude();
     let seed =
         nakshatra_from_name(&opts.seed).ok_or_else(|| format!("Unknown nakshatra: {}", opts.seed))?;
     Ok((jd, longitude, seed))
@@ -529,6 +542,9 @@ struct AppSettings {
     ayanamsa: Option<String>,
     #[serde(default)]
     node: Option<String>,
+    /// Drekkana (D3) method, "1".."5".
+    #[serde(default)]
+    drekkana: Option<String>,
 }
 
 /// A saved chart: a name plus the birth data needed to recreate it (stored as
@@ -628,6 +644,7 @@ mod tests {
             longitude: 77.209,
             ayanamsa: None,
             node: None,
+            drekkana_method: None,
         }
     }
 
@@ -829,6 +846,7 @@ struct MenuChecks {
     style: Vec<(String, CheckMenuItem<Wry>)>,
     ayanamsa: Vec<(String, CheckMenuItem<Wry>)>,
     node: Vec<(String, CheckMenuItem<Wry>)>,
+    drekkana: Vec<(String, CheckMenuItem<Wry>)>,
 }
 
 /// Check exactly the item whose id equals `selected`, unchecking the rest.
@@ -838,8 +856,8 @@ fn check_only(group: &[(String, CheckMenuItem<Wry>)], selected: &str) {
     }
 }
 
-/// The persisted style/ayanamsa/node, for setting the initial menu checkmarks.
-fn saved_selection(handle: &AppHandle) -> (String, String, String) {
+/// The persisted style/ayanamsa/node/drekkana, for the initial menu checkmarks.
+fn saved_selection(handle: &AppHandle) -> (String, String, String, String) {
     let settings: AppSettings = config_dir(handle)
         .and_then(|d| read_json(&d.join("settings.json")))
         .unwrap_or_default();
@@ -847,6 +865,7 @@ fn saved_selection(handle: &AppHandle) -> (String, String, String) {
         settings.style.unwrap_or_else(|| "north".into()),
         settings.ayanamsa.unwrap_or_else(|| "Lahiri".into()),
         settings.node.unwrap_or_else(|| "Mean".into()),
+        settings.drekkana.unwrap_or_else(|| "1".into()),
     )
 }
 
@@ -942,16 +961,41 @@ pub fn run() {
             }
             let node_menu = node_builder.build()?;
 
+            // View → Varga Methods → Drekkana (D3) (checkable radio group).
+            let drek_defs = [
+                ("1", "Standard Parasara"),
+                ("2", "Parivritti-traya (cyclical)"),
+                ("3", "Somanatha"),
+                ("4", "Jagannatha"),
+                ("5", "Uma-Shambhu"),
+            ];
+            let mut drek_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
+            let mut drek_builder = SubmenuBuilder::new(handle, "Drekkana (D3)");
+            for (num, label) in drek_defs {
+                let id = format!("drek:{num}");
+                let item = CheckMenuItemBuilder::with_id(&id, label)
+                    .checked(num == "1")
+                    .build(handle)?;
+                drek_builder = drek_builder.item(&item);
+                drek_items.push((id, item));
+            }
+            let drek_menu = drek_builder.build()?;
+            let varga_menu = SubmenuBuilder::new(handle, "Varga Methods")
+                .item(&drek_menu)
+                .build()?;
+
             handle.manage(MenuChecks {
                 style: style_items,
                 ayanamsa: ayan_items,
                 node: node_items,
+                drekkana: drek_items,
             });
 
             let view_menu = SubmenuBuilder::new(handle, "View")
                 .item(&style_menu)
                 .item(&ayan_menu)
                 .item(&node_menu)
+                .item(&varga_menu)
                 .build()?;
 
             let window_menu = SubmenuBuilder::new(handle, "Window")
@@ -977,11 +1021,12 @@ pub fn run() {
 
             // Path resolver is ready here, so apply the persisted selection to
             // the (default-checked) menu items.
-            let (style, ayan, node) = saved_selection(app.handle());
+            let (style, ayan, node, drek) = saved_selection(app.handle());
             let checks = app.state::<MenuChecks>();
             check_only(&checks.style, &format!("style_{style}"));
             check_only(&checks.ayanamsa, &format!("ayan:{ayan}"));
             check_only(&checks.node, &format!("node:{node}"));
+            check_only(&checks.drekkana, &format!("drek:{drek}"));
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -1007,6 +1052,10 @@ pub fn run() {
                 _ if id.starts_with("node:") => {
                     check_only(&app.state::<MenuChecks>().node, id);
                     let _ = app.emit("menu-node", &id["node:".len()..]);
+                }
+                _ if id.starts_with("drek:") => {
+                    check_only(&app.state::<MenuChecks>().drekkana, id);
+                    let _ = app.emit("menu-drekkana", &id["drek:".len()..]);
                 }
                 _ => {}
             }
