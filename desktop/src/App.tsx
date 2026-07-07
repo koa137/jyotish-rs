@@ -210,6 +210,10 @@ function App() {
   const dashaCondition = () =>
     dashaList().find((d) => d.name === dashaType())?.condition ?? "";
   const [panelVargas, setPanelVargas] = createSignal<string[]>(["D1", "D9", "D10"]);
+  // Optional per-panel "view from" lagna override (an ecliptic longitude). When
+  // set, that panel's chart is drawn from this point instead of the natal
+  // ascendant — the rotate-the-chart / any-planet-as-lagna technique.
+  const [panelLagna, setPanelLagna] = createSignal<(number | null)[]>([null, null, null]);
   const [infoVarga, setInfoVarga] = createSignal("D1");
   // The exact birth payload used for the current chart — reused for dasha
   // drill-down so sub-periods are computed against the same moment.
@@ -229,8 +233,21 @@ function App() {
   const vargaByCode = (code: string): VargaChart | undefined =>
     chart()?.vargas.find((v) => v.code === code);
 
+  const RASHIS = [
+    "Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo",
+    "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces",
+  ];
+  const rashiOf = (longitude: number) =>
+    RASHIS[Math.floor((((longitude % 360) + 360) % 360) / 30)];
+
+  function setPanelLagnaAt(index: number, longitude: number | null) {
+    setPanelLagna(panelLagna().map((l, i) => (i === index ? longitude : l)));
+  }
+
   function setPanelVarga(index: number, code: string) {
     setPanelVargas(panelVargas().map((c, i) => (i === index ? code : c)));
+    // A varga switch changes the longitudes, so drop the panel's lagna override.
+    setPanelLagnaAt(index, null);
   }
 
   function onPlaceInput(value: string) {
@@ -289,6 +306,7 @@ function App() {
       };
       const result = await invoke<ChartResponse>("cast_chart", { birth });
       setChart(result);
+      setPanelLagna([null, null, null]); // fresh chart → back to natal lagnas
       setCastBirth(birth);
       setSheetOpen(false);
       loadDasha();
@@ -458,7 +476,7 @@ function App() {
                     <Show when={v()}>
                       {(vc) => (
                         <div class={`flex flex-1 min-w-[420px] flex-col items-center p-[0.9rem] ${PANEL}`}>
-                          <div class="mb-3 flex w-full justify-center">
+                          <div class="mb-3 flex w-full items-center justify-center gap-2">
                             <select
                               class={SELECT}
                               onChange={(e) => setPanelVarga(i(), e.currentTarget.value)}
@@ -471,10 +489,22 @@ function App() {
                                 )}
                               </For>
                             </select>
+                            <Show when={panelLagna()[i()] != null}>
+                              <button
+                                class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
+                                title={`Reset to natal lagna (${rashiOf(vc().ascendant)})`}
+                                onClick={() => setPanelLagnaAt(i(), null)}
+                              >
+                                ⟲ {rashiOf(vc().ascendant)} lagna
+                              </button>
+                            </Show>
                           </div>
                           <VedicChart
                             planets={vc().planets as unknown as VedicChartProps["planets"]}
-                            ascendant={vc().ascendant}
+                            ascendant={panelLagna()[i()] ?? vc().ascendant}
+                            // ASC marker always sits at the real natal ascendant,
+                            // even when the chart is rotated to another lagna.
+                            lagnaMarker={vc().ascendant}
                             ayanamsa={c().ayanamsa}
                             style={style()}
                             planetDisplayMode="names"
@@ -483,6 +513,9 @@ function App() {
                             // aren't always opposite in divisional charts) instead
                             // of forcing Ketu = Rahu + 180°.
                             allowKetuOverride={true}
+                            // Right-click a planet or house number to re-cast the
+                            // chart from it (view-from-any-lagna technique).
+                            onSelectLagna={(lon) => setPanelLagnaAt(i(), lon)}
                             width={400}
                             height={400}
                           />
