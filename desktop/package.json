@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "serve": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "release": "tauri build && rm -rf '/Applications/jyotish-rs.app' && cp -R ../target/release/bundle/macos/jyotish-rs.app '/Applications/' && echo '\n✓ Installed jyotish-rs.app to /Applications'"
   },
   "license": "MIT",
   "dependencies": {
