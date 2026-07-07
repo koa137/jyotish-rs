@@ -107,32 +107,24 @@ function dms(deg: number): string {
 const DASHA_LEVELS = ["Maha", "Antar", "Pratyantar", "Sookshma", "Prana", "Deha"];
 
 /** A recursive dasha row that lazily fetches its sub-periods on expand. */
-function DashaNode(props: { node: DashaSpan; level: number; birth: BirthPayload; autoOpen?: boolean }) {
-  const [open, setOpen] = createSignal(props.autoOpen ?? false);
+function DashaNode(props: { node: DashaSpan; level: number; birth: BirthPayload }) {
+  const [open, setOpen] = createSignal(false);
   const [children, setChildren] = createSignal<DashaSpan[] | null>(null);
   const canExpand = () => props.level < DASHA_LEVELS.length - 1;
 
-  async function fetchChildren() {
-    if (children() !== null) return;
-    const kids = await invoke<DashaSpan[]>("expand_dasha", {
-      birth: props.birth,
-      spanStart: props.node.spanStart,
-      spanEnd: props.node.spanEnd,
-      lord: props.node.lord,
-    });
-    setChildren(kids);
-  }
-
   async function toggle() {
     if (!canExpand()) return;
-    if (!open()) await fetchChildren();
+    if (children() === null) {
+      const kids = await invoke<DashaSpan[]>("expand_dasha", {
+        birth: props.birth,
+        spanStart: props.node.spanStart,
+        spanEnd: props.node.spanEnd,
+        lord: props.node.lord,
+      });
+      setChildren(kids);
+    }
     setOpen(!open());
   }
-
-  // Auto-open the running path one level deep on mount.
-  onMount(() => {
-    if (open() && canExpand()) fetchChildren();
-  });
 
   return (
     <li>
@@ -151,14 +143,7 @@ function DashaNode(props: { node: DashaSpan; level: number; birth: BirthPayload;
       <Show when={open() && children()}>
         <ul class="dasha-children">
           <For each={children()!}>
-            {(child) => (
-              <DashaNode
-                node={child}
-                level={props.level + 1}
-                birth={props.birth}
-                autoOpen={props.autoOpen && isActive(child.startJd, child.endJd)}
-              />
-            )}
+            {(child) => <DashaNode node={child} level={props.level + 1} birth={props.birth} />}
           </For>
         </ul>
       </Show>
@@ -375,14 +360,7 @@ function App() {
                   {(birth) => (
                     <ul class="dasha-tree">
                       <For each={c().dashas}>
-                        {(m) => (
-                          <DashaNode
-                            node={m}
-                            level={0}
-                            birth={birth()}
-                            autoOpen={isActive(m.startJd, m.endJd)}
-                          />
-                        )}
+                        {(m) => <DashaNode node={m} level={0} birth={birth()} />}
                       </For>
                     </ul>
                   )}
