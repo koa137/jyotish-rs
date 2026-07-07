@@ -189,6 +189,18 @@ fn amsa_degree(total_min: f64, width_min: f64, div_index: f64) -> f64 {
     ((total_min - div_index * width_min) / width_min) * 30.0
 }
 
+/// The amsa degree, reckoned from the *end* of the varga sign when the division
+/// was counted in reverse (JHora's "reckon divisional longitude from end of
+/// sign" for reverse reckoning — so a reverse method inverts the degree).
+fn amsa_deg(total_min: f64, width_min: f64, div: usize, reversed: bool) -> f64 {
+    let a = amsa_degree(total_min, width_min, div as f64);
+    if reversed {
+        30.0 - a
+    } else {
+        a
+    }
+}
+
 /// The "parivritti" sign-mapping families shared by every equal-division varga
 /// (ported from PVR Rao's PyJHora). `dcf` is the varga factor, `div` the
 /// division index (0-based), `z` the rasi.
@@ -202,59 +214,64 @@ enum Parivritti {
     Alternate,
 }
 
-fn parivritti_sign(z: usize, div: usize, dcf: usize, kind: Parivritti) -> usize {
+/// Returns `(varga sign, reversed)`; `reversed` is true when the division was
+/// counted backward (even signs of Even-Reverse / Alternate), so the degree is
+/// reckoned from the end of the sign.
+fn parivritti_sign(z: usize, div: usize, dcf: usize, kind: Parivritti) -> (usize, bool) {
     match kind {
-        Parivritti::Cyclic => (dcf * z + div) % 12,
+        Parivritti::Cyclic => ((dcf * z + div) % 12, false),
         Parivritti::EvenReverse => {
             if z % 2 == 0 {
-                (dcf * z + div) % 12
+                ((dcf * z + div) % 12, false)
             } else {
-                (dcf * z + (dcf - 1 - div)) % 12
+                ((dcf * z + (dcf - 1 - div)) % 12, true)
             }
         }
         Parivritti::Alternate => {
             if z % 2 == 0 {
-                (dcf * (z / 2) + div) % 12
+                ((dcf * (z / 2) + div) % 12, false)
             } else {
-                (11 - (dcf * ((z - 1) / 2) + div) as isize).rem_euclid(12) as usize
+                let s = (11 - (dcf * ((z - 1) / 2) + div) as isize).rem_euclid(12) as usize;
+                (s, true)
             }
         }
     }
 }
 
-/// Resolve the varga sign for a given `method`, where method 1 is the varga's
-/// own traditional mapping (`std`) and 2/3/4 are the shared parivritti families.
-/// Vargas with extra methods (e.g. D3's Jagannatha) handle those separately.
-fn trio_sign(z: usize, div: usize, dcf: usize, method: u8, std: usize) -> usize {
+/// Resolve `(varga sign, reversed)` for a `method`, where method 1 is the varga's
+/// own traditional mapping (`std`, forward) and 2/3/4 are the shared parivritti
+/// families. Vargas with extra methods (e.g. D3's Jagannatha) handle those apart.
+fn trio_sign(z: usize, div: usize, dcf: usize, method: u8, std: usize) -> (usize, bool) {
     match method {
         2 => parivritti_sign(z, div, dcf, Parivritti::Cyclic),
         3 => parivritti_sign(z, div, dcf, Parivritti::EvenReverse),
         4 => parivritti_sign(z, div, dcf, Parivritti::Alternate),
-        _ => std,
+        _ => (std, false),
     }
 }
 
 /// D7 / D10 traditional Parasara with even-sign direction variants (Chugh/PVR
 /// PyJHora). Odd signs count forward from the sign; even signs use the varga's
-/// even-start offset (`even_k`: 7th=6 for D7, 9th=8 for D10) with method 1 =
-/// forward, 2/3 = the two reverse variants. Method 4 = Parivritti (Ojha).
-fn parasara_d7_d10(z: usize, div: usize, dcf: usize, method: u8) -> usize {
+/// even-start offset (7th=6 for D7, 9th=8 for D10) with method 1 = forward,
+/// 2/3 = the two reverse variants (degree reckoned from the sign's end). Method
+/// 4 = Parivritti (Ojha). Returns `(sign, reversed)`.
+fn parasara_d7_d10(z: usize, div: usize, dcf: usize, method: u8) -> (usize, bool) {
     if method == 4 {
         return parivritti_sign(z, div, dcf, Parivritti::Cyclic);
     }
     if z % 2 == 0 {
-        return (z + div) % 12; // odd sign: from the sign, forward
+        return ((z + div) % 12, false); // odd sign: from the sign, forward
     }
     let (z, div) = (z as isize, div as isize);
-    let sign = match (dcf, method) {
-        (7, 2) => z - div - 6, // even from 7th, reverse
-        (7, 3) => z - div,     // even reverse, ending at the 7th
-        (7, _) => z + div + 6, // method 1: even from 7th, forward
-        (10, 2) => z - div - 4, // even from 9th, reverse
-        (10, 3) => z - div - 8, // even reverse, from the reverse 9th
-        (_, _) => z + div + 8,  // method 1: even from 9th, forward
+    let (sign, reversed) = match (dcf, method) {
+        (7, 2) => (z - div - 6, true), // even from 7th, reverse
+        (7, 3) => (z - div, true),     // even reverse, ending at the 7th
+        (7, _) => (z + div + 6, false), // method 1: even from 7th, forward
+        (10, 2) => (z - div - 4, true), // even from 9th, reverse
+        (10, 3) => (z - div - 8, true), // even reverse, from the reverse 9th
+        (_, _) => (z + div + 8, false), // method 1: even from 9th, forward
     };
-    sign.rem_euclid(12) as usize
+    (sign.rem_euclid(12) as usize, reversed)
 }
 
 /// Equal-width varga where each division steps one sign forward from a starting
@@ -263,8 +280,8 @@ fn parasara_d7_d10(z: usize, div: usize, dcf: usize, method: u8) -> usize {
 fn cyclic(total_min: f64, count: usize, start: usize, z: usize, method: u8) -> (usize, f64) {
     let width = 1800.0 / count as f64; // 30° * 60'
     let part = ((total_min / width).floor() as usize).min(count - 1);
-    let sign = trio_sign(z, part, count, method, (start + part) % 12);
-    (sign, amsa_degree(total_min, width, part as f64))
+    let (sign, reversed) = trio_sign(z, part, count, method, (start + part) % 12);
+    (sign, amsa_deg(total_min, width, part, reversed))
 }
 
 /// D30 uses unequal bands assigned to five planets' signs, differing between
@@ -296,7 +313,7 @@ fn trimsamsa(z: usize, deg_in_sign: f64) -> (usize, f64) {
 /// The three Drekkana (D3) sign, for the drekkana `d` (0/1/2) of rasi `z`, under
 /// the given `method` (JHora's Drekkana options; 1 = Standard Parasara default).
 /// See the D3 methods table (from PVR Rao's PyJHora).
-fn drekkana_sign(z: usize, d: usize, method: u8) -> usize {
+fn drekkana_sign(z: usize, d: usize, method: u8) -> (usize, bool) {
     match method {
         // JHora's Drekkana order: 2 Parivritti-traya, 3 Somanatha, 4 Jagannatha,
         // 5 Uma-Shambhu; 1 (default) = Standard Parasara (same / 5th / 9th trines).
@@ -305,10 +322,10 @@ fn drekkana_sign(z: usize, d: usize, method: u8) -> usize {
         4 => {
             // Jagannatha: element trine from its movable sign.
             const BASE: [[usize; 3]; 4] = [[0, 4, 8], [9, 1, 5], [6, 10, 2], [3, 7, 11]];
-            BASE[z % 4][d]
+            (BASE[z % 4][d], false)
         }
         5 => parivritti_sign(z, d, 3, Parivritti::EvenReverse),
-        _ => (z + 4 * d) % 12,
+        _ => ((z + 4 * d) % 12, false),
     }
 }
 
@@ -330,69 +347,61 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> Varg
             ];
             let width = 900.0; // 15°
             let div = ((total_min / width).floor() as usize).min(1);
-            let sign = match method {
+            let (sign, reversed) = match method {
                 2 => parivritti_sign(z, div, 2, Parivritti::EvenReverse), // Uma-Shambhu
                 3 => parivritti_sign(z, div, 2, Parivritti::Cyclic),      // Parivritti-dwaya
                 4 => parivritti_sign(z, div, 2, Parivritti::Alternate),   // Somanatha
                 5 => {
                     let (h1, h2) = HORA_RAMAN[z];
-                    if div == 0 { h1 } else { h2 }
+                    (if div == 0 { h1 } else { h2 }, false)
                 }
                 // 1: Traditional Parasara — Sun's hora is Leo, Moon's is Cancer.
                 _ => {
                     let is_sun_hora = if z % 2 == 0 { div == 0 } else { div == 1 };
-                    if is_sun_hora { 4 } else { 3 }
+                    (if is_sun_hora { 4 } else { 3 }, false)
                 }
             };
-            (sign, amsa_degree(total_min, width, div as f64))
+            (sign, amsa_deg(total_min, width, div, reversed))
         }
         Varga::D3 => {
             let width = 600.0; // 10°
             let div = ((total_min / width).floor() as usize).min(2);
-            (
-                drekkana_sign(z, div, method),
-                amsa_degree(total_min, width, div as f64),
-            )
+            let (sign, reversed) = drekkana_sign(z, div, method);
+            (sign, amsa_deg(total_min, width, div, reversed))
         }
         Varga::D4 => {
             let width = 450.0; // 7°30'
             let part = ((total_min / width).floor() as usize).min(3);
             // The four parts land in the kendras (1st, 4th, 7th, 10th).
             let std = (z + 3 * part) % 12;
-            (
-                trio_sign(z, part, 4, method, std),
-                amsa_degree(total_min, width, part as f64),
-            )
+            let (sign, reversed) = trio_sign(z, part, 4, method, std);
+            (sign, amsa_deg(total_min, width, part, reversed))
         }
         // D7/D10: odd signs count forward from the sign; even signs have
         // traditional forward/reverse variants (2/3) plus Parivritti (Ojha).
         Varga::D7 => {
             let width = 1800.0 / 7.0;
             let div = ((total_min / width).floor() as usize).min(6);
-            (
-                parasara_d7_d10(z, div, 7, method),
-                amsa_degree(total_min, width, div as f64),
-            )
+            let (sign, reversed) = parasara_d7_d10(z, div, 7, method);
+            (sign, amsa_deg(total_min, width, div, reversed))
         }
         Varga::D9 => cyclic(total_min, 9, element_start(z, z, (z + 8) % 12, (z + 4) % 12), z, method),
         Varga::D10 => {
             let width = 1800.0 / 10.0;
             let div = ((total_min / width).floor() as usize).min(9);
-            (
-                parasara_d7_d10(z, div, 10, method),
-                amsa_degree(total_min, width, div as f64),
-            )
+            let (sign, reversed) = parasara_d7_d10(z, div, 10, method);
+            (sign, amsa_deg(total_min, width, div, reversed))
         }
         Varga::D12 => {
             let width = 150.0; // 2°30'
             let div = ((total_min / width).floor() as usize).min(11);
             // 1 traditional (from sign); 2 even-sign reversal; 3 Parivritti (Ojha).
-            let sign = match method {
+            let (sign, reversed) = match method {
                 3 => parivritti_sign(z, div, 12, Parivritti::Cyclic),
-                2 if z % 2 == 1 => (z as isize - div as isize).rem_euclid(12) as usize,
-                _ => (z + div) % 12,
+                2 if z % 2 == 1 => ((z as isize - div as isize).rem_euclid(12) as usize, true),
+                _ => ((z + div) % 12, false),
             };
-            (sign, amsa_degree(total_min, width, div as f64))
+            (sign, amsa_deg(total_min, width, div, reversed))
         }
         Varga::D16 => cyclic(total_min, 16, element_start(z, 0, 4, 8), z, method),
         Varga::D20 => cyclic(total_min, 20, element_start(z, 0, 8, 4), z, method),
@@ -402,16 +411,16 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> Varg
             // Siddhamsa: odd signs always Leo→ (4+l). Even signs: 1 traditional
             // Cancer→ (3+l), 2 even-reversal Cancer← (3-l), 3 double-reversal
             // Leo→ (4+l, same as odd).
-            let sign = if z % 2 == 0 {
-                (4 + div) % 12
+            let (sign, reversed) = if z % 2 == 0 {
+                ((4 + div) % 12, false)
             } else {
                 match method {
-                    2 => (3 - div as isize).rem_euclid(12) as usize,
-                    3 => (4 + div) % 12,
-                    _ => (3 + div) % 12,
+                    2 => ((3 - div as isize).rem_euclid(12) as usize, true),
+                    3 => ((4 + div) % 12, false),
+                    _ => ((3 + div) % 12, false),
                 }
             };
-            (sign, amsa_degree(total_min, width, div as f64))
+            (sign, amsa_deg(total_min, width, div, reversed))
         }
         Varga::D27 => cyclic(total_min, 27, [0, 3, 6, 9][z % 4], z, method),
         Varga::D30 => trimsamsa(z, rem),
@@ -422,12 +431,12 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> Varg
             let div = ((total_min / width).floor() as usize).min(59);
             // 1 traditional (from sign); 2 Parivritti (Ojha, from Aries);
             // 3 even-sign reversal (from sign).
-            let sign = match method {
+            let (sign, reversed) = match method {
                 2 => parivritti_sign(z, div, 60, Parivritti::Cyclic),
-                3 if z % 2 == 1 => (z as isize - div as isize).rem_euclid(12) as usize,
-                _ => (z + div) % 12,
+                3 if z % 2 == 1 => ((z as isize - div as isize).rem_euclid(12) as usize, true),
+                _ => ((z + div) % 12, false),
             };
-            (sign, amsa_degree(total_min, width, div as f64))
+            (sign, amsa_deg(total_min, width, div, reversed))
         }
     };
 
@@ -503,6 +512,24 @@ mod tests {
         // D10 Taurus at 7° (div 2): m1 = 1+2+8 = 11 (Pi); m2 = 1-2-4 = 7 (Sc).
         assert_eq!(sign_m(at(Rashi::Vrishabha, 7.0), Varga::D10, 1), Rashi::Meena);
         assert_eq!(sign_m(at(Rashi::Vrishabha, 7.0), Varga::D10, 2), Rashi::Vrishchika);
+    }
+
+    // Reverse methods reckon the divisional degree from the end of the sign, so
+    // the reversed degree = 30 − the forward degree (JHora's default behavior).
+    #[test]
+    fn reverse_methods_invert_degree() {
+        // D10 even sign (Taurus) at 7° → div 2, forward degree 10°; method 2
+        // (reverse) gives 20°, so the two sum to 30.
+        let lon = at(Rashi::Vrishabha, 7.0);
+        let fwd = varga_position(lon, Varga::D10, 1).degree_in_sign;
+        let rev = varga_position(lon, Varga::D10, 2).degree_in_sign;
+        assert!((fwd + rev - 30.0).abs() < 1e-6, "fwd {fwd} + rev {rev} ≈ 30");
+        // Odd sign (Aries) is forward under both → degree unchanged.
+        let a = at(Rashi::Mesha, 7.0);
+        assert_eq!(
+            varga_position(a, Varga::D10, 1).degree_in_sign,
+            varga_position(a, Varga::D10, 2).degree_in_sign
+        );
     }
 
     // D2 Hora methods (PyJHora).
