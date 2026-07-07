@@ -94,13 +94,14 @@ function isActive(startJd: number, endJd: number): boolean {
   return now >= jdToDate(startJd).getTime() && now < jdToDate(endJd).getTime();
 }
 
-/** Format degrees-within-sign as D°MM′SS″. */
+/** Format degrees-within-sign as D°MM′SS″, truncating (not rounding) each
+ * component — matching how Vedic software shows "completed" degrees. */
 function dms(deg: number): string {
   const x = ((deg % 30) + 30) % 30;
   const d = Math.floor(x);
   const mFull = (x - d) * 60;
   const m = Math.floor(mFull);
-  const s = Math.round((mFull - m) * 60);
+  const s = Math.floor((mFull - m) * 60);
   return `${d}°${String(m).padStart(2, "0")}′${String(s).padStart(2, "0")}″`;
 }
 
