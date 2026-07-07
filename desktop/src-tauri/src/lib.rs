@@ -665,16 +665,15 @@ pub fn run() {
                 .select_all()
                 .build()?;
 
-            // Initial checkmarks reflect the persisted selection.
-            let (cur_style, cur_ayan) = saved_selection(handle);
-
+            // Default checkmarks; the persisted selection is applied in `setup`
+            // (the path resolver isn't available yet here).
             // View → Chart Style → North / South (checkable radio group).
             let mut style_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             let mut style_builder = SubmenuBuilder::new(handle, "Chart Style");
             for (id, label) in [("style_north", "North Indian"), ("style_south", "South Indian")] {
                 let value = id.trim_start_matches("style_"); // "north" / "south"
                 let item = CheckMenuItemBuilder::with_id(id, label)
-                    .checked(value == cur_style)
+                    .checked(value == "north")
                     .build(handle)?;
                 style_builder = style_builder.item(&item);
                 style_items.push((id.to_string(), item));
@@ -695,7 +694,7 @@ pub fn run() {
             for (scheme, label) in ayan_defs {
                 let id = format!("ayan:{scheme}");
                 let item = CheckMenuItemBuilder::with_id(&id, label)
-                    .checked(scheme == cur_ayan)
+                    .checked(scheme == "Lahiri")
                     .build(handle)?;
                 ayan_builder = ayan_builder.item(&item);
                 ayan_items.push((id, item));
@@ -721,6 +720,15 @@ pub fn run() {
             MenuBuilder::new(handle)
                 .items(&[&app_menu, &file_menu, &edit_menu, &view_menu, &window_menu])
                 .build()
+        })
+        .setup(|app| {
+            // Path resolver is ready here, so apply the persisted selection to
+            // the (default-checked) menu items.
+            let (style, ayan) = saved_selection(app.handle());
+            let checks = app.state::<MenuChecks>();
+            check_only(&checks.style, &format!("style_{style}"));
+            check_only(&checks.ayanamsa, &format!("ayan:{ayan}"));
+            Ok(())
         })
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
