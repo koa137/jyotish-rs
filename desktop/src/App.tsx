@@ -53,6 +53,7 @@ type BirthPayload = {
   latitude: number;
   longitude: number;
   ayanamsa: string;
+  node: string;
 };
 
 type ChartResponse = {
@@ -178,6 +179,7 @@ function App() {
   // Display + navigation.
   const [style, setStyle] = createSignal<Style>("north");
   const [ayanamsa, setAyanamsa] = createSignal("Lahiri");
+  const [node, setNode] = createSignal("Mean");
   const [panelVargas, setPanelVargas] = createSignal<string[]>(["D1", "D9", "D10"]);
   const [infoVarga, setInfoVarga] = createSignal("D1");
   // The exact birth payload used for the current chart — reused for dasha
@@ -243,6 +245,7 @@ function App() {
         latitude: latitude(),
         longitude: longitude(),
         ayanamsa: ayanamsa(),
+        node: node(),
       };
       const result = await invoke<ChartResponse>("cast_chart", { birth });
       setChart(result);
@@ -257,7 +260,9 @@ function App() {
 
   async function saveSettings() {
     try {
-      await invoke("save_settings", { settings: { style: style(), ayanamsa: ayanamsa() } });
+      await invoke("save_settings", {
+        settings: { style: style(), ayanamsa: ayanamsa(), node: node() },
+      });
     } catch {
       /* best-effort */
     }
@@ -340,12 +345,18 @@ function App() {
       saveSettings();
       if (chart()) castChart();
     });
+    listen<string>("menu-node", (e) => {
+      setNode(e.payload);
+      saveSettings();
+      if (chart()) castChart();
+    });
 
     // Restore saved settings, then cast the (example or restored) chart.
     try {
-      const s = await invoke<{ style?: string; ayanamsa?: string }>("load_settings");
+      const s = await invoke<{ style?: string; ayanamsa?: string; node?: string }>("load_settings");
       if (s.style === "north" || s.style === "south") setStyle(s.style);
       if (s.ayanamsa) setAyanamsa(s.ayanamsa);
+      if (s.node) setNode(s.node);
     } catch {
       /* defaults */
     }

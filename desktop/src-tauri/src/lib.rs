@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use jyotish_chart::{cast_chart as engine_cast, BirthData, Tz, Zone};
 use jyotish_core::{varga_position, Ayanamsa, Graha, NakshatraPosition, Varga};
-use jyotish_ephemeris::{ayanamsa_value, dasha_mahadashas, dasha_subdivide, Settings};
+use jyotish_ephemeris::{ayanamsa_value, dasha_mahadashas, dasha_subdivide, NodeModel, Settings};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::menu::{CheckMenuItem, CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
@@ -27,6 +27,8 @@ struct BirthInput {
     longitude: f64,
     #[serde(default)]
     ayanamsa: Option<String>,
+    #[serde(default)]
+    node: Option<String>,
 }
 
 /// Map an ayanamsa scheme name (as sent from the menu) to the engine enum,
@@ -42,7 +44,16 @@ fn ayanamsa_from_name(name: &str) -> Ayanamsa {
     }
 }
 
-/// Calculation settings for a birth, honoring its selected ayanamsa.
+/// Map a node-model name to the engine enum, defaulting to Mean (the jyotish
+/// convention) for anything unknown or absent.
+fn node_from_name(name: &str) -> NodeModel {
+    match name {
+        "True" => NodeModel::True,
+        _ => NodeModel::Mean,
+    }
+}
+
+/// Calculation settings for a birth, honoring its selected ayanamsa and node.
 fn settings_for(birth: &BirthInput) -> Settings {
     Settings {
         ayanamsa: birth
@@ -50,6 +61,11 @@ fn settings_for(birth: &BirthInput) -> Settings {
             .as_deref()
             .map(ayanamsa_from_name)
             .unwrap_or(Ayanamsa::Lahiri),
+        node: birth
+            .node
+            .as_deref()
+            .map(node_from_name)
+            .unwrap_or(NodeModel::Mean),
         ..Settings::default()
     }
 }
@@ -385,6 +401,8 @@ struct AppSettings {
     style: Option<String>,
     #[serde(default)]
     ayanamsa: Option<String>,
+    #[serde(default)]
+    node: Option<String>,
 }
 
 /// A saved chart: a name plus the birth data needed to recreate it (stored as
@@ -465,6 +483,11 @@ fn delete_chart(app: AppHandle, id: String) -> Result<Vec<SavedChart>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    /// The Swiss Ephemeris sidereal mode is process-global, so tests that cast
+    /// (and may set different ayanamsas/nodes) must not run concurrently.
+    static SIDEREAL_LOCK: Mutex<()> = Mutex::new(());
 
     fn delhi_1990() -> BirthInput {
         BirthInput {
@@ -478,11 +501,29 @@ mod tests {
             latitude: 28.6139,
             longitude: 77.209,
             ayanamsa: None,
+            node: None,
+        }
+    }
+
+    #[test]
+    fn node_selection_changes_rahu() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let mean = cast_chart(delhi_1990()).unwrap();
+        let mut b = delhi_1990();
+        b.node = Some("True".into());
+        let true_node = cast_chart(b).unwrap();
+        // Mean and true nodes differ, so Rahu's longitude changes.
+        assert_ne!(mean.planets["Rahu"].position, true_node.planets["Rahu"].position);
+        // Ketu stays opposite Rahu under both models.
+        for r in [&mean, &true_node] {
+            let diff = (r.planets["Ketu"].position - r.planets["Rahu"].position).rem_euclid(360.0);
+            assert!((diff - 180.0).abs() < 1e-6);
         }
     }
 
     #[test]
     fn ayanamsa_selection_changes_positions() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
         let lahiri = cast_chart(delhi_1990()).unwrap();
         assert!(lahiri.ayanamsa_name.contains("Lahiri"));
 
@@ -497,6 +538,7 @@ mod tests {
 
     #[test]
     fn cast_chart_maps_engine_output() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
         let r = cast_chart(delhi_1990()).unwrap();
         // Nine grahas in both the component map and the details table.
         assert_eq!(r.planets.len(), 9);
@@ -530,6 +572,7 @@ mod tests {
 
     #[test]
     fn expand_dasha_drills_down() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
         let r = cast_chart(delhi_1990()).unwrap();
         let md = &r.dashas[0];
         // One level down: nine antardashas that tile the mahadasha exactly and
@@ -602,6 +645,7 @@ mod tests {
 struct MenuChecks {
     style: Vec<(String, CheckMenuItem<Wry>)>,
     ayanamsa: Vec<(String, CheckMenuItem<Wry>)>,
+    node: Vec<(String, CheckMenuItem<Wry>)>,
 }
 
 /// Check exactly the item whose id equals `selected`, unchecking the rest.
@@ -611,14 +655,15 @@ fn check_only(group: &[(String, CheckMenuItem<Wry>)], selected: &str) {
     }
 }
 
-/// The persisted style/ayanamsa, for setting the initial menu checkmarks.
-fn saved_selection(handle: &AppHandle) -> (String, String) {
+/// The persisted style/ayanamsa/node, for setting the initial menu checkmarks.
+fn saved_selection(handle: &AppHandle) -> (String, String, String) {
     let settings: AppSettings = config_dir(handle)
         .and_then(|d| read_json(&d.join("settings.json")))
         .unwrap_or_default();
     (
         settings.style.unwrap_or_else(|| "north".into()),
         settings.ayanamsa.unwrap_or_else(|| "Lahiri".into()),
+        settings.node.unwrap_or_else(|| "Mean".into()),
     )
 }
 
@@ -701,14 +746,29 @@ pub fn run() {
             }
             let ayan_menu = ayan_builder.build()?;
 
+            // View → Node → Mean / True (Rahu & Ketu model; checkable group).
+            let mut node_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
+            let mut node_builder = SubmenuBuilder::new(handle, "Node (Rahu/Ketu)");
+            for (scheme, label) in [("Mean", "Mean Node"), ("True", "True Node")] {
+                let id = format!("node:{scheme}");
+                let item = CheckMenuItemBuilder::with_id(&id, label)
+                    .checked(scheme == "Mean")
+                    .build(handle)?;
+                node_builder = node_builder.item(&item);
+                node_items.push((id, item));
+            }
+            let node_menu = node_builder.build()?;
+
             handle.manage(MenuChecks {
                 style: style_items,
                 ayanamsa: ayan_items,
+                node: node_items,
             });
 
             let view_menu = SubmenuBuilder::new(handle, "View")
                 .item(&style_menu)
                 .item(&ayan_menu)
+                .item(&node_menu)
                 .build()?;
 
             let window_menu = SubmenuBuilder::new(handle, "Window")
@@ -724,10 +784,11 @@ pub fn run() {
         .setup(|app| {
             // Path resolver is ready here, so apply the persisted selection to
             // the (default-checked) menu items.
-            let (style, ayan) = saved_selection(app.handle());
+            let (style, ayan, node) = saved_selection(app.handle());
             let checks = app.state::<MenuChecks>();
             check_only(&checks.style, &format!("style_{style}"));
             check_only(&checks.ayanamsa, &format!("ayan:{ayan}"));
+            check_only(&checks.node, &format!("node:{node}"));
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -749,6 +810,10 @@ pub fn run() {
                 _ if id.starts_with("ayan:") => {
                     check_only(&app.state::<MenuChecks>().ayanamsa, id);
                     let _ = app.emit("menu-ayanamsa", &id["ayan:".len()..]);
+                }
+                _ if id.starts_with("node:") => {
+                    check_only(&app.state::<MenuChecks>().node, id);
+                    let _ = app.emit("menu-node", &id["node:".len()..]);
                 }
                 _ => {}
             }
