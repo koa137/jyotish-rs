@@ -255,12 +255,21 @@ function App() {
   // set, that panel's chart is drawn from this point instead of the natal
   // ascendant — the rotate-the-chart / any-planet-as-lagna technique.
   const [panelLagna, setPanelLagna] = createSignal<(number | null)[]>([null, null, null]);
+  // Per-panel Bhava Chalit toggle: draw that panel's varga by house cusps
+  // (lagna at the 1st-bhava middle) instead of whole sign.
+  const [panelChalit, setPanelChalit] = createSignal<boolean[]>([false, false, false]);
   const [infoVarga, setInfoVarga] = createSignal("D1");
   // The exact birth payload used for the current chart — reused for dasha
   // drill-down so sub-periods are computed against the same moment.
   const [castBirth, setCastBirth] = createSignal<BirthPayload | null>(null);
 
   const [sheetOpen, setSheetOpen] = createSignal(false);
+  // Whether the birth sheet is editing the current chart (vs. creating a new one).
+  const [sheetEditing, setSheetEditing] = createSignal(false);
+  function editBirth() {
+    setSheetEditing(true);
+    setSheetOpen(true);
+  }
   const [pickerOpen, setPickerOpen] = createSignal(false);
   const [savedCharts, setSavedCharts] = createSignal<SavedChart[]>([]);
   const [currentChartId, setCurrentChartId] = createSignal<string | null>(null);
@@ -283,6 +292,10 @@ function App() {
 
   function setPanelLagnaAt(index: number, longitude: number | null) {
     setPanelLagna(panelLagna().map((l, i) => (i === index ? longitude : l)));
+  }
+
+  function togglePanelChalit(index: number) {
+    setPanelChalit(panelChalit().map((c, i) => (i === index ? !c : c)));
   }
 
   function setPanelVarga(index: number, code: string) {
@@ -398,6 +411,7 @@ function App() {
   function newChart() {
     setCurrentChartId(null);
     setName("");
+    setSheetEditing(false);
     setSheetOpen(true);
   }
 
@@ -517,7 +531,7 @@ function App() {
         fallback={
           <div class="flex h-screen flex-col items-center justify-center gap-4 text-faint">
             <p>{loading() ? "Casting…" : "No chart yet."}</p>
-            <button class={BTN_PRIMARY} onClick={() => setSheetOpen(true)}>
+            <button class={BTN_PRIMARY} onClick={newChart}>
               New chart
             </button>
             <Show when={error()}>
@@ -558,6 +572,17 @@ function App() {
                                 ⟲ {rashiOf(vc().ascendant)} lagna
                               </button>
                             </Show>
+                            <button
+                              class="rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold"
+                              classList={{
+                                "bg-accent text-white border-transparent": panelChalit()[i()],
+                                "text-muted": !panelChalit()[i()],
+                              }}
+                              title="Toggle Bhava Chalit (house-cusp placement)"
+                              onClick={() => togglePanelChalit(i())}
+                            >
+                              {panelChalit()[i()] ? "Chalit" : "Rasi"}
+                            </button>
                           </div>
                           <VedicChart
                             planets={vc().planets as unknown as VedicChartProps["planets"]}
@@ -576,6 +601,9 @@ function App() {
                             // Right-click a planet or house number to re-cast the
                             // chart from it (view-from-any-lagna technique).
                             onSelectLagna={(lon) => setPanelLagnaAt(i(), lon)}
+                            // Bhava Chalit: place planets by house cusps instead
+                            // of whole sign (lagna at the 1st-bhava middle).
+                            bhavaChalit={panelChalit()[i()]}
                             width={400}
                             height={400}
                           />
@@ -591,11 +619,12 @@ function App() {
               {/* Info panel: birth summary + varga picker + positions table. */}
               <section class={`min-w-[420px] flex-[1_1_640px] px-5 py-[1.1rem] ${PANEL}`}>
                 <button
-                  class="-mx-2 -mt-[0.35rem] mb-[0.9rem] block w-full rounded-md border border-transparent px-2 py-[0.35rem] text-left text-[0.86rem] text-muted hover:border-line hover:bg-panel-2 hover:text-fg"
-                  onClick={() => setSheetOpen(true)}
+                  class="group -mx-2 -mt-[0.35rem] mb-[0.9rem] flex w-full items-center justify-between gap-3 rounded-md border border-line px-2 py-[0.4rem] text-left text-[0.86rem] text-muted hover:border-accent hover:bg-panel-2 hover:text-fg"
+                  onClick={editBirth}
                   title="Edit birth data"
                 >
-                  {birthSummary()}
+                  <span class="truncate">{birthSummary()}</span>
+                  <span class="shrink-0 text-[0.72rem] font-semibold text-accent">✎ Edit</span>
                 </button>
                 <p class="mb-[0.9rem] text-[0.76rem] text-faint tabular-nums">
                   Sidereal · {c().ayanamsaName} {c().ayanamsa.toFixed(4)}°
@@ -625,9 +654,9 @@ function App() {
                           <tr class="[&>th]:border-b [&>th]:border-line [&>th]:px-[0.8rem] [&>th]:py-2 [&>th]:text-left [&>th]:text-[0.7rem] [&>th]:font-semibold [&>th]:uppercase [&>th]:tracking-[0.04em] [&>th]:text-faint">
                             <th>Graha</th>
                             <th>Rashi</th>
-                            <th class="text-right">Degree</th>
+                            <th>Degree</th>
                             <th>Nakshatra</th>
-                            <th class="text-right">Pada</th>
+                            <th>Pada</th>
                             <th></th>
                           </tr>
                         </thead>
@@ -637,9 +666,9 @@ function App() {
                               <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
                                 <td class="font-semibold">{g.graha}</td>
                                 <td>{g.rashi}</td>
-                                <td class="text-right tabular-nums">{dms(g.degreeInSign)}</td>
+                                <td class="text-left tabular-nums">{dms(g.degreeInSign)}</td>
                                 <td>{g.nakshatra}</td>
-                                <td class="text-right tabular-nums">{g.pada}</td>
+                                <td class="text-left tabular-nums">{g.pada}</td>
                                 <td class="text-center text-accent">{g.retrograde ? "℞" : ""}</td>
                               </tr>
                             )}
@@ -771,7 +800,9 @@ function App() {
               castChart();
             }}
           >
-            <h2 class="mb-1 text-[1.15rem] font-semibold">Birth data</h2>
+            <h2 class="mb-1 text-[1.15rem] font-semibold">
+              {sheetEditing() ? "Edit birth data" : "New chart"}
+            </h2>
 
             <label class="block">
               <span class={FIELD_LABEL}>Name</span>
@@ -875,7 +906,7 @@ function App() {
                 Save
               </button>
               <button type="submit" class={BTN_PRIMARY} disabled={loading()}>
-                {loading() ? "Casting…" : "Cast chart"}
+                {loading() ? "Casting…" : sheetEditing() ? "Update chart" : "Cast chart"}
               </button>
             </div>
           </form>

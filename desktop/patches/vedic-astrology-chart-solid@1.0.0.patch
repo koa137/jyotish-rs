@@ -7,6 +7,9 @@ index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2
 diff --git a/node_modules/vedic-astrology-chart-solid/.bun-tag-396aedd5695149c0 b/.bun-tag-396aedd5695149c0
 new file mode 100644
 index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/node_modules/vedic-astrology-chart-solid/.bun-tag-3a5fabd3737ea489 b/.bun-tag-3a5fabd3737ea489
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/node_modules/vedic-astrology-chart-solid/.bun-tag-4f92b6601ad96cb8 b/.bun-tag-4f92b6601ad96cb8
 new file mode 100644
 index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
@@ -32,12 +35,12 @@ diff --git a/node_modules/vedic-astrology-chart-solid/.bun-tag-e82af0ea89b49eef 
 new file mode 100644
 index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/dist/index.cjs.js b/dist/index.cjs.js
-index 467ee4cd807bfa35470110fdbeee2789bf844c15..2fb66ada61d8d35d52e6d64b2c6669c283d7b003 100644
+index 467ee4cd807bfa35470110fdbeee2789bf844c15..7f577232b6c454cc2483144fd7c30f94f1dcaafd 100644
 --- a/dist/index.cjs.js
 +++ b/dist/index.cjs.js
 @@ -1,4 +1,4 @@
 -"use strict";Object.defineProperty(exports,Symbol.toStringTag,{value:"Module"});const t=require("solid-js/web"),M=require("solid-js"),U=["Aries","Taurus","Gemini","Cancer","Leo","Virgo","Libra","Scorpio","Sagittarius","Capricorn","Aquarius","Pisces"],J=["Ashwini","Bharani","Krittika","Rohini","Mrigashira","Ardra","Punarvasu","Pushya","Ashlesha","Magha","Purva Phalguni","Uttara Phalguni","Hasta","Chitra","Swati","Vishakha","Anuradha","Jyeshtha","Moola","Purva Ashadha","Uttara Ashadha","Shravana","Dhanishta","Shatabhisha","Purva Bhadrapada","Uttara Bhadrapada","Revati"];function lt(e){const a=Math.floor(e/30);return U[a]||U[0]}function ft(e,a){let s=Math.floor((e-a+360)/30)+1;return s>12&&(s-=12),s<1&&(s+=12),s}function bt(e){const a=Math.floor(e/13.333333);return J[a]||J[0]}function j(e){for(;e<0;)e+=360;for(;e>=360;)e-=360;return e}const B=e=>{const a={},s={};return Object.entries(e).forEach(([i,r])=>{typeof r=="number"?(a[i]=r,s[i]=!1):(a[i]=r.position,s[i]=r.isRetrograde||!1)}),{positions:a,retrogradeInfo:s}};function W(e,a,s=!1){const{positions:i}=B(e),r=[],H=Math.floor(a/30)*30;for(let u=1;u<=12;u++){const C=j(H+(u-1)*30);r.push({number:u,sign:lt(C),planets:[]})}return Object.entries(i).forEach(([u,C])=>{if(C===void 0)return;let d=C;u==="Ketu"&&!s&&(d=j(i.Rahu+180));const v=Math.floor(d/30)*30,l=Math.floor(H/30),o=(Math.floor(v/30)-l+12)%12+1,h=r.find(m=>m.number===o);h&&h.planets.push(u)}),r}function ot(e){return{Sun:"☉",Moon:"☽",Mars:"♂",Mercury:"☿",Jupiter:"♃",Venus:"♀",Saturn:"♄",Rahu:"☊",Ketu:"☋",Uranus:"♅",Neptune:"♆",Pluto:"♇"}[e]||e.substring(0,1)}function ut(e){return{Sun:"Su",Moon:"Mo",Mars:"Ma",Mercury:"Me",Jupiter:"Ju",Venus:"Ve",Saturn:"Sa",Rahu:"Ra",Ketu:"Ke",Uranus:"Ur",Neptune:"Ne",Pluto:"Pl"}[e]||e.substring(0,1)}const q=(e,a,s,i=!0)=>{const r=a==="symbols"?ot(e):ut(e);if(!s||!i)return r;const{retrogradeInfo:H}=B(s);return H[e]?`${r} Rx`:r};function ct(e){const a=e%30,s=Math.floor(a),i=Math.round((a-s)*60);return i>=60?`${s+1}°00'`:`${s}°${i.toString().padStart(2,"0")}'`}const G=(e,a,s=!1,i=!0)=>{const{positions:r,retrogradeInfo:H}=B(a);let u=r[e];e==="Ketu"&&!s&&(u=j(r.Rahu+180));const C=ct(u),d=H[e];return i&&d?`${C}`:C},dt=e=>{const a=Math.floor(e%30),s=Math.floor((e%30-a)*60);return`${a}°${s.toString().padStart(2,"0")}'`},ht=e=>{const a=["Ari","Tau","Gem","Can","Leo","Vir","Lib","Sco","Sag","Cap","Aqu","Pis"],s=Math.floor(e/30);return a[s]||"Ari"};var mt=t.template("<svg class=vedic-chart-svg><rect fill=none class=chart-border></rect><g class=chart-lines><g class=diamond-lines><line></line><line></line><line></line><line></line></g><g class=diagonal-lines><line></line><line>"),xt=t.template("<svg><text text-anchor=middle class=house-label></svg>",!1,!0,!1),St=t.template("<svg><g></svg>",!1,!0,!1),yt=t.template("<svg><text text-anchor=middle><tspan class=planet-symbol></tspan><tspan class=planet-details> <!> </svg>",!1,!0,!1),At=t.template("<svg><text text-anchor=middle class=ascendant-text><tspan>ASC</tspan><tspan class=planet-details> <!> </svg>",!1,!0,!1);const gt=e=>{const a=()=>W(e.planets,e.ascendant,e.allowKetuOverride||!1),s=()=>(e.width||600)/2,i=()=>(e.height||600)/2,r=()=>Math.min(e.width||600,e.height||600),H=()=>Math.floor(e.ascendant/30)+1,u=v=>(H()-1+v-1)%12+1,C=()=>[{num:1,x:s(),y:i()-r()*.025,label:u(1).toString()},{num:2,x:s()-r()*.25,y:i()-r()*.275,label:u(2).toString()},{num:3,x:s()-r()*.2875,y:i()-r()*.24,label:u(3).toString()},{num:4,x:s()-r()*.0375,y:i()+r()*.01,label:u(4).toString()},{num:5,x:s()-r()*.2875,y:i()+r()*.2625,label:u(5).toString()},{num:6,x:s()-r()*.25,y:i()+r()*.3,label:u(6).toString()},{num:7,x:s(),y:i()+r()*.05,label:u(7).toString()},{num:8,x:s()+r()*.25,y:i()+r()*.3,label:u(8).toString()},{num:9,x:s()+r()*.2875,y:i()+r()*.2625,label:u(9).toString()},{num:10,x:s()+r()*.0375,y:i()+r()*.01,label:u(10).toString()},{num:11,x:s()+r()*.2875,y:i()-r()*.24,label:u(11).toString()},{num:12,x:s()+r()*.25,y:i()-r()*.275,label:u(12).toString()}],d=()=>[{num:1,x:s(),y:i()-r()*.25},{num:2,x:s()-r()*.25,y:i()-r()*.3875},{num:3,x:s()-r()*.4,y:i()-r()*.24},{num:4,x:s()-r()*.25,y:i()+r()*.01},{num:5,x:s()-r()*.4,y:i()+r()*.2625},{num:6,x:s()-r()*.25,y:i()+r()*.4},{num:7,x:s(),y:i()+r()*.2625},{num:8,x:s()+r()*.25,y:i()+r()*.4},{num:9,x:s()+r()*.4,y:i()+r()*.2625},{num:10,x:s()+r()*.25,y:i()+r()*.01},{num:11,x:s()+r()*.4,y:i()-r()*.24},{num:12,x:s()+r()*.25,y:i()-r()*.3875}];return(()=>{var v=mt(),l=v.firstChild,c=l.nextSibling,o=c.firstChild,h=o.firstChild,m=h.nextSibling,x=m.nextSibling,D=x.nextSibling,w=o.nextSibling,g=w.firstChild,P=g.nextSibling;return t.insert(v,t.createComponent(M.Show,{get when(){return e.showHouseLabels??!0},get children(){return t.createComponent(M.For,{get each(){return C()},children:({x:n,y:b,label:f})=>(()=>{var y=xt();return t.setAttribute(y,"x",n),t.setAttribute(y,"y",b),t.insert(y,f),y})()})}}),null),t.insert(v,t.createComponent(M.For,{get each(){return a()},children:n=>{const b=d().find(f=>f.num===n.number);return t.createComponent(M.Show,{get when(){return b&&n.planets.length>0},get children(){var f=St();return t.insert(f,t.createComponent(M.For,{get each(){return n.planets},children:(y,F)=>{const{retrogradeInfo:T}=B(e.planets),A=T[y],S=["planet-text",`planet-${y.toLowerCase()}`,A?"retrograde":""].filter(Boolean).join(" "),I=b.x,$=n.number===1,K=n.planets.length+($?1:0),O=18,L=(K-1)*O,z=b.y-L/2,N=()=>{const R=$?F()+1:F();return z+R*O};return(()=>{var R=yt(),k=R.firstChild,_=k.nextSibling,V=_.firstChild,Y=V.nextSibling;return Y.nextSibling,t.setAttribute(R,"x",I),t.setAttribute(R,"class",S),t.insert(k,()=>q(y,e.planetDisplayMode||"symbols",e.planets,e.showRetrograde??!0)),t.insert(_,()=>n.sign.substring(0,3),Y),t.insert(_,()=>G(y,e.planets,e.allowKetuOverride||!1,e.showRetrograde??!0),null),t.effect(()=>t.setAttribute(R,"y",N())),R})()}})),f}})}}),null),t.insert(v,t.createComponent(M.Show,{get when(){const n=a().find(f=>f.number===1),b=d().find(f=>f.num===1);return n&&b},get children(){return(()=>{const n=a().find(S=>S.number===1),b=d().find(S=>S.num===1),F=(n.planets.length+1-1)*18,A=b.y-F/2;return(()=>{var S=At(),I=S.firstChild,$=I.nextSibling,K=$.firstChild,O=K.nextSibling;return O.nextSibling,t.setAttribute(S,"y",A),t.insert($,()=>ht(e.ascendant),O),t.insert($,()=>dt(e.ascendant),null),t.effect(()=>t.setAttribute(S,"x",b.x)),S})()})()}}),null),t.effect(n=>{var b=e.width||600,f=e.height||600,y=`0 0 ${e.width||600} ${e.height||600}`,F=s()-r()*.5,T=i()-r()*.5,A=r()*1,S=r()*1,I=s()-r()*.5,$=i(),K=s(),O=i()-r()*.5,L=s(),z=i()-r()*.5,N=s()+r()*.5,R=i(),k=s()+r()*.5,_=i(),V=s(),Y=i()+r()*.5,X=s(),E=i()+r()*.5,Z=s()-r()*.5,Q=i(),p=s()-r()*.5,tt=i()-r()*.5,et=s()+r()*.5,nt=i()+r()*.5,rt=s()-r()*.5,st=i()+r()*.5,it=s()+r()*.5,at=i()-r()*.5;return b!==n.e&&t.setAttribute(v,"width",n.e=b),f!==n.t&&t.setAttribute(v,"height",n.t=f),y!==n.a&&t.setAttribute(v,"viewBox",n.a=y),F!==n.o&&t.setAttribute(l,"x",n.o=F),T!==n.i&&t.setAttribute(l,"y",n.i=T),A!==n.n&&t.setAttribute(l,"width",n.n=A),S!==n.s&&t.setAttribute(l,"height",n.s=S),I!==n.h&&t.setAttribute(h,"x1",n.h=I),$!==n.r&&t.setAttribute(h,"y1",n.r=$),K!==n.d&&t.setAttribute(h,"x2",n.d=K),O!==n.l&&t.setAttribute(h,"y2",n.l=O),L!==n.u&&t.setAttribute(m,"x1",n.u=L),z!==n.c&&t.setAttribute(m,"y1",n.c=z),N!==n.w&&t.setAttribute(m,"x2",n.w=N),R!==n.m&&t.setAttribute(m,"y2",n.m=R),k!==n.f&&t.setAttribute(x,"x1",n.f=k),_!==n.y&&t.setAttribute(x,"y1",n.y=_),V!==n.g&&t.setAttribute(x,"x2",n.g=V),Y!==n.p&&t.setAttribute(x,"y2",n.p=Y),X!==n.b&&t.setAttribute(D,"x1",n.b=X),E!==n.T&&t.setAttribute(D,"y1",n.T=E),Z!==n.A&&t.setAttribute(D,"x2",n.A=Z),Q!==n.O&&t.setAttribute(D,"y2",n.O=Q),p!==n.I&&t.setAttribute(g,"x1",n.I=p),tt!==n.S&&t.setAttribute(g,"y1",n.S=tt),et!==n.W&&t.setAttribute(g,"x2",n.W=et),nt!==n.C&&t.setAttribute(g,"y2",n.C=nt),rt!==n.B&&t.setAttribute(P,"x1",n.B=rt),st!==n.v&&t.setAttribute(P,"y1",n.v=st),it!==n.k&&t.setAttribute(P,"x2",n.k=it),at!==n.x&&t.setAttribute(P,"y2",n.x=at),n},{e:void 0,t:void 0,a:void 0,o:void 0,i:void 0,n:void 0,s:void 0,h:void 0,r:void 0,d:void 0,l:void 0,u:void 0,c:void 0,w:void 0,m:void 0,f:void 0,y:void 0,g:void 0,p:void 0,b:void 0,T:void 0,A:void 0,O:void 0,I:void 0,S:void 0,W:void 0,C:void 0,B:void 0,v:void 0,k:void 0,x:void 0}),v})()};var wt=t.template("<svg class=vedic-chart-svg><g class=chart-lines>"),Ct=t.template("<svg><line x1=0></svg>",!1,!0,!1),Mt=t.template("<svg><line y1=0></svg>",!1,!0,!1),Pt=t.template("<svg><text text-anchor=middle class=house-label></svg>",!1,!0,!1),$t=t.template("<svg><g></svg>",!1,!0,!1),Ht=t.template("<svg><text text-anchor=middle><tspan class=planet-symbol></tspan><tspan class=planet-details> <!> </svg>",!1,!0,!1),It=t.template("<svg><text text-anchor=middle class=ascendant-text><tspan>ASC</tspan><tspan class=planet-details> <!> </svg>",!1,!0,!1);const vt=e=>{const a=()=>W(e.planets,e.ascendant,e.allowKetuOverride||!1),s=()=>(e.width||600)/4,i=()=>(e.height||600)/4,r=()=>Math.floor(e.ascendant/30)+1,H=d=>(r()-1+d-1)%12+1,u=d=>({1:{row:3,col:3},2:{row:3,col:2},3:{row:3,col:1},4:{row:3,col:0},5:{row:2,col:0},6:{row:1,col:0},7:{row:0,col:0},8:{row:0,col:1},9:{row:0,col:2},10:{row:0,col:3},11:{row:1,col:3},12:{row:2,col:3}})[d]||{row:3,col:3},C=(d,v)=>({x:v*s()+s()/2,y:d*i()+i()/2});return(()=>{var d=wt(),v=d.firstChild;return t.insert(v,t.createComponent(M.For,{each:[0,1,2,3,4],children:l=>(()=>{var c=Ct();return t.effect(o=>{var h=l*i(),m=e.width||600,x=l*i();return h!==o.e&&t.setAttribute(c,"y1",o.e=h),m!==o.t&&t.setAttribute(c,"x2",o.t=m),x!==o.a&&t.setAttribute(c,"y2",o.a=x),o},{e:void 0,t:void 0,a:void 0}),c})()}),null),t.insert(v,t.createComponent(M.For,{each:[0,1,2,3,4],children:l=>(()=>{var c=Mt();return t.effect(o=>{var h=l*s(),m=l*s(),x=e.height||600;return h!==o.e&&t.setAttribute(c,"x1",o.e=h),m!==o.t&&t.setAttribute(c,"x2",o.t=m),x!==o.a&&t.setAttribute(c,"y2",o.a=x),o},{e:void 0,t:void 0,a:void 0}),c})()}),null),t.insert(d,t.createComponent(M.For,{get each(){return a()},children:l=>{const c=u(l.number),o=C(c.row,c.col),h=l.number===1,m=l.planets.length+(h?1:0),x=18;return(()=>{var D=$t();return t.insert(D,t.createComponent(M.Show,{get when(){return e.showHouseLabels??!0},get children(){var w=Pt();return t.insert(w,()=>H(l.number)),t.effect(g=>{var P=o.x-s()*.3,n=o.y-i()*.3;return P!==g.e&&t.setAttribute(w,"x",g.e=P),n!==g.t&&t.setAttribute(w,"y",g.t=n),g},{e:void 0,t:void 0}),w}}),null),t.insert(D,t.createComponent(M.For,{get each(){return l.planets},children:(w,g)=>{const{retrogradeInfo:P}=B(e.planets),n=P[w],b=["planet-text",`planet-${w.toLowerCase()}`,n?"retrograde":""].filter(Boolean).join(" "),f=o.x,y=(m-1)*x,F=o.y-y/2,T=()=>{const A=h?g()+1:g();return F+A*x};return(()=>{var A=Ht(),S=A.firstChild,I=S.nextSibling,$=I.firstChild,K=$.nextSibling;return K.nextSibling,t.setAttribute(A,"x",f),t.setAttribute(A,"class",b),t.insert(S,()=>q(w,e.planetDisplayMode||"symbols",e.planets,e.showRetrograde??!0)),t.insert(I,()=>l.sign.substring(0,3),K),t.insert(I,()=>G(w,e.planets,e.allowKetuOverride||!1,e.showRetrograde??!0),null),t.effect(()=>t.setAttribute(A,"y",T())),A})()}}),null),D})()}}),null),t.insert(d,t.createComponent(M.Show,{get when(){return a().find(c=>c.number===1)},get children(){return(()=>{const l=a().find(g=>g.number===1),c=u(1),o=C(c.row,c.col),x=(l.planets.length+1-1)*18,w=o.y-x/2;return(()=>{var g=It(),P=g.firstChild,n=P.nextSibling,b=n.firstChild,f=b.nextSibling;return f.nextSibling,t.setAttribute(g,"y",w),t.insert(n,()=>ht(e.ascendant),f),t.insert(n,()=>dt(e.ascendant),null),t.effect(()=>t.setAttribute(g,"x",o.x)),g})()})()}}),null),t.effect(l=>{var c=e.width||600,o=e.height||600,h=`0 0 ${e.width||600} ${e.height||600}`;return c!==l.e&&t.setAttribute(d,"width",l.e=c),o!==l.t&&t.setAttribute(d,"height",l.t=o),h!==l.a&&t.setAttribute(d,"viewBox",l.a=h),l},{e:void 0,t:void 0,a:void 0}),d})()};var Rt=t.template("<div>");const Dt=e=>{const a=()=>({planets:e.planets,ascendant:e.ascendant,ayanamsa:e.ayanamsa,width:e.width||600,height:e.height||600,showHouseLabels:e.showHouseLabels??!0,planetDisplayMode:e.planetDisplayMode||"symbols",allowKetuOverride:e.allowKetuOverride||!1});return(()=>{var s=Rt();return t.insert(s,(()=>{var i=t.memo(()=>(e.style||"north")==="north");return()=>i()?t.createComponent(gt,t.mergeProps(a)):t.createComponent(vt,t.mergeProps(a))})()),t.effect(()=>t.className(s,`vedic-chart ${e.theme||""}`)),s})()},Ft={planets:{Sun:95.5,Moon:145.2,Mars:{position:310.7,isRetrograde:!0},Mercury:{position:108.8,isRetrograde:!0},Jupiter:85.2,Venus:200.3,Saturn:{position:270.5,isRetrograde:!0},Rahu:42.3,Ketu:222.3,Uranus:300,Neptune:320,Pluto:340},ascendant:236.1,ayanamsa:24.12},Kt=`
-+"use strict";Object.defineProperty(exports,Symbol.toStringTag,{value:"Module"});const t=require("solid-js/web"),R=require("solid-js"),rt=["Aries","Taurus","Gemini","Cancer","Leo","Virgo","Libra","Scorpio","Sagittarius","Capricorn","Aquarius","Pisces"],at=["Ashwini","Bharani","Krittika","Rohini","Mrigashira","Ardra","Punarvasu","Pushya","Ashlesha","Magha","Purva Phalguni","Uttara Phalguni","Hasta","Chitra","Swati","Vishakha","Anuradha","Jyeshtha","Moola","Purva Ashadha","Uttara Ashadha","Shravana","Dhanishta","Shatabhisha","Purva Bhadrapada","Uttara Bhadrapada","Revati"];function xt(e){const i=Math.floor(e/30);return rt[i]||rt[0]}function Mt(e,i){let a=Math.floor((e-i+360)/30)+1;return a>12&&(a-=12),a<1&&(a+=12),a}function $t(e){const i=Math.floor(e/13.333333);return at[i]||at[0]}function p(e){for(;e<0;)e+=360;for(;e>=360;)e-=360;return e}const j=e=>{const i={},a={};return Object.entries(e).forEach(([s,r])=>{typeof r=="number"?(i[s]=r,a[s]=!1):(i[s]=r.position,a[s]=r.isRetrograde||!1)}),{positions:i,retrogradeInfo:a}};function lt(e,i,a=!1){const{positions:s}=j(e),r=[],L=Math.floor(i/30)*30;for(let d=1;d<=12;d++){const I=p(L+(d-1)*30);r.push({number:d,sign:xt(I),planets:[]})}return Object.entries(s).forEach(([d,I])=>{if(I===void 0)return;let g=I;d==="Ketu"&&!a&&(g=p(s.Rahu+180));const w=Math.floor(g/30)*30,u=Math.floor(L/30),o=(Math.floor(w/30)-u+12)%12+1,b=r.find($=>$.number===o);b&&b.planets.push(d)}),r}function St(e){return{Sun:"☉",Moon:"☽",Mars:"♂",Mercury:"☿",Jupiter:"♃",Venus:"♀",Saturn:"♄",Rahu:"☊",Ketu:"☋",Uranus:"♅",Neptune:"♆",Pluto:"♇"}[e]||e.substring(0,1)}function yt(e){return{Sun:"Su",Moon:"Mo",Mars:"Ma",Mercury:"Me",Jupiter:"Ju",Venus:"Ve",Saturn:"Sa",Rahu:"Ra",Ketu:"Ke",Uranus:"Ur",Neptune:"Ne",Pluto:"Pl"}[e]||e.substring(0,1)}const tt=(e,i,a,s=!0)=>{const r=i==="symbols"?St(e):yt(e);if(!a||!s)return r;const{retrogradeInfo:L}=j(a);return L[e],r};function At(e){const i=e%30,a=Math.floor(i),s=Math.floor((i-a)*60);return s>=60?`${a+1}°00'`:`${a}°${s.toString().padStart(2,"0")}'`}const et=(e,i,a=!1,s=!0)=>{const{positions:r,retrogradeInfo:L}=j(i);let d=r[e];e==="Ketu"&&!a&&(d=p(r.Rahu+180));const I=At(d),g=L[e];return s&&g?`${I}`:I},st=e=>{const i=Math.floor(e%30),a=Math.floor((e%30-i)*60);return`${i}°${a.toString().padStart(2,"0")}'`},it=e=>{const i=["Ari","Tau","Gem","Can","Leo","Vir","Lib","Sco","Sag","Cap","Aqu","Pis"],a=Math.floor(e/30);return i[a]||"Ari"};var Pt=t.template("<svg class=vedic-chart-svg><rect fill=none class=chart-border></rect><g class=chart-lines><g class=diamond-lines><line></line><line></line><line></line><line></line></g><g class=diagonal-lines><line></line><line>"),It=t.template("<svg><text text-anchor=middle class=house-label></svg>",!1,!0,!1),Ht=t.template("<svg><g></svg>",!1,!0,!1),Rt=t.template("<svg><text text-anchor=start><tspan class=planet-symbol></tspan><tspan class=planet-details> <!> </svg>",!1,!0,!1),Dt=t.template("<svg><text text-anchor=start class=ascendant-text><tspan>ASC</tspan><tspan class=planet-details> <!> </svg>",!1,!0,!1);let E;function mt(e,i){return E===void 0&&(E=typeof document<"u"?document.createElement("canvas").getContext("2d"):null),E?(E.font=i,E.measureText(e).width):e.length*7}const Lt="bold 12px Arial, sans-serif",Ot="10px Arial, sans-serif",bt=(e,i)=>mt(e,Lt)+mt(i,Ot),wt=e=>{const i=()=>lt(e.planets,e.ascendant,e.allowKetuOverride||!1),a=()=>(e.width||600)/2,s=()=>(e.height||600)/2,r=()=>Math.min(e.width||600,e.height||600),L=()=>Math.floor(e.ascendant/30)+1,d=l=>(L()-1+l-1)%12+1,I=()=>[{num:1,x:a(),y:s()-r()*.025,label:d(1).toString()},{num:2,x:a()-r()*.25,y:s()-r()*.275,label:d(2).toString()},{num:3,x:a()-r()*.2875,y:s()-r()*.24,label:d(3).toString()},{num:4,x:a()-r()*.0375,y:s()+r()*.01,label:d(4).toString()},{num:5,x:a()-r()*.2875,y:s()+r()*.2625,label:d(5).toString()},{num:6,x:a()-r()*.25,y:s()+r()*.3,label:d(6).toString()},{num:7,x:a(),y:s()+r()*.05,label:d(7).toString()},{num:8,x:a()+r()*.25,y:s()+r()*.3,label:d(8).toString()},{num:9,x:a()+r()*.2875,y:s()+r()*.2625,label:d(9).toString()},{num:10,x:a()+r()*.0375,y:s()+r()*.01,label:d(10).toString()},{num:11,x:a()+r()*.2875,y:s()-r()*.24,label:d(11).toString()},{num:12,x:a()+r()*.25,y:s()-r()*.275,label:d(12).toString()}],g=()=>[{num:1,x:a(),y:s()-r()*.25},{num:2,x:a()-r()*.25,y:s()-r()*.3875},{num:3,x:a()-r()*.4,y:s()-r()*.24},{num:4,x:a()-r()*.25,y:s()+r()*.01},{num:5,x:a()-r()*.4,y:s()+r()*.2625},{num:6,x:a()-r()*.25,y:s()+r()*.4},{num:7,x:a(),y:s()+r()*.2625},{num:8,x:a()+r()*.25,y:s()+r()*.4},{num:9,x:a()+r()*.4,y:s()+r()*.2625},{num:10,x:a()+r()*.25,y:s()+r()*.01},{num:11,x:a()+r()*.4,y:s()-r()*.24},{num:12,x:a()+r()*.25,y:s()-r()*.3875}],w=()=>e.lagnaMarker??e.ascendant,u=l=>Math.floor((l%360+360)%360/30),c=()=>(u(w())-u(e.ascendant)+12)%12+1,o=l=>tt(l,e.planetDisplayMode||"symbols",e.planets,e.showRetrograde??!0),b=(l,x)=>` ${l.substring(0,3)} ${et(x,e.planets,e.allowKetuOverride||!1,e.showRetrograde??!0)}`,$=l=>{const x=g().find(y=>y.num===l.number);if(!x)return 0;let v=0;for(const y of l.planets)v=Math.max(v,bt(o(y),b(l.sign,y)));if(l.number===c()){const y=` ${it(w())} ${st(w())}`;v=Math.max(v,bt("ASC",y))}const h=r(),A=h*.015,S=a()-h*.5+A,D=a()+h*.5-A;return Math.min(Math.max(x.x-v/2,S),D-v)};return(()=>{var l=Pt(),x=l.firstChild,v=x.nextSibling,h=v.firstChild,A=h.firstChild,S=A.nextSibling,D=S.nextSibling,y=D.nextSibling,nt=h.nextSibling,K=nt.firstChild,B=K.nextSibling;return t.insert(l,t.createComponent(R.Show,{get when(){return e.showHouseLabels??!0},get children(){return t.createComponent(R.For,{get each(){return I()},children:({x:n,y:C,label:f})=>(()=>{var m=It();return m.$$contextmenu=M=>{e.onSelectLagna&&(M.preventDefault(),e.onSelectLagna((parseInt(f,10)-1)*30))},t.setAttribute(m,"x",n),t.setAttribute(m,"y",C),t.insert(m,f),t.effect(M=>t.style(m,e.onSelectLagna?{cursor:"context-menu"}:void 0,M)),m})()})}}),null),t.insert(l,t.createComponent(R.For,{get each(){return i()},children:n=>{const C=g().find(f=>f.num===n.number);return t.createComponent(R.Show,{get when(){return C&&n.planets.length>0},get children(){var f=Ht();return t.insert(f,t.createComponent(R.For,{get each(){return n.planets},children:(m,M)=>{const{positions:_,retrogradeInfo:N}=j(e.planets),P=N[m],z=["planet-text",`planet-${m.toLowerCase()}`,P?"retrograde":""].filter(Boolean).join(" "),T=n.number===c(),Y=$(n),k=n.planets.length+(T?1:0),W=18,X=(k-1)*W,q=C.y-X/2,G=()=>{const H=T?M()+1:M();return q+H*W};return(()=>{var H=Rt(),U=H.firstChild,V=U.nextSibling,Z=V.firstChild,J=Z.nextSibling;return J.nextSibling,H.$$contextmenu=O=>{const F=_[m];!e.onSelectLagna||F===void 0||(O.preventDefault(),e.onSelectLagna(F))},t.setAttribute(H,"x",Y),t.setAttribute(H,"class",z),t.insert(U,()=>tt(m,e.planetDisplayMode||"symbols",e.planets,e.showRetrograde??!0)),t.insert(V,()=>n.sign.substring(0,3),J),t.insert(V,()=>et(m,e.planets,e.allowKetuOverride||!1,e.showRetrograde??!0),null),t.effect(O=>{var F=G(),Q=e.onSelectLagna?{cursor:"context-menu"}:void 0;return F!==O.e&&t.setAttribute(H,"y",O.e=F),O.t=t.style(H,Q,O.t),O},{e:void 0,t:void 0}),H})()}})),f}})}}),null),t.insert(l,t.createComponent(R.Show,{get when(){const n=i().find(f=>f.number===c()),C=g().find(f=>f.num===c());return n&&C},get children(){return(()=>{const n=i().find(P=>P.number===c()),C=g().find(P=>P.num===c()),M=(n.planets.length+1-1)*18,_=C.y-M/2,N=$(n);return(()=>{var P=Dt(),z=P.firstChild,T=z.nextSibling,Y=T.firstChild,k=Y.nextSibling;return k.nextSibling,t.setAttribute(P,"x",N),t.setAttribute(P,"y",_),t.insert(T,()=>it(w()),k),t.insert(T,()=>st(w()),null),P})()})()}}),null),t.effect(n=>{var C=e.width||600,f=e.height||600,m=`0 0 ${e.width||600} ${e.height||600}`,M=a()-r()*.5,_=s()-r()*.5,N=r()*1,P=r()*1,z=a()-r()*.5,T=s(),Y=a(),k=s()-r()*.5,W=a(),X=s()-r()*.5,q=a()+r()*.5,G=s(),H=a()+r()*.5,U=s(),V=a(),Z=s()+r()*.5,J=a(),O=s()+r()*.5,F=a()-r()*.5,Q=s(),ot=a()-r()*.5,ut=s()-r()*.5,ct=a()+r()*.5,dt=s()+r()*.5,gt=a()-r()*.5,ht=s()+r()*.5,vt=a()+r()*.5,ft=s()-r()*.5;return C!==n.e&&t.setAttribute(l,"width",n.e=C),f!==n.t&&t.setAttribute(l,"height",n.t=f),m!==n.a&&t.setAttribute(l,"viewBox",n.a=m),M!==n.o&&t.setAttribute(x,"x",n.o=M),_!==n.i&&t.setAttribute(x,"y",n.i=_),N!==n.n&&t.setAttribute(x,"width",n.n=N),P!==n.s&&t.setAttribute(x,"height",n.s=P),z!==n.h&&t.setAttribute(A,"x1",n.h=z),T!==n.r&&t.setAttribute(A,"y1",n.r=T),Y!==n.d&&t.setAttribute(A,"x2",n.d=Y),k!==n.l&&t.setAttribute(A,"y2",n.l=k),W!==n.u&&t.setAttribute(S,"x1",n.u=W),X!==n.c&&t.setAttribute(S,"y1",n.c=X),q!==n.w&&t.setAttribute(S,"x2",n.w=q),G!==n.m&&t.setAttribute(S,"y2",n.m=G),H!==n.f&&t.setAttribute(D,"x1",n.f=H),U!==n.y&&t.setAttribute(D,"y1",n.y=U),V!==n.g&&t.setAttribute(D,"x2",n.g=V),Z!==n.p&&t.setAttribute(D,"y2",n.p=Z),J!==n.b&&t.setAttribute(y,"x1",n.b=J),O!==n.T&&t.setAttribute(y,"y1",n.T=O),F!==n.A&&t.setAttribute(y,"x2",n.A=F),Q!==n.O&&t.setAttribute(y,"y2",n.O=Q),ot!==n.I&&t.setAttribute(K,"x1",n.I=ot),ut!==n.S&&t.setAttribute(K,"y1",n.S=ut),ct!==n.W&&t.setAttribute(K,"x2",n.W=ct),dt!==n.C&&t.setAttribute(K,"y2",n.C=dt),gt!==n.B&&t.setAttribute(B,"x1",n.B=gt),ht!==n.v&&t.setAttribute(B,"y1",n.v=ht),vt!==n.k&&t.setAttribute(B,"x2",n.k=vt),ft!==n.x&&t.setAttribute(B,"y2",n.x=ft),n},{e:void 0,t:void 0,a:void 0,o:void 0,i:void 0,n:void 0,s:void 0,h:void 0,r:void 0,d:void 0,l:void 0,u:void 0,c:void 0,w:void 0,m:void 0,f:void 0,y:void 0,g:void 0,p:void 0,b:void 0,T:void 0,A:void 0,O:void 0,I:void 0,S:void 0,W:void 0,C:void 0,B:void 0,v:void 0,k:void 0,x:void 0}),l})()};t.delegateEvents(["contextmenu"]);var Tt=t.template("<svg class=vedic-chart-svg><g class=chart-lines>"),Ft=t.template("<svg><line x1=0></svg>",!1,!0,!1),Kt=t.template("<svg><line y1=0></svg>",!1,!0,!1),kt=t.template("<svg><text text-anchor=middle class=house-label></svg>",!1,!0,!1),Bt=t.template("<svg><g></svg>",!1,!0,!1),_t=t.template("<svg><text text-anchor=middle><tspan class=planet-symbol></tspan><tspan class=planet-details> <!> </svg>",!1,!0,!1),Nt=t.template("<svg><text text-anchor=middle class=ascendant-text><tspan>ASC</tspan><tspan class=planet-details> <!> </svg>",!1,!0,!1);const Ct=e=>{const i=()=>lt(e.planets,e.ascendant,e.allowKetuOverride||!1),a=()=>(e.width||600)/4,s=()=>(e.height||600)/4,r=()=>Math.floor(e.ascendant/30)+1,L=g=>(r()-1+g-1)%12+1,d=g=>({1:{row:3,col:3},2:{row:3,col:2},3:{row:3,col:1},4:{row:3,col:0},5:{row:2,col:0},6:{row:1,col:0},7:{row:0,col:0},8:{row:0,col:1},9:{row:0,col:2},10:{row:0,col:3},11:{row:1,col:3},12:{row:2,col:3}})[g]||{row:3,col:3},I=(g,w)=>({x:w*a()+a()/2,y:g*s()+s()/2});return(()=>{var g=Tt(),w=g.firstChild;return t.insert(w,t.createComponent(R.For,{each:[0,1,2,3,4],children:u=>(()=>{var c=Ft();return t.effect(o=>{var b=u*s(),$=e.width||600,l=u*s();return b!==o.e&&t.setAttribute(c,"y1",o.e=b),$!==o.t&&t.setAttribute(c,"x2",o.t=$),l!==o.a&&t.setAttribute(c,"y2",o.a=l),o},{e:void 0,t:void 0,a:void 0}),c})()}),null),t.insert(w,t.createComponent(R.For,{each:[0,1,2,3,4],children:u=>(()=>{var c=Kt();return t.effect(o=>{var b=u*a(),$=u*a(),l=e.height||600;return b!==o.e&&t.setAttribute(c,"x1",o.e=b),$!==o.t&&t.setAttribute(c,"x2",o.t=$),l!==o.a&&t.setAttribute(c,"y2",o.a=l),o},{e:void 0,t:void 0,a:void 0}),c})()}),null),t.insert(g,t.createComponent(R.For,{get each(){return i()},children:u=>{const c=d(u.number),o=I(c.row,c.col),b=u.number===1,$=u.planets.length+(b?1:0),l=18;return(()=>{var x=Bt();return t.insert(x,t.createComponent(R.Show,{get when(){return e.showHouseLabels??!0},get children(){var v=kt();return t.insert(v,()=>L(u.number)),t.effect(h=>{var A=o.x-a()*.3,S=o.y-s()*.3;return A!==h.e&&t.setAttribute(v,"x",h.e=A),S!==h.t&&t.setAttribute(v,"y",h.t=S),h},{e:void 0,t:void 0}),v}}),null),t.insert(x,t.createComponent(R.For,{get each(){return u.planets},children:(v,h)=>{const{retrogradeInfo:A}=j(e.planets),S=A[v],D=["planet-text",`planet-${v.toLowerCase()}`,S?"retrograde":""].filter(Boolean).join(" "),y=o.x,nt=($-1)*l,K=o.y-nt/2,B=()=>{const n=b?h()+1:h();return K+n*l};return(()=>{var n=_t(),C=n.firstChild,f=C.nextSibling,m=f.firstChild,M=m.nextSibling;return M.nextSibling,t.setAttribute(n,"x",y),t.setAttribute(n,"class",D),t.insert(C,()=>tt(v,e.planetDisplayMode||"symbols",e.planets,e.showRetrograde??!0)),t.insert(f,()=>u.sign.substring(0,3),M),t.insert(f,()=>et(v,e.planets,e.allowKetuOverride||!1,e.showRetrograde??!0),null),t.effect(()=>t.setAttribute(n,"y",B())),n})()}}),null),x})()}}),null),t.insert(g,t.createComponent(R.Show,{get when(){return i().find(c=>c.number===1)},get children(){return(()=>{const u=i().find(h=>h.number===1),c=d(1),o=I(c.row,c.col),l=(u.planets.length+1-1)*18,v=o.y-l/2;return(()=>{var h=Nt(),A=h.firstChild,S=A.nextSibling,D=S.firstChild,y=D.nextSibling;return y.nextSibling,t.setAttribute(h,"y",v),t.insert(S,()=>it(e.ascendant),y),t.insert(S,()=>st(e.ascendant),null),t.effect(()=>t.setAttribute(h,"x",o.x)),h})()})()}}),null),t.effect(u=>{var c=e.width||600,o=e.height||600,b=`0 0 ${e.width||600} ${e.height||600}`;return c!==u.e&&t.setAttribute(g,"width",u.e=c),o!==u.t&&t.setAttribute(g,"height",u.t=o),b!==u.a&&t.setAttribute(g,"viewBox",u.a=b),u},{e:void 0,t:void 0,a:void 0}),g})()};var zt=t.template("<div>");const Yt=e=>{const i=()=>({planets:e.planets,ascendant:e.ascendant,ayanamsa:e.ayanamsa,width:e.width||600,height:e.height||600,showHouseLabels:e.showHouseLabels??!0,planetDisplayMode:e.planetDisplayMode||"symbols",allowKetuOverride:e.allowKetuOverride||!1,showRetrograde:e.showRetrograde??!0,onSelectLagna:e.onSelectLagna,lagnaMarker:e.lagnaMarker});return(()=>{var a=zt();return t.insert(a,(()=>{var s=t.memo(()=>(e.style||"north")==="north");return()=>s()?t.createComponent(wt,t.mergeProps(i)):t.createComponent(Ct,t.mergeProps(i))})()),t.effect(()=>t.className(a,`vedic-chart ${e.theme||""}`)),a})()},Vt={planets:{Sun:95.5,Moon:145.2,Mars:{position:310.7,isRetrograde:!0},Mercury:{position:108.8,isRetrograde:!0},Jupiter:85.2,Venus:200.3,Saturn:{position:270.5,isRetrograde:!0},Rahu:42.3,Ketu:222.3,Uranus:300,Neptune:320,Pluto:340},ascendant:236.1,ayanamsa:24.12},jt=`
++"use strict";Object.defineProperty(exports,Symbol.toStringTag,{value:"Module"});const t=require("solid-js/web"),D=require("solid-js"),st=["Aries","Taurus","Gemini","Cancer","Leo","Virgo","Libra","Scorpio","Sagittarius","Capricorn","Aquarius","Pisces"],it=["Ashwini","Bharani","Krittika","Rohini","Mrigashira","Ardra","Punarvasu","Pushya","Ashlesha","Magha","Purva Phalguni","Uttara Phalguni","Hasta","Chitra","Swati","Vishakha","Anuradha","Jyeshtha","Moola","Purva Ashadha","Uttara Ashadha","Shravana","Dhanishta","Shatabhisha","Purva Bhadrapada","Uttara Bhadrapada","Revati"];function ut(e){const i=Math.floor(e/30);return st[i]||st[0]}function Pt(e,i){let o=Math.floor((e-i+360)/30)+1;return o>12&&(o-=12),o<1&&(o+=12),o}function It(e){const i=Math.floor(e/13.333333);return it[i]||it[0]}function G(e){for(;e<0;)e+=360;for(;e>=360;)e-=360;return e}const N=e=>{const i={},o={};return Object.entries(e).forEach(([v,a])=>{typeof a=="number"?(i[v]=a,o[v]=!1):(i[v]=a.position,o[v]=a.isRetrograde||!1)}),{positions:i,retrogradeInfo:o}};function ct(e,i,o=!1,v=!1){const{positions:a}=N(e),s=[],r=Math.floor(i/30)*30;for(let x=1;x<=12;x++){const c=G(r+(x-1)*30);s.push({number:x,sign:ut(c),planets:[]})}return Object.entries(a).forEach(([x,c])=>{if(c===void 0)return;let $=c;x==="Ketu"&&!o&&($=G(a.Rahu+180));let d;if(v){const u=G($-i);d=Math.floor((u+15)/30)%12+1}else{const u=Math.floor($/30)*30,f=Math.floor(r/30);d=(Math.floor(u/30)-f+12)%12+1}const h=s.find(u=>u.number===d);h&&h.planets.push(x)}),s}function At(e){return{Sun:"☉",Moon:"☽",Mars:"♂",Mercury:"☿",Jupiter:"♃",Venus:"♀",Saturn:"♄",Rahu:"☊",Ketu:"☋",Uranus:"♅",Neptune:"♆",Pluto:"♇"}[e]||e.substring(0,1)}function wt(e){return{Sun:"Su",Moon:"Mo",Mars:"Ma",Mercury:"Me",Jupiter:"Ju",Venus:"Ve",Saturn:"Sa",Rahu:"Ra",Ketu:"Ke",Uranus:"Ur",Neptune:"Ne",Pluto:"Pl"}[e]||e.substring(0,1)}const nt=(e,i,o,v=!0)=>{const a=i==="symbols"?At(e):wt(e);if(!o||!v)return a;const{retrogradeInfo:s}=N(o);return s[e],a};function Ct(e){const i=e%30,o=Math.floor(i),v=Math.floor((i-o)*60);return v>=60?`${o+1}°00'`:`${o}°${v.toString().padStart(2,"0")}'`}const rt=(e,i,o=!1,v=!0)=>{const{positions:a,retrogradeInfo:s}=N(i);let r=a[e];e==="Ketu"&&!o&&(r=G(a.Rahu+180));const x=Ct(r),c=s[e];return v&&c?`${x}`:x},lt=e=>{const i=Math.floor(e%30),o=Math.floor((e%30-i)*60);return`${i}°${o.toString().padStart(2,"0")}'`},ot=e=>{const i=["Ari","Tau","Gem","Can","Leo","Vir","Lib","Sco","Sag","Cap","Aqu","Pis"],o=Math.floor(e/30);return i[o]||"Ari"};var Ht=t.template("<svg class=vedic-chart-svg><rect fill=none class=chart-border></rect><g class=chart-lines><g class=diamond-lines><line></line><line></line><line></line><line></line></g><g class=diagonal-lines><line></line><line>"),Rt=t.template("<svg><text text-anchor=middle class=house-label></svg>",!1,!0,!1),Dt=t.template("<svg><g></svg>",!1,!0,!1),Lt=t.template("<svg><text text-anchor=start><tspan class=planet-symbol></tspan><tspan class=planet-details> <!> </svg>",!1,!0,!1),Ot=t.template("<svg><text text-anchor=start class=ascendant-text><tspan>ASC</tspan><tspan class=planet-details> <!> </svg>",!1,!0,!1);let q;function St(e,i){return q===void 0&&(q=typeof document<"u"?document.createElement("canvas").getContext("2d"):null),q?(q.font=i,q.measureText(e).width):e.length*7}const Kt="bold 12px Arial, sans-serif",Tt="10px Arial, sans-serif",yt=(e,i)=>St(e,Kt)+St(i,Tt),Mt=e=>{const i=()=>ct(e.planets,e.ascendant,e.allowKetuOverride||!1,e.bhavaChalit||!1),o=l=>{const{positions:g}=N(e.planets);return l==="Ketu"&&!e.allowKetuOverride?((g.Rahu??0)+180)%360:g[l]??0},v=l=>ut(o(l)),a=()=>(e.width||600)/2,s=()=>(e.height||600)/2,r=()=>Math.min(e.width||600,e.height||600),x=()=>Math.floor(e.ascendant/30)+1,c=l=>(x()-1+l-1)%12+1,$=()=>[{num:1,x:a(),y:s()-r()*.025,label:c(1).toString()},{num:2,x:a()-r()*.25,y:s()-r()*.275,label:c(2).toString()},{num:3,x:a()-r()*.2875,y:s()-r()*.24,label:c(3).toString()},{num:4,x:a()-r()*.0375,y:s()+r()*.01,label:c(4).toString()},{num:5,x:a()-r()*.2875,y:s()+r()*.2625,label:c(5).toString()},{num:6,x:a()-r()*.25,y:s()+r()*.3,label:c(6).toString()},{num:7,x:a(),y:s()+r()*.05,label:c(7).toString()},{num:8,x:a()+r()*.25,y:s()+r()*.3,label:c(8).toString()},{num:9,x:a()+r()*.2875,y:s()+r()*.2625,label:c(9).toString()},{num:10,x:a()+r()*.0375,y:s()+r()*.01,label:c(10).toString()},{num:11,x:a()+r()*.2875,y:s()-r()*.24,label:c(11).toString()},{num:12,x:a()+r()*.25,y:s()-r()*.275,label:c(12).toString()}],d=()=>[{num:1,x:a(),y:s()-r()*.25},{num:2,x:a()-r()*.25,y:s()-r()*.3875},{num:3,x:a()-r()*.4,y:s()-r()*.24},{num:4,x:a()-r()*.25,y:s()+r()*.01},{num:5,x:a()-r()*.4,y:s()+r()*.2625},{num:6,x:a()-r()*.25,y:s()+r()*.4},{num:7,x:a(),y:s()+r()*.2625},{num:8,x:a()+r()*.25,y:s()+r()*.4},{num:9,x:a()+r()*.4,y:s()+r()*.2625},{num:10,x:a()+r()*.25,y:s()+r()*.01},{num:11,x:a()+r()*.4,y:s()-r()*.24},{num:12,x:a()+r()*.25,y:s()-r()*.3875}],h=()=>e.lagnaMarker??e.ascendant,u=l=>Math.floor((l%360+360)%360/30),f=()=>(u(h())-u(e.ascendant)+12)%12+1,L=l=>nt(l,e.planetDisplayMode||"symbols",e.planets,e.showRetrograde??!0),P=l=>` ${v(l).substring(0,3)} ${rt(l,e.planets,e.allowKetuOverride||!1,e.showRetrograde??!0)}`,B=l=>{const g=d().find(A=>A.num===l.number);if(!g)return 0;let S=0;for(const A of l.planets)S=Math.max(S,yt(L(A),P(A)));if(l.number===f()){const A=` ${ot(h())} ${lt(h())}`;S=Math.max(S,yt("ASC",A))}const y=r(),I=y*.015,H=a()-y*.5+I,T=a()+y*.5-I;return Math.min(Math.max(g.x-S/2,H),T-S)};return(()=>{var l=Ht(),g=l.firstChild,S=g.nextSibling,y=S.firstChild,I=y.firstChild,H=I.nextSibling,T=H.nextSibling,A=T.nextSibling,at=y.nextSibling,w=at.firstChild,_=w.nextSibling;return t.insert(l,t.createComponent(D.Show,{get when(){return e.showHouseLabels??!0},get children(){return t.createComponent(D.For,{get each(){return $()},children:({x:n,y:C,label:b})=>(()=>{var m=Rt();return m.$$contextmenu=O=>{e.onSelectLagna&&(O.preventDefault(),e.onSelectLagna((parseInt(b,10)-1)*30))},t.setAttribute(m,"x",n),t.setAttribute(m,"y",C),t.insert(m,b),t.effect(O=>t.style(m,e.onSelectLagna?{cursor:"context-menu"}:void 0,O)),m})()})}}),null),t.insert(l,t.createComponent(D.For,{get each(){return i()},children:n=>{const C=d().find(b=>b.num===n.number);return t.createComponent(D.Show,{get when(){return C&&n.planets.length>0},get children(){var b=Dt();return t.insert(b,t.createComponent(D.For,{get each(){return n.planets},children:(m,O)=>{const{positions:Y,retrogradeInfo:V}=N(e.planets),M=V[m],j=["planet-text",`planet-${m.toLowerCase()}`,M?"retrograde":""].filter(Boolean).join(" "),F=n.number===f(),W=B(n),z=n.planets.length+(F?1:0),J=18,Z=(z-1)*J,Q=C.y-Z/2,p=()=>{const R=F?O()+1:O();return Q+R*J};return(()=>{var R=Lt(),E=R.firstChild,U=E.nextSibling,tt=U.firstChild,X=tt.nextSibling;return X.nextSibling,R.$$contextmenu=K=>{const k=Y[m];!e.onSelectLagna||k===void 0||(K.preventDefault(),e.onSelectLagna(k))},t.setAttribute(R,"x",W),t.setAttribute(R,"class",j),t.insert(E,()=>nt(m,e.planetDisplayMode||"symbols",e.planets,e.showRetrograde??!0)),t.insert(U,()=>v(m).substring(0,3),X),t.insert(U,()=>rt(m,e.planets,e.allowKetuOverride||!1,e.showRetrograde??!0),null),t.effect(K=>{var k=p(),et=e.onSelectLagna?{cursor:"context-menu"}:void 0;return k!==K.e&&t.setAttribute(R,"y",K.e=k),K.t=t.style(R,et,K.t),K},{e:void 0,t:void 0}),R})()}})),b}})}}),null),t.insert(l,t.createComponent(D.Show,{get when(){const n=i().find(b=>b.number===f()),C=d().find(b=>b.num===f());return n&&C},get children(){return(()=>{const n=i().find(M=>M.number===f()),C=d().find(M=>M.num===f()),O=(n.planets.length+1-1)*18,Y=C.y-O/2,V=B(n);return(()=>{var M=Ot(),j=M.firstChild,F=j.nextSibling,W=F.firstChild,z=W.nextSibling;return z.nextSibling,t.setAttribute(M,"x",V),t.setAttribute(M,"y",Y),t.insert(F,()=>ot(h()),z),t.insert(F,()=>lt(h()),null),M})()})()}}),null),t.effect(n=>{var C=e.width||600,b=e.height||600,m=`0 0 ${e.width||600} ${e.height||600}`,O=a()-r()*.5,Y=s()-r()*.5,V=r()*1,M=r()*1,j=a()-r()*.5,F=s(),W=a(),z=s()-r()*.5,J=a(),Z=s()-r()*.5,Q=a()+r()*.5,p=s(),R=a()+r()*.5,E=s(),U=a(),tt=s()+r()*.5,X=a(),K=s()+r()*.5,k=a()-r()*.5,et=s(),dt=a()-r()*.5,ht=s()-r()*.5,gt=a()+r()*.5,vt=s()+r()*.5,ft=a()-r()*.5,bt=s()+r()*.5,mt=a()+r()*.5,xt=s()-r()*.5;return C!==n.e&&t.setAttribute(l,"width",n.e=C),b!==n.t&&t.setAttribute(l,"height",n.t=b),m!==n.a&&t.setAttribute(l,"viewBox",n.a=m),O!==n.o&&t.setAttribute(g,"x",n.o=O),Y!==n.i&&t.setAttribute(g,"y",n.i=Y),V!==n.n&&t.setAttribute(g,"width",n.n=V),M!==n.s&&t.setAttribute(g,"height",n.s=M),j!==n.h&&t.setAttribute(I,"x1",n.h=j),F!==n.r&&t.setAttribute(I,"y1",n.r=F),W!==n.d&&t.setAttribute(I,"x2",n.d=W),z!==n.l&&t.setAttribute(I,"y2",n.l=z),J!==n.u&&t.setAttribute(H,"x1",n.u=J),Z!==n.c&&t.setAttribute(H,"y1",n.c=Z),Q!==n.w&&t.setAttribute(H,"x2",n.w=Q),p!==n.m&&t.setAttribute(H,"y2",n.m=p),R!==n.f&&t.setAttribute(T,"x1",n.f=R),E!==n.y&&t.setAttribute(T,"y1",n.y=E),U!==n.g&&t.setAttribute(T,"x2",n.g=U),tt!==n.p&&t.setAttribute(T,"y2",n.p=tt),X!==n.b&&t.setAttribute(A,"x1",n.b=X),K!==n.T&&t.setAttribute(A,"y1",n.T=K),k!==n.A&&t.setAttribute(A,"x2",n.A=k),et!==n.O&&t.setAttribute(A,"y2",n.O=et),dt!==n.I&&t.setAttribute(w,"x1",n.I=dt),ht!==n.S&&t.setAttribute(w,"y1",n.S=ht),gt!==n.W&&t.setAttribute(w,"x2",n.W=gt),vt!==n.C&&t.setAttribute(w,"y2",n.C=vt),ft!==n.B&&t.setAttribute(_,"x1",n.B=ft),bt!==n.v&&t.setAttribute(_,"y1",n.v=bt),mt!==n.k&&t.setAttribute(_,"x2",n.k=mt),xt!==n.x&&t.setAttribute(_,"y2",n.x=xt),n},{e:void 0,t:void 0,a:void 0,o:void 0,i:void 0,n:void 0,s:void 0,h:void 0,r:void 0,d:void 0,l:void 0,u:void 0,c:void 0,w:void 0,m:void 0,f:void 0,y:void 0,g:void 0,p:void 0,b:void 0,T:void 0,A:void 0,O:void 0,I:void 0,S:void 0,W:void 0,C:void 0,B:void 0,v:void 0,k:void 0,x:void 0}),l})()};t.delegateEvents(["contextmenu"]);var Ft=t.template("<svg class=vedic-chart-svg><g class=chart-lines>"),kt=t.template("<svg><line x1=0></svg>",!1,!0,!1),Bt=t.template("<svg><line y1=0></svg>",!1,!0,!1),_t=t.template("<svg><text text-anchor=middle class=house-label></svg>",!1,!0,!1),zt=t.template("<svg><g></svg>",!1,!0,!1),Nt=t.template("<svg><text text-anchor=middle><tspan class=planet-symbol></tspan><tspan class=planet-details> <!> </svg>",!1,!0,!1),Yt=t.template("<svg><text text-anchor=middle class=ascendant-text><tspan>ASC</tspan><tspan class=planet-details> <!> </svg>",!1,!0,!1);const $t=e=>{const i=()=>ct(e.planets,e.ascendant,e.allowKetuOverride||!1),o=()=>(e.width||600)/4,v=()=>(e.height||600)/4,a=()=>Math.floor(e.ascendant/30)+1,s=c=>(a()-1+c-1)%12+1,r=c=>({1:{row:3,col:3},2:{row:3,col:2},3:{row:3,col:1},4:{row:3,col:0},5:{row:2,col:0},6:{row:1,col:0},7:{row:0,col:0},8:{row:0,col:1},9:{row:0,col:2},10:{row:0,col:3},11:{row:1,col:3},12:{row:2,col:3}})[c]||{row:3,col:3},x=(c,$)=>({x:$*o()+o()/2,y:c*v()+v()/2});return(()=>{var c=Ft(),$=c.firstChild;return t.insert($,t.createComponent(D.For,{each:[0,1,2,3,4],children:d=>(()=>{var h=kt();return t.effect(u=>{var f=d*v(),L=e.width||600,P=d*v();return f!==u.e&&t.setAttribute(h,"y1",u.e=f),L!==u.t&&t.setAttribute(h,"x2",u.t=L),P!==u.a&&t.setAttribute(h,"y2",u.a=P),u},{e:void 0,t:void 0,a:void 0}),h})()}),null),t.insert($,t.createComponent(D.For,{each:[0,1,2,3,4],children:d=>(()=>{var h=Bt();return t.effect(u=>{var f=d*o(),L=d*o(),P=e.height||600;return f!==u.e&&t.setAttribute(h,"x1",u.e=f),L!==u.t&&t.setAttribute(h,"x2",u.t=L),P!==u.a&&t.setAttribute(h,"y2",u.a=P),u},{e:void 0,t:void 0,a:void 0}),h})()}),null),t.insert(c,t.createComponent(D.For,{get each(){return i()},children:d=>{const h=r(d.number),u=x(h.row,h.col),f=d.number===1,L=d.planets.length+(f?1:0),P=18;return(()=>{var B=zt();return t.insert(B,t.createComponent(D.Show,{get when(){return e.showHouseLabels??!0},get children(){var l=_t();return t.insert(l,()=>s(d.number)),t.effect(g=>{var S=u.x-o()*.3,y=u.y-v()*.3;return S!==g.e&&t.setAttribute(l,"x",g.e=S),y!==g.t&&t.setAttribute(l,"y",g.t=y),g},{e:void 0,t:void 0}),l}}),null),t.insert(B,t.createComponent(D.For,{get each(){return d.planets},children:(l,g)=>{const{retrogradeInfo:S}=N(e.planets),y=S[l],I=["planet-text",`planet-${l.toLowerCase()}`,y?"retrograde":""].filter(Boolean).join(" "),H=u.x,T=(L-1)*P,A=u.y-T/2,at=()=>{const w=f?g()+1:g();return A+w*P};return(()=>{var w=Nt(),_=w.firstChild,n=_.nextSibling,C=n.firstChild,b=C.nextSibling;return b.nextSibling,t.setAttribute(w,"x",H),t.setAttribute(w,"class",I),t.insert(_,()=>nt(l,e.planetDisplayMode||"symbols",e.planets,e.showRetrograde??!0)),t.insert(n,()=>d.sign.substring(0,3),b),t.insert(n,()=>rt(l,e.planets,e.allowKetuOverride||!1,e.showRetrograde??!0),null),t.effect(()=>t.setAttribute(w,"y",at())),w})()}}),null),B})()}}),null),t.insert(c,t.createComponent(D.Show,{get when(){return i().find(h=>h.number===1)},get children(){return(()=>{const d=i().find(g=>g.number===1),h=r(1),u=x(h.row,h.col),P=(d.planets.length+1-1)*18,l=u.y-P/2;return(()=>{var g=Yt(),S=g.firstChild,y=S.nextSibling,I=y.firstChild,H=I.nextSibling;return H.nextSibling,t.setAttribute(g,"y",l),t.insert(y,()=>ot(e.ascendant),H),t.insert(y,()=>lt(e.ascendant),null),t.effect(()=>t.setAttribute(g,"x",u.x)),g})()})()}}),null),t.effect(d=>{var h=e.width||600,u=e.height||600,f=`0 0 ${e.width||600} ${e.height||600}`;return h!==d.e&&t.setAttribute(c,"width",d.e=h),u!==d.t&&t.setAttribute(c,"height",d.t=u),f!==d.a&&t.setAttribute(c,"viewBox",d.a=f),d},{e:void 0,t:void 0,a:void 0}),c})()};var Vt=t.template("<div>");const jt=e=>{const i=()=>({planets:e.planets,ascendant:e.ascendant,ayanamsa:e.ayanamsa,width:e.width||600,height:e.height||600,showHouseLabels:e.showHouseLabels??!0,planetDisplayMode:e.planetDisplayMode||"symbols",allowKetuOverride:e.allowKetuOverride||!1,showRetrograde:e.showRetrograde??!0,onSelectLagna:e.onSelectLagna,lagnaMarker:e.lagnaMarker,bhavaChalit:e.bhavaChalit});return(()=>{var o=Vt();return t.insert(o,(()=>{var v=t.memo(()=>(e.style||"north")==="north");return()=>v()?t.createComponent(Mt,t.mergeProps(i)):t.createComponent($t,t.mergeProps(i))})()),t.effect(()=>t.className(o,`vedic-chart ${e.theme||""}`)),o})()},Wt={planets:{Sun:95.5,Moon:145.2,Mars:{position:310.7,isRetrograde:!0},Mercury:{position:108.8,isRetrograde:!0},Jupiter:85.2,Venus:200.3,Saturn:{position:270.5,isRetrograde:!0},Rahu:42.3,Ketu:222.3,Uranus:300,Neptune:320,Pluto:340},ascendant:236.1,ayanamsa:24.12},Ut=`
  .vedic-chart {
    display: inline-block;
    font-family: Arial, sans-serif;
@@ -46,18 +49,18 @@ index 467ee4cd807bfa35470110fdbeee2789bf844c15..2fb66ada61d8d35d52e6d64b2c6669c2
  .vedic-chart .planet-rahu { fill: #800080; }
  .vedic-chart .planet-ketu { fill: #8B4513; }
 -`;exports.NAKSHATRAS=J;exports.NorthIndianChart=gt;exports.SouthIndianChart=vt;exports.VedicChart=Dt;exports.ZODIAC_SIGNS=U;exports.calculateHouses=W;exports.defaultStyles=Kt;exports.degreeToHouse=ft;exports.degreeToNakshatra=bt;exports.degreeToSign=lt;exports.formatDegree=ct;exports.getPlanetDegree=G;exports.getPlanetDisplay=q;exports.getPlanetName=ut;exports.getPlanetSymbol=ot;exports.normalizeDegree=j;exports.normalizePlanetaryPositions=B;exports.sampleChartData=Ft;
-+`;exports.NAKSHATRAS=at;exports.NorthIndianChart=wt;exports.SouthIndianChart=Ct;exports.VedicChart=Yt;exports.ZODIAC_SIGNS=rt;exports.calculateHouses=lt;exports.defaultStyles=jt;exports.degreeToHouse=Mt;exports.degreeToNakshatra=$t;exports.degreeToSign=xt;exports.formatDegree=At;exports.getPlanetDegree=et;exports.getPlanetDisplay=tt;exports.getPlanetName=yt;exports.getPlanetSymbol=St;exports.normalizeDegree=p;exports.normalizePlanetaryPositions=j;exports.sampleChartData=Vt;
++`;exports.NAKSHATRAS=it;exports.NorthIndianChart=Mt;exports.SouthIndianChart=$t;exports.VedicChart=jt;exports.ZODIAC_SIGNS=st;exports.calculateHouses=ct;exports.defaultStyles=Ut;exports.degreeToHouse=Pt;exports.degreeToNakshatra=It;exports.degreeToSign=ut;exports.formatDegree=Ct;exports.getPlanetDegree=rt;exports.getPlanetDisplay=nt;exports.getPlanetName=wt;exports.getPlanetSymbol=At;exports.normalizeDegree=G;exports.normalizePlanetaryPositions=N;exports.sampleChartData=Wt;
 diff --git a/dist/index.esm.js b/dist/index.esm.js
-index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3206a99da 100644
+index bb1d2b291a6036a9086089f33f3d531267355c94..1e94b4ceca2b94c2cfb36cd717a5096ccd4df1b8 100644
 --- a/dist/index.esm.js
 +++ b/dist/index.esm.js
 @@ -1,6 +1,6 @@
 -import { template as H, insert as d, createComponent as M, setAttribute as s, effect as B, memo as ft, mergeProps as lt, className as mt } from "solid-js/web";
 -import { Show as z, For as F } from "solid-js";
 -const ot = [
-+import { delegateEvents as At, template as P, insert as h, createComponent as H, setAttribute as s, effect as k, style as bt, memo as Ht, mergeProps as St, className as It } from "solid-js/web";
-+import { Show as Z, For as z } from "solid-js";
-+const yt = [
++import { delegateEvents as It, template as H, insert as f, createComponent as C, setAttribute as r, effect as T, style as yt, memo as Pt, mergeProps as wt, className as Lt } from "solid-js/web";
++import { Show as tt, For as j } from "solid-js";
++const Ct = [
    "Aries",
    "Taurus",
    "Gemini",
@@ -66,11 +69,11 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
    "Aquarius",
    "Pisces"
 -], ct = [
-+], wt = [
++], Mt = [
    "Ashwini",
    "Bharani",
    "Krittika",
-@@ -42,48 +42,48 @@ const ot = [
+@@ -42,48 +42,56 @@ const ot = [
    "Uttara Bhadrapada",
    "Revati"
  ];
@@ -78,22 +81,22 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -  const i = Math.floor(t / 30);
 -  return ot[i] || ot[0];
 +function Rt(t) {
-+  const l = Math.floor(t / 30);
-+  return yt[l] || yt[0];
++  const s = Math.floor(t / 30);
++  return Ct[s] || Ct[0];
  }
 -function Ft(t, i) {
 -  let r = Math.floor((t - i + 360) / 30) + 1;
 -  return r > 12 && (r -= 12), r < 1 && (r += 12), r;
-+function Zt(t, l) {
-+  let a = Math.floor((t - l + 360) / 30) + 1;
-+  return a > 12 && (a -= 12), a < 1 && (a += 12), a;
++function pt(t, s) {
++  let o = Math.floor((t - s + 360) / 30) + 1;
++  return o > 12 && (o -= 12), o < 1 && (o += 12), o;
  }
 -function Tt(t) {
 -  const i = Math.floor(t / 13.333333);
 -  return ct[i] || ct[0];
-+function Qt(t) {
-+  const l = Math.floor(t / 13.333333);
-+  return wt[l] || wt[0];
++function te(t) {
++  const s = Math.floor(t / 13.333333);
++  return Mt[s] || Mt[0];
  }
 -function X(t) {
 +function st(t) {
@@ -106,25 +109,26 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -  return Object.entries(t).forEach(([a, n]) => {
 -    typeof n == "number" ? (i[a] = n, r[a] = !1) : (i[a] = n.position, r[a] = n.isRetrograde || !1);
 -  }), { positions: i, retrogradeInfo: r };
-+const Q = (t) => {
-+  const l = {}, a = {};
-+  return Object.entries(t).forEach(([r, n]) => {
-+    typeof n == "number" ? (l[r] = n, a[r] = !1) : (l[r] = n.position, a[r] = n.isRetrograde || !1);
-+  }), { positions: l, retrogradeInfo: a };
++const G = (t) => {
++  const s = {}, o = {};
++  return Object.entries(t).forEach(([v, a]) => {
++    typeof a == "number" ? (s[v] = a, o[v] = !1) : (s[v] = a.position, o[v] = a.isRetrograde || !1);
++  }), { positions: s, retrogradeInfo: o };
  };
 -function ut(t, i, r = !1) {
 -  const { positions: a } = U(t), n = [], R = Math.floor(i / 30) * 30;
 -  for (let c = 1; c <= 12; c++) {
 -    const P = X(R + (c - 1) * 30);
-+function $t(t, l, a = !1) {
-+  const { positions: r } = Q(t), n = [], K = Math.floor(l / 30) * 30;
-+  for (let d = 1; d <= 12; d++) {
-+    const L = st(K + (d - 1) * 30);
-     n.push({
+-    n.push({
 -      number: c,
 -      sign: xt(P),
-+      number: d,
-+      sign: Rt(L),
++function Ht(t, s, o = !1, v = !1) {
++  const { positions: a } = G(t), l = [], n = Math.floor(s / 30) * 30;
++  for (let S = 1; S <= 12; S++) {
++    const u = st(n + (S - 1) * 30);
++    l.push({
++      number: S,
++      sign: Rt(u),
        planets: []
      });
    }
@@ -134,50 +138,60 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -    c === "Ketu" && !r && (h = X(a.Rahu + 180));
 -    const f = Math.floor(h / 30) * 30, l = Math.floor(R / 30), o = (Math.floor(f / 30) - l + 12) % 12 + 1, g = n.find((b) => b.number === o);
 -    g && g.planets.push(c);
-+  return Object.entries(r).forEach(([d, L]) => {
-+    if (L === void 0) return;
-+    let g = L;
-+    d === "Ketu" && !a && (g = st(r.Rahu + 180));
-+    const M = Math.floor(g / 30) * 30, c = Math.floor(K / 30), o = (Math.floor(M / 30) - c + 12) % 12 + 1, b = n.find((I) => I.number === o);
-+    b && b.planets.push(d);
-   }), n;
+-  }), n;
++  return Object.entries(a).forEach(([S, u]) => {
++    if (u === void 0) return;
++    let I = u;
++    S === "Ketu" && !o && (I = st(a.Rahu + 180));
++    let d;
++    if (v) {
++      const c = st(I - s);
++      d = Math.floor((c + 15) / 30) % 12 + 1;
++    } else {
++      const c = Math.floor(I / 30) * 30, m = Math.floor(n / 30);
++      d = (Math.floor(c / 30) - m + 12) % 12 + 1;
++    }
++    const h = l.find((c) => c.number === d);
++    h && h.planets.push(S);
++  }), l;
  }
 -function bt(t) {
-+function Pt(t) {
++function Dt(t) {
    return {
      Sun: "☉",
      Moon: "☽",
-@@ -99,7 +99,7 @@ function bt(t) {
+@@ -99,7 +107,7 @@ function bt(t) {
      Pluto: "♇"
    }[t] || t.substring(0, 1);
  }
 -function yt(t) {
-+function Lt(t) {
++function Ot(t) {
    return {
      Sun: "Su",
      Moon: "Mo",
-@@ -115,28 +115,28 @@ function yt(t) {
+@@ -115,28 +123,28 @@ function yt(t) {
      Pluto: "Pl"
    }[t] || t.substring(0, 1);
  }
 -const dt = (t, i, r, a = !0) => {
 -  const n = i === "symbols" ? bt(t) : yt(t);
 -  if (!r || !a)
-+const lt = (t, l, a, r = !0) => {
-+  const n = l === "symbols" ? Pt(t) : Lt(t);
-+  if (!a || !r)
-     return n;
+-    return n;
 -  const { retrogradeInfo: R } = U(r);
 -  return R[t] ? `${n} Rx` : n;
-+  const { retrogradeInfo: K } = Q(a);
-+  return K[t], n;
++const ot = (t, s, o, v = !0) => {
++  const a = s === "symbols" ? Dt(t) : Ot(t);
++  if (!o || !v)
++    return a;
++  const { retrogradeInfo: l } = G(o);
++  return l[t], a;
  };
 -function St(t) {
 -  const i = t % 30, r = Math.floor(i), a = Math.round((i - r) * 60);
 -  return a >= 60 ? `${r + 1}°00'` : `${r}°${a.toString().padStart(2, "0")}'`;
-+function Dt(t) {
-+  const l = t % 30, a = Math.floor(l), r = Math.floor((l - a) * 60);
-+  return r >= 60 ? `${a + 1}°00'` : `${a}°${r.toString().padStart(2, "0")}'`;
++function Kt(t) {
++  const s = t % 30, o = Math.floor(s), v = Math.floor((s - o) * 60);
++  return v >= 60 ? `${o + 1}°00'` : `${o}°${v.toString().padStart(2, "0")}'`;
  }
 -const ht = (t, i, r = !1, a = !0) => {
 -  const { positions: n, retrogradeInfo: R } = U(i);
@@ -190,49 +204,54 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -  return `${i}°${r.toString().padStart(2, "0")}'`;
 -}, vt = (t) => {
 -  const i = [
-+const it = (t, l, a = !1, r = !0) => {
-+  const { positions: n, retrogradeInfo: K } = Q(l);
-+  let d = n[t];
-+  t === "Ketu" && !a && (d = st(n.Rahu + 180));
-+  const L = Dt(d), g = K[t];
-+  return r && g ? `${L}` : L;
-+}, ot = (t) => {
-+  const l = Math.floor(t % 30), a = Math.floor((t % 30 - l) * 60);
-+  return `${l}°${a.toString().padStart(2, "0")}'`;
-+}, ct = (t) => {
-+  const l = [
++const ct = (t, s, o = !1, v = !0) => {
++  const { positions: a, retrogradeInfo: l } = G(s);
++  let n = a[t];
++  t === "Ketu" && !o && (n = st(a.Rahu + 180));
++  const S = Kt(n), u = l[t];
++  return v && u ? `${S}` : S;
++}, ut = (t) => {
++  const s = Math.floor(t % 30), o = Math.floor((t % 30 - s) * 60);
++  return `${s}°${o.toString().padStart(2, "0")}'`;
++}, dt = (t) => {
++  const s = [
      "Ari",
      "Tau",
      "Gem",
-@@ -149,274 +149,306 @@ const ht = (t, i, r = !1, a = !0) => {
+@@ -149,274 +157,311 @@ const ht = (t, i, r = !1, a = !0) => {
      "Cap",
      "Aqu",
      "Pis"
 -  ], r = Math.floor(t / 30);
 -  return i[r] || "Ari";
-+  ], a = Math.floor(t / 30);
-+  return l[a] || "Ari";
++  ], o = Math.floor(t / 30);
++  return s[o] || "Ari";
  };
 -var wt = /* @__PURE__ */ H("<svg class=vedic-chart-svg><rect fill=none class=chart-border></rect><g class=chart-lines><g class=diamond-lines><line></line><line></line><line></line><line></line></g><g class=diagonal-lines><line></line><line>"), Ct = /* @__PURE__ */ H("<svg><text text-anchor=middle class=house-label></svg>", !1, !0, !1), Mt = /* @__PURE__ */ H("<svg><g></svg>", !1, !0, !1), $t = /* @__PURE__ */ H("<svg><text text-anchor=middle><tspan class=planet-symbol></tspan><tspan class=planet-details> <!> </svg>", !1, !0, !1), Ht = /* @__PURE__ */ H("<svg><text text-anchor=middle class=ascendant-text><tspan>ASC</tspan><tspan class=planet-details> <!> </svg>", !1, !0, !1);
 -const Pt = (t) => {
 -  const i = () => ut(t.planets, t.ascendant, t.allowKetuOverride || !1), r = () => (t.width || 600) / 2, a = () => (t.height || 600) / 2, n = () => Math.min(t.width || 600, t.height || 600), R = () => Math.floor(t.ascendant / 30) + 1, c = (f) => (R() - 1 + f - 1) % 12 + 1, P = () => [
-+var Ot = /* @__PURE__ */ P("<svg class=vedic-chart-svg><rect fill=none class=chart-border></rect><g class=chart-lines><g class=diamond-lines><line></line><line></line><line></line><line></line></g><g class=diagonal-lines><line></line><line>"), Kt = /* @__PURE__ */ P("<svg><text text-anchor=middle class=house-label></svg>", !1, !0, !1), Bt = /* @__PURE__ */ P("<svg><g></svg>", !1, !0, !1), kt = /* @__PURE__ */ P("<svg><text text-anchor=start><tspan class=planet-symbol></tspan><tspan class=planet-details> <!> </svg>", !1, !0, !1), Tt = /* @__PURE__ */ P("<svg><text text-anchor=start class=ascendant-text><tspan>ASC</tspan><tspan class=planet-details> <!> </svg>", !1, !0, !1);
-+let q;
-+function Ct(t, l) {
-+  return q === void 0 && (q = typeof document < "u" ? document.createElement("canvas").getContext("2d") : null), q ? (q.font = l, q.measureText(t).width) : t.length * 7;
++var Bt = /* @__PURE__ */ H("<svg class=vedic-chart-svg><rect fill=none class=chart-border></rect><g class=chart-lines><g class=diamond-lines><line></line><line></line><line></line><line></line></g><g class=diagonal-lines><line></line><line>"), kt = /* @__PURE__ */ H("<svg><text text-anchor=middle class=house-label></svg>", !1, !0, !1), Tt = /* @__PURE__ */ H("<svg><g></svg>", !1, !0, !1), _t = /* @__PURE__ */ H("<svg><text text-anchor=start><tspan class=planet-symbol></tspan><tspan class=planet-details> <!> </svg>", !1, !0, !1), Ft = /* @__PURE__ */ H("<svg><text text-anchor=start class=ascendant-text><tspan>ASC</tspan><tspan class=planet-details> <!> </svg>", !1, !0, !1);
++let p;
++function $t(t, s) {
++  return p === void 0 && (p = typeof document < "u" ? document.createElement("canvas").getContext("2d") : null), p ? (p.font = s, p.measureText(t).width) : t.length * 7;
 +}
-+const _t = "bold 12px Arial, sans-serif", Ft = "10px Arial, sans-serif", Mt = (t, l) => Ct(t, _t) + Ct(l, Ft), Yt = (t) => {
-+  const l = () => $t(t.planets, t.ascendant, t.allowKetuOverride || !1), a = () => (t.width || 600) / 2, r = () => (t.height || 600) / 2, n = () => Math.min(t.width || 600, t.height || 600), K = () => Math.floor(t.ascendant / 30) + 1, d = (i) => (K() - 1 + i - 1) % 12 + 1, L = () => [
++const Yt = "bold 12px Arial, sans-serif", zt = "10px Arial, sans-serif", At = (t, s) => $t(t, Yt) + $t(s, zt), Vt = (t) => {
++  const s = () => Ht(t.planets, t.ascendant, t.allowKetuOverride || !1, t.bhavaChalit || !1), o = (i) => {
++    const {
++      positions: g
++    } = G(t.planets);
++    return i === "Ketu" && !t.allowKetuOverride ? ((g.Rahu ?? 0) + 180) % 360 : g[i] ?? 0;
++  }, v = (i) => Rt(o(i)), a = () => (t.width || 600) / 2, l = () => (t.height || 600) / 2, n = () => Math.min(t.width || 600, t.height || 600), S = () => Math.floor(t.ascendant / 30) + 1, u = (i) => (S() - 1 + i - 1) % 12 + 1, I = () => [
      // 1st house
      {
        num: 1,
 -      x: r(),
 -      y: a() - n() * 0.025,
 +      x: a(),
-+      y: r() - n() * 0.025,
++      y: l() - n() * 0.025,
        // was 0.02
 -      label: c(1).toString()
-+      label: d(1).toString()
++      label: u(1).toString()
      },
      // 2nd house
      {
@@ -241,10 +260,10 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 +      x: a() - n() * 0.25,
        // was 0.2
 -      y: a() - n() * 0.275,
-+      y: r() - n() * 0.275,
++      y: l() - n() * 0.275,
        // was 0.22
 -      label: c(2).toString()
-+      label: d(2).toString()
++      label: u(2).toString()
      },
      // 3rd house
      {
@@ -253,10 +272,10 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 +      x: a() - n() * 0.2875,
        // was 0.23
 -      y: a() - n() * 0.24,
-+      y: r() - n() * 0.24,
++      y: l() - n() * 0.24,
        // was 0.192
 -      label: c(3).toString()
-+      label: d(3).toString()
++      label: u(3).toString()
      },
      // 4th house
      {
@@ -265,10 +284,10 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 +      x: a() - n() * 0.0375,
        // was 0.03
 -      y: a() + n() * 0.01,
-+      y: r() + n() * 0.01,
++      y: l() + n() * 0.01,
        // was 0.008
 -      label: c(4).toString()
-+      label: d(4).toString()
++      label: u(4).toString()
      },
      // 5th house
      {
@@ -277,10 +296,10 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 +      x: a() - n() * 0.2875,
        // was 0.23
 -      y: a() + n() * 0.2625,
-+      y: r() + n() * 0.2625,
++      y: l() + n() * 0.2625,
        // was 0.21
 -      label: c(5).toString()
-+      label: d(5).toString()
++      label: u(5).toString()
      },
      // 6th house
      {
@@ -289,10 +308,10 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 +      x: a() - n() * 0.25,
        // was 0.2
 -      y: a() + n() * 0.3,
-+      y: r() + n() * 0.3,
++      y: l() + n() * 0.3,
        // was 0.24
 -      label: c(6).toString()
-+      label: d(6).toString()
++      label: u(6).toString()
      },
      // 7th house
      {
@@ -300,10 +319,10 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -      x: r(),
 -      y: a() + n() * 0.05,
 +      x: a(),
-+      y: r() + n() * 0.05,
++      y: l() + n() * 0.05,
        // was 0.04
 -      label: c(7).toString()
-+      label: d(7).toString()
++      label: u(7).toString()
      },
      // 8th house
      {
@@ -312,10 +331,10 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 +      x: a() + n() * 0.25,
        // was 0.2
 -      y: a() + n() * 0.3,
-+      y: r() + n() * 0.3,
++      y: l() + n() * 0.3,
        // was 0.24
 -      label: c(8).toString()
-+      label: d(8).toString()
++      label: u(8).toString()
      },
      // 9th house
      {
@@ -324,10 +343,10 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 +      x: a() + n() * 0.2875,
        // was 0.23
 -      y: a() + n() * 0.2625,
-+      y: r() + n() * 0.2625,
++      y: l() + n() * 0.2625,
        // was 0.21
 -      label: c(9).toString()
-+      label: d(9).toString()
++      label: u(9).toString()
      },
      // 10th house
      {
@@ -336,10 +355,10 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 +      x: a() + n() * 0.0375,
        // was 0.03
 -      y: a() + n() * 0.01,
-+      y: r() + n() * 0.01,
++      y: l() + n() * 0.01,
        // was 0.008
 -      label: c(10).toString()
-+      label: d(10).toString()
++      label: u(10).toString()
      },
      // 11th house
      {
@@ -348,10 +367,10 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 +      x: a() + n() * 0.2875,
        // was 0.23
 -      y: a() - n() * 0.24,
-+      y: r() - n() * 0.24,
++      y: l() - n() * 0.24,
        // was 0.192
 -      label: c(11).toString()
-+      label: d(11).toString()
++      label: u(11).toString()
      },
      // 12th house
      {
@@ -360,20 +379,20 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 +      x: a() + n() * 0.25,
        // was 0.2
 -      y: a() - n() * 0.275,
-+      y: r() - n() * 0.275,
++      y: l() - n() * 0.275,
        // was 0.22
 -      label: c(12).toString()
-+      label: d(12).toString()
++      label: u(12).toString()
      }
 -  ], h = () => [
-+  ], g = () => [
++  ], d = () => [
      // 1st house
      {
        num: 1,
 -      x: r(),
 -      y: a() - n() * 0.25
 +      x: a(),
-+      y: r() - n() * 0.25
++      y: l() - n() * 0.25
      },
      // was 0.2
      // 2nd house
@@ -382,7 +401,7 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -      x: r() - n() * 0.25,
 -      y: a() - n() * 0.3875
 +      x: a() - n() * 0.25,
-+      y: r() - n() * 0.3875
++      y: l() - n() * 0.3875
      },
      // was 0.31
      // 3rd house
@@ -391,7 +410,7 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -      x: r() - n() * 0.4,
 -      y: a() - n() * 0.24
 +      x: a() - n() * 0.4,
-+      y: r() - n() * 0.24
++      y: l() - n() * 0.24
      },
      // was 0.32, 0.192
      // 4th house
@@ -400,7 +419,7 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -      x: r() - n() * 0.25,
 -      y: a() + n() * 0.01
 +      x: a() - n() * 0.25,
-+      y: r() + n() * 0.01
++      y: l() + n() * 0.01
      },
      // was 0.2, 0.008
      // 5th house
@@ -409,7 +428,7 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -      x: r() - n() * 0.4,
 -      y: a() + n() * 0.2625
 +      x: a() - n() * 0.4,
-+      y: r() + n() * 0.2625
++      y: l() + n() * 0.2625
      },
      // was 0.32, 0.21
      // 6th house
@@ -418,7 +437,7 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -      x: r() - n() * 0.25,
 -      y: a() + n() * 0.4
 +      x: a() - n() * 0.25,
-+      y: r() + n() * 0.4
++      y: l() + n() * 0.4
      },
      // was 0.2, 0.32
      // 7th house
@@ -427,7 +446,7 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -      x: r(),
 -      y: a() + n() * 0.2625
 +      x: a(),
-+      y: r() + n() * 0.2625
++      y: l() + n() * 0.2625
      },
      // was 0.21
      // 8th house
@@ -436,7 +455,7 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -      x: r() + n() * 0.25,
 -      y: a() + n() * 0.4
 +      x: a() + n() * 0.25,
-+      y: r() + n() * 0.4
++      y: l() + n() * 0.4
      },
      // was 0.2, 0.32
      // 9th house
@@ -445,7 +464,7 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -      x: r() + n() * 0.4,
 -      y: a() + n() * 0.2625
 +      x: a() + n() * 0.4,
-+      y: r() + n() * 0.2625
++      y: l() + n() * 0.2625
      },
      // was 0.32, 0.21
      // 10th house
@@ -454,7 +473,7 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -      x: r() + n() * 0.25,
 -      y: a() + n() * 0.01
 +      x: a() + n() * 0.25,
-+      y: r() + n() * 0.01
++      y: l() + n() * 0.01
      },
      // was 0.2, 0.008
      // 11th house
@@ -463,7 +482,7 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -      x: r() + n() * 0.4,
 -      y: a() - n() * 0.24
 +      x: a() + n() * 0.4,
-+      y: r() - n() * 0.24
++      y: l() - n() * 0.24
      },
      // was 0.32, 0.192
      // 12th house
@@ -472,143 +491,145 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -      x: r() + n() * 0.25,
 -      y: a() - n() * 0.3875
 +      x: a() + n() * 0.25,
-+      y: r() - n() * 0.3875
++      y: l() - n() * 0.3875
      }
      // was 0.2, 0.31
 -  ];
-+  ], M = () => t.lagnaMarker ?? t.ascendant, c = (i) => Math.floor((i % 360 + 360) % 360 / 30), u = () => (c(M()) - c(t.ascendant) + 12) % 12 + 1, o = (i) => lt(i, t.planetDisplayMode || "symbols", t.planets, t.showRetrograde ?? !0), b = (i, S) => ` ${i.substring(0, 3)} ${it(S, t.planets, t.allowKetuOverride || !1, t.showRetrograde ?? !0)}`, I = (i) => {
-+    const S = g().find((w) => w.num === i.number);
-+    if (!S) return 0;
-+    let f = 0;
-+    for (const w of i.planets)
-+      f = Math.max(f, Mt(o(w), b(i.sign, w)));
-+    if (i.number === u()) {
-+      const w = ` ${ct(M())} ${ot(M())}`;
-+      f = Math.max(f, Mt("ASC", w));
++  ], h = () => t.lagnaMarker ?? t.ascendant, c = (i) => Math.floor((i % 360 + 360) % 360 / 30), m = () => (c(h()) - c(t.ascendant) + 12) % 12 + 1, K = (i) => ot(i, t.planetDisplayMode || "symbols", t.planets, t.showRetrograde ?? !0), P = (i) => ` ${v(i).substring(0, 3)} ${ct(i, t.planets, t.allowKetuOverride || !1, t.showRetrograde ?? !0)}`, z = (i) => {
++    const g = d().find((M) => M.num === i.number);
++    if (!g) return 0;
++    let y = 0;
++    for (const M of i.planets)
++      y = Math.max(y, At(K(M), P(M)));
++    if (i.number === m()) {
++      const M = ` ${dt(h())} ${ut(h())}`;
++      y = Math.max(y, At("ASC", M));
 +    }
-+    const v = n(), C = v * 0.015, y = a() - v * 0.5 + C, O = a() + v * 0.5 - C;
-+    return Math.min(Math.max(S.x - f / 2, y), O - f);
++    const w = n(), L = w * 0.015, D = a() - w * 0.5 + L, _ = a() + w * 0.5 - L;
++    return Math.min(Math.max(g.x - y / 2, D), _ - y);
 +  };
    return (() => {
 -    var f = wt(), l = f.firstChild, u = l.nextSibling, o = u.firstChild, g = o.firstChild, b = g.nextSibling, y = b.nextSibling, _ = y.nextSibling, $ = o.nextSibling, v = $.firstChild, A = v.nextSibling;
 -    return d(f, M(z, {
-+    var i = Ot(), S = i.firstChild, f = S.nextSibling, v = f.firstChild, C = v.firstChild, y = C.nextSibling, O = y.nextSibling, w = O.nextSibling, rt = v.nextSibling, F = rt.firstChild, V = F.nextSibling;
-+    return h(i, H(Z, {
++    var i = Bt(), g = i.firstChild, y = g.nextSibling, w = y.firstChild, L = w.firstChild, D = L.nextSibling, _ = D.nextSibling, M = _.nextSibling, it = w.nextSibling, $ = it.firstChild, V = $.nextSibling;
++    return f(i, C(tt, {
        get when() {
          return t.showHouseLabels ?? !0;
        },
        get children() {
 -        return M(F, {
-+        return H(z, {
++        return C(j, {
            get each() {
 -            return P();
-+            return L();
++            return I();
            },
            children: ({
              x: e,
 -            y: x,
-+            y: $,
-             label: m
+-            label: m
++            y: A,
++            label: x
            }) => (() => {
 -            var w = Ct();
 -            return s(w, "x", e), s(w, "y", x), d(w, m), w;
-+            var x = Kt();
-+            return x.$$contextmenu = (A) => {
-+              t.onSelectLagna && (A.preventDefault(), t.onSelectLagna((parseInt(m, 10) - 1) * 30));
-+            }, s(x, "x", e), s(x, "y", $), h(x, m), k((A) => bt(x, t.onSelectLagna ? {
++            var b = kt();
++            return b.$$contextmenu = (B) => {
++              t.onSelectLagna && (B.preventDefault(), t.onSelectLagna((parseInt(x, 10) - 1) * 30));
++            }, r(b, "x", e), r(b, "y", A), f(b, x), T((B) => yt(b, t.onSelectLagna ? {
 +              cursor: "context-menu"
-+            } : void 0, A)), x;
++            } : void 0, B)), b;
            })()
          });
        }
 -    }), null), d(f, M(F, {
-+    }), null), h(i, H(z, {
++    }), null), f(i, C(j, {
        get each() {
 -        return i();
-+        return l();
++        return s();
        },
        children: (e) => {
 -        const x = h().find((m) => m.num === e.number);
 -        return M(z, {
-+        const $ = g().find((m) => m.num === e.number);
-+        return H(Z, {
++        const A = d().find((x) => x.num === e.number);
++        return C(tt, {
            get when() {
 -            return x && e.planets.length > 0;
-+            return $ && e.planets.length > 0;
++            return A && e.planets.length > 0;
            },
            get children() {
 -            var m = Mt();
 -            return d(m, M(F, {
-+            var m = Bt();
-+            return h(m, H(z, {
++            var x = Tt();
++            return f(x, C(j, {
                get each() {
                  return e.planets;
                },
 -              children: (w, O) => {
-+              children: (x, A) => {
++              children: (b, B) => {
                  const {
 -                  retrogradeInfo: L
 -                } = U(t.planets), C = L[w], S = ["planet-text", `planet-${w.toLowerCase()}`, C ? "retrograde" : ""].filter(Boolean).join(" "), D = x.x, I = e.number === 1, Y = e.planets.length + (I ? 1 : 0), k = 18, J = (Y - 1) * k, W = x.y - J / 2, N = () => {
 -                  const K = I ? O() + 1 : O();
 -                  return W + K * k;
-+                  positions: W,
-+                  retrogradeInfo: j
-+                } = Q(t.planets), R = j[x], U = ["planet-text", `planet-${x.toLowerCase()}`, R ? "retrograde" : ""].filter(Boolean).join(" "), T = e.number === u(), N = I(e), Y = e.planets.length + (T ? 1 : 0), J = 18, p = (Y - 1) * J, tt = $.y - p / 2, et = () => {
-+                  const D = T ? A() + 1 : A();
-+                  return tt + D * J;
++                  positions: U,
++                  retrogradeInfo: E
++                } = G(t.planets), R = E[b], J = ["planet-text", `planet-${b.toLowerCase()}`, R ? "retrograde" : ""].filter(Boolean).join(" "), F = e.number === m(), N = z(e), W = e.planets.length + (F ? 1 : 0), q = 18, et = (W - 1) * q, nt = A.y - et / 2, at = () => {
++                  const O = F ? B() + 1 : B();
++                  return nt + O * q;
                  };
                  return (() => {
 -                  var K = $t(), V = K.firstChild, T = V.nextSibling, G = T.firstChild, j = G.nextSibling;
 -                  return j.nextSibling, s(K, "x", D), s(K, "class", S), d(V, () => dt(w, t.planetDisplayMode || "symbols", t.planets, t.showRetrograde ?? !0)), d(T, () => e.sign.substring(0, 3), j), d(T, () => ht(w, t.planets, t.allowKetuOverride || !1, t.showRetrograde ?? !0), null), B(() => s(K, "y", N())), K;
-+                  var D = kt(), X = D.firstChild, E = X.nextSibling, nt = E.firstChild, G = nt.nextSibling;
-+                  return G.nextSibling, D.$$contextmenu = (B) => {
-+                    const _ = W[x];
-+                    !t.onSelectLagna || _ === void 0 || (B.preventDefault(), t.onSelectLagna(_));
-+                  }, s(D, "x", N), s(D, "class", U), h(X, () => lt(x, t.planetDisplayMode || "symbols", t.planets, t.showRetrograde ?? !0)), h(E, () => e.sign.substring(0, 3), G), h(E, () => it(x, t.planets, t.allowKetuOverride || !1, t.showRetrograde ?? !0), null), k((B) => {
-+                    var _ = et(), at = t.onSelectLagna ? {
++                  var O = _t(), Z = O.firstChild, X = Z.nextSibling, rt = X.firstChild, Q = rt.nextSibling;
++                  return Q.nextSibling, O.$$contextmenu = (k) => {
++                    const Y = U[b];
++                    !t.onSelectLagna || Y === void 0 || (k.preventDefault(), t.onSelectLagna(Y));
++                  }, r(O, "x", N), r(O, "class", J), f(Z, () => ot(b, t.planetDisplayMode || "symbols", t.planets, t.showRetrograde ?? !0)), f(X, () => v(b).substring(0, 3), Q), f(X, () => ct(b, t.planets, t.allowKetuOverride || !1, t.showRetrograde ?? !0), null), T((k) => {
++                    var Y = at(), lt = t.onSelectLagna ? {
 +                      cursor: "context-menu"
 +                    } : void 0;
-+                    return _ !== B.e && s(D, "y", B.e = _), B.t = bt(D, at, B.t), B;
++                    return Y !== k.e && r(O, "y", k.e = Y), k.t = yt(O, lt, k.t), k;
 +                  }, {
 +                    e: void 0,
 +                    t: void 0
-+                  }), D;
++                  }), O;
                  })();
                }
-             })), m;
+-            })), m;
++            })), x;
            }
          });
        }
 -    }), null), d(f, M(z, {
-+    }), null), h(i, H(Z, {
++    }), null), f(i, C(tt, {
        get when() {
 -        const e = i().find((m) => m.number === 1), x = h().find((m) => m.num === 1);
 -        return e && x;
-+        const e = l().find((m) => m.number === u()), $ = g().find((m) => m.num === u());
-+        return e && $;
++        const e = s().find((x) => x.number === m()), A = d().find((x) => x.num === m());
++        return e && A;
        },
        get children() {
          return (() => {
 -          const e = i().find((S) => S.number === 1), x = h().find((S) => S.num === 1), O = (e.planets.length + 1 - 1) * 18, C = x.y - O / 2;
-+          const e = l().find((R) => R.number === u()), $ = g().find((R) => R.num === u()), A = (e.planets.length + 1 - 1) * 18, W = $.y - A / 2, j = I(e);
++          const e = s().find((R) => R.number === m()), A = d().find((R) => R.num === m()), B = (e.planets.length + 1 - 1) * 18, U = A.y - B / 2, E = z(e);
            return (() => {
 -            var S = Ht(), D = S.firstChild, I = D.nextSibling, Y = I.firstChild, k = Y.nextSibling;
 -            return k.nextSibling, s(S, "y", C), d(I, () => vt(t.ascendant), k), d(I, () => gt(t.ascendant), null), B(() => s(S, "x", x.x)), S;
-+            var R = Tt(), U = R.firstChild, T = U.nextSibling, N = T.firstChild, Y = N.nextSibling;
-+            return Y.nextSibling, s(R, "x", j), s(R, "y", W), h(T, () => ct(M()), Y), h(T, () => ot(M()), null), R;
++            var R = Ft(), J = R.firstChild, F = J.nextSibling, N = F.firstChild, W = N.nextSibling;
++            return W.nextSibling, r(R, "x", E), r(R, "y", U), f(F, () => dt(h()), W), f(F, () => ut(h()), null), R;
            })();
          })();
        }
 -    }), null), B((e) => {
 -      var x = t.width || 600, m = t.height || 600, w = `0 0 ${t.width || 600} ${t.height || 600}`, O = r() - n() * 0.5, L = a() - n() * 0.5, C = n() * 1, S = n() * 1, D = r() - n() * 0.5, I = a(), Y = r(), k = a() - n() * 0.5, J = r(), W = a() - n() * 0.5, N = r() + n() * 0.5, K = a(), V = r() + n() * 0.5, T = a(), G = r(), j = a() + n() * 0.5, q = r(), E = a() + n() * 0.5, Z = r() - n() * 0.5, Q = a(), p = r() - n() * 0.5, tt = a() - n() * 0.5, et = r() + n() * 0.5, nt = a() + n() * 0.5, rt = r() - n() * 0.5, at = a() + n() * 0.5, st = r() + n() * 0.5, it = a() - n() * 0.5;
 -      return x !== e.e && s(f, "width", e.e = x), m !== e.t && s(f, "height", e.t = m), w !== e.a && s(f, "viewBox", e.a = w), O !== e.o && s(l, "x", e.o = O), L !== e.i && s(l, "y", e.i = L), C !== e.n && s(l, "width", e.n = C), S !== e.s && s(l, "height", e.s = S), D !== e.h && s(g, "x1", e.h = D), I !== e.r && s(g, "y1", e.r = I), Y !== e.d && s(g, "x2", e.d = Y), k !== e.l && s(g, "y2", e.l = k), J !== e.u && s(b, "x1", e.u = J), W !== e.c && s(b, "y1", e.c = W), N !== e.w && s(b, "x2", e.w = N), K !== e.m && s(b, "y2", e.m = K), V !== e.f && s(y, "x1", e.f = V), T !== e.y && s(y, "y1", e.y = T), G !== e.g && s(y, "x2", e.g = G), j !== e.p && s(y, "y2", e.p = j), q !== e.b && s(_, "x1", e.b = q), E !== e.T && s(_, "y1", e.T = E), Z !== e.A && s(_, "x2", e.A = Z), Q !== e.O && s(_, "y2", e.O = Q), p !== e.I && s(v, "x1", e.I = p), tt !== e.S && s(v, "y1", e.S = tt), et !== e.W && s(v, "x2", e.W = et), nt !== e.C && s(v, "y2", e.C = nt), rt !== e.B && s(A, "x1", e.B = rt), at !== e.v && s(A, "y1", e.v = at), st !== e.k && s(A, "x2", e.k = st), it !== e.x && s(A, "y2", e.x = it), e;
-+    }), null), k((e) => {
-+      var $ = t.width || 600, m = t.height || 600, x = `0 0 ${t.width || 600} ${t.height || 600}`, A = a() - n() * 0.5, W = r() - n() * 0.5, j = n() * 1, R = n() * 1, U = a() - n() * 0.5, T = r(), N = a(), Y = r() - n() * 0.5, J = a(), p = r() - n() * 0.5, tt = a() + n() * 0.5, et = r(), D = a() + n() * 0.5, X = r(), E = a(), nt = r() + n() * 0.5, G = a(), B = r() + n() * 0.5, _ = a() - n() * 0.5, at = r(), ut = a() - n() * 0.5, dt = r() - n() * 0.5, gt = a() + n() * 0.5, ht = r() + n() * 0.5, vt = a() - n() * 0.5, ft = r() + n() * 0.5, mt = a() + n() * 0.5, xt = r() - n() * 0.5;
-+      return $ !== e.e && s(i, "width", e.e = $), m !== e.t && s(i, "height", e.t = m), x !== e.a && s(i, "viewBox", e.a = x), A !== e.o && s(S, "x", e.o = A), W !== e.i && s(S, "y", e.i = W), j !== e.n && s(S, "width", e.n = j), R !== e.s && s(S, "height", e.s = R), U !== e.h && s(C, "x1", e.h = U), T !== e.r && s(C, "y1", e.r = T), N !== e.d && s(C, "x2", e.d = N), Y !== e.l && s(C, "y2", e.l = Y), J !== e.u && s(y, "x1", e.u = J), p !== e.c && s(y, "y1", e.c = p), tt !== e.w && s(y, "x2", e.w = tt), et !== e.m && s(y, "y2", e.m = et), D !== e.f && s(O, "x1", e.f = D), X !== e.y && s(O, "y1", e.y = X), E !== e.g && s(O, "x2", e.g = E), nt !== e.p && s(O, "y2", e.p = nt), G !== e.b && s(w, "x1", e.b = G), B !== e.T && s(w, "y1", e.T = B), _ !== e.A && s(w, "x2", e.A = _), at !== e.O && s(w, "y2", e.O = at), ut !== e.I && s(F, "x1", e.I = ut), dt !== e.S && s(F, "y1", e.S = dt), gt !== e.W && s(F, "x2", e.W = gt), ht !== e.C && s(F, "y2", e.C = ht), vt !== e.B && s(V, "x1", e.B = vt), ft !== e.v && s(V, "y1", e.v = ft), mt !== e.k && s(V, "x2", e.k = mt), xt !== e.x && s(V, "y2", e.x = xt), e;
++    }), null), T((e) => {
++      var A = t.width || 600, x = t.height || 600, b = `0 0 ${t.width || 600} ${t.height || 600}`, B = a() - n() * 0.5, U = l() - n() * 0.5, E = n() * 1, R = n() * 1, J = a() - n() * 0.5, F = l(), N = a(), W = l() - n() * 0.5, q = a(), et = l() - n() * 0.5, nt = a() + n() * 0.5, at = l(), O = a() + n() * 0.5, Z = l(), X = a(), rt = l() + n() * 0.5, Q = a(), k = l() + n() * 0.5, Y = a() - n() * 0.5, lt = l(), ht = a() - n() * 0.5, gt = l() - n() * 0.5, vt = a() + n() * 0.5, ft = l() + n() * 0.5, mt = a() - n() * 0.5, xt = l() + n() * 0.5, bt = a() + n() * 0.5, St = l() - n() * 0.5;
++      return A !== e.e && r(i, "width", e.e = A), x !== e.t && r(i, "height", e.t = x), b !== e.a && r(i, "viewBox", e.a = b), B !== e.o && r(g, "x", e.o = B), U !== e.i && r(g, "y", e.i = U), E !== e.n && r(g, "width", e.n = E), R !== e.s && r(g, "height", e.s = R), J !== e.h && r(L, "x1", e.h = J), F !== e.r && r(L, "y1", e.r = F), N !== e.d && r(L, "x2", e.d = N), W !== e.l && r(L, "y2", e.l = W), q !== e.u && r(D, "x1", e.u = q), et !== e.c && r(D, "y1", e.c = et), nt !== e.w && r(D, "x2", e.w = nt), at !== e.m && r(D, "y2", e.m = at), O !== e.f && r(_, "x1", e.f = O), Z !== e.y && r(_, "y1", e.y = Z), X !== e.g && r(_, "x2", e.g = X), rt !== e.p && r(_, "y2", e.p = rt), Q !== e.b && r(M, "x1", e.b = Q), k !== e.T && r(M, "y1", e.T = k), Y !== e.A && r(M, "x2", e.A = Y), lt !== e.O && r(M, "y2", e.O = lt), ht !== e.I && r($, "x1", e.I = ht), gt !== e.S && r($, "y1", e.S = gt), vt !== e.W && r($, "x2", e.W = vt), ft !== e.C && r($, "y2", e.C = ft), mt !== e.B && r(V, "x1", e.B = mt), xt !== e.v && r(V, "y1", e.v = xt), bt !== e.k && r(V, "x2", e.k = bt), St !== e.x && r(V, "y2", e.x = St), e;
      }, {
        e: void 0,
        t: void 0,
-@@ -449,12 +481,13 @@ const Pt = (t) => {
+@@ -449,12 +494,13 @@ const Pt = (t) => {
        v: void 0,
        k: void 0,
        x: void 0
@@ -619,84 +640,86 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -var At = /* @__PURE__ */ H("<svg class=vedic-chart-svg><g class=chart-lines>"), It = /* @__PURE__ */ H("<svg><line x1=0></svg>", !1, !0, !1), Rt = /* @__PURE__ */ H("<svg><line y1=0></svg>", !1, !0, !1), Dt = /* @__PURE__ */ H("<svg><text text-anchor=middle class=house-label></svg>", !1, !0, !1), Kt = /* @__PURE__ */ H("<svg><g></svg>", !1, !0, !1), Bt = /* @__PURE__ */ H("<svg><text text-anchor=middle><tspan class=planet-symbol></tspan><tspan class=planet-details> <!> </svg>", !1, !0, !1), _t = /* @__PURE__ */ H("<svg><text text-anchor=middle class=ascendant-text><tspan>ASC</tspan><tspan class=planet-details> <!> </svg>", !1, !0, !1);
 -const Ot = (t) => {
 -  const i = () => ut(t.planets, t.ascendant, t.allowKetuOverride || !1), r = () => (t.width || 600) / 4, a = () => (t.height || 600) / 4, n = () => Math.floor(t.ascendant / 30) + 1, R = (h) => (n() - 1 + h - 1) % 12 + 1, c = (h) => ({
-+At(["contextmenu"]);
-+var zt = /* @__PURE__ */ P("<svg class=vedic-chart-svg><g class=chart-lines>"), Vt = /* @__PURE__ */ P("<svg><line x1=0></svg>", !1, !0, !1), Wt = /* @__PURE__ */ P("<svg><line y1=0></svg>", !1, !0, !1), jt = /* @__PURE__ */ P("<svg><text text-anchor=middle class=house-label></svg>", !1, !0, !1), Ut = /* @__PURE__ */ P("<svg><g></svg>", !1, !0, !1), Nt = /* @__PURE__ */ P("<svg><text text-anchor=middle><tspan class=planet-symbol></tspan><tspan class=planet-details> <!> </svg>", !1, !0, !1), Et = /* @__PURE__ */ P("<svg><text text-anchor=middle class=ascendant-text><tspan>ASC</tspan><tspan class=planet-details> <!> </svg>", !1, !0, !1);
-+const Jt = (t) => {
-+  const l = () => $t(t.planets, t.ascendant, t.allowKetuOverride || !1), a = () => (t.width || 600) / 4, r = () => (t.height || 600) / 4, n = () => Math.floor(t.ascendant / 30) + 1, K = (g) => (n() - 1 + g - 1) % 12 + 1, d = (g) => ({
++It(["contextmenu"]);
++var Wt = /* @__PURE__ */ H("<svg class=vedic-chart-svg><g class=chart-lines>"), jt = /* @__PURE__ */ H("<svg><line x1=0></svg>", !1, !0, !1), Ut = /* @__PURE__ */ H("<svg><line y1=0></svg>", !1, !0, !1), Et = /* @__PURE__ */ H("<svg><text text-anchor=middle class=house-label></svg>", !1, !0, !1), Jt = /* @__PURE__ */ H("<svg><g></svg>", !1, !0, !1), Nt = /* @__PURE__ */ H("<svg><text text-anchor=middle><tspan class=planet-symbol></tspan><tspan class=planet-details> <!> </svg>", !1, !0, !1), Xt = /* @__PURE__ */ H("<svg><text text-anchor=middle class=ascendant-text><tspan>ASC</tspan><tspan class=planet-details> <!> </svg>", !1, !0, !1);
++const Gt = (t) => {
++  const s = () => Ht(t.planets, t.ascendant, t.allowKetuOverride || !1), o = () => (t.width || 600) / 4, v = () => (t.height || 600) / 4, a = () => Math.floor(t.ascendant / 30) + 1, l = (u) => (a() - 1 + u - 1) % 12 + 1, n = (u) => ({
      1: {
        row: 3,
        col: 3
-@@ -515,108 +548,108 @@ const Ot = (t) => {
+@@ -515,108 +561,108 @@ const Ot = (t) => {
        col: 3
      }
      // Continue down right column, adjacent up from 1st
 -  })[h] || {
-+  })[g] || {
++  })[u] || {
      row: 3,
      col: 3
 -  }, P = (h, f) => ({
 -    x: f * r() + r() / 2,
 -    y: h * a() + a() / 2
-+  }, L = (g, M) => ({
-+    x: M * a() + a() / 2,
-+    y: g * r() + r() / 2
++  }, S = (u, I) => ({
++    x: I * o() + o() / 2,
++    y: u * v() + v() / 2
    });
    return (() => {
 -    var h = At(), f = h.firstChild;
 -    return d(f, M(F, {
-+    var g = zt(), M = g.firstChild;
-+    return h(M, H(z, {
++    var u = Wt(), I = u.firstChild;
++    return f(I, C(j, {
        each: [0, 1, 2, 3, 4],
 -      children: (l) => (() => {
 -        var u = It();
 -        return B((o) => {
 -          var g = l * a(), b = t.width || 600, y = l * a();
 -          return g !== o.e && s(u, "y1", o.e = g), b !== o.t && s(u, "x2", o.t = b), y !== o.a && s(u, "y2", o.a = y), o;
-+      children: (c) => (() => {
-+        var u = Vt();
-+        return k((o) => {
-+          var b = c * r(), I = t.width || 600, i = c * r();
-+          return b !== o.e && s(u, "y1", o.e = b), I !== o.t && s(u, "x2", o.t = I), i !== o.a && s(u, "y2", o.a = i), o;
++      children: (d) => (() => {
++        var h = jt();
++        return T((c) => {
++          var m = d * v(), K = t.width || 600, P = d * v();
++          return m !== c.e && r(h, "y1", c.e = m), K !== c.t && r(h, "x2", c.t = K), P !== c.a && r(h, "y2", c.a = P), c;
          }, {
            e: void 0,
            t: void 0,
            a: void 0
-         }), u;
+-        }), u;
++        }), h;
        })()
 -    }), null), d(f, M(F, {
-+    }), null), h(M, H(z, {
++    }), null), f(I, C(j, {
        each: [0, 1, 2, 3, 4],
 -      children: (l) => (() => {
 -        var u = Rt();
 -        return B((o) => {
 -          var g = l * r(), b = l * r(), y = t.height || 600;
 -          return g !== o.e && s(u, "x1", o.e = g), b !== o.t && s(u, "x2", o.t = b), y !== o.a && s(u, "y2", o.a = y), o;
-+      children: (c) => (() => {
-+        var u = Wt();
-+        return k((o) => {
-+          var b = c * a(), I = c * a(), i = t.height || 600;
-+          return b !== o.e && s(u, "x1", o.e = b), I !== o.t && s(u, "x2", o.t = I), i !== o.a && s(u, "y2", o.a = i), o;
++      children: (d) => (() => {
++        var h = Ut();
++        return T((c) => {
++          var m = d * o(), K = d * o(), P = t.height || 600;
++          return m !== c.e && r(h, "x1", c.e = m), K !== c.t && r(h, "x2", c.t = K), P !== c.a && r(h, "y2", c.a = P), c;
          }, {
            e: void 0,
            t: void 0,
            a: void 0
-         }), u;
+-        }), u;
++        }), h;
        })()
 -    }), null), d(h, M(F, {
-+    }), null), h(g, H(z, {
++    }), null), f(u, C(j, {
        get each() {
 -        return i();
-+        return l();
++        return s();
        },
 -      children: (l) => {
 -        const u = c(l.number), o = P(u.row, u.col), g = l.number === 1, b = l.planets.length + (g ? 1 : 0), y = 18;
-+      children: (c) => {
-+        const u = d(c.number), o = L(u.row, u.col), b = c.number === 1, I = c.planets.length + (b ? 1 : 0), i = 18;
++      children: (d) => {
++        const h = n(d.number), c = S(h.row, h.col), m = d.number === 1, K = d.planets.length + (m ? 1 : 0), P = 18;
          return (() => {
 -          var _ = Kt();
 -          return d(_, M(z, {
-+          var S = Ut();
-+          return h(S, H(Z, {
++          var z = Jt();
++          return f(z, C(tt, {
              get when() {
                return t.showHouseLabels ?? !0;
              },
@@ -705,87 +728,87 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -              return d($, () => R(l.number)), B((v) => {
 -                var A = o.x - r() * 0.3, e = o.y - a() * 0.3;
 -                return A !== v.e && s($, "x", v.e = A), e !== v.t && s($, "y", v.t = e), v;
-+              var f = jt();
-+              return h(f, () => K(c.number)), k((v) => {
-+                var C = o.x - a() * 0.3, y = o.y - r() * 0.3;
-+                return C !== v.e && s(f, "x", v.e = C), y !== v.t && s(f, "y", v.t = y), v;
++              var i = Et();
++              return f(i, () => l(d.number)), T((g) => {
++                var y = c.x - o() * 0.3, w = c.y - v() * 0.3;
++                return y !== g.e && r(i, "x", g.e = y), w !== g.t && r(i, "y", g.t = w), g;
                }, {
                  e: void 0,
                  t: void 0
 -              }), $;
-+              }), f;
++              }), i;
              }
 -          }), null), d(_, M(F, {
-+          }), null), h(S, H(z, {
++          }), null), f(z, C(j, {
              get each() {
 -              return l.planets;
-+              return c.planets;
++              return d.planets;
              },
 -            children: ($, v) => {
-+            children: (f, v) => {
++            children: (i, g) => {
                const {
 -                retrogradeInfo: A
 -              } = U(t.planets), e = A[$], x = ["planet-text", `planet-${$.toLowerCase()}`, e ? "retrograde" : ""].filter(Boolean).join(" "), m = o.x, w = (b - 1) * y, O = o.y - w / 2, L = () => {
 -                const C = g ? v() + 1 : v();
 -                return O + C * y;
-+                retrogradeInfo: C
-+              } = Q(t.planets), y = C[f], O = ["planet-text", `planet-${f.toLowerCase()}`, y ? "retrograde" : ""].filter(Boolean).join(" "), w = o.x, rt = (I - 1) * i, F = o.y - rt / 2, V = () => {
-+                const e = b ? v() + 1 : v();
-+                return F + e * i;
++                retrogradeInfo: y
++              } = G(t.planets), w = y[i], L = ["planet-text", `planet-${i.toLowerCase()}`, w ? "retrograde" : ""].filter(Boolean).join(" "), D = c.x, _ = (K - 1) * P, M = c.y - _ / 2, it = () => {
++                const $ = m ? g() + 1 : g();
++                return M + $ * P;
                };
                return (() => {
 -                var C = Bt(), S = C.firstChild, D = S.nextSibling, I = D.firstChild, Y = I.nextSibling;
 -                return Y.nextSibling, s(C, "x", m), s(C, "class", x), d(S, () => dt($, t.planetDisplayMode || "symbols", t.planets, t.showRetrograde ?? !0)), d(D, () => l.sign.substring(0, 3), Y), d(D, () => ht($, t.planets, t.allowKetuOverride || !1, t.showRetrograde ?? !0), null), B(() => s(C, "y", L())), C;
-+                var e = Nt(), $ = e.firstChild, m = $.nextSibling, x = m.firstChild, A = x.nextSibling;
-+                return A.nextSibling, s(e, "x", w), s(e, "class", O), h($, () => lt(f, t.planetDisplayMode || "symbols", t.planets, t.showRetrograde ?? !0)), h(m, () => c.sign.substring(0, 3), A), h(m, () => it(f, t.planets, t.allowKetuOverride || !1, t.showRetrograde ?? !0), null), k(() => s(e, "y", V())), e;
++                var $ = Nt(), V = $.firstChild, e = V.nextSibling, A = e.firstChild, x = A.nextSibling;
++                return x.nextSibling, r($, "x", D), r($, "class", L), f(V, () => ot(i, t.planetDisplayMode || "symbols", t.planets, t.showRetrograde ?? !0)), f(e, () => d.sign.substring(0, 3), x), f(e, () => ct(i, t.planets, t.allowKetuOverride || !1, t.showRetrograde ?? !0), null), T(() => r($, "y", it())), $;
                })();
              }
 -          }), null), _;
-+          }), null), S;
++          }), null), z;
          })();
        }
 -    }), null), d(h, M(z, {
-+    }), null), h(g, H(Z, {
++    }), null), f(u, C(tt, {
        get when() {
 -        return i().find((u) => u.number === 1);
-+        return l().find((u) => u.number === 1);
++        return s().find((h) => h.number === 1);
        },
        get children() {
          return (() => {
 -          const l = i().find((v) => v.number === 1), u = c(1), o = P(u.row, u.col), y = (l.planets.length + 1 - 1) * 18, $ = o.y - y / 2;
-+          const c = l().find((v) => v.number === 1), u = d(1), o = L(u.row, u.col), i = (c.planets.length + 1 - 1) * 18, f = o.y - i / 2;
++          const d = s().find((g) => g.number === 1), h = n(1), c = S(h.row, h.col), P = (d.planets.length + 1 - 1) * 18, i = c.y - P / 2;
            return (() => {
 -            var v = _t(), A = v.firstChild, e = A.nextSibling, x = e.firstChild, m = x.nextSibling;
 -            return m.nextSibling, s(v, "y", $), d(e, () => vt(t.ascendant), m), d(e, () => gt(t.ascendant), null), B(() => s(v, "x", o.x)), v;
-+            var v = Et(), C = v.firstChild, y = C.nextSibling, O = y.firstChild, w = O.nextSibling;
-+            return w.nextSibling, s(v, "y", f), h(y, () => ct(t.ascendant), w), h(y, () => ot(t.ascendant), null), k(() => s(v, "x", o.x)), v;
++            var g = Xt(), y = g.firstChild, w = y.nextSibling, L = w.firstChild, D = L.nextSibling;
++            return D.nextSibling, r(g, "y", i), f(w, () => dt(t.ascendant), D), f(w, () => ut(t.ascendant), null), T(() => r(g, "x", c.x)), g;
            })();
          })();
        }
 -    }), null), B((l) => {
 -      var u = t.width || 600, o = t.height || 600, g = `0 0 ${t.width || 600} ${t.height || 600}`;
 -      return u !== l.e && s(h, "width", l.e = u), o !== l.t && s(h, "height", l.t = o), g !== l.a && s(h, "viewBox", l.a = g), l;
-+    }), null), k((c) => {
-+      var u = t.width || 600, o = t.height || 600, b = `0 0 ${t.width || 600} ${t.height || 600}`;
-+      return u !== c.e && s(g, "width", c.e = u), o !== c.t && s(g, "height", c.t = o), b !== c.a && s(g, "viewBox", c.a = b), c;
++    }), null), T((d) => {
++      var h = t.width || 600, c = t.height || 600, m = `0 0 ${t.width || 600} ${t.height || 600}`;
++      return h !== d.e && r(u, "width", d.e = h), c !== d.t && r(u, "height", d.t = c), m !== d.a && r(u, "viewBox", d.a = m), d;
      }, {
        e: void 0,
        t: void 0,
        a: void 0
 -    }), h;
-+    }), g;
++    }), u;
    })();
  };
 -var Yt = /* @__PURE__ */ H("<div>");
 -const Vt = (t) => {
 -  const i = () => ({
-+var Xt = /* @__PURE__ */ P("<div>");
-+const pt = (t) => {
-+  const l = () => ({
++var qt = /* @__PURE__ */ H("<div>");
++const ee = (t) => {
++  const s = () => ({
      planets: t.planets,
      ascendant: t.ascendant,
      ayanamsa: t.ayanamsa,
-@@ -624,16 +657,19 @@ const Vt = (t) => {
+@@ -624,16 +670,20 @@ const Vt = (t) => {
      height: t.height || 600,
      showHouseLabels: t.showHouseLabels ?? !0,
      planetDisplayMode: t.planetDisplayMode || "symbols",
@@ -793,7 +816,8 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 +    allowKetuOverride: t.allowKetuOverride || !1,
 +    showRetrograde: t.showRetrograde ?? !0,
 +    onSelectLagna: t.onSelectLagna,
-+    lagnaMarker: t.lagnaMarker
++    lagnaMarker: t.lagnaMarker,
++    bhavaChalit: t.bhavaChalit
    });
    return (() => {
 -    var r = Yt();
@@ -801,27 +825,27 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -      var a = ft(() => (t.style || "north") === "north");
 -      return () => a() ? M(Pt, lt(i)) : M(Ot, lt(i));
 -    })()), B(() => mt(r, `vedic-chart ${t.theme || ""}`)), r;
-+    var a = Xt();
-+    return h(a, (() => {
-+      var r = Ht(() => (t.style || "north") === "north");
-+      return () => r() ? H(Yt, St(l)) : H(Jt, St(l));
-+    })()), k(() => It(a, `vedic-chart ${t.theme || ""}`)), a;
++    var o = qt();
++    return f(o, (() => {
++      var v = Pt(() => (t.style || "north") === "north");
++      return () => v() ? C(Vt, wt(s)) : C(Gt, wt(s));
++    })()), T(() => Lt(o, `vedic-chart ${t.theme || ""}`)), o;
    })();
 -}, jt = {
-+}, te = {
++}, ne = {
    planets: {
      Sun: 95.5,
      Moon: 145.2,
-@@ -656,7 +692,7 @@ const Vt = (t) => {
+@@ -656,7 +706,7 @@ const Vt = (t) => {
    // Sidereal ascendant
    ayanamsa: 24.12
    // Lahiri ayanamsa
 -}, zt = `
-+}, ee = `
++}, ae = `
  .vedic-chart {
    display: inline-block;
    font-family: Arial, sans-serif;
-@@ -698,22 +734,22 @@ const Vt = (t) => {
+@@ -698,22 +748,22 @@ const Vt = (t) => {
  .vedic-chart .planet-ketu { fill: #8B4513; }
  `;
  export {
@@ -843,24 +867,24 @@ index bb1d2b291a6036a9086089f33f3d531267355c94..577c89868397daf69800fb24a4b765d3
 -  X as normalizeDegree,
 -  U as normalizePlanetaryPositions,
 -  jt as sampleChartData
-+  wt as NAKSHATRAS,
-+  Yt as NorthIndianChart,
-+  Jt as SouthIndianChart,
-+  pt as VedicChart,
-+  yt as ZODIAC_SIGNS,
-+  $t as calculateHouses,
-+  ee as defaultStyles,
-+  Zt as degreeToHouse,
-+  Qt as degreeToNakshatra,
++  Mt as NAKSHATRAS,
++  Vt as NorthIndianChart,
++  Gt as SouthIndianChart,
++  ee as VedicChart,
++  Ct as ZODIAC_SIGNS,
++  Ht as calculateHouses,
++  ae as defaultStyles,
++  pt as degreeToHouse,
++  te as degreeToNakshatra,
 +  Rt as degreeToSign,
-+  Dt as formatDegree,
-+  it as getPlanetDegree,
-+  lt as getPlanetDisplay,
-+  Lt as getPlanetName,
-+  Pt as getPlanetSymbol,
++  Kt as formatDegree,
++  ct as getPlanetDegree,
++  ot as getPlanetDisplay,
++  Ot as getPlanetName,
++  Dt as getPlanetSymbol,
 +  st as normalizeDegree,
-+  Q as normalizePlanetaryPositions,
-+  te as sampleChartData
++  G as normalizePlanetaryPositions,
++  ne as sampleChartData
  };
 diff --git a/dist/style.css b/dist/style.css
 index 771ae9d81dc7128d41f985a244e0c1206e3f3389..5c907d211a77dc9fbac3d9ffe0b4fa9c7cf48cd9 100644
@@ -870,10 +894,10 @@ index 771ae9d81dc7128d41f985a244e0c1206e3f3389..5c907d211a77dc9fbac3d9ffe0b4fa9c
 -.vedic-chart{display:inline-block;font-family:Arial,sans-serif}.vedic-chart svg{background-color:#fff;border-radius:4px;box-shadow:0 2px 8px #0000001a}.vedic-chart .house-label{font-size:12px;fill:#666;font-weight:700;-webkit-user-select:none;user-select:none}.vedic-chart .planet-text{font-size:14px;font-weight:700;-webkit-user-select:none;user-select:none}.vedic-chart .planet-details{font-size:12px;font-weight:400;fill:#666}.vedic-chart .ascendant-text{font-size:14px;font-weight:700;fill:#000;-webkit-user-select:none;user-select:none}.vedic-chart .chart-lines{stroke:#333;stroke-width:1.5;fill:none}.vedic-chart .chart-border{stroke:#333;stroke-width:2;fill:none}.vedic-chart .diamond-lines,.vedic-chart .diagonal-lines{stroke:inherit;stroke-width:inherit}.vedic-chart .planet-sun{fill:red}.vedic-chart .planet-moon{fill:#000}.vedic-chart .planet-mars{fill:#c00}.vedic-chart .planet-mercury{fill:green}.vedic-chart .planet-jupiter{fill:#ff8c00}.vedic-chart .planet-venus{fill:#ff69b4}.vedic-chart .planet-saturn{fill:indigo}.vedic-chart .planet-rahu{fill:purple}.vedic-chart .planet-ketu{fill:#8b4513}.vedic-chart .planet-uranus{fill:#16a085}.vedic-chart .planet-neptune{fill:#2980b9}.vedic-chart .planet-pluto{fill:#7f8c8d}@media (max-width: 768px){.vedic-chart .planet-text{font-size:12px}.vedic-chart .planet-details,.vedic-chart .house-label{font-size:10px}}.vedic-chart.dark-theme{background-color:#1a1a1a}.vedic-chart.dark-theme svg{background-color:#2d2d2d}.vedic-chart.dark-theme .house-label{fill:#ccc}.vedic-chart.dark-theme .chart-lines,.vedic-chart.dark-theme .chart-border{stroke:#ccc}.vedic-chart.dark-theme .planet-details{fill:#aaa}.vedic-chart.dark-theme .ascendant-text{fill:#fff}.vedic-chart .planet-retrograde{font-style:italic}.vedic-chart .planet-text.retrograde{opacity:.8}.vedic-chart .planet-text.retrograde .planet-symbol{text-decoration:underline}.vedic-chart .planet-mars.retrograde{fill:maroon}.vedic-chart .planet-mercury.retrograde{fill:#040}.vedic-chart .planet-jupiter.retrograde{fill:#c60}.vedic-chart .planet-venus.retrograde{fill:#c06}.vedic-chart .planet-saturn.retrograde{fill:#304}.vedic-chart .planet-text.retrograde{opacity:.9}.vedic-chart .planet-text.retrograde .planet-symbol{text-decoration:underline;text-decoration-style:wavy}
 +.vedic-chart{display:inline-block;font-family:Arial,sans-serif}.vedic-chart svg{background-color:#fff;border-radius:4px;box-shadow:0 2px 8px #0000001a}.vedic-chart .house-label{font-size:12px;fill:#666;font-weight:700;-webkit-user-select:none;user-select:none}.vedic-chart .planet-text{font-size:12px;font-weight:700;-webkit-user-select:none;user-select:none}.vedic-chart .planet-details{font-size:10px;font-weight:400;fill:#666}.vedic-chart .ascendant-text{font-size:12px;font-weight:700;fill:#000;-webkit-user-select:none;user-select:none}.vedic-chart .chart-lines{stroke:#333;stroke-width:1.5;fill:none}.vedic-chart .chart-border{stroke:#333;stroke-width:2;fill:none}.vedic-chart .diamond-lines,.vedic-chart .diagonal-lines{stroke:inherit;stroke-width:inherit}.vedic-chart .planet-sun{fill:red}.vedic-chart .planet-moon{fill:#000}.vedic-chart .planet-mars{fill:#c00}.vedic-chart .planet-mercury{fill:green}.vedic-chart .planet-jupiter{fill:#ff8c00}.vedic-chart .planet-venus{fill:#ff69b4}.vedic-chart .planet-saturn{fill:indigo}.vedic-chart .planet-rahu{fill:purple}.vedic-chart .planet-ketu{fill:#8b4513}.vedic-chart .planet-uranus{fill:#16a085}.vedic-chart .planet-neptune{fill:#2980b9}.vedic-chart .planet-pluto{fill:#7f8c8d}@media (max-width: 768px){.vedic-chart .planet-text{font-size:12px}.vedic-chart .planet-details,.vedic-chart .house-label{font-size:10px}}.vedic-chart.dark-theme{background-color:#1a1a1a}.vedic-chart.dark-theme svg{background-color:#2d2d2d}.vedic-chart.dark-theme .house-label{fill:#ccc}.vedic-chart.dark-theme .chart-lines,.vedic-chart.dark-theme .chart-border{stroke:#ccc}.vedic-chart.dark-theme .planet-details{fill:#aaa}.vedic-chart.dark-theme .ascendant-text{fill:#fff}.vedic-chart .planet-retrograde{font-style:italic}.vedic-chart .planet-text.retrograde{opacity:.8}.vedic-chart .planet-text.retrograde .planet-symbol{text-decoration:underline}.vedic-chart .planet-mars.retrograde{fill:maroon}.vedic-chart .planet-mercury.retrograde{fill:#040}.vedic-chart .planet-jupiter.retrograde{fill:#c60}.vedic-chart .planet-venus.retrograde{fill:#c06}.vedic-chart .planet-saturn.retrograde{fill:#304}.vedic-chart .planet-text.retrograde{opacity:.9}.vedic-chart .planet-text.retrograde .planet-symbol{text-decoration:underline;text-decoration-style:wavy}
 diff --git a/dist/types/chart.d.ts b/dist/types/chart.d.ts
-index 6861e186315ff84a50a7e5f36544aaa88f4e0f76..e2c6326c57f06f7ce00e203d187197290d2dc048 100644
+index 6861e186315ff84a50a7e5f36544aaa88f4e0f76..e0128ba1dfae6fc3a4a0a4b3aee22555c50c3c03 100644
 --- a/dist/types/chart.d.ts
 +++ b/dist/types/chart.d.ts
-@@ -15,6 +15,13 @@ export interface VedicChartProps extends VedicChartData {
+@@ -15,6 +15,16 @@ export interface VedicChartProps extends VedicChartData {
      planetDisplayMode?: PlanetDisplayMode;
      allowKetuOverride?: boolean;
      showRetrograde?: boolean;
@@ -884,9 +908,25 @@ index 6861e186315ff84a50a7e5f36544aaa88f4e0f76..e2c6326c57f06f7ce00e203d18719729
 +     *  chart is rotated to view from another lagna, pass the real natal ascendant
 +     *  here so ASC stays at its actual position instead of moving to house 1. */
 +    lagnaMarker?: number;
++    /** Draw the Bhava Chalit chart: place planets by equal house cusps (ascendant
++     *  at the middle of the 1st bhava) instead of by whole sign. */
++    bhavaChalit?: boolean;
  }
  export interface HouseInfo {
      number: number;
+diff --git a/dist/utils/chartCalculations.d.ts b/dist/utils/chartCalculations.d.ts
+index 1e10a43366ecaa5d7ca8dedb7e643f0e22c06f29..64ac6bf5a45af845793476714548d87aa7bfc399 100644
+--- a/dist/utils/chartCalculations.d.ts
++++ b/dist/utils/chartCalculations.d.ts
+@@ -3,7 +3,7 @@ export declare const normalizePlanetaryPositions: (planets: PlanetaryPositions |
+     positions: PlanetaryPositions;
+     retrogradeInfo: Record<string, boolean>;
+ };
+-export declare function calculateHouses(planets: PlanetaryPositions | PlanetaryPositionsWithRetrograde, ascendant: number, allowKetuOverride?: boolean): HouseInfo[];
++export declare function calculateHouses(planets: PlanetaryPositions | PlanetaryPositionsWithRetrograde, ascendant: number, allowKetuOverride?: boolean, bhavaChalit?: boolean): HouseInfo[];
+ export declare function getPlanetSymbol(planetName: string): string;
+ export declare function getPlanetName(planetName: string): string;
+ export declare const getPlanetDisplay: (planetName: PlanetName, mode: PlanetDisplayMode, planets?: PlanetaryPositions | PlanetaryPositionsWithRetrograde, showRetrograde?: boolean) => string;
 diff --git a/src/styles/vedic-chart.css b/src/styles/vedic-chart.css
 index 7c64d3378ea58d309a0b9395e0cb29f131079567..4df7da88d74c711c4d822d48d79e8f06a490c14b 100644
 --- a/src/styles/vedic-chart.css
