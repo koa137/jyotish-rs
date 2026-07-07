@@ -168,9 +168,9 @@ impl DashaScheme {
 pub const VIMSHOTTARI: DashaScheme = DashaScheme {
     name: "Vimshottari",
     condition: "The primary nakshatra dasha — always applicable.",
+    // Listed from the Sun (Krittika) to match JHora's seed display; the 9-lord
+    // cycle is the same as the zodiacal Ketu-first order, just rotated.
     periods: &[
-        (Graha::Ketu, 7.0),
-        (Graha::Venus, 20.0),
         (Graha::Sun, 6.0),
         (Graha::Moon, 10.0),
         (Graha::Mars, 7.0),
@@ -178,8 +178,10 @@ pub const VIMSHOTTARI: DashaScheme = DashaScheme {
         (Graha::Jupiter, 16.0),
         (Graha::Saturn, 19.0),
         (Graha::Mercury, 17.0),
+        (Graha::Ketu, 7.0),
+        (Graha::Venus, 20.0),
     ],
-    seed: Nakshatra::Ashwini,
+    seed: Nakshatra::Krittika,
     backward: false,
     arcs: None,
 };
