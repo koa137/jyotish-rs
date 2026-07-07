@@ -41,35 +41,33 @@ struct BirthInput {
 /// label)`), method 1 being the traditional/standard one. The single source of
 /// truth for the native menu and the `list_varga_methods` command. Vargas absent
 /// here have only the standard method.
-const TRIO: &[(u8, &str)] = &[
-    (1, "Traditional Parasara"),
-    (2, "Parivritti Cyclic"),
-    (3, "Parivritti Even-Reverse"),
-    (4, "Somanatha (Alternate)"),
-];
+// JHora exposes different method sets per varga. For the "cyclic" vargas the
+// verified options are the traditional default and Parivritti cyclic (Ojha);
+// their traditional even-sign-reversal variants are not yet implemented.
+const OJHA: &[(u8, &str)] = &[(1, "Traditional Parasara"), (2, "Parivritti (Ojha)")];
 const VARGA_METHODS: &[(&str, &[(u8, &str)])] = &[
     (
         "D3",
         &[
             (1, "Standard Parasara"),
-            (2, "Parivritti Cyclic"),
-            (3, "Parivritti Even-Reverse"),
-            (4, "Somanatha (Alternate)"),
-            (5, "Jagannatha"),
+            (2, "Parivritti-traya"),
+            (3, "Somanatha"),
+            (4, "Jagannatha"),
+            (5, "Uma-Shambhu"),
         ],
     ),
-    ("D4", TRIO),
-    ("D7", TRIO),
-    ("D9", TRIO),
-    ("D10", TRIO),
-    ("D12", TRIO),
-    ("D16", TRIO),
-    ("D20", TRIO),
-    ("D24", TRIO),
-    ("D27", TRIO),
-    ("D40", TRIO),
-    ("D45", TRIO),
-    ("D60", TRIO),
+    ("D4", OJHA),
+    ("D7", OJHA),
+    ("D9", OJHA),
+    ("D10", OJHA),
+    ("D12", OJHA),
+    ("D16", OJHA),
+    ("D20", OJHA),
+    ("D24", OJHA),
+    ("D27", OJHA),
+    ("D40", OJHA),
+    ("D45", OJHA),
+    ("D60", OJHA),
 ];
 
 /// The calculation method to use for a given varga; missing = 1 (standard).

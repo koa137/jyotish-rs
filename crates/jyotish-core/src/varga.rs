@@ -275,15 +275,17 @@ fn trimsamsa(z: usize, deg_in_sign: f64) -> (usize, f64) {
 /// See the D3 methods table (from PVR Rao's PyJHora).
 fn drekkana_sign(z: usize, d: usize, method: u8) -> usize {
     match method {
-        // Jagannatha: the element's three signs, reckoned from that element's
-        // movable sign (fire→Ar, earth→Cp, air→Li, water→Cn).
-        5 => {
+        // JHora's Drekkana order: 2 Parivritti-traya, 3 Somanatha, 4 Jagannatha,
+        // 5 Uma-Shambhu; 1 (default) = Standard Parasara (same / 5th / 9th trines).
+        2 => parivritti_sign(z, d, 3, Parivritti::Cyclic),
+        3 => parivritti_sign(z, d, 3, Parivritti::Alternate),
+        4 => {
+            // Jagannatha: element trine from its movable sign.
             const BASE: [[usize; 3]; 4] = [[0, 4, 8], [9, 1, 5], [6, 10, 2], [3, 7, 11]];
             BASE[z % 4][d]
         }
-        // 2/3/4 = the shared parivritti families; 1 = Standard Parasara (trines:
-        // same / 5th / 9th). (Uma-Shambhu is Even-Reverse; Somanatha is Alternate.)
-        _ => trio_sign(z, d, 3, method, (z + 4 * d) % 12),
+        5 => parivritti_sign(z, d, 3, Parivritti::EvenReverse),
+        _ => (z + 4 * d) % 12,
     }
 }
 
@@ -360,31 +362,30 @@ mod tests {
         varga_position(long, v, method).rashi
     }
 
-    // Varga methods (PVR Rao's PyJHora). Uniform numbering: 1 = traditional,
-    // 2 = Parivritti Cyclic, 3 = Even-Reverse, 4 = Alternate (Somanatha); D3 adds
-    // 5 = Jagannatha. Check the three drekkanas of Taurus (r=1) / Aries (r=0).
+    // Drekkana methods in JHora order: 1 Standard Parasara, 2 Parivritti-traya
+    // (cyclic), 3 Somanatha (alternate), 4 Jagannatha, 5 Uma-Shambhu (even-rev).
     #[test]
     fn drekkana_methods() {
         // 1 Standard Parasara: same / 5th / 9th (trine).
         assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D3, 1), Rashi::Vrishabha);
         assert_eq!(sign_m(at(Rashi::Vrishabha, 15.0), Varga::D3, 1), Rashi::Kanya);
         assert_eq!(sign_m(at(Rashi::Vrishabha, 25.0), Varga::D3, 1), Rashi::Makara);
-        // 2 Cyclic: (3r+d) → Cn, Le, Vi.
+        // 2 Parivritti-traya (cyclic): (3r+d) → Cn, Le, Vi.
         assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D3, 2), Rashi::Karka);
         assert_eq!(sign_m(at(Rashi::Vrishabha, 25.0), Varga::D3, 2), Rashi::Kanya);
-        // 3 Even-Reverse: even sign reverses div order → Vi, Le, Cn.
-        assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D3, 3), Rashi::Kanya);
-        assert_eq!(sign_m(at(Rashi::Vrishabha, 25.0), Varga::D3, 3), Rashi::Karka);
-        // 4 Alternate (Somanatha): even sign counts down from Pisces → Pi, Aq, Cp;
-        // odd sign Aries counts up from Aries → Ar, Ta, Ge.
-        assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D3, 4), Rashi::Meena);
-        assert_eq!(sign_m(at(Rashi::Vrishabha, 25.0), Varga::D3, 4), Rashi::Makara);
-        assert_eq!(sign_m(at(Rashi::Mesha, 3.0), Varga::D3, 4), Rashi::Mesha);
-        assert_eq!(sign_m(at(Rashi::Mesha, 25.0), Varga::D3, 4), Rashi::Mithuna);
-        // 5 Jagannatha: earth sign Taurus → Cp, Ta, Vi (from movable Capricorn).
-        assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D3, 5), Rashi::Makara);
-        assert_eq!(sign_m(at(Rashi::Vrishabha, 15.0), Varga::D3, 5), Rashi::Vrishabha);
-        assert_eq!(sign_m(at(Rashi::Vrishabha, 25.0), Varga::D3, 5), Rashi::Kanya);
+        // 3 Somanatha (alternate): even sign counts down from Pisces → Pi, Aq, Cp;
+        // odd sign Aries counts up → Ar, Ta, Ge.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D3, 3), Rashi::Meena);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 25.0), Varga::D3, 3), Rashi::Makara);
+        assert_eq!(sign_m(at(Rashi::Mesha, 3.0), Varga::D3, 3), Rashi::Mesha);
+        assert_eq!(sign_m(at(Rashi::Mesha, 25.0), Varga::D3, 3), Rashi::Mithuna);
+        // 4 Jagannatha: earth sign Taurus → Cp, Ta, Vi (from movable Capricorn).
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D3, 4), Rashi::Makara);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 15.0), Varga::D3, 4), Rashi::Vrishabha);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 25.0), Varga::D3, 4), Rashi::Kanya);
+        // 5 Uma-Shambhu (even-reverse): even sign reverses div order → Vi, Le, Cn.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D3, 5), Rashi::Kanya);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 25.0), Varga::D3, 5), Rashi::Karka);
     }
 
     // A parivritti method for a cyclic varga (D9, dcf=9): cyclic = (9r+d)%12.
