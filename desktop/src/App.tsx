@@ -223,6 +223,199 @@ function DashaNode(props: {
   );
 }
 
+/** The Tithi Pravesha annual chart returned by the backend. */
+type TithiPravesha = {
+  year: number;
+  moment: string;
+  natalTithi: string;
+  chart: ChartResponse;
+};
+
+/** Tithi Pravesha tab: a year form that casts the annual chart (the moment the
+ * natal tithi recurs) and renders its divisional charts, positions, and the
+ * Vimshottari dasha from that moment. Self-contained (its own panel state). */
+function TithiPraveshaView(props: {
+  birth: BirthPayload | null;
+  style: Style;
+  onError: (e: string) => void;
+}) {
+  const [year, setYear] = createSignal(new Date().getFullYear());
+  const [tp, setTp] = createSignal<TithiPravesha | null>(null);
+  const [loading, setLoading] = createSignal(false);
+  const [panelVargas, setPanelVargas] = createSignal<string[]>(["D1", "D9", "D10"]);
+  const [infoVarga, setInfoVarga] = createSignal("D1");
+
+  const vargaByCode = (code: string) => tp()?.chart.vargas.find((v) => v.code === code);
+
+  async function calculate(e?: Event) {
+    e?.preventDefault();
+    if (!props.birth) return;
+    setLoading(true);
+    try {
+      setTp(await invoke<TithiPravesha>("tithi_pravesha", { birth: props.birth, year: year() }));
+    } catch (err) {
+      props.onError(String(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div class="flex flex-col gap-5">
+      <form class={`flex flex-wrap items-end gap-4 p-[0.9rem] ${PANEL}`} onSubmit={calculate}>
+        <label class="block">
+          <span class={FIELD_LABEL}>Year</span>
+          <input
+            class={`w-28 ${INPUT}`}
+            type="number"
+            value={year()}
+            onInput={(e) => setYear(Number(e.currentTarget.value))}
+          />
+        </label>
+        <button class={BTN_PRIMARY} type="submit" disabled={loading() || !props.birth}>
+          {loading() ? "Calculating…" : "Calculate"}
+        </button>
+        <Show when={tp()}>
+          {(t) => (
+            <p class="text-[0.82rem] text-muted">
+              Entered <b class="text-fg">{t().moment}</b> · natal tithi{" "}
+              <b class="text-fg">{t().natalTithi}</b>
+            </p>
+          )}
+        </Show>
+      </form>
+
+      <Show
+        when={tp()}
+        fallback={
+          <p class="p-4 text-[0.9rem] text-faint">
+            Enter a year and calculate the annual (Tithi Pravesha) chart.
+          </p>
+        }
+      >
+        {(t) => (
+          <>
+            <div class="flex flex-wrap gap-5">
+              <For each={panelVargas()}>
+                {(code, i) => {
+                  const v = () => vargaByCode(code);
+                  return (
+                    <Show when={v()}>
+                      {(vc) => (
+                        <div class={`flex flex-1 min-w-[420px] flex-col items-center p-[0.9rem] ${PANEL}`}>
+                          <select
+                            class={`mb-3 ${SELECT}`}
+                            onChange={(e) =>
+                              setPanelVargas(
+                                panelVargas().map((c, j) => (j === i() ? e.currentTarget.value : c)),
+                              )
+                            }
+                          >
+                            <For each={t().chart.vargas}>
+                              {(o) => (
+                                <option value={o.code} selected={o.code === code}>
+                                  {o.code} · {o.name}
+                                </option>
+                              )}
+                            </For>
+                          </select>
+                          <VedicChart
+                            planets={vc().planets as unknown as VedicChartProps["planets"]}
+                            ascendant={vc().ascendant}
+                            lagnaMarker={vc().ascendant}
+                            ayanamsa={t().chart.ayanamsa}
+                            style={props.style}
+                            planetDisplayMode="names"
+                            showRetrograde={true}
+                            allowKetuOverride={true}
+                          />
+                        </div>
+                      )}
+                    </Show>
+                  );
+                }}
+              </For>
+            </div>
+
+            <div class="flex flex-wrap gap-5">
+              <section class={`min-w-[360px] flex-1 p-[1.1rem] ${PANEL}`}>
+                <Show when={vargaByCode(infoVarga())}>
+                  {(v) => (
+                    <>
+                      <div class="mb-[0.9rem] flex items-center gap-4">
+                        <select class={SELECT} onChange={(e) => setInfoVarga(e.currentTarget.value)}>
+                          <For each={t().chart.vargas}>
+                            {(o) => (
+                              <option value={o.code} selected={o.code === infoVarga()}>
+                                {o.code} · {o.name}
+                              </option>
+                            )}
+                          </For>
+                        </select>
+                        <span class="text-[0.9rem] text-muted">
+                          <span class="mr-2 inline-block rounded-[5px] bg-accent-soft px-2 py-[0.1rem] text-[0.66rem] font-bold uppercase tracking-[0.05em] text-accent">
+                            Lagna
+                          </span>
+                          {v().lagna.rashi} {dms(v().lagna.degreeInSign)}
+                        </span>
+                      </div>
+                      <table class="w-full border-collapse text-[0.9rem]">
+                        <thead>
+                          <tr class="[&>th]:border-b [&>th]:border-line [&>th]:px-[0.8rem] [&>th]:py-2 [&>th]:text-left [&>th]:text-[0.7rem] [&>th]:font-semibold [&>th]:uppercase [&>th]:tracking-[0.04em] [&>th]:text-faint">
+                            <th>Graha</th>
+                            <th>Rashi</th>
+                            <th>Degree</th>
+                            <th>Nakshatra</th>
+                            <th>Pada</th>
+                            <th></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <For each={v().grahas}>
+                            {(g) => (
+                              <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
+                                <td class="font-semibold">{g.graha}</td>
+                                <td>{g.rashi}</td>
+                                <td class="text-left tabular-nums">{dms(g.degreeInSign)}</td>
+                                <td>{g.nakshatra}</td>
+                                <td class="text-left tabular-nums">{g.pada}</td>
+                                <td class="text-center text-accent">{g.retrograde ? "℞" : ""}</td>
+                              </tr>
+                            )}
+                          </For>
+                        </tbody>
+                      </table>
+                    </>
+                  )}
+                </Show>
+              </section>
+
+              <section class={`min-w-[300px] flex-1 p-[1.1rem] ${PANEL}`}>
+                <h3 class="mb-3 text-[0.95rem] font-semibold">Vimshottari (from the TP Moon)</h3>
+                <ul class="flex flex-col">
+                  <For each={t().chart.dashas}>
+                    {(d) => (
+                      <li
+                        class="flex items-baseline justify-between border-b border-line px-2 py-1.5 text-[0.85rem]"
+                        classList={{ "bg-accent-soft": isActive(d.startJd, d.endJd) }}
+                      >
+                        <span class="font-semibold">{d.lord}</span>
+                        <span class="tabular-nums text-muted">
+                          {fmtDate(d.startJd)} – {fmtDate(d.endJd)}
+                        </span>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </section>
+            </div>
+          </>
+        )}
+      </Show>
+    </div>
+  );
+}
+
 function App() {
   // Birth data.
   const [name, setName] = createSignal("");
@@ -333,6 +526,7 @@ function App() {
   const [currentChartId, setCurrentChartId] = createSignal<string | null>(null);
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
   const [chart, setChart] = createSignal<ChartResponse | null>(null);
+  const [tab, setTab] = createSignal<"chart" | "tithi">("chart");
   const [error, setError] = createSignal<string | null>(null);
   const [loading, setLoading] = createSignal(false);
 
@@ -651,6 +845,25 @@ function App() {
       >
         {(c) => (
           <div class="flex flex-col gap-5 p-5">
+            {/* Top-level content tabs. */}
+            <div class="flex gap-1 border-b border-line">
+              <For each={[["chart", "Chart"], ["tithi", "Tithi Pravesha"]] as const}>
+                {([id, label]) => (
+                  <button
+                    class="-mb-px border-b-2 px-4 py-2 text-[0.88rem] font-semibold"
+                    classList={{
+                      "border-accent text-accent": tab() === id,
+                      "border-transparent text-muted hover:text-fg": tab() !== id,
+                    }}
+                    onClick={() => setTab(id)}
+                  >
+                    {label}
+                  </button>
+                )}
+              </For>
+            </div>
+
+            <Show when={tab() === "chart"}>
             <div class="flex flex-wrap gap-5">
               <For each={panelVargas()}>
                 {(code, i) => {
@@ -948,6 +1161,11 @@ function App() {
                 </Show>
               </section>
             </div>
+            </Show>
+
+            <Show when={tab() === "tithi"}>
+              <TithiPraveshaView birth={castBirth()} style={style()} onError={setError} />
+            </Show>
           </div>
         )}
       </Show>

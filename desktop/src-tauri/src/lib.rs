@@ -2,10 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use jyotish_chart::{cast_chart as engine_cast, BirthData, Tz, Zone};
+use jyotish_chart::{cast_chart as engine_cast, BirthData, Chart, Tz, Zone};
 use jyotish_core::{varga_position, Ayanamsa, Graha, Nakshatra, NakshatraPosition, Rashi, Varga};
 use jyotish_ephemeris::{
-    ayanamsa_value, dasha_mahadashas, dasha_subdivide, scheme_by_name, NodeModel, Settings, SCHEMES,
+    ayanamsa_value, compute_grahas, dasha_mahadashas, dasha_subdivide, lagna as compute_lagna,
+    scheme_by_name, NodeModel, Settings, SCHEMES,
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -313,6 +314,12 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
     check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
     let settings = settings_for(&birth);
     let chart = engine_cast(&bd, settings).map_err(|e| e.to_string())?;
+    build_chart_response(&chart, &birth)
+}
+
+/// Build the full chart response (grahas, lagna, 16 vargas, default Vimshottari
+/// dasha) from a cast chart. Shared by the natal chart and Tithi Pravesha.
+fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartResponse, String> {
     let ayanamsa = ayanamsa_value(chart.jd_ut, chart.settings.ayanamsa).map_err(|e| e.to_string())?;
     let ayanamsa_name = chart.settings.ayanamsa.to_string();
 
@@ -352,7 +359,7 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
         .map(|&v| {
             let mut planets = BTreeMap::new();
             let mut graha_rows = Vec::with_capacity(chart.grahas.len());
-            let method = varga_method(&birth, v);
+            let method = varga_method(birth, v);
             for p in &chart.grahas {
                 let vp = varga_position(p.longitude, v, method);
                 let nak = NakshatraPosition::from_longitude(vp.longitude());
@@ -407,7 +414,7 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
         vim,
         chart.jd_ut,
         moon_longitude,
-        settings,
+        chart.settings,
         vim.seed,
         vim.backward,
     )
@@ -892,6 +899,21 @@ mod tests {
     }
 
     #[test]
+    fn tithi_pravesha_recurs_natal_tithi() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let tp = tithi_pravesha(delhi_1990(), 2026).unwrap();
+        // The annual chart falls in the requested year (birthday is in March).
+        assert!(tp.moment.starts_with("2026"), "moment {}", tp.moment);
+        // Its Moon−Sun elongation equals the natal one (the defining property).
+        let natal = cast_chart(delhi_1990()).unwrap();
+        let phi_n = (natal.planets["Moon"].position - natal.planets["Sun"].position).rem_euclid(360.0);
+        let phi_t =
+            (tp.chart.planets["Moon"].position - tp.chart.planets["Sun"].position).rem_euclid(360.0);
+        assert!(angular_diff(phi_t, phi_n).abs() < 0.02, "elong natal {phi_n} tp {phi_t}");
+        assert_eq!(tp.natal_tithi, tithi_name(phi_n));
+    }
+
+    #[test]
     fn lagna_transit_finds_window() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let t = lagna_transit(delhi_1990(), "D1".into(), None).unwrap();
@@ -1136,6 +1158,123 @@ fn lagna_transit(
         next_sign: next.to_string(),
         minutes_before,
         minutes_after,
+    })
+}
+
+/// The Tithi Pravesha annual chart plus its moment and the natal tithi.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TithiPraveshaResponse {
+    year: i32,
+    /// The TP instant in the birth time zone, "YYYY-MM-DD HH:MM".
+    moment: String,
+    /// The natal tithi, e.g. "Shukla Panchami".
+    natal_tithi: String,
+    chart: ChartResponse,
+}
+
+/// Signed angular difference `a - b`, wrapped to `(-180, 180]`.
+fn angular_diff(a: f64, b: f64) -> f64 {
+    (a - b + 180.0).rem_euclid(360.0) - 180.0
+}
+
+/// Newton-refine `jd` until `value_at(jd)` equals `target` (mod 360°), given an
+/// approximate rate of change in degrees/day. Used for the solar and tithi
+/// returns, whose rates (~1°/day, ~12.19°/day) are near-constant locally.
+fn refine_return<F: Fn(f64) -> Result<f64, String>>(
+    mut jd: f64,
+    target: f64,
+    rate: f64,
+    value_at: &F,
+) -> Result<f64, String> {
+    for _ in 0..40 {
+        let diff = angular_diff(value_at(jd)?, target);
+        if diff.abs() < 1e-7 {
+            break;
+        }
+        jd -= diff / rate;
+    }
+    Ok(jd)
+}
+
+/// The tithi name for a Moon−Sun elongation, e.g. 54° → "Shukla Panchami".
+fn tithi_name(elongation: f64) -> String {
+    const NAMES: [&str; 15] = [
+        "Pratipada", "Dwitiya", "Tritiya", "Chaturthi", "Panchami", "Shashthi", "Saptami",
+        "Ashtami", "Navami", "Dashami", "Ekadashi", "Dwadashi", "Trayodashi", "Chaturdashi",
+        "Purnima",
+    ];
+    let idx = ((elongation / 12.0).floor() as i64).rem_euclid(30) as usize;
+    if idx < 15 {
+        format!("Shukla {}", NAMES[idx])
+    } else if idx == 29 {
+        "Krishna Amavasya".to_string()
+    } else {
+        format!("Krishna {}", NAMES[idx - 15])
+    }
+}
+
+/// Tithi Pravesha: the annual chart cast for the moment the natal tithi (the
+/// Moon−Sun elongation at birth) recurs nearest the solar return in `year`.
+#[tauri::command]
+fn tithi_pravesha(birth: BirthInput, year: i32) -> Result<TithiPraveshaResponse, String> {
+    let tz: Tz = birth
+        .timezone
+        .parse()
+        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
+    let bd = BirthData {
+        year: birth.year,
+        month: birth.month,
+        day: birth.day,
+        hour: birth.hour,
+        minute: birth.minute,
+        second: birth.second,
+        zone: Zone::Iana(tz),
+        latitude: birth.latitude,
+        longitude: birth.longitude,
+    };
+    let birth_jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
+    check_jd_range(birth_jd)?;
+    let settings = settings_for(&birth);
+
+    // Elongation and Sun-longitude probes (elongation is ayanamsa-independent).
+    let lon_of = |jd: f64, graha: Graha| -> Result<f64, String> {
+        let g = compute_grahas(jd, settings).map_err(|e| e.to_string())?;
+        Ok(g.iter().find(|p| p.graha == graha).unwrap().longitude)
+    };
+    let sun_at = |jd: f64| lon_of(jd, Graha::Sun);
+    let elong_at =
+        |jd: f64| -> Result<f64, String> { Ok((lon_of(jd, Graha::Moon)? - lon_of(jd, Graha::Sun)?).rem_euclid(360.0)) };
+
+    let sun0 = sun_at(birth_jd)?;
+    let phi0 = elong_at(birth_jd)?;
+    // Solar return near the year's birthday, then the tithi return nearest it.
+    let approx = birth_jd + (year - birth.year) as f64 * 365.2564;
+    let solar_return = refine_return(approx, sun0, 0.985_647, &sun_at)?;
+    let tp_jd = refine_return(solar_return, phi0, 12.190_749, &elong_at)?;
+    check_jd_range(tp_jd)?;
+
+    // Cast the full chart for the TP instant at the birth place.
+    let grahas = compute_grahas(tp_jd, settings).map_err(|e| e.to_string())?;
+    let lg =
+        compute_lagna(tp_jd, birth.latitude, birth.longitude, settings).map_err(|e| e.to_string())?;
+    let chart = Chart {
+        jd_ut: tp_jd,
+        grahas,
+        lagna: lg,
+        settings,
+    };
+    let response = build_chart_response(&chart, &birth)?;
+
+    let unix = (tp_jd - 2_440_587.5) * 86_400.0;
+    let moment = chrono::DateTime::from_timestamp(unix.floor() as i64, 0)
+        .map(|dt| dt.with_timezone(&tz).format("%Y-%m-%d %H:%M").to_string())
+        .unwrap_or_default();
+    Ok(TithiPraveshaResponse {
+        year,
+        moment,
+        natal_tithi: tithi_name(phi0),
+        chart: response,
     })
 }
 
@@ -1420,6 +1559,7 @@ pub fn run() {
             list_varga_methods,
             mixed_chart,
             lagna_transit,
+            tithi_pravesha,
             get_dasha,
             expand_dasha,
             load_settings,
