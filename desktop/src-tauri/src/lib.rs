@@ -848,9 +848,10 @@ mod tests {
         assert_eq!(dashas[0].name, "Vimshottari");
         assert!(dashas.iter().any(|d| d.name == "Shodasottari"));
         assert!(dashas.iter().all(|d| !d.condition.is_empty()));
-        // A conditional dasha computes a full cycle of mahadashas.
+        // A conditional dasha computes its cycle, repeating to fill ~120 years
+        // (Shodasottari's 8-lord, 116-year cycle → at least 8 mahadashas).
         let md = get_dasha(delhi_1990(), "Shodasottari".into(), opts_for("Shodasottari")).unwrap();
-        assert_eq!(md.len(), 8);
+        assert!(md.len() >= 8);
     }
 
     #[test]

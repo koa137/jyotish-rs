@@ -593,9 +593,13 @@ impl<F: Fn(f64) -> f64> TrueDasha<F> {
     /// scheme, in cycle order starting from the lord running at birth.
     pub fn mahadashas(&self) -> Vec<DashaSpan> {
         let n = self.scheme.len();
-        let mut out = Vec::with_capacity(n);
+        let mut out = Vec::new();
         let mut cum = 0.0;
-        for k in 0..n {
+        let mut k = 0;
+        // Repeat the cycle to cover a full ~120-year span. Vimshottari is exactly
+        // one cycle; shorter dashas (e.g. Shattrimsa's 36 years) repeat several
+        // times so the timeline doesn't run out within a lifetime.
+        while cum < CYCLE_YEARS {
             let (lord, years) = self.scheme.periods[(self.start_index + k) % n];
             out.push(DashaSpan {
                 lord,
@@ -605,6 +609,7 @@ impl<F: Fn(f64) -> f64> TrueDasha<F> {
                 end_jd: self.boundary(cum + years),
             });
             cum += years;
+            k += 1;
         }
         out
     }
@@ -780,11 +785,12 @@ mod tests {
         let asht = scheme_by_name("Ashtottari").unwrap();
         let td = TrueDasha::new(asht, 6.0 * 30.0 + 18.0 + 20.0 / 60.0, birth, uniform);
         let md = td.mahadashas();
-        assert_eq!(md.len(), 8);
         assert_eq!(md[0].lord, Graha::Mars);
         let bal = (md[0].end_jd - birth) / sidereal_year;
         assert!((bal - 2.25).abs() < 1e-3, "Ashtottari Mars balance {bal}");
-        assert!((md.last().unwrap().end_jd - md[0].start_jd - 108.0 * sidereal_year).abs() < 1e-2);
+        // First cycle (8 lords) spans the scheme's 108-year total; it then repeats.
+        assert!((md[7].end_jd - md[0].start_jd - 108.0 * sidereal_year).abs() < 1e-2);
+        assert_eq!(md[8].lord, md[0].lord, "cycle repeats after 108 years");
 
         // Shashtihayani, Moon at 9s26°11′ (296°11′) → Saturn, balance 2Y1M5D
         // (≈2.0967 y); the Moon is in Dhanishta, inside Saturn's Abhijit-led arc.
@@ -810,17 +816,36 @@ mod tests {
         let scheme = scheme_by_name("Shodasottari").unwrap();
         let td = TrueDasha::new(scheme, at(Rashi::Mithuna, 11.0), birth, uniform);
         let md = td.mahadashas();
-        assert_eq!(md.len(), 8);
+        // The 8-lord cycle repeats to fill ~120 years, so there are more than 8,
+        // and the 9th mahadasha restarts the cycle at the 116-year boundary.
+        assert!(md.len() > 8, "cycle should repeat past one 116y run");
+        assert_eq!(md[8].lord, md[0].lord, "9th mahadasha repeats the first lord");
+        assert!((md[8].span_start - 116.0).abs() < 1e-9, "cycle repeats at 116 years");
         for w in md.windows(2) {
             assert!((w[0].end_jd - w[1].start_jd).abs() < 1e-4);
         }
-        let span = md.last().unwrap().end_jd - md[0].start_jd;
-        assert!((span - 116.0 * sidereal_year).abs() < 1e-2, "span {span}");
+        // The first cycle spans the scheme's 116-year total.
+        let cycle = md[7].end_jd - md[0].start_jd;
+        assert!((cycle - 116.0 * sidereal_year).abs() < 1e-2, "cycle {cycle}");
         // Antardashas of the first mahadasha tile it and begin with its lord.
         let ad = td.subdivide(md[0].span_start, md[0].span_end, md[0].lord);
         assert_eq!(ad.len(), 8);
         assert_eq!(ad[0].lord, md[0].lord);
         assert!((ad[7].end_jd - md[0].end_jd).abs() < 1e-4);
+    }
+
+    #[test]
+    fn short_dasha_repeats_to_fill_life() {
+        let sidereal_year = 365.2564;
+        let rate = 360.0 / sidereal_year;
+        let birth = 2_451_545.0;
+        let uniform = |jd: f64| (100.0 + (jd - birth) * rate).rem_euclid(360.0);
+        // Shattrimsa's 8-lord cycle is only 36 years, so it repeats to cover ~120.
+        let td = TrueDasha::new(scheme_by_name("Shattrimsa Sama").unwrap(), at(Rashi::Makara, 17.0), birth, uniform);
+        let md = td.mahadashas();
+        assert!(md.len() > 8, "36-year cycle must repeat past one run");
+        let span = md.last().unwrap().end_jd - md[0].start_jd;
+        assert!(span >= 120.0 * sidereal_year, "span {span} should reach ~120 years");
     }
 
     #[test]
