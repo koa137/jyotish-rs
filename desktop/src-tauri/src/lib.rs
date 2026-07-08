@@ -1161,6 +1161,19 @@ fn lagna_transit(
     })
 }
 
+/// The TP instant as local wall-clock parts, so the UI can build a birth
+/// payload for it and reuse the normal dasha machinery.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MomentParts {
+    year: i32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    minute: u32,
+    second: u32,
+}
+
 /// The Tithi Pravesha annual chart plus its moment and the natal tithi.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1168,6 +1181,8 @@ struct TithiPraveshaResponse {
     year: i32,
     /// The TP instant in the birth time zone, "YYYY-MM-DD HH:MM".
     moment: String,
+    /// The same instant as date/time parts (in the birth time zone).
+    parts: MomentParts,
     /// The natal tithi, e.g. "Shukla Panchami".
     natal_tithi: String,
     chart: ChartResponse,
@@ -1267,12 +1282,21 @@ fn tithi_pravesha(birth: BirthInput, year: i32) -> Result<TithiPraveshaResponse,
     let response = build_chart_response(&chart, &birth)?;
 
     let unix = (tp_jd - 2_440_587.5) * 86_400.0;
-    let moment = chrono::DateTime::from_timestamp(unix.floor() as i64, 0)
-        .map(|dt| dt.with_timezone(&tz).format("%Y-%m-%d %H:%M").to_string())
-        .unwrap_or_default();
+    let local = chrono::DateTime::from_timestamp(unix.round() as i64, 0)
+        .map(|dt| dt.with_timezone(&tz))
+        .ok_or("Could not resolve the Tithi Pravesha moment")?;
+    use chrono::{Datelike, Timelike};
     Ok(TithiPraveshaResponse {
         year,
-        moment,
+        moment: local.format("%Y-%m-%d %H:%M").to_string(),
+        parts: MomentParts {
+            year: local.year(),
+            month: local.month(),
+            day: local.day(),
+            hour: local.hour(),
+            minute: local.minute(),
+            second: local.second(),
+        },
         natal_tithi: tithi_name(phi0),
         chart: response,
     })
