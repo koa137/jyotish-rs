@@ -280,7 +280,8 @@ function App() {
   // (lagna at the 1st-bhava middle) instead of whole sign.
   const [panelChalit, setPanelChalit] = createSignal<boolean[]>([false, false, false]);
   // Per-panel custom sub-divisional (mixed) chart, e.g. the D10 of the D9.
-  const [panelMixed, setPanelMixed] = createSignal<(VargaChart | null)[]>([null, null, null]);
+  type MixedSpec = { base: string; sub: string; chart: VargaChart };
+  const [panelMixed, setPanelMixed] = createSignal<(MixedSpec | null)[]>([null, null, null]);
   // Sub-division modal: which panel it's for, and the chosen base + sub vargas.
   const [mixedPanel, setMixedPanel] = createSignal<number | null>(null);
   const [mixedBase, setMixedBase] = createSignal("D9");
@@ -290,6 +291,7 @@ function App() {
     x: number;
     y: number;
     code: string;
+    base?: string;
     result?: LagnaTransit | "loading";
   } | null>(null);
   const fmtMinutes = (min: number) => {
@@ -303,7 +305,11 @@ function App() {
     if (!menu || !birth) return;
     setLagnaMenu({ ...menu, result: "loading" });
     try {
-      const r = await invoke<LagnaTransit>("lagna_transit", { birth, varga: menu.code });
+      const r = await invoke<LagnaTransit>("lagna_transit", {
+        birth,
+        varga: menu.code,
+        base: menu.base,
+      });
       setLagnaMenu((prev) => (prev ? { ...prev, result: r } : null));
     } catch (e) {
       setError(String(e));
@@ -350,8 +356,8 @@ function App() {
     setPanelChalit(panelChalit().map((c, i) => (i === index ? !c : c)));
   }
 
-  function setPanelMixedAt(index: number, chart: VargaChart | null) {
-    setPanelMixed(panelMixed().map((m, i) => (i === index ? chart : m)));
+  function setPanelMixedAt(index: number, spec: MixedSpec | null) {
+    setPanelMixed(panelMixed().map((m, i) => (i === index ? spec : m)));
   }
 
   // Build the chosen sub-divisional chart (base varga → sub varga) for a panel.
@@ -365,7 +371,7 @@ function App() {
         base: mixedBase(),
         sub: mixedSub(),
       });
-      setPanelMixedAt(panel, chart);
+      setPanelMixedAt(panel, { base: mixedBase(), sub: mixedSub(), chart });
       setMixedPanel(null);
     } catch (err) {
       setError(String(err));
@@ -650,7 +656,7 @@ function App() {
                 {(code, i) => {
                   // Effective chart: a custom sub-division overrides the varga.
                   const mixed = () => panelMixed()[i()];
-                  const v = () => mixed() ?? vargaByCode(code);
+                  const v = () => mixed()?.chart ?? vargaByCode(code);
                   const selectValue = () => (mixed() ? "__mixed__" : code);
                   return (
                     <Show when={v()}>
@@ -662,9 +668,14 @@ function App() {
                             // (rotate); only the background opens this menu.
                             const t = e.target as Element;
                             if (t.closest?.(".planet-text, .house-label, .ascendant-text")) return;
-                            if (mixed()) return; // lagna transit is for standard vargas
                             e.preventDefault();
-                            setLagnaMenu({ x: e.clientX, y: e.clientY, code: panelVargas()[i()] });
+                            const mx = mixed();
+                            setLagnaMenu({
+                              x: e.clientX,
+                              y: e.clientY,
+                              code: mx ? mx.sub : panelVargas()[i()],
+                              base: mx?.base,
+                            });
                           }}
                         >
                           <div class="mb-3 flex w-full items-center justify-center gap-2">
@@ -691,7 +702,7 @@ function App() {
                               <Show when={mixed()}>
                                 {(m) => (
                                   <option value="__mixed__" selected>
-                                    {m().code}
+                                    {m().chart.code}
                                   </option>
                                 )}
                               </Show>
@@ -1081,7 +1092,8 @@ function App() {
                   class="w-full rounded-md px-2 py-1 text-left font-semibold text-fg hover:bg-panel-2"
                   onClick={computeLagnaTransit}
                 >
-                  ⏱ When will the {m().code} lagna change sign?
+                  ⏱ When will the {m().base ? `${m().code} of ${m().base}` : m().code} lagna
+                  change sign?
                 </button>
               </Show>
               <Show when={m().result === "loading"}>

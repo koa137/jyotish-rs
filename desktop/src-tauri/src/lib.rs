@@ -894,15 +894,19 @@ mod tests {
     #[test]
     fn lagna_transit_finds_window() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
-        let t = lagna_transit(delhi_1990(), "D1".into()).unwrap();
+        let t = lagna_transit(delhi_1990(), "D1".into(), None).unwrap();
         assert!(t.minutes_before > 0.0 && t.minutes_after > 0.0);
         assert!(t.minutes_before < 720.0 && t.minutes_after < 720.0);
         // Current sign matches the cast chart's lagna.
         let r = cast_chart(delhi_1990()).unwrap();
         assert_eq!(t.current_sign, r.lagna.rashi);
         // The navamsa lagna sign lasts far less than the rasi lagna sign.
-        let d9 = lagna_transit(delhi_1990(), "D9".into()).unwrap();
+        let d9 = lagna_transit(delhi_1990(), "D9".into(), None).unwrap();
         assert!(d9.minutes_before + d9.minutes_after < t.minutes_before + t.minutes_after);
+        // A sub-divisional lagna (D10 of D9) also resolves and flips fast.
+        let mixed = lagna_transit(delhi_1990(), "D10".into(), Some("D9".into())).unwrap();
+        assert_eq!(mixed.varga, "D10 of D9");
+        assert!(mixed.minutes_before > 0.0 && mixed.minutes_after > 0.0);
     }
 
     #[test]
@@ -1073,9 +1077,19 @@ fn find_lagna_change<F: Fn(f64) -> Result<Rashi, String>>(
 
 /// For a chart, when does the (divisional) lagna change sign — minutes before
 /// (when it entered) and after (when it leaves).
+/// `base` (optional) makes this a sub-divisional lagna: the ascendant is mapped
+/// through `base` then `varga` (e.g. the lagna of the D10-of-D9).
 #[tauri::command]
-fn lagna_transit(birth: BirthInput, varga: String) -> Result<LagnaTransit, String> {
-    let v = varga_from_code(&varga).ok_or_else(|| format!("Unknown chart: {varga}"))?;
+fn lagna_transit(
+    birth: BirthInput,
+    varga: String,
+    base: Option<String>,
+) -> Result<LagnaTransit, String> {
+    let sub_v = varga_from_code(&varga).ok_or_else(|| format!("Unknown chart: {varga}"))?;
+    let base_v = match base.as_deref() {
+        Some(b) => Some(varga_from_code(b).ok_or_else(|| format!("Unknown chart: {b}"))?),
+        None => None,
+    };
     let tz: Tz = birth
         .timezone
         .parse()
@@ -1094,19 +1108,29 @@ fn lagna_transit(birth: BirthInput, varga: String) -> Result<LagnaTransit, Strin
     let jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
     check_jd_range(jd)?;
     let settings = settings_for(&birth);
-    let method = varga_method(&birth, v);
+    let sub_m = varga_method(&birth, sub_v);
+    let base_m = base_v.map(|bv| varga_method(&birth, bv));
     let (lat, lon) = (birth.latitude, birth.longitude);
     let sign_at = |t: f64| -> Result<Rashi, String> {
         let asc = jyotish_ephemeris::lagna(t, lat, lon, settings)
             .map_err(|e| e.to_string())?
             .longitude;
-        Ok(varga_position(asc, v, method).rashi)
+        // Apply the base varga first (if any), then the (sub) varga.
+        let l = match (base_v, base_m) {
+            (Some(bv), Some(bm)) => varga_position(asc, bv, bm).longitude(),
+            _ => asc,
+        };
+        Ok(varga_position(l, sub_v, sub_m).rashi)
     };
     let current = sign_at(jd)?;
     let (minutes_after, next) = find_lagna_change(jd, 1.0, current, &sign_at)?;
     let (minutes_before, prev) = find_lagna_change(jd, -1.0, current, &sign_at)?;
+    let label = match base.as_deref() {
+        Some(b) => format!("{varga} of {b}"),
+        None => varga,
+    };
     Ok(LagnaTransit {
-        varga,
+        varga: label,
         current_sign: current.to_string(),
         prev_sign: prev.to_string(),
         next_sign: next.to_string(),
