@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use jyotish_chart::{cast_chart as engine_cast, BirthData, Tz, Zone};
-use jyotish_core::{varga_position, Ayanamsa, Graha, Nakshatra, NakshatraPosition, Varga};
+use jyotish_core::{varga_position, Ayanamsa, Graha, Nakshatra, NakshatraPosition, Rashi, Varga};
 use jyotish_ephemeris::{
     ayanamsa_value, dasha_mahadashas, dasha_subdivide, scheme_by_name, NodeModel, Settings, SCHEMES,
 };
@@ -891,6 +891,20 @@ mod tests {
     }
 
     #[test]
+    fn lagna_transit_finds_window() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let t = lagna_transit(delhi_1990(), "D1".into()).unwrap();
+        assert!(t.minutes_before > 0.0 && t.minutes_after > 0.0);
+        assert!(t.minutes_before < 720.0 && t.minutes_after < 720.0);
+        // Current sign matches the cast chart's lagna.
+        let r = cast_chart(delhi_1990()).unwrap();
+        assert_eq!(t.current_sign, r.lagna.rashi);
+        // The navamsa lagna sign lasts far less than the rasi lagna sign.
+        let d9 = lagna_transit(delhi_1990(), "D9".into()).unwrap();
+        assert!(d9.minutes_before + d9.minutes_after < t.minutes_before + t.minutes_after);
+    }
+
+    #[test]
     fn mixed_chart_chains_vargas() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let m = mixed_chart(delhi_1990(), "D9".into(), "D10".into()).unwrap();
@@ -1006,6 +1020,98 @@ fn saved_selection(handle: &AppHandle) -> (String, String, String, BTreeMap<Stri
 struct VargaMethodInfo {
     varga: String,
     methods: Vec<(u8, String)>,
+}
+
+/// When the (possibly divisional) lagna sign changes: how long ago it entered
+/// the current sign and how soon it moves to the next.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LagnaTransit {
+    varga: String,
+    current_sign: String,
+    prev_sign: String,
+    next_sign: String,
+    /// Minutes since the lagna entered the current sign.
+    minutes_before: f64,
+    /// Minutes until the lagna moves to the next sign.
+    minutes_after: f64,
+}
+
+/// Step from `jd` in `dir` (±1) until the varga-lagna sign leaves `current`,
+/// then bisect for the exact boundary. Returns `(minutes away, the other sign)`.
+fn find_lagna_change<F: Fn(f64) -> Result<Rashi, String>>(
+    jd: f64,
+    dir: f64,
+    current: Rashi,
+    sign_at: &F,
+) -> Result<(f64, Rashi), String> {
+    let step = dir * (0.5 / 1440.0); // ±½ minute, in days
+    let mut prev_t = jd;
+    for i in 1..=1440 {
+        // up to 12 hours either way
+        let t = jd + step * i as f64;
+        let s = sign_at(t)?;
+        if s != current {
+            // Bisect [prev_t (current) … t (s)] for the crossing.
+            let (mut a, mut b) = (prev_t, t);
+            for _ in 0..24 {
+                let mid = 0.5 * (a + b);
+                if sign_at(mid)? == current {
+                    a = mid;
+                } else {
+                    b = mid;
+                }
+            }
+            let edge = 0.5 * (a + b);
+            return Ok(((edge - jd).abs() * 1440.0, s));
+        }
+        prev_t = t;
+    }
+    Err("Lagna stays in the current sign for over 12 hours".into())
+}
+
+/// For a chart, when does the (divisional) lagna change sign — minutes before
+/// (when it entered) and after (when it leaves).
+#[tauri::command]
+fn lagna_transit(birth: BirthInput, varga: String) -> Result<LagnaTransit, String> {
+    let v = varga_from_code(&varga).ok_or_else(|| format!("Unknown chart: {varga}"))?;
+    let tz: Tz = birth
+        .timezone
+        .parse()
+        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
+    let bd = BirthData {
+        year: birth.year,
+        month: birth.month,
+        day: birth.day,
+        hour: birth.hour,
+        minute: birth.minute,
+        second: birth.second,
+        zone: Zone::Iana(tz),
+        latitude: birth.latitude,
+        longitude: birth.longitude,
+    };
+    let jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
+    check_jd_range(jd)?;
+    let settings = settings_for(&birth);
+    let method = varga_method(&birth, v);
+    let (lat, lon) = (birth.latitude, birth.longitude);
+    let sign_at = |t: f64| -> Result<Rashi, String> {
+        let asc = jyotish_ephemeris::lagna(t, lat, lon, settings)
+            .map_err(|e| e.to_string())?
+            .longitude;
+        Ok(varga_position(asc, v, method).rashi)
+    };
+    let current = sign_at(jd)?;
+    let (minutes_after, next) = find_lagna_change(jd, 1.0, current, &sign_at)?;
+    let (minutes_before, prev) = find_lagna_change(jd, -1.0, current, &sign_at)?;
+    Ok(LagnaTransit {
+        varga,
+        current_sign: current.to_string(),
+        prev_sign: prev.to_string(),
+        next_sign: next.to_string(),
+        minutes_before,
+        minutes_after,
+    })
 }
 
 /// A "mixed" / sub-divisional chart: apply `base` varga to the rasi positions,
@@ -1288,6 +1394,7 @@ pub fn run() {
             list_nakshatras,
             list_varga_methods,
             mixed_chart,
+            lagna_transit,
             get_dasha,
             expand_dasha,
             load_settings,

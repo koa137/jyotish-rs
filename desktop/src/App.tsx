@@ -136,6 +136,16 @@ const FIELD_LABEL =
 const PANEL = "bg-panel border border-line rounded-panel shadow-[var(--shadow)]";
 
 /** A recursive dasha row that lazily fetches its sub-periods on expand. */
+/** When the (divisional) lagna changes sign around the birth moment. */
+type LagnaTransit = {
+  varga: string;
+  currentSign: string;
+  prevSign: string;
+  nextSign: string;
+  minutesBefore: number;
+  minutesAfter: number;
+};
+
 /** Nakshatra-dasha options (JHora-style): which body seeds the dasha, in which
  * divisional chart, from which seed nakshatra, and antizodiacal reckoning. */
 type DashaOpts = {
@@ -275,6 +285,31 @@ function App() {
   const [mixedPanel, setMixedPanel] = createSignal<number | null>(null);
   const [mixedBase, setMixedBase] = createSignal("D9");
   const [mixedSub, setMixedSub] = createSignal("D10");
+  // Right-click "when will lagna change" menu/popover: cursor + varga + result.
+  const [lagnaMenu, setLagnaMenu] = createSignal<{
+    x: number;
+    y: number;
+    code: string;
+    result?: LagnaTransit | "loading";
+  } | null>(null);
+  const fmtMinutes = (min: number) => {
+    const s = Math.round(min * 60);
+    const [h, m, sec] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60];
+    return h > 0 ? `${h}h ${m}m` : m > 0 ? `${m}m ${sec}s` : `${sec}s`;
+  };
+  async function computeLagnaTransit() {
+    const menu = lagnaMenu();
+    const birth = castBirth();
+    if (!menu || !birth) return;
+    setLagnaMenu({ ...menu, result: "loading" });
+    try {
+      const r = await invoke<LagnaTransit>("lagna_transit", { birth, varga: menu.code });
+      setLagnaMenu((prev) => (prev ? { ...prev, result: r } : null));
+    } catch (e) {
+      setError(String(e));
+      setLagnaMenu(null);
+    }
+  }
   const [infoVarga, setInfoVarga] = createSignal("D1");
   // The exact birth payload used for the current chart — reused for dasha
   // drill-down so sub-periods are computed against the same moment.
@@ -620,7 +655,18 @@ function App() {
                   return (
                     <Show when={v()}>
                       {(vc) => (
-                        <div class={`flex flex-1 min-w-[420px] flex-col items-center p-[0.9rem] ${PANEL}`}>
+                        <div
+                          class={`flex flex-1 min-w-[420px] flex-col items-center p-[0.9rem] ${PANEL}`}
+                          onContextMenu={(e) => {
+                            // Planet/house right-clicks are the chart's own
+                            // (rotate); only the background opens this menu.
+                            const t = e.target as Element;
+                            if (t.closest?.(".planet-text, .house-label, .ascendant-text")) return;
+                            if (mixed()) return; // lagna transit is for standard vargas
+                            e.preventDefault();
+                            setLagnaMenu({ x: e.clientX, y: e.clientY, code: panelVargas()[i()] });
+                          }}
+                        >
                           <div class="mb-3 flex w-full items-center justify-center gap-2">
                             <select
                               class={SELECT}
@@ -1016,6 +1062,53 @@ function App() {
             </div>
           </form>
         </div>
+      </Show>
+
+      {/* Right-click "when will lagna change sign" menu / result popover. */}
+      <Show when={lagnaMenu()}>
+        {(m) => (
+          <>
+            <div class="fixed inset-0 z-[90]" onClick={() => setLagnaMenu(null)} />
+            <div
+              class="fixed z-[95] w-[260px] max-w-[80vw] rounded-lg border border-line-strong bg-panel p-3 text-[0.82rem] shadow-[var(--shadow)]"
+              style={{
+                left: `${Math.min(m().x, window.innerWidth - 280)}px`,
+                top: `${m().y}px`,
+              }}
+            >
+              <Show when={!m().result}>
+                <button
+                  class="w-full rounded-md px-2 py-1 text-left font-semibold text-fg hover:bg-panel-2"
+                  onClick={computeLagnaTransit}
+                >
+                  ⏱ When will the {m().code} lagna change sign?
+                </button>
+              </Show>
+              <Show when={m().result === "loading"}>
+                <div class="px-2 py-1 text-muted">Computing…</div>
+              </Show>
+              <Show when={typeof m().result === "object"}>
+                {(() => {
+                  const r = m().result as LagnaTransit;
+                  return (
+                    <div class="flex flex-col gap-1.5">
+                      <div class="font-semibold text-accent">
+                        {r.currentSign} lagna · {r.varga}
+                      </div>
+                      <div class="text-muted">
+                        Entered <b class="text-fg">{fmtMinutes(r.minutesBefore)}</b> ago
+                        (from {r.prevSign})
+                      </div>
+                      <div class="text-muted">
+                        → {r.nextSign} in <b class="text-fg">{fmtMinutes(r.minutesAfter)}</b>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </Show>
+            </div>
+          </>
+        )}
       </Show>
 
       {/* Custom sub-divisional (mixed) chart modal. */}
