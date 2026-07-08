@@ -891,6 +891,22 @@ mod tests {
     }
 
     #[test]
+    fn mixed_chart_chains_vargas() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let m = mixed_chart(delhi_1990(), "D9".into(), "D10".into()).unwrap();
+        assert_eq!(m.grahas.len(), 9);
+        assert!(m.code.contains("D10") && m.code.contains("D9"), "code {}", m.code);
+        // "D10 of D1" is just the plain D10 (base D1 is the identity).
+        let mixed_d1 = mixed_chart(delhi_1990(), "D1".into(), "D10".into()).unwrap();
+        let plain = cast_chart(delhi_1990()).unwrap();
+        let d10 = plain.vargas.iter().find(|v| v.code == "D10").unwrap();
+        let sm = mixed_d1.grahas.iter().find(|g| g.graha == "Sun").unwrap();
+        let sd = d10.grahas.iter().find(|g| g.graha == "Sun").unwrap();
+        assert_eq!(sm.rashi, sd.rashi);
+        assert!((sm.degree_in_sign - sd.degree_in_sign).abs() < 1e-9);
+    }
+
+    #[test]
     fn unknown_timezone_is_rejected() {
         let mut bad = delhi_1990();
         bad.timezone = "Nowhere/Void".into();
@@ -990,6 +1006,77 @@ fn saved_selection(handle: &AppHandle) -> (String, String, String, BTreeMap<Stri
 struct VargaMethodInfo {
     varga: String,
     methods: Vec<(u8, String)>,
+}
+
+/// A "mixed" / sub-divisional chart: apply `base` varga to the rasi positions,
+/// then `sub` varga to that (e.g. the D10 of the D9). Each varga uses its
+/// selected method. Returned in the same shape as the regular divisional charts.
+#[tauri::command]
+fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChartDto, String> {
+    let base_v = varga_from_code(&base).ok_or_else(|| format!("Unknown chart: {base}"))?;
+    let sub_v = varga_from_code(&sub).ok_or_else(|| format!("Unknown chart: {sub}"))?;
+    let tz: Tz = birth
+        .timezone
+        .parse()
+        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
+    let bd = BirthData {
+        year: birth.year,
+        month: birth.month,
+        day: birth.day,
+        hour: birth.hour,
+        minute: birth.minute,
+        second: birth.second,
+        zone: Zone::Iana(tz),
+        latitude: birth.latitude,
+        longitude: birth.longitude,
+    };
+    check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
+    let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
+    let (bm, sm) = (varga_method(&birth, base_v), varga_method(&birth, sub_v));
+    // Chain: D1 longitude → base varga → sub varga.
+    let map = |lon: f64| {
+        let l1 = varga_position(lon, base_v, bm).longitude();
+        varga_position(l1, sub_v, sm)
+    };
+
+    let mut planets = BTreeMap::new();
+    let mut grahas = Vec::with_capacity(chart.grahas.len());
+    for p in &chart.grahas {
+        let vp = map(p.longitude);
+        let nak = NakshatraPosition::from_longitude(vp.longitude());
+        let name = p.graha.to_string();
+        planets.insert(
+            name.clone(),
+            PlanetDto {
+                position: vp.longitude(),
+                is_retrograde: p.retrograde,
+            },
+        );
+        grahas.push(VargaGrahaRow {
+            graha: name,
+            rashi: vp.rashi.to_string(),
+            degree_in_sign: vp.degree_in_sign,
+            retrograde: p.retrograde,
+            nakshatra: nak.nakshatra.to_string(),
+            pada: nak.pada,
+        });
+    }
+    let vlagna = map(chart.lagna.longitude);
+    let vlagna_nak = NakshatraPosition::from_longitude(vlagna.longitude());
+    Ok(VargaChartDto {
+        code: format!("{sub} of {base}"),
+        name: format!("{} of {}", sub_v.name(), base_v.name()),
+        divisions: sub_v.divisions(),
+        planets,
+        ascendant: vlagna.longitude(),
+        grahas,
+        lagna: VargaLagnaDto {
+            rashi: vlagna.rashi.to_string(),
+            degree_in_sign: vlagna.degree_in_sign,
+            nakshatra: vlagna_nak.nakshatra.to_string(),
+            pada: vlagna_nak.pada,
+        },
+    })
 }
 
 /// The per-varga method table (mirrors the native menu) for the frontend.
@@ -1200,6 +1287,7 @@ pub fn run() {
             list_dashas,
             list_nakshatras,
             list_varga_methods,
+            mixed_chart,
             get_dasha,
             expand_dasha,
             load_settings,
