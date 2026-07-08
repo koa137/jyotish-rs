@@ -328,6 +328,8 @@ function TithiPraveshaView(props: {
                             planetDisplayMode="names"
                             showRetrograde={true}
                             allowKetuOverride={true}
+                            width={400}
+                            height={400}
                           />
                         </div>
                       )}
