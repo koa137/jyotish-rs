@@ -449,6 +449,8 @@ function TithiPraveshaView(props: {
   style: Style;
   dashaList: DashaScheme[];
   nakshatras: string[];
+  vargaMethodCustom: (code: string) => boolean;
+  vargaMethodLabel: (code: string) => string;
   onError: (e: string) => void;
 }) {
   // A birth payload representing the TP instant (same place/settings, TP date).
@@ -457,13 +459,15 @@ function TithiPraveshaView(props: {
   const [tp, setTp] = createSignal<TithiPravesha | null>(null);
   const [loading, setLoading] = createSignal(false);
   const [panelVargas, setPanelVargas] = createSignal<string[]>(["D1", "D9", "D10"]);
+  const [panelChalit, setPanelChalit] = createSignal<boolean[]>([false, false, false]);
   const [infoVarga, setInfoVarga] = createSignal("D1");
 
   const vargaByCode = (code: string) => tp()?.chart.vargas.find((v) => v.code === code);
 
-  // A new natal chart invalidates the annual chart — back to the form. (Tab
-  // switches don't change `birth`, so the computed TP survives those.)
-  createEffect(on(() => props.birth, () => setTp(null), { defer: true }));
+  // When the natal chart changes — a new cast, or a varga-method / ayanamsa
+  // change (all re-cast, changing `birth`) — recompute the annual chart so it
+  // stays in sync. (Tab switches don't change `birth`, so it survives those.)
+  createEffect(on(() => props.birth, () => { if (tp()) calculate(); }, { defer: true }));
 
   async function calculate(e?: Event) {
     e?.preventDefault();
@@ -521,22 +525,45 @@ function TithiPraveshaView(props: {
                     <Show when={v()}>
                       {(vc) => (
                         <div class={`flex flex-1 min-w-[420px] flex-col items-center p-[0.9rem] ${PANEL}`}>
-                          <select
-                            class={`mb-3 ${SELECT}`}
-                            onChange={(e) =>
-                              setPanelVargas(
-                                panelVargas().map((c, j) => (j === i() ? e.currentTarget.value : c)),
-                              )
-                            }
-                          >
-                            <For each={t().chart.vargas}>
-                              {(o) => (
-                                <option value={o.code} selected={o.code === code}>
-                                  {o.code} · {o.name}
-                                </option>
-                              )}
-                            </For>
-                          </select>
+                          <div class="mb-3 flex w-full items-center justify-center gap-2">
+                            <select
+                              class={SELECT}
+                              onChange={(e) =>
+                                setPanelVargas(
+                                  panelVargas().map((c, j) => (j === i() ? e.currentTarget.value : c)),
+                                )
+                              }
+                            >
+                              <For each={t().chart.vargas}>
+                                {(o) => (
+                                  <option value={o.code} selected={o.code === code}>
+                                    {o.code} · {o.name}
+                                  </option>
+                                )}
+                              </For>
+                            </select>
+                            <button
+                              class="rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold"
+                              classList={{
+                                "bg-accent text-white border-transparent": panelChalit()[i()],
+                                "text-muted": !panelChalit()[i()],
+                              }}
+                              title="Toggle Bhava Chalit (house-cusp placement)"
+                              onClick={() =>
+                                setPanelChalit(panelChalit().map((c, j) => (j === i() ? !c : c)))
+                              }
+                            >
+                              {panelChalit()[i()] ? "Chalit" : "Rasi"}
+                            </button>
+                            <Show when={props.vargaMethodCustom(code)}>
+                              <span
+                                class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
+                                title="Varga method (change in View → Varga Methods)"
+                              >
+                                {props.vargaMethodLabel(code)}
+                              </span>
+                            </Show>
+                          </div>
                           <VedicChart
                             planets={vc().planets as unknown as VedicChartProps["planets"]}
                             ascendant={vc().ascendant}
@@ -546,6 +573,7 @@ function TithiPraveshaView(props: {
                             planetDisplayMode="names"
                             showRetrograde={true}
                             allowKetuOverride={true}
+                            bhavaChalit={panelChalit()[i()]}
                             width={400}
                             height={400}
                           />
@@ -1226,6 +1254,8 @@ function App() {
                 style={style()}
                 dashaList={dashaList()}
                 nakshatras={nakshatras()}
+                vargaMethodCustom={vargaMethodCustom}
+                vargaMethodLabel={vargaMethodLabel}
                 onError={setError}
               />
             </div>
