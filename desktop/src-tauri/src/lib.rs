@@ -417,6 +417,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
         chart.settings,
         vim.seed,
         vim.backward,
+        false,
     )
     .map_err(|e| e.to_string())?
         .into_iter()
@@ -487,6 +488,10 @@ struct DashaOpts {
     seed: String,
     /// Reckon antizodiacally.
     backward: bool,
+    /// Consolidate the whole cycle into one year (annual charts, e.g. Tithi
+    /// Pravesha) instead of the natal multi-decade span.
+    #[serde(default)]
+    annual: bool,
 }
 
 fn nakshatra_from_name(name: &str) -> Option<Nakshatra> {
@@ -552,8 +557,16 @@ fn get_dasha(
 ) -> Result<Vec<DashaSpanDto>, String> {
     let scheme = scheme_by_name(&dasha).ok_or_else(|| format!("Unknown dasha: {dasha}"))?;
     let (jd, seed_lon, seed) = seed_context(&birth, &opts)?;
-    let md = dasha_mahadashas(scheme, jd, seed_lon, settings_for(&birth), seed, opts.backward)
-        .map_err(|e| e.to_string())?;
+    let md = dasha_mahadashas(
+        scheme,
+        jd,
+        seed_lon,
+        settings_for(&birth),
+        seed,
+        opts.backward,
+        opts.annual,
+    )
+    .map_err(|e| e.to_string())?;
     Ok(md.into_iter().map(DashaSpanDto::from).collect())
 }
 
@@ -579,6 +592,7 @@ fn expand_dasha(
         settings_for(&birth),
         seed,
         opts.backward,
+        opts.annual,
         span_start,
         span_end,
         lord,
@@ -810,6 +824,7 @@ mod tests {
             varga: "D1".into(),
             seed: s.seed.to_string(),
             backward: s.backward,
+            annual: false,
         }
     }
 

@@ -534,6 +534,10 @@ pub struct TrueDasha<F: Fn(f64) -> f64> {
     sun0: f64,
     birth_jd: f64,
     sun_at: F,
+    /// When set, the whole cycle is consolidated into this many days (an annual
+    /// chart, e.g. Tithi Pravesha / Mudda): one cycle on a linear timeline
+    /// instead of the natal multi-decade span driven by the Sun's real travel.
+    annual_days: Option<f64>,
 }
 
 impl<F: Fn(f64) -> f64> TrueDasha<F> {
@@ -577,12 +581,27 @@ impl<F: Fn(f64) -> f64> TrueDasha<F> {
             sun0,
             birth_jd,
             sun_at,
+            annual_days: None,
         }
+    }
+
+    /// Consolidate the entire cycle into `year_days` (an annual chart such as
+    /// Tithi Pravesha): one cycle on a linear timeline. `birth_jd` is the
+    /// annual-chart moment.
+    pub fn consolidated(mut self, year_days: f64) -> Self {
+        self.annual_days = Some(year_days);
+        self
     }
 
     /// JD at which `cumulative` dasha-years (from the epoch) have passed, from
     /// the Sun's real travel since birth.
     fn boundary(&self, cumulative: f64) -> f64 {
+        // Annual (consolidated) charts run one cycle on a linear timeline: the
+        // whole cycle spans `year_days`, with the moment sitting `elapsed` in.
+        if let Some(year_days) = self.annual_days {
+            return self.birth_jd
+                + (cumulative - self.elapsed) / self.scheme.total_years() * year_days;
+        }
         let revolutions = cumulative - self.elapsed;
         let guess = self.birth_jd + revolutions * SOLAR_YEAR_DAYS;
         let target = (self.sun0 + revolutions * 360.0).rem_euclid(360.0);
@@ -596,10 +615,12 @@ impl<F: Fn(f64) -> f64> TrueDasha<F> {
         let mut out = Vec::new();
         let mut cum = 0.0;
         let mut k = 0;
-        // Repeat the cycle to cover a full ~120-year span. Vimshottari is exactly
-        // one cycle; shorter dashas (e.g. Shattrimsa's 36 years) repeat several
-        // times so the timeline doesn't run out within a lifetime.
-        while cum < CYCLE_YEARS {
+        // Annual (consolidated) charts show exactly one cycle scaled to the
+        // year. Natal charts repeat the cycle to cover a ~120-year span, so
+        // shorter dashas (e.g. Shattrimsa's 36 years) don't run out within a
+        // lifetime (Vimshottari is exactly one cycle either way).
+        let limit = self.annual_days.map_or(CYCLE_YEARS, |_| self.scheme.total_years());
+        while cum < limit - 1e-9 {
             let (lord, years) = self.scheme.periods[(self.start_index + k) % n];
             out.push(DashaSpan {
                 lord,
@@ -832,6 +853,24 @@ mod tests {
         assert_eq!(ad.len(), 8);
         assert_eq!(ad[0].lord, md[0].lord);
         assert!((ad[7].end_jd - md[0].end_jd).abs() < 1e-4);
+    }
+
+    #[test]
+    fn consolidated_dasha_fills_exactly_one_year() {
+        let sidereal_year = 365.2564;
+        let rate = 360.0 / sidereal_year;
+        let birth = 2_451_545.0;
+        let uniform = |jd: f64| (100.0 + (jd - birth) * rate).rem_euclid(360.0);
+        let td = TrueDasha::new(&VIMSHOTTARI, at(Rashi::Makara, 17.0), birth, uniform)
+            .consolidated(SOLAR_YEAR_DAYS);
+        let md = td.mahadashas();
+        // Exactly one cycle (9 lords), spanning one year total.
+        assert_eq!(md.len(), 9);
+        let span = md.last().unwrap().end_jd - md[0].start_jd;
+        assert!((span - SOLAR_YEAR_DAYS).abs() < 1e-6, "span {span}");
+        // Each lord's share of the year is proportional to its Vimshottari years.
+        let sun = md.iter().find(|m| m.lord == Graha::Sun).unwrap();
+        assert!(((sun.end_jd - sun.start_jd) - 6.0 / 120.0 * SOLAR_YEAR_DAYS).abs() < 1e-6);
     }
 
     #[test]

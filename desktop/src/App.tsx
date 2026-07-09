@@ -153,6 +153,7 @@ type DashaOpts = {
   varga: string;
   seed: string;
   backward: boolean;
+  annual: boolean;
 };
 
 function DashaNode(props: {
@@ -237,6 +238,8 @@ function DashaPanel(props: {
   vargas: VargaChart[];
   dashaList: DashaScheme[];
   nakshatras: string[];
+  /** Consolidate the whole cycle into one year (annual charts like TP). */
+  annual?: boolean;
 }) {
   const forType = (name: string) => props.dashaList.find((d) => d.name === name);
   const initial = forType("Vimshottari");
@@ -251,6 +254,7 @@ function DashaPanel(props: {
     varga: varga(),
     seed: seed(),
     backward: backward(),
+    annual: props.annual ?? false,
   });
   const condition = () => forType(dashaType())?.condition ?? "";
 
@@ -564,6 +568,7 @@ function TithiPraveshaView(props: {
                 vargas={t().chart.vargas}
                 dashaList={props.dashaList}
                 nakshatras={props.nakshatras}
+                annual={true}
               />
             </div>
           </>
