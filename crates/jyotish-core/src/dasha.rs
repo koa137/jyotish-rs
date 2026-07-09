@@ -153,14 +153,19 @@ impl DashaScheme {
             return (best, best_d / arcs[best].1);
         }
         let np = NakshatraPosition::from_longitude(moon_longitude);
-        let nak = np.nakshatra.index();
-        let seed = seed.index();
-        let offset = if backward {
-            (seed + 27 - nak) % 27
+        let nak = np.nakshatra.index() as i32;
+        let seed = seed.index() as i32;
+        let len = self.len() as i32;
+        // Count nakshatras from the seed and cycle by the number of periods. Use
+        // the raw signed distance mod `len` (not mod 27 first): 27 is not a
+        // multiple of 7 or 8, so folding through 27 would mis-map a Moon that
+        // sits before the seed.
+        let index = if backward {
+            (seed - nak).rem_euclid(len)
         } else {
-            (nak + 27 - seed) % 27
+            (nak - seed).rem_euclid(len)
         };
-        (offset % self.len(), np.fraction)
+        (index as usize, np.fraction)
     }
 }
 
@@ -386,6 +391,27 @@ pub const SHASHTIHAYANI: DashaScheme = DashaScheme {
     ]),
 };
 
+/// Yogini (36) — the eight yoginis, each a graha, running 1..8 years. A widely
+/// used nakshatra dasha; the starting yogini is `(nakshatra + 3) mod 8`, so
+/// Mangala (Moon) begins at Ardra.
+pub const YOGINI: DashaScheme = DashaScheme {
+    name: "Yogini",
+    condition: "A widely-used 36-year dasha of the eight yoginis.",
+    periods: &[
+        (Graha::Moon, 1.0),    // Mangala
+        (Graha::Sun, 2.0),     // Pingala
+        (Graha::Jupiter, 3.0), // Dhanya
+        (Graha::Mars, 4.0),    // Bhramari
+        (Graha::Mercury, 5.0), // Bhadrika
+        (Graha::Saturn, 6.0),  // Ulka
+        (Graha::Venus, 7.0),   // Siddha
+        (Graha::Rahu, 8.0),    // Sankata
+    ],
+    seed: Nakshatra::Ardra,
+    backward: false,
+    arcs: None,
+};
+
 /// All nakshatra-dasha schemes, Vimshottari first.
 pub const SCHEMES: &[&DashaScheme] = &[
     &VIMSHOTTARI,
@@ -398,6 +424,7 @@ pub const SCHEMES: &[&DashaScheme] = &[
     &PANCHOTTARI,
     &ASHTOTTARI,
     &SHASHTIHAYANI,
+    &YOGINI,
 ];
 
 /// Look up a scheme by its `name`.
@@ -872,6 +899,18 @@ mod tests {
         // Each lord's share of the year is proportional to its Vimshottari years.
         let sun = md.iter().find(|m| m.lord == Graha::Sun).unwrap();
         assert!(((sun.end_jd - sun.start_jd) - 6.0 / 120.0 * SOLAR_YEAR_DAYS).abs() < 1e-6);
+    }
+
+    #[test]
+    fn yogini_starting_yogini_matches_formula() {
+        // Starting yogini = (nakshatra index + 3) mod 8, 1..8-year periods.
+        let uniform = |_jd: f64| 100.0;
+        // Ardra (idx 5) → Mangala (Moon); a Moon at 70° sits in Ardra.
+        assert_eq!(TrueDasha::new(&YOGINI, 70.0, 0.0, uniform).mahadashas()[0].lord, Graha::Moon);
+        // Ashwini (idx 0) → Bhramari (Mars); a Moon at 5° sits in Ashwini. This
+        // is the wrap case the rem_euclid fix corrects (nak before the seed).
+        assert_eq!(TrueDasha::new(&YOGINI, 5.0, 0.0, uniform).mahadashas()[0].lord, Graha::Mars);
+        assert_eq!(YOGINI.total_years(), 36.0);
     }
 
     #[test]
