@@ -417,7 +417,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
         chart.settings,
         vim.seed,
         vim.backward,
-        false,
+        None,
     )
     .map_err(|e| e.to_string())?
         .into_iter()
@@ -488,10 +488,10 @@ struct DashaOpts {
     seed: String,
     /// Reckon antizodiacally.
     backward: bool,
-    /// Consolidate the whole cycle into one year (annual charts, e.g. Tithi
-    /// Pravesha) instead of the natal multi-decade span.
+    /// When set, consolidate the whole cycle into this many days (annual charts,
+    /// e.g. Tithi Pravesha — this chart to the next) instead of the natal span.
     #[serde(default)]
-    annual: bool,
+    annual_days: Option<f64>,
 }
 
 fn nakshatra_from_name(name: &str) -> Option<Nakshatra> {
@@ -564,7 +564,7 @@ fn get_dasha(
         settings_for(&birth),
         seed,
         opts.backward,
-        opts.annual,
+        opts.annual_days,
     )
     .map_err(|e| e.to_string())?;
     Ok(md.into_iter().map(DashaSpanDto::from).collect())
@@ -592,7 +592,7 @@ fn expand_dasha(
         settings_for(&birth),
         seed,
         opts.backward,
-        opts.annual,
+        opts.annual_days,
         span_start,
         span_end,
         lord,
@@ -824,7 +824,7 @@ mod tests {
             varga: "D1".into(),
             seed: s.seed.to_string(),
             backward: s.backward,
-            annual: false,
+            annual_days: None,
         }
     }
 
@@ -1198,6 +1198,8 @@ struct TithiPraveshaResponse {
     moment: String,
     /// The same instant as date/time parts (in the birth time zone).
     parts: MomentParts,
+    /// Days until the next Tithi Pravesha — the span the annual dashas fill.
+    year_length_days: f64,
     /// The natal tithi, e.g. "Shukla Panchami".
     natal_tithi: String,
     chart: ChartResponse,
@@ -1278,11 +1280,18 @@ fn tithi_pravesha(birth: BirthInput, year: i32) -> Result<TithiPraveshaResponse,
 
     let sun0 = sun_at(birth_jd)?;
     let phi0 = elong_at(birth_jd)?;
-    // Solar return near the year's birthday, then the tithi return nearest it.
-    let approx = birth_jd + (year - birth.year) as f64 * 365.2564;
-    let solar_return = refine_return(approx, sun0, 0.985_647, &sun_at)?;
-    let tp_jd = refine_return(solar_return, phi0, 12.190_749, &elong_at)?;
+    // The TP for a given year: the tithi return (elongation = φ₀) nearest that
+    // year's solar return (Sun = natal longitude).
+    let tp_of = |yr: i32| -> Result<f64, String> {
+        let approx = birth_jd + (yr - birth.year) as f64 * 365.2564;
+        let solar_return = refine_return(approx, sun0, 0.985_647, &sun_at)?;
+        refine_return(solar_return, phi0, 12.190_749, &elong_at)
+    };
+    let tp_jd = tp_of(year)?;
     check_jd_range(tp_jd)?;
+    // The annual chart runs until the next Tithi Pravesha; that interval (12 or
+    // 13 lunar months, ~354 or ~384 days) is the span the dashas consolidate into.
+    let year_length_days = tp_of(year + 1)? - tp_jd;
 
     // Cast the full chart for the TP instant at the birth place.
     let grahas = compute_grahas(tp_jd, settings).map_err(|e| e.to_string())?;
@@ -1312,6 +1321,7 @@ fn tithi_pravesha(birth: BirthInput, year: i32) -> Result<TithiPraveshaResponse,
             minute: local.minute(),
             second: local.second(),
         },
+        year_length_days,
         natal_tithi: tithi_name(phi0),
         chart: response,
     })

@@ -331,7 +331,7 @@ fn true_dasha(
     settings: Settings,
     seed: Nakshatra,
     backward: bool,
-    annual: bool,
+    annual_days: Option<f64>,
 ) -> Result<TrueDasha<impl Fn(f64) -> f64>> {
     let _ = graha_position(jd_ut, Graha::Sun, settings)?;
     let sun_at = move |jd: f64| {
@@ -340,12 +340,11 @@ fn true_dasha(
             .longitude
     };
     let td = TrueDasha::new_with(scheme, moon_longitude, jd_ut, sun_at, seed, backward);
-    // Annual charts (Tithi Pravesha) consolidate the whole cycle into one solar
-    // year on a linear timeline.
-    Ok(if annual {
-        td.consolidated(jyotish_core::dasha::SOLAR_YEAR_DAYS)
-    } else {
-        td
+    // Annual charts (Tithi Pravesha) consolidate the whole cycle into the given
+    // number of days (this annual chart to the next) on a linear timeline.
+    Ok(match annual_days {
+        Some(days) => td.consolidated(days),
+        None => td,
     })
 }
 
@@ -359,9 +358,9 @@ pub fn dasha_mahadashas(
     settings: Settings,
     seed: Nakshatra,
     backward: bool,
-    annual: bool,
+    annual_days: Option<f64>,
 ) -> Result<Vec<DashaSpan>> {
-    Ok(true_dasha(scheme, jd_ut, moon_longitude, settings, seed, backward, annual)?.mahadashas())
+    Ok(true_dasha(scheme, jd_ut, moon_longitude, settings, seed, backward, annual_days)?.mahadashas())
 }
 
 /// The sub-periods of the dasha period `[span_start, span_end]` ruled by `lord`
@@ -373,12 +372,12 @@ pub fn dasha_subdivide(
     settings: Settings,
     seed: Nakshatra,
     backward: bool,
-    annual: bool,
+    annual_days: Option<f64>,
     span_start: f64,
     span_end: f64,
     lord: Graha,
 ) -> Result<Vec<DashaSpan>> {
-    Ok(true_dasha(scheme, jd_ut, moon_longitude, settings, seed, backward, annual)?
+    Ok(true_dasha(scheme, jd_ut, moon_longitude, settings, seed, backward, annual_days)?
         .subdivide(span_start, span_end, lord))
 }
 
@@ -425,7 +424,7 @@ mod tests {
         let s = Settings::default();
         let moon = graha_position(jd, Graha::Moon, s).unwrap().longitude;
         let vim = &jyotish_core::dasha::VIMSHOTTARI;
-        let md = dasha_mahadashas(vim, jd, moon, s, vim.seed, vim.backward, false).unwrap();
+        let md = dasha_mahadashas(vim, jd, moon, s, vim.seed, vim.backward, None).unwrap();
         let rahu = md.iter().find(|m| m.lord == Graha::Rahu).unwrap();
         // Drill into Rahu's antardashas and find the Sun sub-period.
         let ad = dasha_subdivide(
@@ -435,7 +434,7 @@ mod tests {
             s,
             vim.seed,
             vim.backward,
-            false,
+            None,
             rahu.span_start,
             rahu.span_end,
             rahu.lord,
@@ -457,7 +456,7 @@ mod tests {
         let s = Settings::default();
         let moon = graha_position(jd, Graha::Moon, s).unwrap().longitude;
         let sch = scheme_by_name("Shattrimsa Sama").unwrap();
-        let md = dasha_mahadashas(sch, jd, moon, s, sch.seed, sch.backward, false).unwrap();
+        let md = dasha_mahadashas(sch, jd, moon, s, sch.seed, sch.backward, None).unwrap();
         let venus = md.iter().find(|m| m.lord == Graha::Venus).unwrap();
         let (y, m, d) = jd_ymd(venus.start_jd);
         // Periods are 1..8 (Moon..Rahu): Venus is the 7th mahadasha, ~21y in,

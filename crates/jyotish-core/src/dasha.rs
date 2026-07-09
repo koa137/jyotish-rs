@@ -596,11 +596,11 @@ impl<F: Fn(f64) -> f64> TrueDasha<F> {
     /// JD at which `cumulative` dasha-years (from the epoch) have passed, from
     /// the Sun's real travel since birth.
     fn boundary(&self, cumulative: f64) -> f64 {
-        // Annual (consolidated) charts run one cycle on a linear timeline: the
-        // whole cycle spans `year_days`, with the moment sitting `elapsed` in.
+        // Annual (consolidated) charts run one cycle on a linear timeline that
+        // spans `year_days` (this annual chart to the next), starting from the
+        // Moon's-nakshatra lord at the chart moment — no natal-style balance.
         if let Some(year_days) = self.annual_days {
-            return self.birth_jd
-                + (cumulative - self.elapsed) / self.scheme.total_years() * year_days;
+            return self.birth_jd + cumulative / self.scheme.total_years() * year_days;
         }
         let revolutions = cumulative - self.elapsed;
         let guess = self.birth_jd + revolutions * SOLAR_YEAR_DAYS;
