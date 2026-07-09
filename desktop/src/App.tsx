@@ -572,12 +572,6 @@ function TithiPraveshaView(props: {
                             )}
                           </For>
                         </select>
-                        <span class="text-[0.9rem] text-muted">
-                          <span class="mr-2 inline-block rounded-[5px] bg-accent-soft px-2 py-[0.1rem] text-[0.66rem] font-bold uppercase tracking-[0.05em] text-accent">
-                            Lagna
-                          </span>
-                          {v().lagna.rashi} {dms(v().lagna.degreeInSign)}
-                        </span>
                       </div>
                       <table class="w-full border-collapse text-[0.9rem]">
                         <thead>
@@ -591,6 +585,14 @@ function TithiPraveshaView(props: {
                           </tr>
                         </thead>
                         <tbody>
+                          <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
+                            <td class="font-semibold text-accent">Lagna</td>
+                            <td>{v().lagna.rashi}</td>
+                            <td class="text-left tabular-nums">{dms(v().lagna.degreeInSign)}</td>
+                            <td>{v().lagna.nakshatra}</td>
+                            <td class="text-left tabular-nums">{v().lagna.pada}</td>
+                            <td></td>
+                          </tr>
                           <For each={v().grahas}>
                             {(g) => (
                               <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
@@ -1164,12 +1166,6 @@ function App() {
                             )}
                           </For>
                         </select>
-                        <span class="text-[0.9rem] text-muted">
-                          <span class="mr-2 inline-block rounded-[5px] bg-accent-soft px-2 py-[0.1rem] text-[0.66rem] font-bold uppercase tracking-[0.05em] text-accent">
-                            Lagna
-                          </span>
-                          {v().lagna.rashi} {dms(v().lagna.degreeInSign)}
-                        </span>
                       </div>
                       <table class="w-full border-collapse text-[0.9rem]">
                         <thead>
@@ -1183,6 +1179,14 @@ function App() {
                           </tr>
                         </thead>
                         <tbody>
+                          <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
+                            <td class="font-semibold text-accent">Lagna</td>
+                            <td>{v().lagna.rashi}</td>
+                            <td class="text-left tabular-nums">{dms(v().lagna.degreeInSign)}</td>
+                            <td>{v().lagna.nakshatra}</td>
+                            <td class="text-left tabular-nums">{v().lagna.pada}</td>
+                            <td></td>
+                          </tr>
                           <For each={v().grahas}>
                             {(g) => (
                               <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
