@@ -461,6 +461,10 @@ function TithiPraveshaView(props: {
 
   const vargaByCode = (code: string) => tp()?.chart.vargas.find((v) => v.code === code);
 
+  // A new natal chart invalidates the annual chart — back to the form. (Tab
+  // switches don't change `birth`, so the computed TP survives those.)
+  createEffect(on(() => props.birth, () => setTp(null), { defer: true }));
+
   async function calculate(e?: Event) {
     e?.preventDefault();
     if (!props.birth) return;
@@ -1012,7 +1016,9 @@ function App() {
               </For>
             </div>
 
-            <Show when={tab() === "chart"}>
+            {/* Both tabs stay mounted (hidden, not unmounted) so their state
+                — computed TP charts, panel selections — persists across switches. */}
+            <div classList={{ hidden: tab() !== "chart" }}>
             <div class="flex flex-wrap gap-5">
               <For each={panelVargas()}>
                 {(code, i) => {
@@ -1208,9 +1214,9 @@ function App() {
                 )}
               </Show>
             </div>
-            </Show>
+            </div>
 
-            <Show when={tab() === "tithi"}>
+            <div classList={{ hidden: tab() !== "tithi" }}>
               <TithiPraveshaView
                 birth={castBirth()}
                 style={style()}
@@ -1218,7 +1224,7 @@ function App() {
                 nakshatras={nakshatras()}
                 onError={setError}
               />
-            </Show>
+            </div>
           </div>
         )}
       </Show>
