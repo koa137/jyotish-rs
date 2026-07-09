@@ -431,6 +431,9 @@ function DashaPanel(props: {
   );
 }
 
+/** A custom sub-divisional (mixed) chart: the `sub` varga of the `base` varga. */
+type MixedSpec = { base: string; sub: string; chart: VargaChart };
+
 /** The Tithi Pravesha annual chart returned by the backend. */
 type TithiPravesha = {
   year: number;
@@ -460,9 +463,35 @@ function TithiPraveshaView(props: {
   const [loading, setLoading] = createSignal(false);
   const [panelVargas, setPanelVargas] = createSignal<string[]>(["D1", "D9", "D10"]);
   const [panelChalit, setPanelChalit] = createSignal<boolean[]>([false, false, false]);
+  const [panelMixed, setPanelMixed] = createSignal<(MixedSpec | null)[]>([null, null, null]);
+  const [mixedPanel, setMixedPanel] = createSignal<number | null>(null);
+  const [mixedBase, setMixedBase] = createSignal("D9");
+  const [mixedSub, setMixedSub] = createSignal("D10");
   const [infoVarga, setInfoVarga] = createSignal("D1");
 
   const vargaByCode = (code: string) => tp()?.chart.vargas.find((v) => v.code === code);
+
+  // Sub-divisional (mixed) chart for a TP panel — computed from the TP instant.
+  async function generateMixed() {
+    const panel = mixedPanel();
+    const t = tp();
+    if (panel === null || !t) return;
+    try {
+      const chart = await invoke<VargaChart>("mixed_chart", {
+        birth: tpBirth(t),
+        base: mixedBase(),
+        sub: mixedSub(),
+      });
+      setPanelMixed(
+        panelMixed().map((m, i) =>
+          i === panel ? { base: mixedBase(), sub: mixedSub(), chart } : m,
+        ),
+      );
+      setMixedPanel(null);
+    } catch (err) {
+      props.onError(String(err));
+    }
+  }
 
   // When the natal chart changes — a new cast, or a varga-method / ayanamsa
   // change (all re-cast, changing `birth`) — recompute the annual chart so it
@@ -475,6 +504,7 @@ function TithiPraveshaView(props: {
     setLoading(true);
     try {
       setTp(await invoke<TithiPravesha>("tithi_pravesha", { birth: props.birth, year: year() }));
+      setPanelMixed([null, null, null]); // fresh annual chart → drop sub-divisions
     } catch (err) {
       props.onError(String(err));
     } finally {
@@ -520,7 +550,9 @@ function TithiPraveshaView(props: {
             <div class="flex flex-wrap gap-5">
               <For each={panelVargas()}>
                 {(code, i) => {
-                  const v = () => vargaByCode(code);
+                  const mixed = () => panelMixed()[i()];
+                  const v = () => mixed()?.chart ?? vargaByCode(code);
+                  const selectValue = () => (mixed() ? "__mixed__" : code);
                   return (
                     <Show when={v()}>
                       {(vc) => (
@@ -528,19 +560,32 @@ function TithiPraveshaView(props: {
                           <div class="mb-3 flex w-full items-center justify-center gap-2">
                             <select
                               class={SELECT}
-                              onChange={(e) =>
-                                setPanelVargas(
-                                  panelVargas().map((c, j) => (j === i() ? e.currentTarget.value : c)),
-                                )
-                              }
+                              value={selectValue()}
+                              onChange={(e) => {
+                                const val = e.currentTarget.value;
+                                if (val === "__custom__") {
+                                  setMixedPanel(i());
+                                } else if (val !== "__mixed__") {
+                                  setPanelMixed(panelMixed().map((m, j) => (j === i() ? null : m)));
+                                  setPanelVargas(panelVargas().map((c, j) => (j === i() ? val : c)));
+                                }
+                              }}
                             >
                               <For each={t().chart.vargas}>
                                 {(o) => (
-                                  <option value={o.code} selected={o.code === code}>
+                                  <option value={o.code} selected={o.code === selectValue()}>
                                     {o.code} · {o.name}
                                   </option>
                                 )}
                               </For>
+                              <Show when={mixed()}>
+                                {(m) => (
+                                  <option value="__mixed__" selected>
+                                    {m().chart.code}
+                                  </option>
+                                )}
+                              </Show>
+                              <option value="__custom__">＋ Sub-division…</option>
                             </select>
                             <button
                               class="rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold"
@@ -555,7 +600,7 @@ function TithiPraveshaView(props: {
                             >
                               {panelChalit()[i()] ? "Chalit" : "Rasi"}
                             </button>
-                            <Show when={props.vargaMethodCustom(code)}>
+                            <Show when={!mixed() && props.vargaMethodCustom(code)}>
                               <span
                                 class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
                                 title="Varga method (change in View → Varga Methods)"
@@ -651,6 +696,53 @@ function TithiPraveshaView(props: {
           </>
         )}
       </Show>
+
+      {/* Custom sub-divisional (mixed) chart modal — computed from the TP moment. */}
+      <Show when={mixedPanel() !== null}>
+        <div class="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 pt-[12vh]">
+          <div class="flex w-[420px] max-w-[90vw] flex-col gap-[0.9rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]">
+            <h2 class="mb-1 text-[1.15rem] font-semibold">Custom sub-divisional chart</h2>
+            <p class="text-[0.82rem] text-muted">
+              Generate one divisional chart from another — e.g. the D10 of the D9.
+            </p>
+            <label class="block">
+              <span class={FIELD_LABEL}>Base chart</span>
+              <select class={`w-full ${SELECT}`} onChange={(e) => setMixedBase(e.currentTarget.value)}>
+                <For each={tp()?.chart.vargas ?? []}>
+                  {(o) => (
+                    <option value={o.code} selected={o.code === mixedBase()}>
+                      {o.code} · {o.name}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </label>
+            <label class="block">
+              <span class={FIELD_LABEL}>Sub-division to generate</span>
+              <select class={`w-full ${SELECT}`} onChange={(e) => setMixedSub(e.currentTarget.value)}>
+                <For each={tp()?.chart.vargas ?? []}>
+                  {(o) => (
+                    <option value={o.code} selected={o.code === mixedSub()}>
+                      {o.code} · {o.name}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </label>
+            <p class="text-[0.8rem] font-semibold text-accent">
+              {mixedSub()} of {mixedBase()}
+            </p>
+            <div class="mt-[0.4rem] flex justify-end gap-[0.65rem]">
+              <button type="button" class={BTN_SECONDARY} onClick={() => setMixedPanel(null)}>
+                Cancel
+              </button>
+              <button type="button" class={BTN_PRIMARY} onClick={generateMixed}>
+                Generate
+              </button>
+            </div>
+          </div>
+        </div>
+      </Show>
     </div>
   );
 }
@@ -692,7 +784,6 @@ function App() {
   // (lagna at the 1st-bhava middle) instead of whole sign.
   const [panelChalit, setPanelChalit] = createSignal<boolean[]>([false, false, false]);
   // Per-panel custom sub-divisional (mixed) chart, e.g. the D10 of the D9.
-  type MixedSpec = { base: string; sub: string; chart: VargaChart };
   const [panelMixed, setPanelMixed] = createSignal<(MixedSpec | null)[]>([null, null, null]);
   // Sub-division modal: which panel it's for, and the chosen base + sub vargas.
   const [mixedPanel, setMixedPanel] = createSignal<number | null>(null);
