@@ -1139,7 +1139,7 @@ function App() {
 
             {/* Both tabs stay mounted (hidden, not unmounted) so their state
                 — computed TP charts, panel selections — persists across switches. */}
-            <div classList={{ hidden: tab() !== "chart" }}>
+            <div class="flex flex-col gap-5" classList={{ hidden: tab() !== "chart" }}>
             <div class="flex flex-wrap gap-5">
               <For each={panelVargas()}>
                 {(code, i) => {
