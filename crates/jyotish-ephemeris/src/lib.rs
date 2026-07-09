@@ -194,6 +194,12 @@ pub fn set_ephemeris_path(path: &str) {
     EPHE_AVAILABLE.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Whether the full Swiss Ephemeris data files have been loaded (else positions
+/// come from the built-in Moshier fallback, ~arcsecond precision).
+pub fn ephemeris_available() -> bool {
+    EPHE_AVAILABLE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 fn flags_for(source: Source) -> sweph::Flags {
     let base = sweph::Flags::SIDEREAL;
     let use_swiss = matches!(source, Source::SwissWithFallback)

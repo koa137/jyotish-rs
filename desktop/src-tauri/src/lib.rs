@@ -281,6 +281,8 @@ struct ChartResponse {
     ayanamsa: f64,
     /// Display name of the ayanamsa in effect, e.g. "Lahiri (Chitrapaksha)".
     ayanamsa_name: String,
+    /// Active ephemeris: "Swiss Ephemeris" or "Moshier (built-in)".
+    ephemeris: String,
     grahas: Vec<GrahaRow>,
     lagna: LagnaDto,
     vargas: Vec<VargaChartDto>,
@@ -429,6 +431,11 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
         ascendant: chart.lagna.longitude,
         ayanamsa,
         ayanamsa_name,
+        ephemeris: if jyotish_ephemeris::ephemeris_available() {
+            "Swiss Ephemeris".into()
+        } else {
+            "Moshier (built-in)".into()
+        },
         grahas,
         lagna,
         vargas,
@@ -1546,12 +1553,19 @@ pub fn run() {
         .setup(|app| {
             // Point the Swiss Ephemeris at the bundled .se1 data files so charts
             // use the full ephemeris instead of the Moshier fallback.
-            if let Ok(dir) = app.path().resolve("ephe", tauri::path::BaseDirectory::Resource) {
-                if dir.join("semo_18.se1").exists() {
+            let ephe = app.path().resolve("ephe", tauri::path::BaseDirectory::Resource);
+            match ephe {
+                Ok(dir) if dir.join("semo_18.se1").exists() => {
                     if let Some(path) = dir.to_str() {
                         jyotish_ephemeris::set_ephemeris_path(path);
+                        eprintln!("[ephemeris] full Swiss Ephemeris loaded from {path}");
                     }
                 }
+                Ok(dir) => eprintln!(
+                    "[ephemeris] .se1 files not found at {} — using Moshier fallback",
+                    dir.display()
+                ),
+                Err(e) => eprintln!("[ephemeris] resource dir unresolved ({e}) — using Moshier fallback"),
             }
 
             // Path resolver is ready here, so apply the persisted selection to

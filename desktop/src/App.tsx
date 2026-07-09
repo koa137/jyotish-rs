@@ -60,6 +60,7 @@ type BirthPayload = {
 type ChartResponse = {
   ayanamsa: number;
   ayanamsaName: string;
+  ephemeris: string;
   vargas: VargaChart[];
   dashas: DashaSpan[];
   jdUt: number;
@@ -1101,7 +1102,7 @@ function App() {
                   <span class="shrink-0 text-[0.72rem] font-semibold text-accent">✎ Edit</span>
                 </button>
                 <p class="mb-[0.9rem] text-[0.76rem] text-faint tabular-nums">
-                  Sidereal · {c().ayanamsaName} {c().ayanamsa.toFixed(4)}°
+                  Sidereal · {c().ayanamsaName} {c().ayanamsa.toFixed(4)}° · {c().ephemeris}
                 </p>
                 <Show when={vargaByCode(infoVarga())}>
                   {(v) => (
