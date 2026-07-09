@@ -256,7 +256,9 @@ fn trio_sign(z: usize, div: usize, dcf: usize, method: u8, std: usize) -> (usize
 /// 2/3 = the two reverse variants (degree reckoned from the sign's end). Method
 /// 4 = Parivritti (Ojha). Returns `(sign, reversed)`.
 fn parasara_d7_d10(z: usize, div: usize, dcf: usize, method: u8) -> (usize, bool) {
-    if method == 4 {
+    // Parivritti (Ojha) is the last method for each: D7 method 4, D10 method 5.
+    let parivritti_method = if dcf == 10 { 5 } else { 4 };
+    if method == parivritti_method {
         return parivritti_sign(z, div, dcf, Parivritti::Cyclic);
     }
     if z % 2 == 0 {
@@ -268,7 +270,8 @@ fn parasara_d7_d10(z: usize, div: usize, dcf: usize, method: u8) -> (usize, bool
         (7, 3) => (z - div, true),     // even reverse, ending at the 7th
         (7, _) => (z + div + 6, false), // method 1: even from 7th, forward
         (10, 2) => (z - div - 4, true), // even from 9th, reverse
-        (10, 3) => (z - div - 8, true), // even reverse, from the reverse 9th
+        (10, 3) => (z - div - 7, true), // even, go reverse & end in the 9th
+        (10, 4) => (z - div - 8, true), // even, from the reverse 9th & go reverse
         (_, _) => (z + div + 8, false), // method 1: even from 9th, forward
     };
     (sign.rem_euclid(12) as usize, reversed)
@@ -529,6 +532,24 @@ mod tests {
         assert_eq!(
             varga_position(a, Varga::D10, 1).degree_in_sign,
             varga_position(a, Varga::D10, 2).degree_in_sign
+        );
+    }
+
+    #[test]
+    fn dasamsa_go_reverse_end_in_ninth() {
+        // JHora's D10 variant "even: go reverse & end in the 9th" (method 3).
+        // Taurus 4° (even) → traditional Aquarius 10°; method 3 Virgo 20° (sign
+        // z-div-7, degree inverted). Odd signs are unchanged by the reshuffle.
+        let lon = at(Rashi::Vrishabha, 4.0);
+        assert_eq!(sign_m(lon, Varga::D10, 1), Rashi::Kumbha);
+        assert_eq!(sign_m(lon, Varga::D10, 3), Rashi::Kanya);
+        assert!((varga_position(lon, Varga::D10, 3).degree_in_sign - 20.0).abs() < 1e-6);
+        let odd = at(Rashi::Mesha, 4.0);
+        assert_eq!(sign_m(odd, Varga::D10, 3), sign_m(odd, Varga::D10, 1));
+        // Method 5 is now Parivritti (Ojha).
+        assert_eq!(
+            sign_m(lon, Varga::D10, 5),
+            varga_position(lon, Varga::D10, 5).rashi
         );
     }
 

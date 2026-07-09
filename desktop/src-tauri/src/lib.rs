@@ -83,8 +83,9 @@ const VARGA_METHODS: &[(&str, &[(u8, &str)])] = &[
         &[
             (1, "Traditional (even 9th, forward)"),
             (2, "Even from 9th, reverse"),
-            (3, "Even reverse, from reverse 9th"),
-            (4, "Parivritti (Ojha)"),
+            (3, "Even reverse, go reverse & end in 9th"),
+            (4, "Even reverse, from reverse 9th"),
+            (5, "Parivritti (Ojha)"),
         ],
     ),
     (
