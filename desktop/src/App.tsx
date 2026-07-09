@@ -136,6 +136,47 @@ const FIELD_LABEL =
   "block text-[0.72rem] font-semibold uppercase tracking-[0.04em] text-faint mb-[0.3rem]";
 const PANEL = "bg-panel border border-line rounded-panel shadow-[var(--shadow)]";
 
+/** Decimal degrees → {deg, min, sec, hemisphere} for a latitude/longitude axis. */
+function dmsParts(dec: number, axis: "lat" | "lon") {
+  const hemi = dec < 0 ? (axis === "lat" ? "S" : "W") : axis === "lat" ? "N" : "E";
+  const total = Math.round(Math.abs(dec || 0) * 3600);
+  return {
+    deg: Math.floor(total / 3600),
+    min: Math.floor((total % 3600) / 60),
+    sec: total % 60,
+    hemi,
+  };
+}
+function fromDms(deg: number, min: number, sec: number, hemi: string): number {
+  const v = Math.abs(deg) + min / 60 + sec / 3600;
+  return hemi === "S" || hemi === "W" ? -v : v;
+}
+
+/** DMS coordinate entry (deg ° min ′ sec ″ hemisphere), matching JHora's atlas
+ * format, bound to a decimal-degrees signal so places can be replicated exactly. */
+function DmsInput(props: { value: number; axis: "lat" | "lon"; onChange: (v: number) => void }) {
+  const p = () => dmsParts(props.value, props.axis);
+  const set = (patch: Partial<ReturnType<typeof dmsParts>>) => {
+    const c = { ...p(), ...patch };
+    props.onChange(fromDms(c.deg, c.min, c.sec, c.hemi));
+  };
+  const box = `w-12 text-center text-[0.9rem] px-1 py-2 ${CONTROL}`;
+  return (
+    <div class="flex items-center gap-1">
+      <input class={box} type="number" value={p().deg} onInput={(e) => set({ deg: parseInt(e.currentTarget.value) || 0 })} />
+      <span class="text-faint">°</span>
+      <input class={box} type="number" value={p().min} onInput={(e) => set({ min: parseInt(e.currentTarget.value) || 0 })} />
+      <span class="text-faint">′</span>
+      <input class={box} type="number" value={p().sec} onInput={(e) => set({ sec: parseInt(e.currentTarget.value) || 0 })} />
+      <span class="text-faint">″</span>
+      <select class={`${box} w-14`} value={p().hemi} onChange={(e) => set({ hemi: e.currentTarget.value })}>
+        <option>{props.axis === "lat" ? "N" : "E"}</option>
+        <option>{props.axis === "lat" ? "S" : "W"}</option>
+      </select>
+    </div>
+  );
+}
+
 /** A recursive dasha row that lazily fetches its sub-periods on expand. */
 /** When the (divisional) lagna changes sign around the birth moment. */
 type LagnaTransit = {
@@ -1256,26 +1297,14 @@ function App() {
               <input class={INPUT} type="text" value={timezone()} onInput={(e) => setTimezone(e.currentTarget.value)} />
             </label>
 
-            <div class="flex gap-[0.7rem]">
-              <label class="min-w-0 flex-1">
+            <div class="flex flex-col gap-[0.6rem]">
+              <label class="block">
                 <span class={FIELD_LABEL}>Latitude</span>
-                <input
-                  class={INPUT}
-                  type="number"
-                  step="any"
-                  value={latitude()}
-                  onInput={(e) => setLatitude(parseFloat(e.currentTarget.value))}
-                />
+                <DmsInput value={latitude()} axis="lat" onChange={setLatitude} />
               </label>
-              <label class="min-w-0 flex-1">
+              <label class="block">
                 <span class={FIELD_LABEL}>Longitude</span>
-                <input
-                  class={INPUT}
-                  type="number"
-                  step="any"
-                  value={longitude()}
-                  onInput={(e) => setLongitude(parseFloat(e.currentTarget.value))}
-                />
+                <DmsInput value={longitude()} axis="lon" onChange={setLongitude} />
               </label>
             </div>
 
