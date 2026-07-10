@@ -279,8 +279,11 @@ export const nextFreeSlot = (cards: Card[], w: number, h: number, cols = COLS): 
   return { x: 0, y: 0 };
 };
 
-const chart = (x: number, y: number, varga: string): Card =>
-  ({ id: uid(), type: "chart", x, y, ...DEFAULT_SIZE.chart, config: { varga, chalit: false } });
+// Default cards use STABLE ids (not uid()) so defaultDashboard() is
+// deterministic — two calls are deep-equal, which the fallback/round-trip
+// tests rely on. uid() is only for cards the user adds at runtime.
+const chart = (id: string, x: number, y: number, varga: string): Card =>
+  ({ id, type: "chart", x, y, ...DEFAULT_SIZE.chart, config: { varga, chalit: false } });
 
 export const defaultDashboard = (): Dashboard => ({
   active: "chart1",
@@ -289,29 +292,29 @@ export const defaultDashboard = (): Dashboard => ({
       id: "chart1",
       name: "Chart 1",
       cards: [
-        chart(0, 0, "D1"),
-        chart(4, 0, "D9"),
-        chart(8, 0, "D10"),
-        { id: uid(), type: "positions", x: 0, y: 6, ...DEFAULT_SIZE.positions, config: { varga: "D1" } },
-        { id: uid(), type: "dasha", x: 6, y: 6, ...DEFAULT_SIZE.dasha, config: {} },
+        chart("w1-d1", 0, 0, "D1"),
+        chart("w1-d9", 4, 0, "D9"),
+        chart("w1-d10", 8, 0, "D10"),
+        { id: "w1-pos", type: "positions", x: 0, y: 6, ...DEFAULT_SIZE.positions, config: { varga: "D1" } },
+        { id: "w1-dasha", type: "dasha", x: 6, y: 6, ...DEFAULT_SIZE.dasha, config: {} },
       ],
     },
     {
       id: "chart2",
       name: "Chart 2",
       cards: [
-        { id: uid(), type: "dasha", x: 0, y: 0, ...DEFAULT_SIZE.dasha, config: {} },
-        chart(4, 0, "D1"),
-        { id: uid(), type: "positions", x: 8, y: 0, w: 4, h: 6, config: { varga: "D1" } },
+        { id: "w2-dasha", type: "dasha", x: 0, y: 0, ...DEFAULT_SIZE.dasha, config: {} },
+        chart("w2-d1", 4, 0, "D1"),
+        { id: "w2-pos", type: "positions", x: 8, y: 0, w: 4, h: 6, config: { varga: "D1" } },
       ],
     },
     {
       id: "chart3",
       name: "Chart 3",
       cards: [
-        { id: uid(), type: "birth", x: 0, y: 0, ...DEFAULT_SIZE.birth, config: {} },
-        chart(0, 2, "D1"),
-        { id: uid(), type: "positions", x: 4, y: 2, ...DEFAULT_SIZE.positions, config: { varga: "D1" } },
+        { id: "w3-birth", type: "birth", x: 0, y: 0, ...DEFAULT_SIZE.birth, config: {} },
+        chart("w3-d1", 0, 2, "D1"),
+        { id: "w3-pos", type: "positions", x: 4, y: 2, ...DEFAULT_SIZE.positions, config: { varga: "D1" } },
       ],
     },
   ],
