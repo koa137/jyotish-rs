@@ -10,7 +10,7 @@ import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, PANEL } from ".
 import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
 import { DashaNode } from "./components/DashaNode";
 import { BirthSheet } from "./components/BirthSheet";
-import { defaultDashboard, type Dashboard, type Workspace as WS } from "./workspace/layout";
+import { defaultDashboard, parseDashboard, type Dashboard, type Workspace as WS } from "./workspace/layout";
 import { Workspace } from "./workspace/Workspace";
 
 type SavedChart = {
@@ -532,6 +532,14 @@ function App() {
       workspaces: dashboard().workspaces.map((w) => (w.id === ws.id ? ws : w)),
     });
 
+  // Persist layout/card edits without requiring an explicit save action.
+  let saveTimer: number | undefined;
+  createEffect(() => {
+    dashboard(); // track changes
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => saveSettings(), 400) as unknown as number;
+  });
+
   const [sheetOpen, setSheetOpen] = createSignal(false);
   // Whether the birth sheet is editing the current chart (vs. creating a new one).
   const [sheetEditing, setSheetEditing] = createSignal(false);
@@ -633,6 +641,7 @@ function App() {
           ayanamsa: ayanamsa(),
           node: node(),
           vargaMethods: vargaMethods(),
+          workspaces: dashboard(),
         },
       });
     } catch {
@@ -756,11 +765,13 @@ function App() {
         ayanamsa?: string;
         node?: string;
         vargaMethods?: Record<string, number>;
+        workspaces?: unknown;
       }>("load_settings");
       if (s.style === "north" || s.style === "south") setStyle(s.style);
       if (s.ayanamsa) setAyanamsa(s.ayanamsa);
       if (s.node) setNode(s.node);
       if (s.vargaMethods) setVargaMethods(s.vargaMethods);
+      setDashboard(parseDashboard(s.workspaces));
     } catch {
       /* defaults */
     }

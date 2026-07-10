@@ -655,6 +655,11 @@ struct AppSettings {
     /// Per-varga method (varga code → method number).
     #[serde(default)]
     varga_methods: Option<BTreeMap<String, u8>>,
+    /// Customizable dashboard workspaces, stored as an opaque JSON blob — the
+    /// backend does not model the layout, the frontend validates it via
+    /// `parseDashboard`.
+    #[serde(default)]
+    workspaces: Option<serde_json::Value>,
 }
 
 /// A saved chart: a name plus the birth data needed to recreate it (stored as
