@@ -11,6 +11,7 @@ export type ChartCtx = {
   vargaByCode: (chart: ChartResponse, code: string) => VargaChart | undefined;
   vargaMethodCustom: (code: string) => boolean;
   vargaMethodLabel: (code: string) => string;
+  vargaMethodAbbr: (code: string) => string;
   setError: (e: string) => void;
   editBirth: () => void;
   birthSummary: () => string;

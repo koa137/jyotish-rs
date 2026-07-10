@@ -197,6 +197,7 @@ function TithiPraveshaView(props: {
   nakshatras: string[];
   vargaMethodCustom: (code: string) => boolean;
   vargaMethodLabel: (code: string) => string;
+  vargaMethodAbbr: (code: string) => string;
   onError: (e: string) => void;
 }) {
   // A birth payload representing the TP instant (same place/settings, TP date).
@@ -346,9 +347,9 @@ function TithiPraveshaView(props: {
                             <Show when={!mixed() && props.vargaMethodCustom(code)}>
                               <span
                                 class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
-                                title="Varga method (change in View → Varga Methods)"
+                                title={`${props.vargaMethodLabel(code)} (change in View → Varga Methods)`}
                               >
-                                {props.vargaMethodLabel(code)}
+                                {props.vargaMethodAbbr(code)}
                               </span>
                             </Show>
                           </div>
@@ -510,10 +511,17 @@ function App() {
   const [vargaMethodNames, setVargaMethodNames] = createSignal<
     Record<string, Record<number, string>>
   >({});
+  // varga code → { method number → short badge code }, from list_varga_methods.
+  const [vargaMethodAbbrs, setVargaMethodAbbrs] = createSignal<
+    Record<string, Record<number, string>>
+  >({});
   // A varga shows a method badge only when a non-default (≠ 1) method is active.
   const vargaMethodCustom = (code: string) => (vargaMethods()[code] ?? 1) !== 1;
   const vargaMethodLabel = (code: string) =>
     vargaMethodNames()[code]?.[vargaMethods()[code] ?? 1] ?? "";
+  // The short badge code for the active method (full name lives in the tooltip).
+  const vargaMethodAbbr = (code: string) =>
+    vargaMethodAbbrs()[code]?.[vargaMethods()[code] ?? 1] ?? "";
   // Available dasha schemes (name + condition + default seed) and the nakshatra
   // list for the seed dropdown; the DashaPanel component owns per-chart state.
   const [dashaList, setDashaList] = createSignal<DashaScheme[]>([]);
@@ -565,7 +573,7 @@ function App() {
 
   const chartCtx: ChartCtx = {
     chart, castBirth, style, vargaMethods, nakshatras, dashaList,
-    vargaByCode, vargaMethodCustom, vargaMethodLabel, setError, editBirth,
+    vargaByCode, vargaMethodCustom, vargaMethodLabel, vargaMethodAbbr, setError, editBirth,
     birthSummary: () => birthSummary(),
   };
 
@@ -760,14 +768,17 @@ function App() {
       setDashaList(await invoke<DashaScheme[]>("list_dashas"));
       setNakshatras(await invoke<string[]>("list_nakshatras"));
       // Per-varga method labels (varga code → { number → label }).
-      const vm = await invoke<{ varga: string; methods: [number, string][] }[]>(
+      const vm = await invoke<{ varga: string; methods: [number, string, string][] }[]>(
         "list_varga_methods",
       );
       const names: Record<string, Record<number, string>> = {};
+      const abbrs: Record<string, Record<number, string>> = {};
       for (const v of vm) {
-        names[v.varga] = Object.fromEntries(v.methods);
+        names[v.varga] = Object.fromEntries(v.methods.map(([n, label]) => [n, label]));
+        abbrs[v.varga] = Object.fromEntries(v.methods.map(([n, , abbr]) => [n, abbr]));
       }
       setVargaMethodNames(names);
+      setVargaMethodAbbrs(abbrs);
     } catch {
       /* keep default */
     }
@@ -888,6 +899,7 @@ function App() {
                 nakshatras={nakshatras()}
                 vargaMethodCustom={vargaMethodCustom}
                 vargaMethodLabel={vargaMethodLabel}
+                vargaMethodAbbr={vargaMethodAbbr}
                 onError={setError}
               />
             </div>

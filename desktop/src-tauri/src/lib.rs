@@ -47,55 +47,60 @@ struct BirthInput {
 // JHora exposes different method sets per varga. For the "cyclic" vargas the
 // verified options are the traditional default and Parivritti cyclic (Ojha);
 // their traditional even-sign-reversal variants are not yet implemented.
-const OJHA: &[(u8, &str)] = &[(1, "Traditional Parasara"), (2, "Parivritti (Ojha)")];
-const VARGA_METHODS: &[(&str, &[(u8, &str)])] = &[
+// Each method is `(number, full label, short badge code)`. The full label is
+// shown in the native View → Varga Methods menu; the short code is shown on the
+// on-chart badge (with the full label as its tooltip). Method 1 (traditional)
+// never shows a badge, so its short code is empty.
+const OJHA: &[(u8, &str, &str)] =
+    &[(1, "Traditional Parasara", ""), (2, "Parivritti (Ojha)", "PV")];
+const VARGA_METHODS: &[(&str, &[(u8, &str, &str)])] = &[
     (
         "D2",
         &[
-            (1, "Traditional Parasara (Cn-Le)"),
-            (2, "Uma-Shambhu (re-interpreted)"),
-            (3, "Parivritti-dwaya (bi-cyclical)"),
-            (4, "Somanatha"),
-            (5, "Raman"),
+            (1, "Traditional Parasara (Cn-Le)", ""),
+            (2, "Uma-Shambhu (re-interpreted)", "US"),
+            (3, "Parivritti-dwaya (bi-cyclical)", "PVd"),
+            (4, "Somanatha", "SN"),
+            (5, "Raman", "RA"),
         ],
     ),
     (
         "D3",
         &[
-            (1, "Standard Parasara"),
-            (2, "Parivritti-traya"),
-            (3, "Somanatha"),
-            (4, "Jagannatha"),
-            (5, "Uma-Shambhu"),
+            (1, "Standard Parasara", ""),
+            (2, "Parivritti-traya", "PVt"),
+            (3, "Somanatha", "SN"),
+            (4, "Jagannatha", "JG"),
+            (5, "Uma-Shambhu", "US"),
         ],
     ),
     ("D4", OJHA),
     (
         "D7",
         &[
-            (1, "Traditional (even 7th, forward)"),
-            (2, "Even from 7th, reverse"),
-            (3, "Even reverse, ends at 7th"),
-            (4, "Parivritti (Ojha)"),
+            (1, "Traditional (even 7th, forward)", ""),
+            (2, "Even from 7th, reverse", "7-1"),
+            (3, "Even reverse, ends at 7th", "1-7"),
+            (4, "Parivritti (Ojha)", "PV"),
         ],
     ),
     ("D9", OJHA),
     (
         "D10",
         &[
-            (1, "Traditional (even 9th, forward)"),
-            (2, "Even from 9th, reverse"),
-            (3, "Even reverse, go reverse & end in 9th"),
-            (4, "Even reverse, from reverse 9th"),
-            (5, "Parivritti (Ojha)"),
+            (1, "Traditional (even 9th, forward)", ""),
+            (2, "Even from 9th, reverse", "5-8"),
+            (3, "Even reverse, go reverse & end in 9th", "6-9"),
+            (4, "Even reverse, from reverse 9th", "9-12"),
+            (5, "Parivritti (Ojha)", "PV"),
         ],
     ),
     (
         "D12",
         &[
-            (1, "Traditional Parasara"),
-            (2, "Even-sign reversal"),
-            (3, "Parivritti (Ojha)"),
+            (1, "Traditional Parasara", ""),
+            (2, "Even-sign reversal", "Rev"),
+            (3, "Parivritti (Ojha)", "PV"),
         ],
     ),
     ("D16", OJHA),
@@ -103,9 +108,9 @@ const VARGA_METHODS: &[(&str, &[(u8, &str)])] = &[
     (
         "D24",
         &[
-            (1, "Traditional Parasara (Even Cn→Ge)"),
-            (2, "Even-sign reversal (Even Cn→Le)"),
-            (3, "Even-sign double reversal (Even Le→Cn)"),
+            (1, "Traditional Parasara (Even Cn→Ge)", ""),
+            (2, "Even-sign reversal (Even Cn→Le)", "Rev"),
+            (3, "Even-sign double reversal (Even Le→Cn)", "Rev2"),
         ],
     ),
     ("D27", OJHA),
@@ -114,9 +119,9 @@ const VARGA_METHODS: &[(&str, &[(u8, &str)])] = &[
     (
         "D60",
         &[
-            (1, "Traditional Parasara"),
-            (2, "Parivritti (Ojha)"),
-            (3, "Even-sign reversal"),
+            (1, "Traditional Parasara", ""),
+            (2, "Parivritti (Ojha)", "PV"),
+            (3, "Even-sign reversal", "Rev"),
         ],
     ),
 ];
@@ -1147,7 +1152,8 @@ fn saved_selection(handle: &AppHandle) -> (String, String, String, BTreeMap<Stri
 #[serde(rename_all = "camelCase")]
 struct VargaMethodInfo {
     varga: String,
-    methods: Vec<(u8, String)>,
+    /// Each method as `(number, full label, short badge code)`.
+    methods: Vec<(u8, String, String)>,
 }
 
 /// When the (possibly divisional) lagna sign changes: how long ago it entered
@@ -1487,7 +1493,10 @@ fn list_varga_methods() -> Vec<VargaMethodInfo> {
         .iter()
         .map(|(code, methods)| VargaMethodInfo {
             varga: code.to_string(),
-            methods: methods.iter().map(|(n, l)| (*n, l.to_string())).collect(),
+            methods: methods
+                .iter()
+                .map(|(n, l, a)| (*n, l.to_string(), a.to_string()))
+                .collect(),
         })
         .collect()
 }
@@ -1589,7 +1598,7 @@ pub fn run() {
             let mut varga_builder = SubmenuBuilder::new(handle, "Varga Methods");
             for (code, methods) in VARGA_METHODS {
                 let mut sub = SubmenuBuilder::new(handle, *code);
-                for (num, label) in *methods {
+                for (num, label, _abbr) in *methods {
                     let id = format!("vm:{code}:{num}");
                     let item = CheckMenuItemBuilder::with_id(&id, *label)
                         .checked(*num == 1)
