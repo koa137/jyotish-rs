@@ -4,79 +4,9 @@ import { listen } from "@tauri-apps/api/event";
 import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
 import "vedic-astrology-chart-solid/styles";
 import "./App.css";
-
-type PlanetDto = { position: number; isRetrograde: boolean };
-
-type VargaGrahaRow = {
-  graha: string;
-  rashi: string;
-  degreeInSign: number;
-  retrograde: boolean;
-  nakshatra: string;
-  pada: number;
-};
-
-type VargaLagna = {
-  rashi: string;
-  degreeInSign: number;
-  nakshatra: string;
-  pada: number;
-};
-
-type VargaChart = {
-  code: string;
-  name: string;
-  divisions: number;
-  planets: Record<string, PlanetDto>;
-  ascendant: number;
-  grahas: VargaGrahaRow[];
-  lagna: VargaLagna;
-};
-
-type DashaSpan = {
-  lord: string;
-  spanStart: number;
-  spanEnd: number;
-  startJd: number;
-  endJd: number;
-};
-
-/** The birth payload sent to the backend (also reused for dasha drill-down). */
-type BirthPayload = {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-  second: number;
-  timezone: string;
-  latitude: number;
-  longitude: number;
-  ayanamsa: string;
-  node: string;
-  varga_methods: Record<string, number>;
-};
-
-type ChartResponse = {
-  ayanamsa: number;
-  ayanamsaName: string;
-  ephemeris: string;
-  vargas: VargaChart[];
-  dashas: DashaSpan[];
-  jdUt: number;
-};
-
-type City = {
-  label: string;
-  name: string;
-  region: string;
-  country: string;
-  latitude: number;
-  longitude: number;
-  timezone: string;
-};
-
-type Style = "north" | "south";
+import type { VargaChart, DashaSpan, BirthPayload, ChartResponse, City, Style, DashaScheme, DashaOpts, LagnaTransit, MixedSpec, TithiPravesha } from "./lib/types";
+import { dms, fmtDate, isActive, dmsParts, fromDms } from "./lib/format";
+import { CONTROL, INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, PANEL } from "./lib/ui";
 
 type SavedChart = {
   id: string;
@@ -89,68 +19,9 @@ type SavedChart = {
   longitude: number;
 };
 
-// --- formatting helpers ------------------------------------------------------
-
-function jdToDate(jd: number): Date {
-  return new Date((jd - 2440587.5) * 86400000);
-}
-
-function fmtDate(jd: number): string {
-  return jdToDate(jd).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
-
-function isActive(startJd: number, endJd: number): boolean {
-  const now = Date.now();
-  return now >= jdToDate(startJd).getTime() && now < jdToDate(endJd).getTime();
-}
-
-/** Format degrees-within-sign as D°MM′SS″, truncating (not rounding) each
- * component — matching how Vedic software shows "completed" degrees. */
-function dms(deg: number): string {
-  const x = ((deg % 30) + 30) % 30;
-  const d = Math.floor(x);
-  const mFull = (x - d) * 60;
-  const m = Math.floor(mFull);
-  const s = Math.floor((mFull - m) * 60);
-  return `${d}°${String(m).padStart(2, "0")}′${String(s).padStart(2, "0")}″`;
-}
-
 /** Vimshottari level names, deepest last. A node at level `i` can be drilled
  * into while `i < DASHA_LEVELS.length - 1`. */
 const DASHA_LEVELS = ["Maha", "Antar", "Pratyantar", "Sookshma", "Prana", "Deha"];
-
-// Shared Tailwind class strings for the repeated form controls.
-const CONTROL =
-  "text-fg bg-panel-2 border border-line-strong rounded-lg focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft";
-const INPUT = `w-full text-[0.9rem] px-2.5 py-2 ${CONTROL}`;
-const SELECT = `text-[0.85rem] px-2.5 py-1.5 cursor-pointer ${CONTROL}`;
-const BTN_PRIMARY =
-  "px-4 py-2 text-[0.9rem] font-semibold text-white bg-accent rounded-[9px] cursor-pointer disabled:opacity-60 disabled:cursor-default";
-const BTN_SECONDARY =
-  "px-4 py-2 text-[0.9rem] font-semibold text-fg bg-panel-2 border border-line-strong rounded-[9px] cursor-pointer";
-const FIELD_LABEL =
-  "block text-[0.72rem] font-semibold uppercase tracking-[0.04em] text-faint mb-[0.3rem]";
-const PANEL = "bg-panel border border-line rounded-panel shadow-[var(--shadow)]";
-
-/** Decimal degrees → {deg, min, sec, hemisphere} for a latitude/longitude axis. */
-function dmsParts(dec: number, axis: "lat" | "lon") {
-  const hemi = dec < 0 ? (axis === "lat" ? "S" : "W") : axis === "lat" ? "N" : "E";
-  const total = Math.round(Math.abs(dec || 0) * 3600);
-  return {
-    deg: Math.floor(total / 3600),
-    min: Math.floor((total % 3600) / 60),
-    sec: total % 60,
-    hemi,
-  };
-}
-function fromDms(deg: number, min: number, sec: number, hemi: string): number {
-  const v = Math.abs(deg) + min / 60 + sec / 3600;
-  return hemi === "S" || hemi === "W" ? -v : v;
-}
 
 /** DMS coordinate entry (deg ° min ′ sec ″ hemisphere), matching JHora's atlas
  * format, bound to a decimal-degrees signal so places can be replicated exactly. */
@@ -178,26 +49,6 @@ function DmsInput(props: { value: number; axis: "lat" | "lon"; onChange: (v: num
 }
 
 /** A recursive dasha row that lazily fetches its sub-periods on expand. */
-/** When the (divisional) lagna changes sign around the birth moment. */
-type LagnaTransit = {
-  varga: string;
-  currentSign: string;
-  prevSign: string;
-  nextSign: string;
-  minutesBefore: number;
-  minutesAfter: number;
-};
-
-/** Nakshatra-dasha options (JHora-style): which body seeds the dasha, in which
- * divisional chart, from which seed nakshatra, and antizodiacal reckoning. */
-type DashaOpts = {
-  startingPoint: string;
-  varga: string;
-  seed: string;
-  backward: boolean;
-  annualDays: number | null;
-};
-
 function DashaNode(props: {
   node: DashaSpan;
   level: number;
@@ -269,8 +120,6 @@ function DashaNode(props: {
 const STARTING_POINTS = [
   "Moon", "Lagna", "Sun", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu",
 ];
-
-type DashaScheme = { name: string; condition: string; seed: string; backward: boolean };
 
 /** The dasha panel: a dasha-type selector, JHora-style options (starting point,
  * divisional chart, seed, antizodiacal), and a drill-down tree — all computed
@@ -430,19 +279,6 @@ function DashaPanel(props: {
     </section>
   );
 }
-
-/** A custom sub-divisional (mixed) chart: the `sub` varga of the `base` varga. */
-type MixedSpec = { base: string; sub: string; chart: VargaChart };
-
-/** The Tithi Pravesha annual chart returned by the backend. */
-type TithiPravesha = {
-  year: number;
-  moment: string;
-  parts: { year: number; month: number; day: number; hour: number; minute: number; second: number };
-  yearLengthDays: number;
-  natalTithi: string;
-  chart: ChartResponse;
-};
 
 /** Tithi Pravesha tab: a year form that casts the annual chart (the moment the
  * natal tithi recurs) and renders its divisional charts, positions, and the
