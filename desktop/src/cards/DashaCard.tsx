@@ -1,0 +1,200 @@
+import { createSignal, createEffect, on, Show, For, type JSX } from "solid-js";
+import { invoke } from "@tauri-apps/api/core";
+import type { DashaSpan, DashaOpts } from "../lib/types";
+import { SELECT, PANEL } from "../lib/ui";
+import { useChart } from "../chart/ChartContext";
+import { DashaNode } from "../components/DashaNode";
+
+/** A dasha panel's persisted state: the chosen scheme and its JHora-style
+ * options (starting point, divisional chart, seed, antizodiacal). */
+export type DashaCardConfig = {
+  system?: string;
+  startingPoint?: string;
+  varga?: string;
+  seed?: string;
+  backward?: boolean;
+  /** For annual charts (TP): consolidate the whole cycle into this many days.
+   * Unused by this card (natal); left for parity with the TP variant. */
+  annualDays?: number | null;
+};
+
+const STARTING_POINTS = [
+  "Moon", "Lagna", "Sun", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu",
+];
+
+/** The dasha card: a dasha-type selector, JHora-style options (starting point,
+ * divisional chart, seed, antizodiacal), and a drill-down tree — all computed
+ * for the shared chart's cast birth. Driven by a per-card `config` object
+ * (persisted) and the shared `ChartContext`. */
+export function DashaCard(p: {
+  config: DashaCardConfig;
+  onConfig: (c: DashaCardConfig) => void;
+}): JSX.Element {
+  const ctx = useChart();
+
+  const forType = (name: string) => ctx.dashaList().find((d) => d.name === name);
+  const dashaType = () => p.config.system ?? "Vimshottari";
+  const start = () => p.config.startingPoint ?? "Moon";
+  const varga = () => p.config.varga ?? "D1";
+  const seed = () => p.config.seed ?? forType(dashaType())?.seed ?? "Ashwini";
+  const backward = () => p.config.backward ?? forType(dashaType())?.backward ?? false;
+
+  const [mahadashas, setMahadashas] = createSignal<DashaSpan[]>([]);
+
+  const opts = (): DashaOpts => ({
+    startingPoint: start(),
+    varga: varga(),
+    seed: seed(),
+    backward: backward(),
+    annualDays: p.config.annualDays ?? null,
+  });
+  const condition = () => forType(dashaType())?.condition ?? "";
+
+  async function load() {
+    const birth = ctx.castBirth();
+    if (!birth) return;
+    try {
+      setMahadashas(
+        await invoke<DashaSpan[]>("get_dasha", {
+          birth,
+          dasha: dashaType(),
+          opts: opts(),
+        }),
+      );
+    } catch {
+      setMahadashas([]);
+    }
+  }
+
+  function selectDasha(name: string) {
+    const d = forType(name);
+    p.onConfig({
+      ...p.config,
+      system: name,
+      seed: d?.seed ?? seed(),
+      backward: d?.backward ?? backward(),
+    });
+  }
+
+  // Recompute whenever the birth (chart) or any dasha option changes —
+  // including the initial load.
+  createEffect(
+    on(() => [ctx.castBirth(), dashaType(), start(), varga(), seed(), backward()] as const, () => load()),
+  );
+  // If the scheme list arrives after mount, sync the seed/backward for the
+  // current type (only if the card hasn't stored explicit values yet).
+  createEffect(
+    on(
+      () => ctx.dashaList().length,
+      (len) => {
+        if (!len) return;
+        const d = forType(dashaType());
+        if (d && (p.config.seed === undefined || p.config.backward === undefined)) {
+          p.onConfig({ ...p.config, seed: p.config.seed ?? d.seed, backward: p.config.backward ?? d.backward });
+        }
+      },
+      { defer: true },
+    ),
+  );
+
+  return (
+    <Show when={ctx.castBirth()}>
+      {(birth) => (
+        <section
+          class={`min-w-[320px] flex-[1_1_340px] max-h-[620px] overflow-y-auto px-[1.1rem] pt-[1.1rem] pb-5 ${PANEL}`}
+        >
+          <div class="mb-3 flex flex-wrap items-center gap-2">
+            <select class={`font-semibold ${SELECT}`} onChange={(e) => selectDasha(e.currentTarget.value)}>
+              <For each={ctx.dashaList()}>
+                {(d) => (
+                  <option value={d.name} selected={d.name === dashaType()}>
+                    {d.name}
+                  </option>
+                )}
+              </For>
+            </select>
+            <span
+              class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
+              title="Divisional chart used for this dasha (change in options below)"
+            >
+              {varga()}
+              {start() !== "Moon" ? ` · from ${start()}` : ""}
+            </span>
+            <span class="text-[0.7rem] text-faint">click to drill down</span>
+          </div>
+          <Show when={condition()}>
+            <p class="mt-[-0.35rem] mb-[0.85rem] text-[0.78rem] leading-snug text-muted">{condition()}</p>
+          </Show>
+
+          <details class="mb-3">
+            <summary class="cursor-pointer text-[0.72rem] font-semibold text-faint select-none">
+              ⚙ Nakshatra dasha options
+            </summary>
+            <div class="mt-2 grid grid-cols-2 gap-2 rounded-lg border border-line bg-panel-2 p-2">
+              <label class="flex flex-col gap-1">
+                <span class="text-[0.68rem] text-faint">Starting point</span>
+                <select
+                  class={`w-full ${SELECT}`}
+                  onChange={(e) => p.onConfig({ ...p.config, startingPoint: e.currentTarget.value })}
+                >
+                  <For each={STARTING_POINTS}>
+                    {(sp) => (
+                      <option value={sp} selected={sp === start()}>
+                        {sp === "Moon" ? "Moon (Janma)" : sp}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="text-[0.68rem] text-faint">Divisional chart</span>
+                <select
+                  class={`w-full ${SELECT}`}
+                  onChange={(e) => p.onConfig({ ...p.config, varga: e.currentTarget.value })}
+                >
+                  <For each={ctx.chart()?.vargas ?? []}>
+                    {(o) => (
+                      <option value={o.code} selected={o.code === varga()}>
+                        {o.code} · {o.name}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="text-[0.68rem] text-faint">Seed nakshatra</span>
+                <select
+                  class={`w-full ${SELECT}`}
+                  onChange={(e) => p.onConfig({ ...p.config, seed: e.currentTarget.value })}
+                >
+                  <For each={ctx.nakshatras()}>
+                    {(n) => (
+                      <option value={n} selected={n === seed()}>
+                        {n}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </label>
+              <label class="flex items-center gap-2 self-end pb-1.5">
+                <input
+                  type="checkbox"
+                  checked={backward()}
+                  onChange={(e) => p.onConfig({ ...p.config, backward: e.currentTarget.checked })}
+                />
+                <span class="text-[0.72rem] text-muted">Antizodiacal</span>
+              </label>
+            </div>
+          </details>
+          <ul>
+            <For each={mahadashas()}>
+              {(m) => (
+                <DashaNode node={m} level={0} birth={birth()} dasha={dashaType()} opts={opts()} />
+              )}
+            </For>
+          </ul>
+        </section>
+      )}
+    </Show>
+  );
+}
