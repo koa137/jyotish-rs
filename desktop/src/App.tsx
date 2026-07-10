@@ -627,6 +627,18 @@ function App() {
       const result = await invoke<ChartResponse>("cast_chart", { birth });
       setChart(result);
       setCastBirth(birth);
+      // A stale per-card `lagna` rotation from a previous chart would rotate
+      // the newly cast chart to a meaningless longitude — clear it everywhere.
+      setDashboard((d) => ({
+        ...d,
+        workspaces: d.workspaces.map((ws) => ({
+          ...ws,
+          cards: ws.cards.map((c) =>
+            c.type === "chart" && (c.config as { lagna?: number | null }).lagna != null
+              ? { ...c, config: { ...c.config, lagna: null } }
+              : c),
+        })),
+      }));
       setSheetOpen(false);
     } catch (err) {
       setError(String(err));
@@ -774,9 +786,10 @@ function App() {
       if (s.node) setNode(s.node);
       if (s.vargaMethods) setVargaMethods(s.vargaMethods);
       setDashboard(parseDashboard(s.workspaces));
-      loaded = true;
     } catch {
       /* defaults */
+    } finally {
+      loaded = true;
     }
     castChart();
   });
@@ -830,6 +843,13 @@ function App() {
               </Show>
               <div class="ml-auto flex items-center gap-1">
                 <Show when={tab() === "chart"}>
+                  <button
+                    class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
+                    title="Edit birth data"
+                    onClick={() => editBirth()}
+                  >
+                    ✎
+                  </button>
                   <button
                     class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
                     title="Reset this layout"

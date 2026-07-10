@@ -1,4 +1,4 @@
-import { createSignal, createEffect, on, Show, For, type JSX } from "solid-js";
+import { createSignal, createEffect, createMemo, on, Show, For, type JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import type { DashaSpan, DashaOpts } from "../lib/types";
 import { SELECT, PANEL } from "../lib/ui";
@@ -33,11 +33,11 @@ export function DashaCard(p: {
   const ctx = useChart();
 
   const forType = (name: string) => ctx.dashaList().find((d) => d.name === name);
-  const dashaType = () => p.config.system ?? "Vimshottari";
-  const start = () => p.config.startingPoint ?? "Moon";
-  const varga = () => p.config.varga ?? "D1";
-  const seed = () => p.config.seed ?? forType(dashaType())?.seed ?? "Ashwini";
-  const backward = () => p.config.backward ?? forType(dashaType())?.backward ?? false;
+  const dashaType = createMemo(() => p.config.system ?? "Vimshottari");
+  const start = createMemo(() => p.config.startingPoint ?? "Moon");
+  const varga = createMemo(() => p.config.varga ?? "D1");
+  const seed = createMemo(() => p.config.seed ?? forType(dashaType())?.seed ?? "Ashwini");
+  const backward = createMemo(() => p.config.backward ?? forType(dashaType())?.backward ?? false);
 
   const [mahadashas, setMahadashas] = createSignal<DashaSpan[]>([]);
 

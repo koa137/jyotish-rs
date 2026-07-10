@@ -1,4 +1,4 @@
-import { createSignal, createEffect, Show, For, type JSX } from "solid-js";
+import { createSignal, createEffect, createMemo, on, Show, For, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { invoke } from "@tauri-apps/api/core";
 import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
@@ -54,22 +54,22 @@ export function ChartCard(p: {
 
   // (Re)generate the mixed chart whenever `config.mixed` (or the underlying
   // birth/chart) changes. Clearing `config.mixed` drops the resolved chart.
-  createEffect(() => {
-    const spec = p.config.mixed;
-    const birth = ctx.castBirth();
-    ctx.chart(); // re-run when the cast chart changes
-    if (!spec || !birth) {
-      setMixedChart(null);
-      return;
-    }
-    const { base, sub } = spec;
-    invoke<VargaChart>("mixed_chart", { birth, base, sub })
-      .then(setMixedChart)
-      .catch((e) => {
-        ctx.setError(String(e));
-        setMixedChart(null);
-      });
-  });
+  const mixedSpec = createMemo<{ base: string; sub: string } | null>(
+    () => p.config.mixed ?? null,
+    null,
+    { equals: (a, b) => a?.base === b?.base && a?.sub === b?.sub },
+  );
+  createEffect(
+    on(
+      () => [mixedSpec(), ctx.castBirth(), ctx.chart()] as const,
+      ([spec, birth]) => {
+        if (!spec || !birth) { setMixedChart(null); return; }
+        invoke<VargaChart>("mixed_chart", { birth, base: spec.base, sub: spec.sub })
+          .then(setMixedChart)
+          .catch((e) => { ctx.setError(String(e)); setMixedChart(null); });
+      },
+    ),
+  );
 
   // Effective chart: the resolved mixed chart overrides the plain varga.
   const vc = () =>
