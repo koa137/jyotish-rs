@@ -8,7 +8,7 @@ repository.workspace = true
 
 [dependencies]
 jyotish-core = { path = "../jyotish-core" }
-sweph = "0.2.0"
+sweph = "0.3.0"
 # Raw FFI, used only to reach ayanamsas the safe `sweph` enum doesn't expose
 # (True Pushya / Pushya-Paksha, mode 29).
-sweph-sys = "0.2.0"
+sweph-sys = "0.3.0"

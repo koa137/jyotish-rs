@@ -3214,18 +3214,18 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "sweph"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2cbe3580065633a191cba570e14eb689a49f0eb168c663800b74df72d3b3b7a4"
+checksum = "7efe61c11aa3184e958669f2160f8cd69f6b9b69cbe4cf0124c7c54391b3603f"
 dependencies = [
  "sweph-sys",
 ]
 
 [[package]]
 name = "sweph-sys"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff9a18e8025ebdfac11bebf3eb8d744e634f6d2671f6a98820c641b3985a2de0"
+checksum = "8e09076a262af442f92d0a02519cc6f34a9d42fe0b698be78fe5663bde509e16"
 dependencies = [
  "cc",
 ]
