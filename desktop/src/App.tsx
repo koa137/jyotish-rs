@@ -533,9 +533,11 @@ function App() {
     });
 
   // Persist layout/card edits without requiring an explicit save action.
+  let loaded = false;
   let saveTimer: number | undefined;
   createEffect(() => {
     dashboard(); // track changes
+    if (!loaded) return; // don't persist until the startup load has applied
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => saveSettings(), 400) as unknown as number;
   });
@@ -772,6 +774,7 @@ function App() {
       if (s.node) setNode(s.node);
       if (s.vargaMethods) setVargaMethods(s.vargaMethods);
       setDashboard(parseDashboard(s.workspaces));
+      loaded = true;
     } catch {
       /* defaults */
     }
