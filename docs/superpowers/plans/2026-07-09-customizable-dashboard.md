@@ -691,9 +691,9 @@ git add desktop/src/workspace/Palette.tsx && git commit -m "feat: Palette drawer
 
 - [ ] **Step 1: Build `Workspace.tsx`** — measure container width, render each card via `GridCard`, and handle pointer-based move/resize with grid snapping:
 ```tsx
-import { For, createSignal, onCleanup, onMount } from "solid-js";
+import { Index, createSignal, onCleanup, onMount } from "solid-js";
 import { GridCard } from "./GridCard";
-import { type Workspace as WS, type Card, COLS, ROW_H, GAP, snap, clampCard, MIN_SIZE } from "./layout";
+import { type Workspace as WS, type Card, COLS, ROW_H, clampCard, MIN_SIZE } from "./layout";
 import { Palette } from "./Palette";
 
 export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; paletteOpen: boolean }) {
@@ -742,18 +742,20 @@ export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; palett
   return (
     <div class="relative flex">
       <div ref={host} class="relative flex-1" style={{ height: `${rows() * ROW_H}px` }}>
-        <For each={p.workspace.cards}>
+        {/* <Index> keys by position (not object reference), so a dragged card
+            re-renders in place instead of unmounting/remounting on each move. */}
+        <Index each={p.workspace.cards}>
           {(card) => (
             <GridCard
-              card={card} cellW={cell()}
-              dragging={drag()?.id === card.id}
-              onMoveStart={start(card.id, "move")}
-              onResizeStart={start(card.id, "resize")}
-              onRemove={() => removeCard(card.id)}
-              onConfig={(config) => update(card.id, (c) => ({ ...c, config }))}
+              card={card()} cellW={cell()}
+              dragging={drag()?.id === card().id}
+              onMoveStart={(e) => start(card().id, "move")(e)}
+              onResizeStart={(e) => start(card().id, "resize")(e)}
+              onRemove={() => removeCard(card().id)}
+              onConfig={(config) => update(card().id, (c) => ({ ...c, config }))}
             />
           )}
-        </For>
+        </Index>
       </div>
       <Palette open={p.paletteOpen} onAdd={addCard} existing={p.workspace.cards} />
     </div>
