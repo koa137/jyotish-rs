@@ -110,6 +110,12 @@ pub struct DashaScheme {
     /// parallel to `periods`. The arcs tile 360° (they may wrap). `None` for
     /// cyclic schemes.
     pub arcs: Option<&'static [(f64, f64)]>,
+    /// Nakshatra→period cycle. `false` (the Sama-dasha default): the cycle
+    /// restarts at the seed every 27-nakshatra round (`((nak-seed) mod 27) mod
+    /// len`). `true` (Yogini): the cycle is continuous (`(nak-seed) mod len`),
+    /// which differs once the Moon sits before the seed because 27 isn't a
+    /// multiple of 7 or 8.
+    pub absolute_cycle: bool,
 }
 
 impl DashaScheme {
@@ -156,14 +162,15 @@ impl DashaScheme {
         let nak = np.nakshatra.index() as i32;
         let seed = seed.index() as i32;
         let len = self.len() as i32;
-        // Count nakshatras from the seed and cycle by the number of periods. Use
-        // the raw signed distance mod `len` (not mod 27 first): 27 is not a
-        // multiple of 7 or 8, so folding through 27 would mis-map a Moon that
-        // sits before the seed.
-        let index = if backward {
-            (seed - nak).rem_euclid(len)
+        let raw = if backward { seed - nak } else { nak - seed };
+        // The Sama dashas restart the cycle at the seed each 27-nakshatra round
+        // (mod 27 first, then mod len — matching JHora/PyJHora). Yogini instead
+        // uses a continuous cycle. The two agree only when the Moon is at or
+        // after the seed (or when len divides 27, e.g. Vimshottari's 9).
+        let index = if self.absolute_cycle {
+            raw.rem_euclid(len)
         } else {
-            (nak - seed).rem_euclid(len)
+            raw.rem_euclid(27) % len
         };
         (index as usize, np.fraction)
     }
@@ -189,6 +196,7 @@ pub const VIMSHOTTARI: DashaScheme = DashaScheme {
     seed: Nakshatra::Krittika,
     backward: false,
     arcs: None,
+    absolute_cycle: false,
 };
 
 /// Dwisaptati Sama (72) — lagna lord in 7th, or 7th lord in lagna.
@@ -208,6 +216,7 @@ pub const DWISAPTATI_SAMA: DashaScheme = DashaScheme {
     seed: Nakshatra::Mula,
     backward: false,
     arcs: None,
+    absolute_cycle: false,
 };
 
 /// Shattrimsa Sama (36) — day birth + Sun's hora, or night birth + Moon's hora.
@@ -230,6 +239,7 @@ pub const SHATTRIMSA_SAMA: DashaScheme = DashaScheme {
     seed: Nakshatra::Shravana,
     backward: false,
     arcs: None,
+    absolute_cycle: false,
 };
 
 /// Dwadasottari (112) — lagna in Taurus/Libra navamsa. Counts janma→Revati.
@@ -249,6 +259,7 @@ pub const DWADASOTTARI: DashaScheme = DashaScheme {
     seed: Nakshatra::Revati,
     backward: true,
     arcs: None,
+    absolute_cycle: false,
 };
 
 /// Chaturashiti Sama (84) — 10th lord in the 10th house.
@@ -267,6 +278,7 @@ pub const CHATURASHITI_SAMA: DashaScheme = DashaScheme {
     seed: Nakshatra::Swati,
     backward: false,
     arcs: None,
+    absolute_cycle: false,
 };
 
 /// Shatabdika (100) — vargottama lagna (same sign in rasi and navamsa).
@@ -285,6 +297,7 @@ pub const SHATABDIKA: DashaScheme = DashaScheme {
     seed: Nakshatra::Revati,
     backward: false,
     arcs: None,
+    absolute_cycle: false,
 };
 
 /// Shodasottari (116) — Krishna paksha + Moon's hora, or Shukla + Sun's hora.
@@ -304,6 +317,7 @@ pub const SHODASOTTARI: DashaScheme = DashaScheme {
     seed: Nakshatra::Pushya,
     backward: false,
     arcs: None,
+    absolute_cycle: false,
 };
 
 /// Panchottari (105) — Cancer lagna with Cancer dwadasamsa lagna.
@@ -322,6 +336,7 @@ pub const PANCHOTTARI: DashaScheme = DashaScheme {
     seed: Nakshatra::Anuradha,
     backward: false,
     arcs: None,
+    absolute_cycle: false,
 };
 
 // One nakshatra span, 13°20′, as an exact fraction to keep the arc boundaries
@@ -357,6 +372,7 @@ pub const ASHTOTTARI: DashaScheme = DashaScheme {
         (25.0 * NAK, 4.0 * NAK), // Rahu:    U.Bhadra..Bharani (333°20′, 53°20′)
         (2.0 * NAK, 3.0 * NAK),  // Venus:   Krittika..Mrigashira (26°40′, 40°)
     ]),
+    absolute_cycle: false,
 };
 
 /// Shashtihayani / Shashtisama (60) — grouped dasha with Sun in the lagna. Uses
@@ -389,6 +405,7 @@ pub const SHASHTIHAYANI: DashaScheme = DashaScheme {
         (830.0 / 3.0, 30.0),      // Saturn:  Abhijit..Dhanishta (276°40′, 30°)
         (920.0 / 3.0, 4.0 * NAK), // Rahu:    Shatabhisha..Revati (306°40′, 53°20′)
     ]),
+    absolute_cycle: false,
 };
 
 /// Yogini (36) — the eight yoginis, each a graha, running 1..8 years. A widely
@@ -410,6 +427,7 @@ pub const YOGINI: DashaScheme = DashaScheme {
     seed: Nakshatra::Ardra,
     backward: false,
     arcs: None,
+    absolute_cycle: true,
 };
 
 /// All nakshatra-dasha schemes, Vimshottari first.
@@ -899,6 +917,17 @@ mod tests {
         // Each lord's share of the year is proportional to its Vimshottari years.
         let sun = md.iter().find(|m| m.lord == Graha::Sun).unwrap();
         assert!(((sun.end_jd - sun.start_jd) - 6.0 / 120.0 * SOLAR_YEAR_DAYS).abs() < 1e-6);
+    }
+
+    #[test]
+    fn shatabdika_uses_27_restart_cycle() {
+        // Moon in Shravana (idx 21, ~285°). Shatabdika seed is Revati (26), and
+        // the Sama cycle restarts at the seed each 27-round: ((21-26) mod 27) mod
+        // 7 = 22 mod 7 = 1 -> Moon (matches JHora). The continuous cycle would
+        // give 2 (Venus) — the bug that appeared when Yogini was added.
+        let td = TrueDasha::new(&SHATABDIKA, 285.0, 0.0, |_| 100.0);
+        assert_eq!(td.mahadashas()[0].lord, Graha::Moon);
+        assert!(!SHATABDIKA.absolute_cycle);
     }
 
     #[test]
