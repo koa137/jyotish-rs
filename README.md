@@ -9,9 +9,13 @@ macOS desktop app — built on a rigorously tested calculation engine.
 
 ## Status
 
-🚧 **Early scaffolding.** The core domain model (grahas, rashis, nakshatras,
-ayanamsa) is in place and unit-tested. Ephemeris integration and the desktop
-UI are the next milestones.
+🚧 **Working alpha.** The calculation engine (grahas, lagna, sidereal math,
+full Shodasavarga D1–D60, and eleven nakshatra dashas) is in place and
+extensively tested, including a verification suite against the VAIA handbook.
+A native macOS desktop app renders charts, positions, dashas, Tithi Pravesha
+annual charts, and a customizable workspace dashboard. Full house cusps /
+bhava angles surfaced through the engine and a broader reference-chart
+verification suite are the next milestones.
 
 ## Architecture
 
@@ -23,12 +27,17 @@ reference charts.
 jyotish-rs/
 ├── crates/
 │   ├── jyotish-core/       # Domain + calculation engine (no UI, no I/O) — source of truth
+│   │                       #   grahas, rashis, nakshatras, ayanamsa, vargas, dashas
 │   ├── jyotish-ephemeris/  # Swiss Ephemeris wrapper — sidereal positions (UT in)
 │   ├── jyotish-chart/      # Birth data (local time + tz → UT) and chart assembly
 │   └── jyotish-geo/        # Offline city search → coordinates + IANA time zone
-└── desktop/                # Tauri v2 + Solid.js desktop app (macOS)
-    └── src-tauri/          # Tauri backend crate (exposes cast_chart to the UI)
+└── desktop/                # Tauri v2 + Solid.js + Tailwind desktop app (macOS)
+    └── src-tauri/          # Tauri backend crate (exposes the engine to the UI)
 ```
+
+The engine crates build and test without the heavy Tauri crate: `cargo test`
+and `cargo build` target the four `crates/` members (see `default-members` in
+`Cargo.toml`), while the desktop app builds via `tauri dev`.
 
 ## Running the desktop app
 
@@ -38,17 +47,26 @@ bun install
 bun run tauri dev     # launches the native window with live reload
 ```
 
-The UI takes birth data (date, time, IANA time zone, place) and renders a North
-or South Indian chart via the [`vedic-astrology-chart-solid`](https://github.com/koa137/vedic-astrology-chart-solid)
-component, plus a details table of grahas, rashis, nakshatras, and padas.
+The UI takes birth data (date, time, IANA time zone, place) and renders North
+or South Indian charts via the [`vedic-astrology-chart-solid`](https://github.com/koa137/vedic-astrology-chart-solid)
+component, plus details tables of grahas, rashis, nakshatras, and padas. Charts
+live on a customizable workspace canvas of draggable, resizable cards (chart /
+positions / dasha / birth), with multiple named workspaces. Ayanamsa, node
+model, chart style, and per-varga calculation methods are chosen from the
+native menu bar and persisted between sessions, along with saved charts.
 
 - **Engine (`jyotish-core`)** — pure Rust: sidereal zodiac math, ayanamsa
-  handling, nakshatras/padas, and (planned) planetary positions, divisional
-  charts (vargas), dashas, and ashtakavarga.
-- **Ephemeris** — planetary positions will come from the
-  [Swiss Ephemeris](https://www.astro.com/swisseph/) via FFI.
-- **Desktop app** — [Tauri](https://tauri.app/) (Rust backend + web UI) for a
-  small, native macOS binary.
+  handling, nakshatras/padas, the full Shodasavarga (D1–D60) with JHora-style
+  per-varga method variants, and eleven nakshatra dashas (Vimshottari plus
+  conditional schemes) with unlimited drill-down.
+- **Ephemeris (`jyotish-ephemeris`)** — sidereal planetary positions and the
+  lagna from the [Swiss Ephemeris](https://www.astro.com/swisseph/) via the
+  `sweph` crate, with a transparent built-in Moshier fallback when no `.se1`
+  data files are present.
+- **Desktop app** — [Tauri](https://tauri.app/) v2 (Rust backend + Solid.js /
+  Tailwind web UI) for a small, native macOS binary. Also computes Tithi
+  Pravesha annual charts, sub-divisional ("mixed", e.g. D10-of-D9) charts, and
+  divisional-lagna transit windows.
 
 ## Roadmap
 
@@ -58,15 +76,19 @@ component, plus a details table of grahas, rashis, nakshatras, and padas.
 - [x] Ascendant (lagna) via sidereal whole-sign houses
 - [x] Local-time + timezone → UT birth-data handling (IANA + fixed offset, DST)
 - [x] Chart assembly from birth data (`jyotish-chart`: grahas + lagna)
-- [ ] Full house cusps + chart angles surfaced through the engine
 - [x] Tauri v2 + Solid.js desktop shell: birth-data form → chart + details table
 - [x] Offline city search: place name → coordinates + IANA time zone
-- [x] Divisional charts — full Shodasavarga (D1–D60), verified against VAIA
-- [x] Vimshottari dasha with unlimited drill-down (Maha → Antar → … → Deha),
-      actual-solar-motion method matching Jagannatha Hora
-- [ ] Vimshottari dasha
-- [ ] Tauri desktop shell + chart rendering
-- [ ] Verification suite against published reference charts
+- [x] Divisional charts — full Shodasavarga (D1–D60), verified against VAIA,
+      with JHora-style per-varga method variants and sub-divisional charts
+- [x] Nakshatra dashas — Vimshottari plus ten conditional schemes, with
+      unlimited drill-down (Maha → Antar → …) and the actual-solar-motion
+      method matching Jagannatha Hora
+- [x] Tithi Pravesha annual charts and divisional-lagna transit windows
+- [x] Customizable workspace dashboard (draggable/resizable cards) with
+      persisted settings and saved charts
+- [ ] Full house cusps + chart angles surfaced through the engine
+- [ ] Ashtakavarga
+- [ ] Broader verification suite against published reference charts
 
 ## Building
 
