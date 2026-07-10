@@ -589,6 +589,7 @@ function App() {
   const chartCtx: ChartCtx = {
     chart, castBirth, style, vargaMethods, nakshatras, dashaList,
     vargaByCode, vargaMethodCustom, vargaMethodLabel, setError, editBirth,
+    birthSummary: () => birthSummary(),
   };
 
   const RASHIS = [

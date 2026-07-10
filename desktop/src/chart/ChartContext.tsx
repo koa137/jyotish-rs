@@ -13,6 +13,7 @@ export type ChartCtx = {
   vargaMethodLabel: (code: string) => string;
   setError: (e: string) => void;
   editBirth: () => void;
+  birthSummary: () => string;
 };
 
 const Ctx = createContext<ChartCtx>();
