@@ -7,6 +7,7 @@ import "./App.css";
 import type { VargaChart, DashaSpan, BirthPayload, ChartResponse, City, Style, DashaScheme, DashaOpts, LagnaTransit, MixedSpec, TithiPravesha } from "./lib/types";
 import { dms, fmtDate, isActive, dmsParts, fromDms } from "./lib/format";
 import { CONTROL, INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, PANEL } from "./lib/ui";
+import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
 
 type SavedChart = {
   id: string;
@@ -678,8 +679,13 @@ function App() {
 
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const vargaByCode = (code: string): VargaChart | undefined =>
-    chart()?.vargas.find((v) => v.code === code);
+  const vargaByCode = (c: ChartResponse, code: string): VargaChart | undefined =>
+    c.vargas.find((v) => v.code === code);
+
+  const chartCtx: ChartCtx = {
+    chart, castBirth, style, vargaMethods, nakshatras, dashaList,
+    vargaByCode, vargaMethodCustom, vargaMethodLabel, setError, editBirth,
+  };
 
   const RASHIS = [
     "Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo",
@@ -938,6 +944,7 @@ function App() {
     `${name() ? name() + " · " : ""}${place()} · ${date()} ${time()} · ${timezone()}`;
 
   return (
+    <ChartProvider value={chartCtx}>
     <div class="min-h-screen">
       <Show
         when={chart()}
@@ -981,7 +988,7 @@ function App() {
                 {(code, i) => {
                   // Effective chart: a custom sub-division overrides the varga.
                   const mixed = () => panelMixed()[i()];
-                  const v = () => mixed()?.chart ?? vargaByCode(code);
+                  const v = () => mixed()?.chart ?? vargaByCode(c(), code);
                   const selectValue = () => (mixed() ? "__mixed__" : code);
                   return (
                     <Show when={v()}>
@@ -1108,7 +1115,7 @@ function App() {
                 <p class="mb-[0.9rem] text-[0.76rem] text-faint tabular-nums">
                   Sidereal · {c().ayanamsaName} {c().ayanamsa.toFixed(4)}° · {c().ephemeris}
                 </p>
-                <Show when={vargaByCode(infoVarga())}>
+                <Show when={vargaByCode(c(), infoVarga())}>
                   {(v) => (
                     <>
                       <div class="mb-[0.9rem] flex items-center gap-4">
@@ -1449,6 +1456,7 @@ function App() {
         </div>
       </Show>
     </div>
+    </ChartProvider>
   );
 }
 

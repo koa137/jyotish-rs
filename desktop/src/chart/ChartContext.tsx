@@ -1,0 +1,26 @@
+import { createContext, useContext, type JSX } from "solid-js";
+import type { ChartResponse, BirthPayload, Style, DashaScheme, VargaChart } from "../lib/types";
+
+export type ChartCtx = {
+  chart: () => ChartResponse | null;
+  castBirth: () => BirthPayload | null;
+  style: () => Style;
+  vargaMethods: () => Record<string, number>;
+  nakshatras: () => string[];
+  dashaList: () => DashaScheme[];
+  vargaByCode: (chart: ChartResponse, code: string) => VargaChart | undefined;
+  vargaMethodCustom: (code: string) => boolean;
+  vargaMethodLabel: (code: string) => string;
+  setError: (e: string) => void;
+  editBirth: () => void;
+};
+
+const Ctx = createContext<ChartCtx>();
+export const ChartProvider = (p: { value: ChartCtx; children: JSX.Element }) => (
+  <Ctx.Provider value={p.value}>{p.children}</Ctx.Provider>
+);
+export function useChart(): ChartCtx {
+  const c = useContext(Ctx);
+  if (!c) throw new Error("useChart must be used within ChartProvider");
+  return c;
+}
