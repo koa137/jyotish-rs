@@ -19,8 +19,10 @@
 //! ```
 
 mod birth;
+mod panchanga;
 
 pub use birth::{BirthData, BirthError, Zone};
+pub use panchanga::{panchanga, Panchanga};
 
 // Re-export the time-zone type so callers can name zones without depending on
 // `chrono_tz` directly: `"Asia/Kolkata".parse::<Tz>()`.
