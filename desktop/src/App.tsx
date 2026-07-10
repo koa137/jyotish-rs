@@ -5,10 +5,11 @@ import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
 import "vedic-astrology-chart-solid/styles";
 import "./App.css";
 import type { VargaChart, DashaSpan, BirthPayload, ChartResponse, City, Style, DashaScheme, DashaOpts, LagnaTransit, MixedSpec, TithiPravesha } from "./lib/types";
-import { dms, dmsParts, fromDms } from "./lib/format";
-import { CONTROL, INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, PANEL } from "./lib/ui";
+import { dms } from "./lib/format";
+import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, PANEL } from "./lib/ui";
 import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
 import { DashaNode } from "./components/DashaNode";
+import { BirthSheet } from "./components/BirthSheet";
 
 type SavedChart = {
   id: string;
@@ -20,31 +21,6 @@ type SavedChart = {
   latitude: number;
   longitude: number;
 };
-
-/** DMS coordinate entry (deg ° min ′ sec ″ hemisphere), matching JHora's atlas
- * format, bound to a decimal-degrees signal so places can be replicated exactly. */
-function DmsInput(props: { value: number; axis: "lat" | "lon"; onChange: (v: number) => void }) {
-  const p = () => dmsParts(props.value, props.axis);
-  const set = (patch: Partial<ReturnType<typeof dmsParts>>) => {
-    const c = { ...p(), ...patch };
-    props.onChange(fromDms(c.deg, c.min, c.sec, c.hemi));
-  };
-  const box = `w-12 text-center text-[0.9rem] px-1 py-2 ${CONTROL}`;
-  return (
-    <div class="flex items-center gap-1">
-      <input class={box} type="number" value={p().deg} onInput={(e) => set({ deg: parseInt(e.currentTarget.value) || 0 })} />
-      <span class="text-faint">°</span>
-      <input class={box} type="number" value={p().min} onInput={(e) => set({ min: parseInt(e.currentTarget.value) || 0 })} />
-      <span class="text-faint">′</span>
-      <input class={box} type="number" value={p().sec} onInput={(e) => set({ sec: parseInt(e.currentTarget.value) || 0 })} />
-      <span class="text-faint">″</span>
-      <select class={`${box} w-14`} value={p().hemi} onChange={(e) => set({ hemi: e.currentTarget.value })}>
-        <option>{props.axis === "lat" ? "N" : "E"}</option>
-        <option>{props.axis === "lat" ? "S" : "W"}</option>
-      </select>
-    </div>
-  );
-}
 
 const STARTING_POINTS = [
   "Moon", "Lagna", "Sun", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu",
@@ -1127,113 +1103,33 @@ function App() {
 
       {/* Birth-data sheet. */}
       <Show when={sheetOpen()}>
-        <div class="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 pt-[12vh]">
-          <form
-            class={`flex w-[420px] max-w-[90vw] flex-col gap-[0.9rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]`}
-            onSubmit={(e) => {
-              e.preventDefault();
-              castChart();
-            }}
-          >
-            <h2 class="mb-1 text-[1.15rem] font-semibold">
-              {sheetEditing() ? "Edit birth data" : "New chart"}
-            </h2>
-
-            <label class="block">
-              <span class={FIELD_LABEL}>Name</span>
-              <input
-                class={INPUT}
-                type="text"
-                value={name()}
-                onInput={(e) => setName(e.currentTarget.value)}
-                placeholder="Chart name (optional)"
-              />
-            </label>
-
-            <label class="relative block">
-              <span class={FIELD_LABEL}>Place</span>
-              <input
-                class={INPUT}
-                type="text"
-                value={place()}
-                onInput={(e) => onPlaceInput(e.currentTarget.value)}
-                placeholder="Search a city…"
-                autocomplete="off"
-              />
-              <Show when={suggestions().length > 0}>
-                <ul class="absolute inset-x-0 top-full z-20 mt-1 max-h-[240px] overflow-y-auto rounded-[10px] border border-line-strong bg-panel p-1 shadow-[var(--shadow)]">
-                  <For each={suggestions()}>
-                    {(c) => (
-                      <li
-                        class="flex cursor-pointer items-baseline justify-between gap-3 rounded-md px-[0.55rem] py-[0.42rem] text-[0.85rem] hover:bg-panel-2"
-                        onMouseDown={() => selectCity(c)}
-                      >
-                        <span>{c.label}</span>
-                        <span class="whitespace-nowrap text-[0.72rem] text-muted">{c.timezone}</span>
-                      </li>
-                    )}
-                  </For>
-                </ul>
-              </Show>
-            </label>
-
-            <div class="flex gap-[0.7rem]">
-              <label class="min-w-0 flex-1">
-                <span class={FIELD_LABEL}>Date</span>
-                <input class={INPUT} type="date" value={date()} onInput={(e) => setDate(e.currentTarget.value)} />
-              </label>
-              <label class="min-w-0 flex-1">
-                <span class={FIELD_LABEL}>Time</span>
-                <input
-                  class={INPUT}
-                  type="time"
-                  step="1"
-                  value={time()}
-                  onInput={(e) => setTime(e.currentTarget.value)}
-                />
-              </label>
-            </div>
-
-            <label class="block">
-              <span class={FIELD_LABEL}>Time zone</span>
-              <input class={INPUT} type="text" value={timezone()} onInput={(e) => setTimezone(e.currentTarget.value)} />
-            </label>
-
-            <div class="flex flex-col gap-[0.6rem]">
-              <label class="block">
-                <span class={FIELD_LABEL}>Latitude</span>
-                <DmsInput value={latitude()} axis="lat" onChange={setLatitude} />
-              </label>
-              <label class="block">
-                <span class={FIELD_LABEL}>Longitude</span>
-                <DmsInput value={longitude()} axis="lon" onChange={setLongitude} />
-              </label>
-            </div>
-
-            <Show when={error()}>
-              <p class="text-[0.84rem] text-error">{error()}</p>
-            </Show>
-
-            <div class="mt-[0.4rem] flex justify-end gap-[0.65rem]">
-              <button type="button" class={BTN_SECONDARY} onClick={() => setSheetOpen(false)}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                class={BTN_SECONDARY}
-                onClick={async () => {
-                  await saveCurrentChart();
-                  castChart();
-                }}
-              >
-                Save
-              </button>
-              <button type="submit" class={BTN_PRIMARY} disabled={loading()}>
-                {loading() ? "Casting…" : sheetEditing() ? "Update chart" : "Cast chart"}
-              </button>
-            </div>
-          </form>
-        </div>
+        <BirthSheet
+          editing={sheetEditing}
+          name={name}
+          setName={setName}
+          place={place}
+          onPlaceInput={onPlaceInput}
+          suggestions={suggestions}
+          selectCity={selectCity}
+          date={date}
+          setDate={setDate}
+          time={time}
+          setTime={setTime}
+          timezone={timezone}
+          setTimezone={setTimezone}
+          latitude={latitude}
+          setLatitude={setLatitude}
+          longitude={longitude}
+          setLongitude={setLongitude}
+          loading={loading}
+          error={error}
+          onCast={castChart}
+          onSaveAndCast={async () => {
+            await saveCurrentChart();
+            castChart();
+          }}
+          onCancel={() => setSheetOpen(false)}
+        />
       </Show>
 
       {/* Right-click "when will lagna change sign" menu / result popover. */}
