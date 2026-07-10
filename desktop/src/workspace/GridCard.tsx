@@ -1,5 +1,5 @@
 import { Show, type JSX } from "solid-js";
-import { type Card, ROW_H, GAP } from "./layout";
+import { type Card, ROW_H, GAP, MIN_SIZE } from "./layout";
 import { ChartCard, type ChartCardConfig } from "../cards/ChartCard";
 import { DashaCard, type DashaCardConfig } from "../cards/DashaCard";
 import { PositionsCard, type PositionsCardConfig } from "../cards/PositionsCard";
@@ -13,9 +13,23 @@ export function GridCard(p: {
   onRemove: () => void;
   onConfig: (config: Record<string, unknown>) => void;
   dragging: boolean;
+  // Live pixel offset while this card is being dragged/resized (null otherwise).
+  // "move" translates the card to follow the cursor; "resize" grows its size.
+  live: { mode: "move" | "resize"; dx: number; dy: number } | null;
 }): JSX.Element {
   const c = () => p.card;
   const title = () => ({ chart: "Chart", dasha: "Dasha", positions: "Positions", birth: "Birth" })[c().type];
+  const resizing = () => p.live?.mode === "resize";
+  const width = () => {
+    const base = c().w * p.cellW - GAP;
+    return resizing() ? Math.max(MIN_SIZE[c().type].w * p.cellW - GAP, base + p.live!.dx) : base;
+  };
+  const height = () => {
+    const base = c().h * ROW_H - GAP;
+    return resizing() ? Math.max(MIN_SIZE[c().type].h * ROW_H - GAP, base + p.live!.dy) : base;
+  };
+  const transform = () =>
+    p.live?.mode === "move" ? `translate(${p.live.dx}px, ${p.live.dy}px)` : undefined;
   return (
     <div
       class={`absolute overflow-hidden flex flex-col ${PANEL}`}
@@ -23,8 +37,9 @@ export function GridCard(p: {
       style={{
         left: `${c().x * p.cellW}px`,
         top: `${c().y * ROW_H}px`,
-        width: `${c().w * p.cellW - GAP}px`,
-        height: `${c().h * ROW_H - GAP}px`,
+        width: `${width()}px`,
+        height: `${height()}px`,
+        transform: transform(),
       }}
     >
       <div

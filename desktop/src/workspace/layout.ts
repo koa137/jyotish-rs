@@ -36,6 +36,21 @@ export const clampCard = (c: Card, cols = COLS): Card => {
   return { ...c, w, h, x: Math.min(cols - w, Math.max(0, c.x)), y: Math.max(0, c.y) };
 };
 
+// Applies a drag delta (in whole grid cells) to a card, measured from the
+// card's geometry at the moment the drag started. The caller must pass the
+// ORIGINAL card and the cumulative delta since press — never re-anchor per
+// pointermove, or sub-cell remainders round to 0 every event and nothing moves.
+export const applyDrag = (
+  orig: Card,
+  mode: "move" | "resize",
+  dCols: number,
+  dRows: number,
+): Card => {
+  if (mode === "move") return clampCard({ ...orig, x: orig.x + dCols, y: orig.y + dRows });
+  const min = MIN_SIZE[orig.type];
+  return clampCard({ ...orig, w: Math.max(min.w, orig.w + dCols), h: Math.max(min.h, orig.h + dRows) });
+};
+
 export const nextFreeSlot = (cards: Card[], w: number, h: number, cols = COLS): { x: number; y: number } => {
   for (let y = 0; y < 1000; y++) {
     for (let x = 0; x <= cols - w; x++) {
