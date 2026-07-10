@@ -50,6 +50,18 @@ export type BirthPayload = {
   varga_methods: Record<string, number>;
 };
 
+export type Panchanga = {
+  tithi: string;
+  vara: string;
+  varaLord: string;
+  nakshatra: string;
+  pada: number;
+  yoga: string;
+  karana: string;
+  sunrise: string | null;
+  sunset: string | null;
+};
+
 export type ChartResponse = {
   ayanamsa: number;
   ayanamsaName: string;
@@ -57,6 +69,7 @@ export type ChartResponse = {
   vargas: VargaChart[];
   dashas: DashaSpan[];
   jdUt: number;
+  panchanga: Panchanga;
 };
 
 export type City = {

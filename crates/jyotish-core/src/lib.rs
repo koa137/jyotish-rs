@@ -19,6 +19,7 @@ pub mod ayanamsa;
 pub mod dasha;
 pub mod graha;
 pub mod nakshatra;
+pub mod panchanga;
 pub mod rashi;
 pub mod varga;
 
@@ -30,5 +31,6 @@ pub use dasha::{
 };
 pub use graha::Graha;
 pub use nakshatra::{Nakshatra, NakshatraPosition};
+pub use panchanga::{karana, tithi, yoga, Karana, Paksha, Tithi, Vara, Yoga};
 pub use rashi::Rashi;
 pub use varga::{varga_position, Varga, VargaPosition};

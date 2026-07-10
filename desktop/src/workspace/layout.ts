@@ -13,13 +13,13 @@ export const MIN_SIZE: Record<CardType, { w: number; h: number }> = {
   chart: { w: 4, h: 5 },
   dasha: { w: 3, h: 5 },
   positions: { w: 4, h: 4 },
-  birth: { w: 3, h: 2 },
+  birth: { w: 3, h: 3 },
 };
 export const DEFAULT_SIZE: Record<CardType, { w: number; h: number }> = {
   chart: { w: 4, h: 6 },
   dasha: { w: 4, h: 8 },
   positions: { w: 6, h: 6 },
-  birth: { w: 4, h: 2 },
+  birth: { w: 4, h: 4 },
 };
 
 let counter = 0;
@@ -95,8 +95,8 @@ export const defaultDashboard = (): Dashboard => ({
       name: "Chart 3",
       cards: [
         { id: "w3-birth", type: "birth", x: 0, y: 0, ...DEFAULT_SIZE.birth, config: {} },
-        chart("w3-d1", 0, 2, "D1"),
-        { id: "w3-pos", type: "positions", x: 4, y: 2, ...DEFAULT_SIZE.positions, config: { varga: "D1" } },
+        chart("w3-d1", 0, 4, "D1"),
+        { id: "w3-pos", type: "positions", x: 4, y: 4, ...DEFAULT_SIZE.positions, config: { varga: "D1" } },
       ],
     },
   ],

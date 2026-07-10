@@ -296,6 +296,105 @@ pub fn lagna(jd_ut: f64, latitude: f64, longitude: f64, settings: Settings) -> R
     })
 }
 
+// `swe_rise_trans` and its `SE_CALC_*` flags are compiled into the linked Swiss
+// Ephemeris C library (swecl.c) but are not declared by the hand-written
+// `sweph-sys` bindings, so we declare the single entry point we need here.
+const SE_CALC_RISE: std::os::raw::c_int = 1;
+const SE_CALC_SET: std::os::raw::c_int = 2;
+
+extern "C" {
+    fn swe_rise_trans(
+        tjd_ut: std::os::raw::c_double,
+        ipl: std::os::raw::c_int,
+        starname: *mut std::os::raw::c_char,
+        epheflag: std::os::raw::c_int,
+        rsmi: std::os::raw::c_int,
+        geopos: *mut std::os::raw::c_double,
+        atpress: std::os::raw::c_double,
+        attemp: std::os::raw::c_double,
+        tret: *mut std::os::raw::c_double,
+        serr: *mut std::os::raw::c_char,
+    ) -> std::os::raw::c_int;
+}
+
+/// The next sunrise / sunset after a moment, as Julian Days (UT).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RiseSet {
+    /// Next sunrise strictly after the query instant, or `None` if the Sun is
+    /// circumpolar (no rise in the search window — polar day/night).
+    pub sunrise: Option<f64>,
+    /// Next sunset strictly after the query instant, or `None` if circumpolar.
+    pub sunset: Option<f64>,
+}
+
+/// The raw ephemeris flag for rise/set. Sunrise is ayanamsa-independent, so this
+/// is the plain Swiss/Moshier flag with NO sidereal bit.
+fn rise_ephe_flag(source: Source) -> i32 {
+    let use_swiss = matches!(source, Source::SwissWithFallback)
+        && EPHE_AVAILABLE.load(std::sync::atomic::Ordering::Relaxed);
+    let flag = if use_swiss {
+        sweph_sys::SEFLG_SWIEPH
+    } else {
+        sweph_sys::SEFLG_MOSEPH
+    };
+    flag as i32
+}
+
+/// One `swe_rise_trans` call. `rsmi` selects rise vs set (`SE_CALC_RISE` /
+/// `SE_CALC_SET`). Returns `Ok(None)` when the event does not occur
+/// (circumpolar), `Ok(Some(jd))` otherwise.
+fn rise_trans(
+    jd_ut: f64,
+    latitude: f64,
+    longitude: f64,
+    rsmi: i32,
+    epheflag: i32,
+) -> Result<Option<f64>> {
+    let mut geopos = [longitude, latitude, 0.0f64];
+    let mut tret = [0.0f64; 3];
+    let mut serr = [0 as std::os::raw::c_char; 256];
+    // Swiss Ephemeris: OK(0) on success, -2 if the event does not occur
+    // (circumpolar), ERR(-1) on error.
+    let ret = unsafe {
+        swe_rise_trans(
+            jd_ut,
+            sweph_sys::SE_SUN,
+            std::ptr::null_mut(),
+            epheflag,
+            rsmi,
+            geopos.as_mut_ptr(),
+            0.0,
+            0.0,
+            tret.as_mut_ptr(),
+            serr.as_mut_ptr(),
+        )
+    };
+    if ret == -2 {
+        Ok(None)
+    } else if ret < 0 {
+        Err(EphemerisError::Backend(
+            "failed to compute sunrise/sunset".into(),
+        ))
+    } else {
+        Ok(Some(tret[0]))
+    }
+}
+
+/// The next sunrise and next sunset strictly after `jd_ut` at a location
+/// (degrees; north and east positive). Works with both the Swiss and Moshier
+/// sources, so it does not require the `.se1` data files.
+pub fn sun_rise_set(
+    jd_ut: f64,
+    latitude: f64,
+    longitude: f64,
+    settings: Settings,
+) -> Result<RiseSet> {
+    let epheflag = rise_ephe_flag(settings.source);
+    let sunrise = rise_trans(jd_ut, latitude, longitude, SE_CALC_RISE, epheflag)?;
+    let sunset = rise_trans(jd_ut, latitude, longitude, SE_CALC_SET, epheflag)?;
+    Ok(RiseSet { sunrise, sunset })
+}
+
 /// The ayanamsa value (tropical minus sidereal longitude, in degrees) at a
 /// Julian Day (UT).
 pub fn ayanamsa_value(jd_ut: f64, ayanamsa: Ayanamsa) -> Result<f64> {
@@ -417,6 +516,22 @@ mod tests {
         let month = m + 3.0 - 12.0 * (m / 10.0).floor();
         let year = b * 100.0 + d - 4800.0 + (m / 10.0).floor();
         (year as i64, month as i64, day as i64)
+    }
+
+    #[test]
+    fn sunrise_before_sunset_at_delhi() {
+        let _g = serial();
+        // Local midnight of 1990-03-15 IST is 1990-03-14 18:30 UT.
+        let jd_mid = julian_day_ut(1990, 3, 14, 18, 30, 0.0);
+        let rs = sun_rise_set(jd_mid, 28.6139, 77.2090, Settings::default()).unwrap();
+        let sunrise = rs.sunrise.expect("sunrise exists at Delhi");
+        let sunset = rs.sunset.expect("sunset exists at Delhi");
+        // Both events are on the following civil day, sunrise before sunset,
+        // with a plausible day length (roughly 11–13 h near the equinox).
+        assert!(sunrise > jd_mid && sunrise < jd_mid + 1.0, "sunrise {sunrise}");
+        assert!(sunset > sunrise, "sunset {sunset} after sunrise {sunrise}");
+        let day_hours = (sunset - sunrise) * 24.0;
+        assert!((10.0..14.0).contains(&day_hours), "day length {day_hours}h");
     }
 
     // Actual-solar-motion Vimshottari must reproduce Jagannatha Hora. For the
