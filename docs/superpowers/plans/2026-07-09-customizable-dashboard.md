@@ -279,8 +279,11 @@ export const nextFreeSlot = (cards: Card[], w: number, h: number, cols = COLS): 
   return { x: 0, y: 0 };
 };
 
-const chart = (x: number, y: number, varga: string): Card =>
-  ({ id: uid(), type: "chart", x, y, ...DEFAULT_SIZE.chart, config: { varga, chalit: false } });
+// Default cards use STABLE ids (not uid()) so defaultDashboard() is
+// deterministic — two calls are deep-equal, which the fallback/round-trip
+// tests rely on. uid() is only for cards the user adds at runtime.
+const chart = (id: string, x: number, y: number, varga: string): Card =>
+  ({ id, type: "chart", x, y, ...DEFAULT_SIZE.chart, config: { varga, chalit: false } });
 
 export const defaultDashboard = (): Dashboard => ({
   active: "chart1",
@@ -289,29 +292,29 @@ export const defaultDashboard = (): Dashboard => ({
       id: "chart1",
       name: "Chart 1",
       cards: [
-        chart(0, 0, "D1"),
-        chart(4, 0, "D9"),
-        chart(8, 0, "D10"),
-        { id: uid(), type: "positions", x: 0, y: 6, ...DEFAULT_SIZE.positions, config: { varga: "D1" } },
-        { id: uid(), type: "dasha", x: 6, y: 6, ...DEFAULT_SIZE.dasha, config: {} },
+        chart("w1-d1", 0, 0, "D1"),
+        chart("w1-d9", 4, 0, "D9"),
+        chart("w1-d10", 8, 0, "D10"),
+        { id: "w1-pos", type: "positions", x: 0, y: 6, ...DEFAULT_SIZE.positions, config: { varga: "D1" } },
+        { id: "w1-dasha", type: "dasha", x: 6, y: 6, ...DEFAULT_SIZE.dasha, config: {} },
       ],
     },
     {
       id: "chart2",
       name: "Chart 2",
       cards: [
-        { id: uid(), type: "dasha", x: 0, y: 0, ...DEFAULT_SIZE.dasha, config: {} },
-        chart(4, 0, "D1"),
-        { id: uid(), type: "positions", x: 8, y: 0, w: 4, h: 6, config: { varga: "D1" } },
+        { id: "w2-dasha", type: "dasha", x: 0, y: 0, ...DEFAULT_SIZE.dasha, config: {} },
+        chart("w2-d1", 4, 0, "D1"),
+        { id: "w2-pos", type: "positions", x: 8, y: 0, w: 4, h: 6, config: { varga: "D1" } },
       ],
     },
     {
       id: "chart3",
       name: "Chart 3",
       cards: [
-        { id: uid(), type: "birth", x: 0, y: 0, ...DEFAULT_SIZE.birth, config: {} },
-        chart(0, 2, "D1"),
-        { id: uid(), type: "positions", x: 4, y: 2, ...DEFAULT_SIZE.positions, config: { varga: "D1" } },
+        { id: "w3-birth", type: "birth", x: 0, y: 0, ...DEFAULT_SIZE.birth, config: {} },
+        chart("w3-d1", 0, 2, "D1"),
+        { id: "w3-pos", type: "positions", x: 4, y: 2, ...DEFAULT_SIZE.positions, config: { varga: "D1" } },
       ],
     },
   ],
@@ -688,9 +691,9 @@ git add desktop/src/workspace/Palette.tsx && git commit -m "feat: Palette drawer
 
 - [ ] **Step 1: Build `Workspace.tsx`** — measure container width, render each card via `GridCard`, and handle pointer-based move/resize with grid snapping:
 ```tsx
-import { For, createSignal, onCleanup, onMount } from "solid-js";
+import { Index, createSignal, onCleanup, onMount } from "solid-js";
 import { GridCard } from "./GridCard";
-import { type Workspace as WS, type Card, COLS, ROW_H, GAP, snap, clampCard, MIN_SIZE } from "./layout";
+import { type Workspace as WS, type Card, COLS, ROW_H, clampCard, MIN_SIZE } from "./layout";
 import { Palette } from "./Palette";
 
 export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; paletteOpen: boolean }) {
@@ -739,18 +742,20 @@ export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; palett
   return (
     <div class="relative flex">
       <div ref={host} class="relative flex-1" style={{ height: `${rows() * ROW_H}px` }}>
-        <For each={p.workspace.cards}>
+        {/* <Index> keys by position (not object reference), so a dragged card
+            re-renders in place instead of unmounting/remounting on each move. */}
+        <Index each={p.workspace.cards}>
           {(card) => (
             <GridCard
-              card={card} cellW={cell()}
-              dragging={drag()?.id === card.id}
-              onMoveStart={start(card.id, "move")}
-              onResizeStart={start(card.id, "resize")}
-              onRemove={() => removeCard(card.id)}
-              onConfig={(config) => update(card.id, (c) => ({ ...c, config }))}
+              card={card()} cellW={cell()}
+              dragging={drag()?.id === card().id}
+              onMoveStart={(e) => start(card().id, "move")(e)}
+              onResizeStart={(e) => start(card().id, "resize")(e)}
+              onRemove={() => removeCard(card().id)}
+              onConfig={(config) => update(card().id, (c) => ({ ...c, config }))}
             />
           )}
-        </For>
+        </Index>
       </div>
       <Palette open={p.paletteOpen} onAdd={addCard} existing={p.workspace.cards} />
     </div>

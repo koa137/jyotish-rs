@@ -1,0 +1,143 @@
+import { Show, For, type JSX } from "solid-js";
+import type { City } from "../lib/types";
+import { INPUT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL } from "../lib/ui";
+import { DmsInput } from "./DmsInput";
+
+/** The birth-data modal's signals/handlers, lifted from `App` so this
+ * component stays presentational — App owns all the state. */
+export interface BirthSheetProps {
+  /** Editing the current chart (vs. creating a new one) — drives the title/CTA copy. */
+  editing: () => boolean;
+  name: () => string;
+  setName: (v: string) => void;
+  place: () => string;
+  /** Debounced city search, mirrors the place input's value. */
+  onPlaceInput: (v: string) => void;
+  suggestions: () => City[];
+  selectCity: (c: City) => void;
+  date: () => string;
+  setDate: (v: string) => void;
+  time: () => string;
+  setTime: (v: string) => void;
+  timezone: () => string;
+  setTimezone: (v: string) => void;
+  latitude: () => number;
+  setLatitude: (v: number) => void;
+  longitude: () => number;
+  setLongitude: (v: number) => void;
+  loading: () => boolean;
+  error: () => string | null;
+  /** Submit (cast the chart) without saving. */
+  onCast: () => void;
+  /** Save the chart record, then cast it. */
+  onSaveAndCast: () => void;
+  onCancel: () => void;
+}
+
+/** The birth-data entry/edit sheet: name, place (with city autocomplete),
+ * date/time/timezone, and lat/lon (via `DmsInput`). Purely presentational —
+ * all state and the cast/save behavior live in `App`. */
+export function BirthSheet(props: BirthSheetProps): JSX.Element {
+  return (
+    <div class="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 pt-[12vh]">
+      <form
+        class={`flex w-[420px] max-w-[90vw] flex-col gap-[0.9rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]`}
+        onSubmit={(e) => {
+          e.preventDefault();
+          props.onCast();
+        }}
+      >
+        <h2 class="mb-1 text-[1.15rem] font-semibold">
+          {props.editing() ? "Edit birth data" : "New chart"}
+        </h2>
+
+        <label class="block">
+          <span class={FIELD_LABEL}>Name</span>
+          <input
+            class={INPUT}
+            type="text"
+            value={props.name()}
+            onInput={(e) => props.setName(e.currentTarget.value)}
+            placeholder="Chart name (optional)"
+          />
+        </label>
+
+        <label class="relative block">
+          <span class={FIELD_LABEL}>Place</span>
+          <input
+            class={INPUT}
+            type="text"
+            value={props.place()}
+            onInput={(e) => props.onPlaceInput(e.currentTarget.value)}
+            placeholder="Search a city…"
+            autocomplete="off"
+          />
+          <Show when={props.suggestions().length > 0}>
+            <ul class="absolute inset-x-0 top-full z-20 mt-1 max-h-[240px] overflow-y-auto rounded-[10px] border border-line-strong bg-panel p-1 shadow-[var(--shadow)]">
+              <For each={props.suggestions()}>
+                {(c) => (
+                  <li
+                    class="flex cursor-pointer items-baseline justify-between gap-3 rounded-md px-[0.55rem] py-[0.42rem] text-[0.85rem] hover:bg-panel-2"
+                    onMouseDown={() => props.selectCity(c)}
+                  >
+                    <span>{c.label}</span>
+                    <span class="whitespace-nowrap text-[0.72rem] text-muted">{c.timezone}</span>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Show>
+        </label>
+
+        <div class="flex gap-[0.7rem]">
+          <label class="min-w-0 flex-1">
+            <span class={FIELD_LABEL}>Date</span>
+            <input class={INPUT} type="date" value={props.date()} onInput={(e) => props.setDate(e.currentTarget.value)} />
+          </label>
+          <label class="min-w-0 flex-1">
+            <span class={FIELD_LABEL}>Time</span>
+            <input
+              class={INPUT}
+              type="time"
+              step="1"
+              value={props.time()}
+              onInput={(e) => props.setTime(e.currentTarget.value)}
+            />
+          </label>
+        </div>
+
+        <label class="block">
+          <span class={FIELD_LABEL}>Time zone</span>
+          <input class={INPUT} type="text" value={props.timezone()} onInput={(e) => props.setTimezone(e.currentTarget.value)} />
+        </label>
+
+        <div class="flex flex-col gap-[0.6rem]">
+          <label class="block">
+            <span class={FIELD_LABEL}>Latitude</span>
+            <DmsInput value={props.latitude()} axis="lat" onChange={props.setLatitude} />
+          </label>
+          <label class="block">
+            <span class={FIELD_LABEL}>Longitude</span>
+            <DmsInput value={props.longitude()} axis="lon" onChange={props.setLongitude} />
+          </label>
+        </div>
+
+        <Show when={props.error()}>
+          <p class="text-[0.84rem] text-error">{props.error()}</p>
+        </Show>
+
+        <div class="mt-[0.4rem] flex justify-end gap-[0.65rem]">
+          <button type="button" class={BTN_SECONDARY} onClick={props.onCancel}>
+            Cancel
+          </button>
+          <button type="button" class={BTN_SECONDARY} onClick={props.onSaveAndCast}>
+            Save
+          </button>
+          <button type="submit" class={BTN_PRIMARY} disabled={props.loading()}>
+            {props.loading() ? "Casting…" : props.editing() ? "Update chart" : "Cast chart"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

@@ -1,0 +1,322 @@
+import { createSignal, createEffect, createMemo, on, Show, For, type JSX } from "solid-js";
+import { Portal } from "solid-js/web";
+import { invoke } from "@tauri-apps/api/core";
+import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
+import type { VargaChart, LagnaTransit } from "../lib/types";
+import { SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL } from "../lib/ui";
+import { useChart } from "../chart/ChartContext";
+
+/** One divisional chart's persisted state. The resolved mixed `VargaChart` is
+ * NOT part of this — it's derived from a backend call and kept in card-local
+ * state (see `mixedChart` below). */
+export type ChartCardConfig = {
+  varga: string;
+  chalit?: boolean;
+  mixed?: { base: string; sub: string } | null;
+  lagna?: number | null;
+};
+
+const RASHIS = [
+  "Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo",
+  "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces",
+];
+const rashiOf = (longitude: number) =>
+  RASHIS[Math.floor((((longitude % 360) + 360) % 360) / 30)];
+
+const fmtMinutes = (min: number) => {
+  const s = Math.round(min * 60);
+  const [h, m, sec] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60];
+  return h > 0 ? `${h}h ${m}m` : m > 0 ? `${m}m ${sec}s` : `${sec}s`;
+};
+
+/** A self-contained divisional-chart wheel plus its controls. Driven by a
+ * per-card `config` object (persisted) and the shared `ChartContext`. */
+export function ChartCard(p: {
+  config: ChartCardConfig;
+  onConfig: (c: ChartCardConfig) => void;
+}): JSX.Element {
+  const ctx = useChart();
+
+  // The resolved sub-divisional (mixed) chart, derived from `config.mixed` via a
+  // backend call — card-local, never persisted in config.
+  const [mixedChart, setMixedChart] = createSignal<VargaChart | null>(null);
+  // Overlay open state (card-local, not config).
+  const [mixedOpen, setMixedOpen] = createSignal(false);
+  const [mixedBase, setMixedBase] = createSignal(p.config.mixed?.base ?? "D9");
+  const [mixedSub, setMixedSub] = createSignal(p.config.mixed?.sub ?? "D10");
+  const [lagnaMenu, setLagnaMenu] = createSignal<{
+    x: number;
+    y: number;
+    code: string;
+    base?: string;
+    result?: LagnaTransit | "loading";
+  } | null>(null);
+
+  // (Re)generate the mixed chart whenever `config.mixed` (or the underlying
+  // birth/chart) changes. Clearing `config.mixed` drops the resolved chart.
+  const mixedSpec = createMemo<{ base: string; sub: string } | null>(
+    () => p.config.mixed ?? null,
+    null,
+    { equals: (a, b) => a?.base === b?.base && a?.sub === b?.sub },
+  );
+  createEffect(
+    on(
+      () => [mixedSpec(), ctx.castBirth(), ctx.chart()] as const,
+      ([spec, birth]) => {
+        if (!spec || !birth) { setMixedChart(null); return; }
+        invoke<VargaChart>("mixed_chart", { birth, base: spec.base, sub: spec.sub })
+          .then(setMixedChart)
+          .catch((e) => { ctx.setError(String(e)); setMixedChart(null); });
+      },
+    ),
+  );
+
+  // Effective chart: the resolved mixed chart overrides the plain varga.
+  const vc = () =>
+    (p.config.mixed ? mixedChart() : undefined) ??
+    ctx.vargaByCode(ctx.chart()!, p.config.varga);
+
+  const selectValue = () => (p.config.mixed ? "__mixed__" : p.config.varga);
+
+  async function computeLagnaTransit() {
+    const menu = lagnaMenu();
+    const birth = ctx.castBirth();
+    if (!menu || !birth) return;
+    setLagnaMenu({ ...menu, result: "loading" });
+    try {
+      const r = await invoke<LagnaTransit>("lagna_transit", {
+        birth,
+        varga: menu.code,
+        base: menu.base,
+      });
+      setLagnaMenu((prev) => (prev ? { ...prev, result: r } : null));
+    } catch (e) {
+      ctx.setError(String(e));
+      setLagnaMenu(null);
+    }
+  }
+
+  function generateMixed() {
+    // Persist the spec; the effect above resolves the chart via the backend.
+    p.onConfig({ ...p.config, mixed: { base: mixedBase(), sub: mixedSub() } });
+    setMixedOpen(false);
+  }
+
+  return (
+    <Show when={ctx.chart()}>
+      <Show when={vc()}>
+        {(vcAcc) => (
+          <div
+            class="flex h-full w-full flex-col items-center"
+            onContextMenu={(e) => {
+              // Planet/house right-clicks are the chart's own (rotate); only the
+              // background opens this menu.
+              const t = e.target as Element;
+              if (t.closest?.(".planet-text, .house-label, .ascendant-text")) return;
+              e.preventDefault();
+              const mx = p.config.mixed;
+              setLagnaMenu({
+                x: e.clientX,
+                y: e.clientY,
+                code: mx ? mx.sub : p.config.varga,
+                base: mx?.base,
+              });
+            }}
+          >
+            <div class="mb-3 flex w-full items-center justify-center gap-2">
+              <select
+                class={SELECT}
+                value={selectValue()}
+                onChange={(e) => {
+                  const val = e.currentTarget.value;
+                  if (val === "__custom__") {
+                    setMixedOpen(true);
+                  } else if (val !== "__mixed__") {
+                    // A varga switch changes the longitudes, so drop the mixed
+                    // override and the lagna rotation.
+                    p.onConfig({ ...p.config, varga: val, mixed: null, lagna: null });
+                  }
+                }}
+              >
+                <For each={ctx.chart()!.vargas}>
+                  {(o) => (
+                    <option value={o.code} selected={o.code === selectValue()}>
+                      {o.code} · {o.name}
+                    </option>
+                  )}
+                </For>
+                <Show when={p.config.mixed}>
+                  {(m) => (
+                    <option value="__mixed__" selected>
+                      {mixedChart()?.code ?? m().sub}
+                    </option>
+                  )}
+                </Show>
+                <option value="__custom__">＋ Sub-division…</option>
+              </select>
+              <Show when={p.config.lagna != null}>
+                <button
+                  class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
+                  title={`Reset to natal lagna (${rashiOf(vcAcc().ascendant)})`}
+                  onClick={() => p.onConfig({ ...p.config, lagna: null })}
+                >
+                  ⟲ {rashiOf(vcAcc().ascendant)} lagna
+                </button>
+              </Show>
+              <button
+                class="rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold"
+                classList={{
+                  "bg-accent text-white border-transparent": p.config.chalit ?? false,
+                  "text-muted": !(p.config.chalit ?? false),
+                }}
+                title="Toggle Bhava Chalit (house-cusp placement)"
+                onClick={() => p.onConfig({ ...p.config, chalit: !p.config.chalit })}
+              >
+                {p.config.chalit ? "Chalit" : "Rasi"}
+              </button>
+              {/* Flag when this varga uses a non-default method. */}
+              <Show when={!p.config.mixed && ctx.vargaMethodCustom(p.config.varga)}>
+                <span
+                  class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
+                  title="Varga method (change in View → Varga Methods)"
+                >
+                  {ctx.vargaMethodLabel(p.config.varga)}
+                </span>
+              </Show>
+            </div>
+            <VedicChart
+              planets={vcAcc().planets as unknown as VedicChartProps["planets"]}
+              ascendant={p.config.lagna ?? vcAcc().ascendant}
+              // ASC marker always sits at the real natal ascendant, even when the
+              // chart is rotated to another lagna.
+              lagnaMarker={vcAcc().ascendant}
+              ayanamsa={ctx.chart()!.ayanamsa}
+              style={ctx.style()}
+              planetDisplayMode="names"
+              showRetrograde={true}
+              // Honor the Ketu position we compute per varga (nodes aren't always
+              // opposite in divisional charts) instead of forcing Ketu = Rahu + 180°.
+              allowKetuOverride={true}
+              // Right-click a planet or house number to re-cast the chart from it
+              // (view-from-any-lagna technique).
+              onSelectLagna={(lon) => p.onConfig({ ...p.config, lagna: lon })}
+              // Bhava Chalit: place planets by house cusps instead of whole sign.
+              bhavaChalit={p.config.chalit ?? false}
+              width={400}
+              height={400}
+            />
+
+            {/* Right-click "when will lagna change sign" menu / result popover. */}
+            <Portal>
+              <Show when={lagnaMenu()}>
+                {(m) => (
+                  <>
+                    <div class="fixed inset-0 z-[90]" onClick={() => setLagnaMenu(null)} />
+                    <div
+                      class="fixed z-[95] w-[260px] max-w-[80vw] rounded-lg border border-line-strong bg-panel p-3 text-[0.82rem] shadow-[var(--shadow)]"
+                      style={{
+                        left: `${Math.min(m().x, window.innerWidth - 280)}px`,
+                        top: `${m().y}px`,
+                      }}
+                    >
+                      <Show when={!m().result}>
+                        <button
+                          class="w-full rounded-md px-2 py-1 text-left font-semibold text-fg hover:bg-panel-2"
+                          onClick={computeLagnaTransit}
+                        >
+                          ⏱ When will the {m().base ? `${m().code} of ${m().base}` : m().code} lagna
+                          change sign?
+                        </button>
+                      </Show>
+                      <Show when={m().result === "loading"}>
+                        <div class="px-2 py-1 text-muted">Computing…</div>
+                      </Show>
+                      <Show when={typeof m().result === "object"}>
+                        {(() => {
+                          const r = m().result as LagnaTransit;
+                          return (
+                            <div class="flex flex-col gap-1.5">
+                              <div class="font-semibold text-accent">
+                                {r.currentSign} lagna · {r.varga}
+                              </div>
+                              <div class="text-muted">
+                                Entered <b class="text-fg">{fmtMinutes(r.minutesBefore)}</b> ago
+                                (from {r.prevSign})
+                              </div>
+                              <div class="text-muted">
+                                → {r.nextSign} in <b class="text-fg">{fmtMinutes(r.minutesAfter)}</b>
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </Show>
+                    </div>
+                  </>
+                )}
+              </Show>
+            </Portal>
+
+            {/* Custom sub-divisional (mixed) chart modal. */}
+            <Portal>
+              <Show when={mixedOpen()}>
+                <div class="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 pt-[12vh]">
+                  <div class="flex w-[420px] max-w-[90vw] flex-col gap-[0.9rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]">
+                    <h2 class="mb-1 text-[1.15rem] font-semibold">Custom sub-divisional chart</h2>
+                    <p class="text-[0.82rem] text-muted">
+                      Generate one divisional chart from another — e.g. the D10 of the D9.
+                    </p>
+                    <label class="block">
+                      <span class={FIELD_LABEL}>Base chart</span>
+                      <select
+                        class={`w-full ${SELECT}`}
+                        onChange={(e) => setMixedBase(e.currentTarget.value)}
+                      >
+                        <For each={ctx.chart()?.vargas ?? []}>
+                          {(o) => (
+                            <option value={o.code} selected={o.code === mixedBase()}>
+                              {o.code} · {o.name}
+                            </option>
+                          )}
+                        </For>
+                      </select>
+                    </label>
+                    <label class="block">
+                      <span class={FIELD_LABEL}>Sub-division to generate</span>
+                      <select
+                        class={`w-full ${SELECT}`}
+                        onChange={(e) => setMixedSub(e.currentTarget.value)}
+                      >
+                        <For each={ctx.chart()?.vargas ?? []}>
+                          {(o) => (
+                            <option value={o.code} selected={o.code === mixedSub()}>
+                              {o.code} · {o.name}
+                            </option>
+                          )}
+                        </For>
+                      </select>
+                    </label>
+                    <p class="text-[0.8rem] font-semibold text-accent">
+                      {mixedSub()} of {mixedBase()}
+                    </p>
+                    <div class="mt-[0.4rem] flex justify-end gap-[0.65rem]">
+                      <button
+                        type="button"
+                        class={BTN_SECONDARY}
+                        onClick={() => setMixedOpen(false)}
+                      >
+                        Cancel
+                      </button>
+                      <button type="button" class={BTN_PRIMARY} onClick={generateMixed}>
+                        Generate
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </Show>
+            </Portal>
+          </div>
+        )}
+      </Show>
+    </Show>
+  );
+}

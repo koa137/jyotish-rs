@@ -1,0 +1,107 @@
+export type PlanetDto = { position: number; isRetrograde: boolean };
+
+export type VargaGrahaRow = {
+  graha: string;
+  rashi: string;
+  degreeInSign: number;
+  retrograde: boolean;
+  nakshatra: string;
+  pada: number;
+};
+
+export type VargaLagna = {
+  rashi: string;
+  degreeInSign: number;
+  nakshatra: string;
+  pada: number;
+};
+
+export type VargaChart = {
+  code: string;
+  name: string;
+  divisions: number;
+  planets: Record<string, PlanetDto>;
+  ascendant: number;
+  grahas: VargaGrahaRow[];
+  lagna: VargaLagna;
+};
+
+export type DashaSpan = {
+  lord: string;
+  spanStart: number;
+  spanEnd: number;
+  startJd: number;
+  endJd: number;
+};
+
+/** The birth payload sent to the backend (also reused for dasha drill-down). */
+export type BirthPayload = {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+  timezone: string;
+  latitude: number;
+  longitude: number;
+  ayanamsa: string;
+  node: string;
+  varga_methods: Record<string, number>;
+};
+
+export type ChartResponse = {
+  ayanamsa: number;
+  ayanamsaName: string;
+  ephemeris: string;
+  vargas: VargaChart[];
+  dashas: DashaSpan[];
+  jdUt: number;
+};
+
+export type City = {
+  label: string;
+  name: string;
+  region: string;
+  country: string;
+  latitude: number;
+  longitude: number;
+  timezone: string;
+};
+
+export type Style = "north" | "south";
+
+export type DashaScheme = { name: string; condition: string; seed: string; backward: boolean };
+
+/** When the (divisional) lagna changes sign around the birth moment. */
+export type LagnaTransit = {
+  varga: string;
+  currentSign: string;
+  prevSign: string;
+  nextSign: string;
+  minutesBefore: number;
+  minutesAfter: number;
+};
+
+/** Nakshatra-dasha options (JHora-style): which body seeds the dasha, in which
+ * divisional chart, from which seed nakshatra, and antizodiacal reckoning. */
+export type DashaOpts = {
+  startingPoint: string;
+  varga: string;
+  seed: string;
+  backward: boolean;
+  annualDays: number | null;
+};
+
+/** A custom sub-divisional (mixed) chart: the `sub` varga of the `base` varga. */
+export type MixedSpec = { base: string; sub: string; chart: VargaChart };
+
+/** The Tithi Pravesha annual chart returned by the backend. */
+export type TithiPravesha = {
+  year: number;
+  moment: string;
+  parts: { year: number; month: number; day: number; hour: number; minute: number; second: number };
+  yearLengthDays: number;
+  natalTithi: string;
+  chart: ChartResponse;
+};

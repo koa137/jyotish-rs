@@ -1,0 +1,126 @@
+export const COLS = 12;
+export const ROW_H = 80;
+export const GAP = 12;
+
+export type CardType = "chart" | "dasha" | "positions" | "birth";
+export type Card = { id: string; type: CardType; x: number; y: number; w: number; h: number; config: Record<string, unknown> };
+export type Workspace = { id: string; name: string; cards: Card[] };
+export type Dashboard = { workspaces: Workspace[]; active: string };
+
+const TYPES: CardType[] = ["chart", "dasha", "positions", "birth"];
+
+export const MIN_SIZE: Record<CardType, { w: number; h: number }> = {
+  chart: { w: 4, h: 5 },
+  dasha: { w: 3, h: 5 },
+  positions: { w: 4, h: 4 },
+  birth: { w: 3, h: 2 },
+};
+export const DEFAULT_SIZE: Record<CardType, { w: number; h: number }> = {
+  chart: { w: 4, h: 6 },
+  dasha: { w: 4, h: 8 },
+  positions: { w: 6, h: 6 },
+  birth: { w: 4, h: 2 },
+};
+
+let counter = 0;
+export const uid = (): string => `c${Date.now().toString(36)}${(counter++).toString(36)}`;
+
+export const snap = (px: number, cell: number): number => Math.max(0, Math.round(px / cell));
+
+export const overlaps = (a: Card, b: Card): boolean =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+export const clampCard = (c: Card, cols = COLS): Card => {
+  const w = Math.min(cols, Math.max(1, c.w));
+  const h = Math.max(1, c.h);
+  return { ...c, w, h, x: Math.min(cols - w, Math.max(0, c.x)), y: Math.max(0, c.y) };
+};
+
+// Applies a drag delta (in whole grid cells) to a card, measured from the
+// card's geometry at the moment the drag started. The caller must pass the
+// ORIGINAL card and the cumulative delta since press — never re-anchor per
+// pointermove, or sub-cell remainders round to 0 every event and nothing moves.
+export const applyDrag = (
+  orig: Card,
+  mode: "move" | "resize",
+  dCols: number,
+  dRows: number,
+): Card => {
+  if (mode === "move") return clampCard({ ...orig, x: orig.x + dCols, y: orig.y + dRows });
+  const min = MIN_SIZE[orig.type];
+  return clampCard({ ...orig, w: Math.max(min.w, orig.w + dCols), h: Math.max(min.h, orig.h + dRows) });
+};
+
+export const nextFreeSlot = (cards: Card[], w: number, h: number, cols = COLS): { x: number; y: number } => {
+  for (let y = 0; y < 1000; y++) {
+    for (let x = 0; x <= cols - w; x++) {
+      const probe: Card = { id: "", type: "chart", x, y, w, h, config: {} };
+      if (!cards.some((c) => overlaps(probe, c))) return { x, y };
+    }
+  }
+  return { x: 0, y: 0 };
+};
+
+// Default cards use STABLE ids (not uid()) so defaultDashboard() is
+// deterministic — two calls are deep-equal, which the fallback/round-trip
+// tests rely on. uid() is only for cards the user adds at runtime.
+const chart = (id: string, x: number, y: number, varga: string): Card =>
+  ({ id, type: "chart", x, y, ...DEFAULT_SIZE.chart, config: { varga, chalit: false } });
+
+export const defaultDashboard = (): Dashboard => ({
+  active: "chart1",
+  workspaces: [
+    {
+      id: "chart1",
+      name: "Chart 1",
+      cards: [
+        chart("w1-d1", 0, 0, "D1"),
+        chart("w1-d9", 4, 0, "D9"),
+        chart("w1-d10", 8, 0, "D10"),
+        { id: "w1-pos", type: "positions", x: 0, y: 6, ...DEFAULT_SIZE.positions, config: { varga: "D1" } },
+        { id: "w1-dasha", type: "dasha", x: 6, y: 6, ...DEFAULT_SIZE.dasha, config: {} },
+      ],
+    },
+    {
+      id: "chart2",
+      name: "Chart 2",
+      cards: [
+        { id: "w2-dasha", type: "dasha", x: 0, y: 0, ...DEFAULT_SIZE.dasha, config: {} },
+        chart("w2-d1", 4, 0, "D1"),
+        { id: "w2-pos", type: "positions", x: 8, y: 0, w: 4, h: 6, config: { varga: "D1" } },
+      ],
+    },
+    {
+      id: "chart3",
+      name: "Chart 3",
+      cards: [
+        { id: "w3-birth", type: "birth", x: 0, y: 0, ...DEFAULT_SIZE.birth, config: {} },
+        chart("w3-d1", 0, 2, "D1"),
+        { id: "w3-pos", type: "positions", x: 4, y: 2, ...DEFAULT_SIZE.positions, config: { varga: "D1" } },
+      ],
+    },
+  ],
+});
+
+const isCard = (v: any): v is Card =>
+  v && TYPES.includes(v.type) && ["x", "y", "w", "h"].every((k) => typeof v[k] === "number") &&
+  typeof v.id === "string" && typeof v.config === "object";
+
+export const parseDashboard = (raw: unknown): Dashboard => {
+  const d = raw as any;
+  if (!d || !Array.isArray(d.workspaces) || typeof d.active !== "string") return defaultDashboard();
+  try {
+    const workspaces: Workspace[] = d.workspaces.map((w: any) => ({
+      id: String(w.id),
+      name: String(w.name),
+      cards: (Array.isArray(w.cards) ? w.cards : []).filter(isCard).map((c: Card) => ({
+        id: c.id, type: c.type, x: c.x, y: c.y, w: c.w, h: c.h, config: c.config ?? {},
+      })),
+    }));
+    if (workspaces.length === 0) return defaultDashboard();
+    const active = workspaces.some((w) => w.id === d.active) ? d.active : workspaces[0].id;
+    return { workspaces, active };
+  } catch {
+    return defaultDashboard();
+  }
+};
