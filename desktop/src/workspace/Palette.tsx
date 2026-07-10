@@ -1,0 +1,37 @@
+import { For, Show } from "solid-js";
+import { type Card, type CardType, DEFAULT_SIZE, nextFreeSlot, uid } from "./layout";
+
+const ITEMS: { type: CardType; label: string }[] = [
+  { type: "chart", label: "Chart" },
+  { type: "dasha", label: "Dasha" },
+  { type: "positions", label: "Positions" },
+  { type: "birth", label: "Birth details" },
+];
+
+export function Palette(p: { open: boolean; existing: Card[]; onAdd: (c: Card) => void }) {
+  const add = (type: CardType) => {
+    const size = DEFAULT_SIZE[type];
+    const slot = nextFreeSlot(p.existing, size.w, size.h);
+    const config = type === "chart" ? { varga: "D1", chalit: false } : type === "positions" ? { varga: "D1" } : {};
+    p.onAdd({ id: uid(), type, x: slot.x, y: slot.y, w: size.w, h: size.h, config });
+  };
+  return (
+    <Show when={p.open}>
+      <div class="ml-3 w-48 shrink-0 rounded-panel border border-line bg-panel p-3">
+        <h3 class="mb-2 text-[0.72rem] font-semibold uppercase tracking-[0.04em] text-faint">Add card</h3>
+        <div class="flex flex-col gap-2">
+          <For each={ITEMS}>
+            {(it) => (
+              <button
+                class="rounded-md border border-line-strong px-3 py-2 text-left text-[0.85rem] hover:border-accent hover:bg-panel-2"
+                onClick={() => add(it.type)}
+              >
+                + {it.label}
+              </button>
+            )}
+          </For>
+        </div>
+      </div>
+    </Show>
+  );
+}
