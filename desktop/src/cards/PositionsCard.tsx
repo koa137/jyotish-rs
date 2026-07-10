@@ -1,0 +1,79 @@
+import { Show, For, type JSX } from "solid-js";
+import { SELECT } from "../lib/ui";
+import { dms } from "../lib/format";
+import { useChart } from "../chart/ChartContext";
+
+/** A positions card's persisted state: the chosen divisional chart (varga). */
+export type PositionsCardConfig = {
+  varga: string;
+};
+
+/** The positions card: a varga picker plus a table of the Lagna and each
+ * graha's rashi, degree, nakshatra, pada, and retrograde status — all
+ * computed for the shared chart. Driven by a per-card `config` object
+ * (persisted) and the shared `ChartContext`. */
+export function PositionsCard(p: {
+  config: PositionsCardConfig;
+  onConfig: (c: PositionsCardConfig) => void;
+}): JSX.Element {
+  const ctx = useChart();
+
+  return (
+    <div class="flex h-full w-full flex-col overflow-auto">
+      <Show when={ctx.chart() && ctx.vargaByCode(ctx.chart()!, p.config.varga)}>
+        {(v) => (
+          <>
+            <div class="mb-[0.9rem] flex items-center gap-4">
+              <select
+                class={SELECT}
+                onChange={(e) => p.onConfig({ ...p.config, varga: e.currentTarget.value })}
+              >
+                <For each={ctx.chart()?.vargas ?? []}>
+                  {(o) => (
+                    <option value={o.code} selected={o.code === p.config.varga}>
+                      {o.code} · {o.name}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </div>
+            <table class="w-full border-collapse text-[0.9rem]">
+              <thead>
+                <tr class="[&>th]:border-b [&>th]:border-line [&>th]:px-[0.8rem] [&>th]:py-2 [&>th]:text-left [&>th]:text-[0.7rem] [&>th]:font-semibold [&>th]:uppercase [&>th]:tracking-[0.04em] [&>th]:text-faint">
+                  <th>Graha</th>
+                  <th>Rashi</th>
+                  <th>Degree</th>
+                  <th>Nakshatra</th>
+                  <th>Pada</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
+                  <td class="font-semibold text-accent">Lagna</td>
+                  <td>{v().lagna.rashi}</td>
+                  <td class="text-left tabular-nums">{dms(v().lagna.degreeInSign)}</td>
+                  <td>{v().lagna.nakshatra}</td>
+                  <td class="text-left tabular-nums">{v().lagna.pada}</td>
+                  <td></td>
+                </tr>
+                <For each={v().grahas}>
+                  {(g) => (
+                    <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
+                      <td class="font-semibold">{g.graha}</td>
+                      <td>{g.rashi}</td>
+                      <td class="text-left tabular-nums">{dms(g.degreeInSign)}</td>
+                      <td>{g.nakshatra}</td>
+                      <td class="text-left tabular-nums">{g.pada}</td>
+                      <td class="text-center text-accent">{g.retrograde ? "℞" : ""}</td>
+                    </tr>
+                  )}
+                </For>
+              </tbody>
+            </table>
+          </>
+        )}
+      </Show>
+    </div>
+  );
+}
