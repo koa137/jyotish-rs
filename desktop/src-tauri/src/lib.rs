@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use jyotish_chart::{cast_chart as engine_cast, BirthData, Chart, Tz, Zone};
+use jyotish_chart::{
+    cast_chart as engine_cast, panchanga as compute_panchanga, BirthData, Chart, Panchanga, Tz, Zone,
+};
 use jyotish_core::{varga_position, Ayanamsa, Graha, Nakshatra, NakshatraPosition, Rashi, Varga};
 use jyotish_ephemeris::{
     ayanamsa_value, compute_grahas, dasha_mahadashas, dasha_subdivide, lagna as compute_lagna,
@@ -271,6 +273,22 @@ impl From<jyotish_ephemeris::DashaSpan> for DashaSpanDto {
     }
 }
 
+/// The Panchanga (five limbs) for the chart's moment, for the birth card.
+/// `sunrise`/`sunset` are local `HH:MM` strings (absent at polar latitudes).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PanchangaDto {
+    tithi: String,
+    vara: String,
+    vara_lord: String,
+    nakshatra: String,
+    pada: u8,
+    yoga: String,
+    karana: String,
+    sunrise: Option<String>,
+    sunset: Option<String>,
+}
+
 /// The response: `planets` + `ascendant` + `ayanamsa` feed the D1 chart;
 /// `grahas` + `lagna` feed the details table; `vargas` holds all sixteen
 /// divisional charts (Shodasavarga); `dashas` holds the Vimshottari timeline.
@@ -291,6 +309,8 @@ struct ChartResponse {
     /// `expand_dasha`.
     dashas: Vec<DashaSpanDto>,
     jd_ut: f64,
+    /// The Panchanga (five limbs) for the chart moment.
+    panchanga: PanchangaDto,
 }
 
 /// Cast a sidereal chart from birth data. Errors are returned as human-readable
@@ -427,6 +447,45 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
         .map(DashaSpanDto::from)
         .collect();
 
+    // Panchanga (five limbs) for the chart moment.
+    let tz: Tz = birth
+        .timezone
+        .parse()
+        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
+    let sun_lon = chart
+        .grahas
+        .iter()
+        .find(|p| p.graha == Graha::Sun)
+        .map(|p| p.longitude)
+        .expect("chart always contains the Sun");
+    let moon_lon = chart
+        .grahas
+        .iter()
+        .find(|p| p.graha == Graha::Moon)
+        .map(|p| p.longitude)
+        .expect("chart always contains the Moon");
+    let pan: Panchanga = compute_panchanga(
+        chart.jd_ut,
+        birth.latitude,
+        birth.longitude,
+        Zone::Iana(tz),
+        sun_lon,
+        moon_lon,
+        chart.settings,
+    )
+    .map_err(|e| e.to_string())?;
+    let panchanga = PanchangaDto {
+        tithi: pan.tithi.to_string(),
+        vara: pan.vara.to_string(),
+        vara_lord: pan.vara.lord().to_string(),
+        nakshatra: pan.nakshatra.nakshatra.to_string(),
+        pada: pan.nakshatra.pada,
+        yoga: pan.yoga.to_string(),
+        karana: pan.karana.to_string(),
+        sunrise: pan.sunrise.and_then(|jd| jd_to_local_hm(jd, tz)),
+        sunset: pan.sunset.and_then(|jd| jd_to_local_hm(jd, tz)),
+    };
+
     Ok(ChartResponse {
         planets,
         ascendant: chart.lagna.longitude,
@@ -442,6 +501,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
         vargas,
         dashas,
         jd_ut: chart.jd_ut,
+        panchanga,
     })
 }
 
@@ -826,6 +886,19 @@ mod tests {
         assert_eq!(r.dashas.len(), 9);
         let span = r.dashas.last().unwrap().end_jd - r.dashas[0].start_jd;
         assert!((120.0 * 365.0..120.0 * 365.5).contains(&span), "span {span}");
+    }
+
+    #[test]
+    fn cast_chart_includes_panchanga() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let r = cast_chart(delhi_1990()).unwrap();
+        // 1990-03-15 14:30 IST -> Thursday / Jupiter, with a resolved sunrise.
+        assert_eq!(r.panchanga.vara, "Thursday");
+        assert_eq!(r.panchanga.vara_lord, "Jupiter");
+        assert!(r.panchanga.sunrise.is_some());
+        assert!(!r.panchanga.tithi.is_empty());
+        assert!(!r.panchanga.nakshatra.is_empty());
+        assert!(r.panchanga.pada >= 1 && r.panchanga.pada <= 4);
     }
 
     /// Default options for a dasha (Moon in D1, scheme's own seed) — what the UI
@@ -1242,21 +1315,17 @@ fn refine_return<F: Fn(f64) -> Result<f64, String>>(
     Ok(jd)
 }
 
+/// A Julian Day (UT) as a local `HH:MM` string in `tz`.
+fn jd_to_local_hm(jd: f64, tz: Tz) -> Option<String> {
+    let unix = (jd - 2_440_587.5) * 86_400.0;
+    chrono::DateTime::from_timestamp(unix.round() as i64, 0)
+        .map(|dt| dt.with_timezone(&tz).format("%H:%M").to_string())
+}
+
 /// The tithi name for a Moon−Sun elongation, e.g. 54° → "Shukla Panchami".
+/// Delegates to the engine so the label logic has a single source.
 fn tithi_name(elongation: f64) -> String {
-    const NAMES: [&str; 15] = [
-        "Pratipada", "Dwitiya", "Tritiya", "Chaturthi", "Panchami", "Shashthi", "Saptami",
-        "Ashtami", "Navami", "Dashami", "Ekadashi", "Dwadashi", "Trayodashi", "Chaturdashi",
-        "Purnima",
-    ];
-    let idx = ((elongation / 12.0).floor() as i64).rem_euclid(30) as usize;
-    if idx < 15 {
-        format!("Shukla {}", NAMES[idx])
-    } else if idx == 29 {
-        "Krishna Amavasya".to_string()
-    } else {
-        format!("Krishna {}", NAMES[idx - 15])
-    }
+    jyotish_core::Tithi::from_elongation(elongation).to_string()
 }
 
 /// Tithi Pravesha: the annual chart cast for the moment the natal tithi (the
