@@ -805,14 +805,37 @@ function App() {
                   </button>
                 )}
               </For>
-              <button
-                class="-mb-px ml-auto border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
-                classList={{ "text-accent": paletteOpen() }}
-                title="Add cards"
-                onClick={() => setPaletteOpen(!paletteOpen())}
-              >
-                🧰
-              </button>
+              <Show when={tab() === "chart"}>
+                <select
+                  class={`ml-3 self-center ${SELECT}`}
+                  value={dashboard().active}
+                  onChange={(e) => setDashboard({ ...dashboard(), active: e.currentTarget.value })}
+                >
+                  <For each={dashboard().workspaces}>{(w) => <option value={w.id}>{w.name}</option>}</For>
+                </select>
+              </Show>
+              <div class="ml-auto flex items-center gap-1">
+                <Show when={tab() === "chart"}>
+                  <button
+                    class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
+                    title="Reset this layout"
+                    onClick={() => {
+                      const def = defaultDashboard().workspaces.find((w) => w.id === dashboard().active)!;
+                      updateWs(def);
+                    }}
+                  >
+                    ⟲
+                  </button>
+                </Show>
+                <button
+                  class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
+                  classList={{ "text-accent": paletteOpen() }}
+                  title="Add cards"
+                  onClick={() => setPaletteOpen(!paletteOpen())}
+                >
+                  🧰
+                </button>
+              </div>
             </div>
 
             {/* Both tabs stay mounted (hidden, not unmounted) so their state
