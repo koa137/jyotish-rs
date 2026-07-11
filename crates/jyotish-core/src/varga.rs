@@ -586,6 +586,29 @@ mod tests {
         assert_eq!(sign_m(at(Rashi::Vrishabha, 3.0), Varga::D24, 3), Rashi::Tula);
     }
 
+    // D20 even-sign reversal (method 3). The sign mapping matches PyJHora's
+    // parivritti_even_reverse; even signs are counted backward, so (like D10/
+    // D24/D60) the degree is reckoned from the sign's end.
+    #[test]
+    fn vimsamsa_d20_even_reversal() {
+        // Method 1 is unchanged from the plain default.
+        for (r, d) in [(Rashi::Mesha, 3.0), (Rashi::Vrishabha, 7.0), (Rashi::Mithuna, 20.0)] {
+            assert_eq!(sign_m(at(r, d), Varga::D20, 1), sign(at(r, d), Varga::D20));
+        }
+        // Odd sign (Aries, div 0) counts forward: (20*0 + 0) % 12 = Aries.
+        assert_eq!(sign_m(at(Rashi::Mesha, 1.0), Varga::D20, 3), Rashi::Mesha);
+        // Even sign (Taurus, div 0) reverses: (20*1 + 19) % 12 = 3 = Cancer.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 1.0), Varga::D20, 3), Rashi::Karka);
+        // Differs from Parivritti cyclic (method 2): (20*1 + 0) % 12 = 8 = Sagittarius.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 1.0), Varga::D20, 2), Rashi::Dhanu);
+        // Even sign counts backward, so its degree is reckoned from the end:
+        // the cyclic (forward) and reversal degrees sum to 30.
+        let lon = at(Rashi::Vrishabha, 1.0);
+        let fwd = varga_position(lon, Varga::D20, 2).degree_in_sign;
+        let rev = varga_position(lon, Varga::D20, 3).degree_in_sign;
+        assert!((fwd + rev - 30.0).abs() < 1e-6, "fwd {fwd} + rev {rev} ≈ 30");
+    }
+
     // A parivritti method for a cyclic varga (D9, dcf=9): cyclic = (9r+d)%12.
     #[test]
     fn cyclic_varga_parivritti() {

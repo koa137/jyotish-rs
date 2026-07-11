@@ -104,7 +104,14 @@ const VARGA_METHODS: &[(&str, &[(u8, &str, &str)])] = &[
         ],
     ),
     ("D16", OJHA),
-    ("D20", OJHA),
+    (
+        "D20",
+        &[
+            (1, "Traditional Parasara", ""),
+            (2, "Parivritti (Ojha)", "PV"),
+            (3, "Even-sign reversal", "Rev"),
+        ],
+    ),
     (
         "D24",
         &[
