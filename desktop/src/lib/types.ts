@@ -55,6 +55,16 @@ export type VargaChart = {
   /** Friendship colour code per cell (same shape): 0 worst-enemy · 1 enemy ·
    * 2 neutral · 3 friend · 4 best-friend · 5 own sign (house columns only). */
   aspectRel: number[][];
+  /** Each graha's dignity in this varga (Su..Ke), for the aspect-table labels. */
+  dignities: Dignity[];
+};
+
+/** A graha's sign-dignity (state) plus combustion, shown beside its name. */
+export type Dignity = {
+  /** exalted · moolatrikona · own · best_friend · friend · neutral · enemy ·
+   * worst_enemy · debilitated. */
+  state: string;
+  combust: boolean;
 };
 
 export type DashaSpan = {

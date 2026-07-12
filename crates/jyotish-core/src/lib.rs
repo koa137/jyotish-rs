@@ -19,6 +19,7 @@ pub mod aspect;
 pub mod arudha;
 pub mod ayanamsa;
 pub mod dasha;
+pub mod dignity;
 pub mod friendship;
 pub mod graha;
 pub mod jaimini;
@@ -35,6 +36,7 @@ pub use dasha::{
     scheme_by_name, vimshottari, vimshottari_with, DashaPeriod, DashaScheme, DashaSpan, MahaDasha,
     TrueDasha, SCHEMES,
 };
+pub use dignity::{dignity, is_combust, Dignity};
 pub use friendship::{compound_relationship, Relationship};
 pub use graha::Graha;
 pub use nakshatra::{Nakshatra, NakshatraPosition};

@@ -300,6 +300,21 @@ struct VargaChartDto {
     /// Friendship colour code per aspect cell, same 9×21 shape: 0 worst-enemy,
     /// 1 enemy, 2 neutral, 3 friend, 4 best-friend, 5 own sign (house cols only).
     aspect_rel: Vec<Vec<u8>>,
+    /// Each graha's dignity in this varga (Sun..Ketu order), for the aspect
+    /// table's planet-label symbols.
+    dignities: Vec<DignityDto>,
+}
+
+/// A graha's sign-dignity plus combustion, shown as a small symbol beside its
+/// name in the aspect table.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DignityDto {
+    /// One of: exalted, moolatrikona, own, best_friend, friend, neutral,
+    /// enemy, worst_enemy, debilitated.
+    state: String,
+    /// Combust (asta) — too near the Sun.
+    combust: bool,
 }
 
 /// A dasha period at any level. Boundaries are Julian Days (UT); the UI
@@ -567,6 +582,16 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                     row
                 })
                 .collect();
+            // Each graha's dignity in this varga (sign state + combustion).
+            let sun_lon = alongs[0];
+            let dignities: Vec<DignityDto> = (0..9)
+                .map(|i| DignityDto {
+                    state: jyotish_core::dignity(Graha::ALL[i], &asigns, adegs[i])
+                        .code()
+                        .to_string(),
+                    combust: jyotish_core::is_combust(Graha::ALL[i], alongs[i], sun_lon),
+                })
+                .collect();
             VargaChartDto {
                 code: v.code().to_string(),
                 name: v.name().to_string(),
@@ -584,6 +609,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                 arudhas,
                 aspects,
                 aspect_rel,
+                dignities,
             }
         })
         .collect();
@@ -1647,6 +1673,7 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
         arudhas: Vec::new(),
         aspects: Vec::new(),
         aspect_rel: Vec::new(),
+        dignities: Vec::new(),
     })
 }
 
