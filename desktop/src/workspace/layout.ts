@@ -2,24 +2,26 @@ export const COLS = 12;
 export const ROW_H = 80;
 export const GAP = 12;
 
-export type CardType = "chart" | "dasha" | "positions" | "birth";
+export type CardType = "chart" | "dasha" | "positions" | "birth" | "aspects";
 export type Card = { id: string; type: CardType; x: number; y: number; w: number; h: number; config: Record<string, unknown> };
 export type Workspace = { id: string; name: string; cards: Card[] };
 export type Dashboard = { workspaces: Workspace[]; active: string };
 
-const TYPES: CardType[] = ["chart", "dasha", "positions", "birth"];
+const TYPES: CardType[] = ["chart", "dasha", "positions", "birth", "aspects"];
 
 export const MIN_SIZE: Record<CardType, { w: number; h: number }> = {
   chart: { w: 4, h: 5 },
   dasha: { w: 3, h: 5 },
   positions: { w: 4, h: 4 },
   birth: { w: 3, h: 3 },
+  aspects: { w: 6, h: 4 },
 };
 export const DEFAULT_SIZE: Record<CardType, { w: number; h: number }> = {
   chart: { w: 4, h: 6 },
   dasha: { w: 4, h: 8 },
   positions: { w: 6, h: 6 },
   birth: { w: 4, h: 4 },
+  aspects: { w: 8, h: 6 },
 };
 
 let counter = 0;

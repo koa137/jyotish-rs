@@ -5,6 +5,7 @@ const ITEMS: { type: CardType; label: string }[] = [
   { type: "chart", label: "Chart" },
   { type: "dasha", label: "Dasha" },
   { type: "positions", label: "Positions" },
+  { type: "aspects", label: "Aspects" },
   { type: "birth", label: "Birth details" },
 ];
 
@@ -12,7 +13,12 @@ export function Palette(p: { open: boolean; existing: Card[]; onAdd: (c: Card) =
   const add = (type: CardType) => {
     const size = DEFAULT_SIZE[type];
     const slot = nextFreeSlot(p.existing, size.w, size.h);
-    const config = type === "chart" ? { varga: "D1", chalit: false } : type === "positions" ? { varga: "D1" } : {};
+    const config =
+      type === "chart"
+        ? { varga: "D1", chalit: false }
+        : type === "positions" || type === "aspects"
+          ? { varga: "D1" }
+          : {};
     p.onAdd({ id: uid(), type, x: slot.x, y: slot.y, w: size.w, h: size.h, config });
   };
   return (

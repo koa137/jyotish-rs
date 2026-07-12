@@ -294,6 +294,9 @@ struct VargaChartDto {
     lagna: VargaLagnaDto,
     special_points: Vec<SpecialPointRow>,
     arudhas: Vec<ArudhaRow>,
+    /// Graha drishti (aspect) strengths as %: 9 rows (aspecting Sun..Ketu) ×
+    /// 21 cols (aspected Sun..Ketu, then the 1st..12th house cusps).
+    aspects: Vec<Vec<u8>>,
 }
 
 /// A dasha period at any level. Boundaries are Julian Days (UT); the UI
@@ -519,6 +522,23 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                     }
                 })
                 .collect();
+            // Graha drishti table for this varga: each aspecting graha's
+            // strength (%) on every graha and on the 12 house cusps (equal
+            // houses from the varga lagna).
+            let asc_lon = vlagna.longitude();
+            let aspects: Vec<Vec<u8>> = (0..9)
+                .map(|asp| {
+                    let g = Graha::ALL[asp];
+                    let mut row: Vec<u8> = (0..9)
+                        .map(|t| jyotish_core::drishti_percent(alongs[t] - alongs[asp], g))
+                        .collect();
+                    for h in 0..12 {
+                        let cusp = asc_lon + h as f64 * 30.0;
+                        row.push(jyotish_core::drishti_percent(cusp - alongs[asp], g));
+                    }
+                    row
+                })
+                .collect();
             VargaChartDto {
                 code: v.code().to_string(),
                 name: v.name().to_string(),
@@ -534,6 +554,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                 },
                 special_points,
                 arudhas,
+                aspects,
             }
         })
         .collect();
@@ -1595,6 +1616,7 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
         // Sub-divisional ("mixed") charts don't surface special points/arudhas.
         special_points: Vec::new(),
         arudhas: Vec::new(),
+        aspects: Vec::new(),
     })
 }
 

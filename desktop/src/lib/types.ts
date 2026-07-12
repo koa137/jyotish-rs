@@ -50,6 +50,8 @@ export type VargaChart = {
   lagna: VargaLagna;
   specialPoints: SpecialPoint[];
   arudhas: Arudha[];
+  /** Graha drishti %: 9 rows (aspecting Su..Ke) × 21 cols (Su..Ke, 1st..12th). */
+  aspects: number[][];
 };
 
 export type DashaSpan = {
