@@ -15,6 +15,7 @@
 //! are planned — see the repository roadmap.
 
 pub mod angle;
+pub mod aspect;
 pub mod arudha;
 pub mod ayanamsa;
 pub mod dasha;
@@ -26,6 +27,7 @@ pub mod rashi;
 pub mod varga;
 
 pub use angle::normalize_degrees;
+pub use aspect::{drishti_percent, drishti_virupas};
 pub use arudha::{bhava_arudha_longitudes, bhava_arudhas};
 pub use ayanamsa::Ayanamsa;
 pub use dasha::{
