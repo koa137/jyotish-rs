@@ -80,7 +80,7 @@ export function AspectsCard(p: {
             <table class="border-collapse text-[0.72rem] tabular-nums">
               <thead>
                 <tr class="[&>th]:px-1.5 [&>th]:py-1 [&>th]:font-semibold [&>th]:text-faint">
-                  <th class="sticky left-0 bg-panel" />
+                  <th class="sticky left-0 z-10 bg-panel [will-change:transform]" />
                   <For each={cols}>
                     {(c, i) => (
                       <th
@@ -99,7 +99,7 @@ export function AspectsCard(p: {
                 <For each={v().aspects ?? []}>
                   {(row, ri) => (
                     <tr class="[&>td]:px-1.5 [&>td]:py-0.5 [&>td]:border-t [&>td]:border-line hover:bg-panel-2">
-                      <td class="sticky left-0 bg-panel font-semibold text-muted">
+                      <td class="sticky left-0 z-10 bg-panel font-semibold text-muted [will-change:transform]">
                         <PlanetLabel code={PLANETS[ri()]} dignity={v().dignities?.[ri()]} />
                       </td>
                       <For each={row}>
