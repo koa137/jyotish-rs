@@ -42,6 +42,8 @@ export function ChartCard(p: {
   const [mixedChart, setMixedChart] = createSignal<VargaChart | null>(null);
   // Overlay open state (card-local, not config).
   const [mixedOpen, setMixedOpen] = createSignal(false);
+  // Show the bhava arudhas (A1..A12) as markers on the wheel (card-local).
+  const [showArudhas, setShowArudhas] = createSignal(false);
   const [mixedBase, setMixedBase] = createSignal(p.config.mixed?.base ?? "D9");
   const [mixedSub, setMixedSub] = createSignal(p.config.mixed?.sub ?? "D10");
   const [lagnaMenu, setLagnaMenu] = createSignal<{
@@ -174,6 +176,17 @@ export function ChartCard(p: {
               >
                 {p.config.chalit ? "Chalit" : "Rasi"}
               </button>
+              <button
+                class="rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold"
+                classList={{
+                  "bg-accent text-white border-transparent": showArudhas(),
+                  "text-muted": !showArudhas(),
+                }}
+                title="Show bhava arudhas (A1..A12) on the wheel"
+                onClick={() => setShowArudhas(!showArudhas())}
+              >
+                AP
+              </button>
               {/* Flag when this varga uses a non-default method. */}
               <Show when={!p.config.mixed && ctx.vargaMethodCustom(p.config.varga)}>
                 <span
@@ -202,6 +215,15 @@ export function ChartCard(p: {
               onSelectLagna={(lon) => p.onConfig({ ...p.config, lagna: lon })}
               // Bhava Chalit: place planets by house cusps instead of whole sign.
               bhavaChalit={p.config.chalit ?? false}
+              // Bhava arudhas (A1..A12) as extra labelled markers on the wheel.
+              customMarkers={
+                showArudhas()
+                  ? (vcAcc().arudhas ?? []).map((a) => ({
+                      label: a.name,
+                      position: a.longitude,
+                    }))
+                  : undefined
+              }
               width={400}
               height={400}
             />

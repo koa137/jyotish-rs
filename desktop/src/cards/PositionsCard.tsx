@@ -91,6 +91,27 @@ export function PositionsCard(p: {
                     )}
                   </For>
                 </Show>
+                <Show when={v().arudhas?.length}>
+                  <tr>
+                    <td
+                      colspan="6"
+                      class="border-b border-line px-[0.8rem] pt-4 pb-2 text-[0.7rem] font-semibold uppercase tracking-[0.04em] text-faint"
+                    >
+                      Arudha Padas
+                    </td>
+                  </tr>
+                  <For each={v().arudhas}>
+                    {(a) => (
+                      <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
+                        <td class="font-semibold text-muted">{a.name}</td>
+                        <td>{a.rashi}</td>
+                        <td class="text-faint" colspan="4">
+                          &mdash;
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </Show>
               </tbody>
             </table>
           </>

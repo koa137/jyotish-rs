@@ -25,6 +25,13 @@ export type SpecialPoint = {
   pada: number;
 };
 
+/** A bhava arudha (A1 = Arudha Lagna … A12 = Upapada). */
+export type Arudha = {
+  name: string;
+  rashi: string;
+  longitude: number;
+};
+
 export type VargaChart = {
   code: string;
   name: string;
@@ -34,6 +41,7 @@ export type VargaChart = {
   grahas: VargaGrahaRow[];
   lagna: VargaLagna;
   specialPoints: SpecialPoint[];
+  arudhas: Arudha[];
 };
 
 export type DashaSpan = {

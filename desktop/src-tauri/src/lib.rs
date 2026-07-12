@@ -258,9 +258,21 @@ struct SpecialPointRow {
     pada: u8,
 }
 
+/// A bhava arudha (A1 = Arudha Lagna … A12 = Upapada). Sign-level for now, so
+/// `longitude` sits at 0° of the sign (the PVR degree method comes later).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ArudhaRow {
+    name: String,
+    rashi: String,
+    /// Sidereal longitude for placing the marker on the wheel (sign * 30).
+    longitude: f64,
+}
+
 /// One divisional chart. `planets`/`ascendant` (synthetic longitudes, sign * 30
 /// + amsa degree) feed the whole-sign wheel; `grahas`/`lagna` feed the details
-/// table; `special_points` are the upagrahas and special lagnas.
+/// table; `special_points` are the upagrahas and special lagnas; `arudhas` are
+/// the bhava arudha padas.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct VargaChartDto {
@@ -272,6 +284,7 @@ struct VargaChartDto {
     grahas: Vec<VargaGrahaRow>,
     lagna: VargaLagnaDto,
     special_points: Vec<SpecialPointRow>,
+    arudhas: Vec<ArudhaRow>,
 }
 
 /// A dasha period at any level. Boundaries are Julian Days (UT); the UI
@@ -418,11 +431,16 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
         .map(|&v| {
             let mut planets = BTreeMap::new();
             let mut graha_rows = Vec::with_capacity(chart.grahas.len());
+            // This varga's graha signs/degrees, for the bhava arudhas.
+            let mut asigns = [0usize; 9];
+            let mut adegs = [0.0f64; 9];
             let method = varga_method(birth, v);
             for p in &chart.grahas {
                 let vp = varga_position(p.longitude, v, method);
                 let nak = NakshatraPosition::from_longitude(vp.longitude());
                 let name = p.graha.to_string();
+                asigns[p.graha as usize] = vp.rashi.index();
+                adegs[p.graha as usize] = vp.degree_in_sign;
                 planets.insert(
                     name.clone(),
                     PlanetDto {
@@ -457,6 +475,17 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                     }
                 })
                 .collect();
+            // Bhava arudhas (A1..A12) for this varga's placements. Sign-level:
+            // the marker sits at 0° of its sign (PVR degrees come later).
+            let arudhas = jyotish_core::bhava_arudhas(vlagna.rashi, &asigns, &adegs)
+                .iter()
+                .enumerate()
+                .map(|(i, r)| ArudhaRow {
+                    name: format!("A{}", i + 1),
+                    rashi: r.to_string(),
+                    longitude: r.index() as f64 * 30.0,
+                })
+                .collect();
             VargaChartDto {
                 code: v.code().to_string(),
                 name: v.name().to_string(),
@@ -471,6 +500,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                     pada: vlagna_nak.pada,
                 },
                 special_points,
+                arudhas,
             }
         })
         .collect();
@@ -1526,8 +1556,9 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
             nakshatra: vlagna_nak.nakshatra.to_string(),
             pada: vlagna_nak.pada,
         },
-        // Sub-divisional ("mixed") charts don't surface special points.
+        // Sub-divisional ("mixed") charts don't surface special points/arudhas.
         special_points: Vec::new(),
+        arudhas: Vec::new(),
     })
 }
 
