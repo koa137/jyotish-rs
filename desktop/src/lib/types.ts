@@ -16,6 +16,15 @@ export type VargaLagna = {
   pada: number;
 };
 
+/** An upagraha or special lagna within a divisional chart. */
+export type SpecialPoint = {
+  name: string;
+  rashi: string;
+  degreeInSign: number;
+  nakshatra: string;
+  pada: number;
+};
+
 export type VargaChart = {
   code: string;
   name: string;
@@ -24,6 +33,7 @@ export type VargaChart = {
   ascendant: number;
   grahas: VargaGrahaRow[];
   lagna: VargaLagna;
+  specialPoints: SpecialPoint[];
 };
 
 export type DashaSpan = {

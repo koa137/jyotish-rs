@@ -69,6 +69,28 @@ export function PositionsCard(p: {
                     </tr>
                   )}
                 </For>
+                <Show when={v().specialPoints?.length}>
+                  <tr>
+                    <td
+                      colspan="6"
+                      class="border-b border-line px-[0.8rem] pt-4 pb-2 text-[0.7rem] font-semibold uppercase tracking-[0.04em] text-faint"
+                    >
+                      Upagrahas & Special Lagnas
+                    </td>
+                  </tr>
+                  <For each={v().specialPoints}>
+                    {(sp) => (
+                      <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
+                        <td class="font-semibold text-muted">{sp.name}</td>
+                        <td>{sp.rashi}</td>
+                        <td class="text-left tabular-nums">{dms(sp.degreeInSign)}</td>
+                        <td>{sp.nakshatra}</td>
+                        <td class="text-left tabular-nums">{sp.pada}</td>
+                        <td></td>
+                      </tr>
+                    )}
+                  </For>
+                </Show>
               </tbody>
             </table>
           </>

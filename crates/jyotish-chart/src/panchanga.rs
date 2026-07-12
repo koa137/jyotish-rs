@@ -24,7 +24,7 @@ pub struct Panchanga {
 }
 
 /// Julian Day (UT) to the local civil weekday in `zone`.
-fn local_weekday(jd_ut: f64, zone: Zone) -> Weekday {
+pub(crate) fn local_weekday(jd_ut: f64, zone: Zone) -> Weekday {
     let unix = (jd_ut - 2_440_587.5) * 86_400.0;
     let utc: DateTime<chrono::Utc> = match DateTime::from_timestamp(unix.round() as i64, 0) {
         Some(dt) => dt,
@@ -43,7 +43,7 @@ fn local_weekday(jd_ut: f64, zone: Zone) -> Weekday {
 
 /// The last sunrise at or before `jd_ut` (the sunrise that began the jyotish
 /// day containing the moment), or `None` if the Sun is circumpolar.
-fn governing_sunrise(
+pub(crate) fn governing_sunrise(
     jd_ut: f64,
     latitude: f64,
     longitude: f64,
@@ -106,9 +106,8 @@ mod tests {
     use crate::{cast_chart, BirthData};
     use chrono_tz::Asia::Kolkata;
     use jyotish_core::Graha;
-    use std::sync::Mutex;
 
-    static SIDEREAL_LOCK: Mutex<()> = Mutex::new(());
+    use crate::SIDEREAL_TEST_LOCK;
 
     fn delhi_1990() -> BirthData {
         BirthData {
@@ -126,7 +125,7 @@ mod tests {
 
     #[test]
     fn panchanga_for_delhi_1990() {
-        let _g = SIDEREAL_LOCK.lock().unwrap();
+        let _g = SIDEREAL_TEST_LOCK.lock().unwrap();
         let chart = cast_chart(&delhi_1990(), Settings::default()).unwrap();
         let sun = chart.grahas.iter().find(|p| p.graha == Graha::Sun).unwrap().longitude;
         let moon = chart.grahas.iter().find(|p| p.graha == Graha::Moon).unwrap().longitude;

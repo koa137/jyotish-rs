@@ -245,9 +245,21 @@ struct VargaLagnaDto {
     pada: u8,
 }
 
+/// An upagraha / special lagna within a divisional chart. Same shape as a graha
+/// row minus retrograde (these are computed points, not moving bodies).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SpecialPointRow {
+    name: String,
+    rashi: String,
+    degree_in_sign: f64,
+    nakshatra: String,
+    pada: u8,
+}
+
 /// One divisional chart. `planets`/`ascendant` (synthetic longitudes, sign * 30
 /// + amsa degree) feed the whole-sign wheel; `grahas`/`lagna` feed the details
-/// table.
+/// table; `special_points` are the upagrahas and special lagnas.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct VargaChartDto {
@@ -258,6 +270,7 @@ struct VargaChartDto {
     ascendant: f64,
     grahas: Vec<VargaGrahaRow>,
     lagna: VargaLagnaDto,
+    special_points: Vec<SpecialPointRow>,
 }
 
 /// A dasha period at any level. Boundaries are Julian Days (UT); the UI
@@ -388,6 +401,16 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
         pada: chart.lagna.nakshatra.pada,
     };
 
+    // The birth zone, reused for the special points and the panchanga.
+    let tz: Tz = birth
+        .timezone
+        .parse()
+        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
+    // Upagrahas and special lagnas (D1 longitudes); mapped into each varga below.
+    let specials =
+        jyotish_chart::special_points(chart, birth.latitude, birth.longitude, Zone::Iana(tz))
+            .map_err(|e| e.to_string())?;
+
     // Compute all sixteen divisional charts from the D1 longitudes.
     let vargas = Varga::SHODASAVARGA
         .iter()
@@ -418,6 +441,21 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
             }
             let vlagna = varga_position(chart.lagna.longitude, v, method);
             let vlagna_nak = NakshatraPosition::from_longitude(vlagna.longitude());
+            // Map each special point into this divisional chart, like the grahas.
+            let special_points = specials
+                .iter()
+                .map(|sp| {
+                    let vp = varga_position(sp.longitude, v, method);
+                    let nak = NakshatraPosition::from_longitude(vp.longitude());
+                    SpecialPointRow {
+                        name: sp.name.to_string(),
+                        rashi: vp.rashi.to_string(),
+                        degree_in_sign: vp.degree_in_sign,
+                        nakshatra: nak.nakshatra.to_string(),
+                        pada: nak.pada,
+                    }
+                })
+                .collect();
             VargaChartDto {
                 code: v.code().to_string(),
                 name: v.name().to_string(),
@@ -431,6 +469,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                     nakshatra: vlagna_nak.nakshatra.to_string(),
                     pada: vlagna_nak.pada,
                 },
+                special_points,
             }
         })
         .collect();
@@ -459,11 +498,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
         .map(DashaSpanDto::from)
         .collect();
 
-    // Panchanga (five limbs) for the chart moment.
-    let tz: Tz = birth
-        .timezone
-        .parse()
-        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
+    // Panchanga (five limbs) for the chart moment (`tz` parsed above).
     let sun_lon = chart
         .grahas
         .iter()
@@ -1490,6 +1525,8 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
             nakshatra: vlagna_nak.nakshatra.to_string(),
             pada: vlagna_nak.pada,
         },
+        // Sub-divisional ("mixed") charts don't surface special points.
+        special_points: Vec::new(),
     })
 }
 

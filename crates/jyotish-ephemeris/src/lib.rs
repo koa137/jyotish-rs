@@ -301,6 +301,12 @@ pub fn lagna(jd_ut: f64, latitude: f64, longitude: f64, settings: Settings) -> R
 // `sweph-sys` bindings, so we declare the single entry point we need here.
 const SE_CALC_RISE: std::os::raw::c_int = 1;
 const SE_CALC_SET: std::os::raw::c_int = 2;
+// SE_BIT_HINDU_RISING = SE_BIT_DISC_CENTER | SE_BIT_NO_REFRACTION |
+// SE_BIT_GEOCTR_NO_ECL_LAT (256 | 512 | 128). The traditional Vedic sunrise:
+// centre of the disc at the geometric horizon, no atmospheric refraction —
+// what JHora/PyJHora use, so time-based points (upagrahas, special lagnas) and
+// the Vara match.
+const SE_BIT_HINDU_RISING: std::os::raw::c_int = 256 | 512 | 128;
 
 extern "C" {
     fn swe_rise_trans(
@@ -390,8 +396,8 @@ pub fn sun_rise_set(
     settings: Settings,
 ) -> Result<RiseSet> {
     let epheflag = rise_ephe_flag(settings.source);
-    let sunrise = rise_trans(jd_ut, latitude, longitude, SE_CALC_RISE, epheflag)?;
-    let sunset = rise_trans(jd_ut, latitude, longitude, SE_CALC_SET, epheflag)?;
+    let sunrise = rise_trans(jd_ut, latitude, longitude, SE_CALC_RISE | SE_BIT_HINDU_RISING, epheflag)?;
+    let sunset = rise_trans(jd_ut, latitude, longitude, SE_CALC_SET | SE_BIT_HINDU_RISING, epheflag)?;
     Ok(RiseSet { sunrise, sunset })
 }
 

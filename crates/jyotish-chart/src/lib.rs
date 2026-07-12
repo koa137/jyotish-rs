@@ -20,9 +20,17 @@
 
 mod birth;
 mod panchanga;
+mod special_points;
 
 pub use birth::{BirthData, BirthError, Zone};
 pub use panchanga::{panchanga, Panchanga};
+pub use special_points::{special_points, SpecialPoint};
+
+/// The Swiss Ephemeris sidereal mode is process-global, so tests across this
+/// crate that cast with different ayanamsas must share one lock — a per-module
+/// mutex would let them run concurrently and corrupt the global mode.
+#[cfg(test)]
+pub(crate) static SIDEREAL_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 // Re-export the time-zone type so callers can name zones without depending on
 // `chrono_tz` directly: `"Asia/Kolkata".parse::<Tz>()`.
