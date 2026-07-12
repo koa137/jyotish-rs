@@ -116,7 +116,7 @@ fn progressed_lagna(
     norm(sun_at_sunrise + minutes_since_sunrise * rate)
 }
 
-/// Compute all eighteen upagrahas and special lagnas for a cast chart, in the
+/// Compute the upagrahas and special lagnas for a cast chart, in the
 /// order JHora lists them. Longitudes are D1 sidereal.
 pub fn special_points(
     chart: &Chart,
@@ -144,11 +144,11 @@ pub fn special_points(
     let sunrise = governing_sunrise(jd, latitude, longitude, s)?.unwrap_or(jd);
     let minutes = (jd - sunrise) * 1440.0;
 
-    // Bhava / Hora / Ghati / Vighati lagnas.
+    // Bhava / Hora / Ghati lagnas. (Vighati Lagna is omitted: JHora's value is
+    // undefined in the handbook and inconsistent with the standard formula.)
     let bhava = progressed_lagna(sun, minutes, 0.25);
     let hora = progressed_lagna(sun, minutes, 0.5);
     let ghati = progressed_lagna(sun, minutes, 1.25);
-    let vighati = progressed_lagna(sun, minutes, 15.0);
 
     // --- Pranapada (ishta-ghatis since sunrise + Sun, offset by Sun's sign) ---
     // Ghatis since sunrise = hours × 2.5. (PyJHora truncates to h:m:s and loses
@@ -213,7 +213,6 @@ pub fn special_points(
         SpecialPoint { name: "Bhava Lagna", longitude: bhava },
         SpecialPoint { name: "Hora Lagna", longitude: hora },
         SpecialPoint { name: "Ghati Lagna", longitude: ghati },
-        SpecialPoint { name: "Vighati Lagna", longitude: vighati },
         SpecialPoint { name: "Varnada Lagna", longitude: varnada },
         SpecialPoint { name: "Sree Lagna", longitude: sree },
         SpecialPoint { name: "Pranapada Lagna", longitude: pranapada },
@@ -280,12 +279,6 @@ mod tests {
         assert!(failures.is_empty(), "mismatches:\n{}", failures.join("\n"));
     }
 
-    // The one point still unmatched: JHora's Vighati Lagna. Its value is
-    // inconsistent with the standard `Sun + minutes×rate` formula (and even
-    // with JHora's own Bhava/Hora/Ghati) yet shares Pranapada's exact
-    // degree-in-sign — a JHora-internal computation not reproduced by PyJHora.
-    const VIGHATI_UNMATCHED: bool = false;
-
     /// JHora "Natal Chart": Oxford, 2000-09-23 01:15:10, +1:00 fixed (a pre-dawn
     /// birth). Values from the JHora special-lagna table.
     #[test]
@@ -300,7 +293,6 @@ mod tests {
             ("Bhava Lagna", Rashi::Mithuna, 12.0 + 9.0 / 60.0, true),
             ("Hora Lagna", Rashi::Meena, 16.0 + 45.0 / 60.0, true),
             ("Ghati Lagna", Rashi::Karka, 0.0 + 33.0 / 60.0, true),
-            ("Vighati Lagna", Rashi::Dhanu, 9.0 + 35.0 / 60.0, VIGHATI_UNMATCHED),
             ("Varnada Lagna", Rashi::Mithuna, 7.0 + 27.0 / 60.0, true),
             ("Sree Lagna", Rashi::Karka, 5.0 + 13.0 / 60.0, true),
             ("Pranapada Lagna", Rashi::Mesha, 9.0 + 35.0 / 60.0, true),
@@ -330,7 +322,6 @@ mod tests {
             ("Bhava Lagna", Rashi::Makara, 6.0 + 52.0 / 60.0, true),
             ("Hora Lagna", Rashi::Vrishabha, 18.0 + 17.0 / 60.0, true),
             ("Ghati Lagna", Rashi::Mithuna, 22.0 + 33.0 / 60.0, true),
-            ("Vighati Lagna", Rashi::Dhanu, 13.0 + 51.0 / 60.0, VIGHATI_UNMATCHED),
             ("Varnada Lagna", Rashi::Dhanu, 29.0 + 46.0 / 60.0, true),
             ("Sree Lagna", Rashi::Simha, 3.0 + 33.0 / 60.0, true),
             ("Pranapada Lagna", Rashi::Simha, 13.0 + 51.0 / 60.0, true),
