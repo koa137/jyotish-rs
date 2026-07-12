@@ -1,10 +1,12 @@
 import { createContext, useContext, type JSX } from "solid-js";
-import type { ChartResponse, BirthPayload, Style, DashaScheme, VargaChart } from "../lib/types";
+import type { ChartResponse, BirthPayload, Style, DashaScheme, VargaChart, ArudhaMode } from "../lib/types";
 
 export type ChartCtx = {
   chart: () => ChartResponse | null;
   castBirth: () => BirthPayload | null;
   style: () => Style;
+  arudhaMode: () => ArudhaMode;
+  setArudhaMode: (m: ArudhaMode) => void;
   vargaMethods: () => Record<string, number>;
   nakshatras: () => string[];
   dashaList: () => DashaScheme[];

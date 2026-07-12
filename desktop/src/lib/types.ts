@@ -25,15 +25,20 @@ export type SpecialPoint = {
   pada: number;
 };
 
-/** A bhava arudha (A1 = Arudha Lagna … A12 = Upapada). */
+/** A bhava arudha (A1 = Arudha Lagna … A12 = Upapada), with both the sign-level
+ * (Jaimini counting) and degree-precise (PVR reflection) results. */
 export type Arudha = {
   name: string;
+  signRashi: string;
+  signLongitude: number;
   rashi: string;
   degreeInSign: number;
   nakshatra: string;
   pada: number;
   longitude: number;
 };
+
+export type ArudhaMode = "sign" | "degree";
 
 export type VargaChart = {
   code: string;

@@ -258,17 +258,23 @@ struct SpecialPointRow {
     pada: u8,
 }
 
-/// A bhava arudha (A1 = Arudha Lagna … A12 = Upapada), degree-precise via the
-/// PVR reflection method.
+/// A bhava arudha (A1 = Arudha Lagna … A12 = Upapada). Carries both the
+/// sign-level result (Jaimini counting) and the degree-precise one (PVR
+/// reflection), so the UI can switch between the two methods.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ArudhaRow {
     name: String,
+    /// Sign-level method: the sign the pada counts to.
+    sign_rashi: String,
+    /// Sign-level marker longitude (0° of `sign_rashi`).
+    sign_longitude: f64,
+    /// Degree method: sign of the reflected longitude.
     rashi: String,
     degree_in_sign: f64,
     nakshatra: String,
     pada: u8,
-    /// Full sidereal longitude, for placing the marker on the wheel.
+    /// Degree-method full sidereal longitude (marker on the wheel).
     longitude: f64,
 }
 
@@ -476,15 +482,25 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                     }
                 })
                 .collect();
-            // Bhava arudhas (A1..A12), degree-precise (PVR reflection method),
-            // computed for this varga's placements.
-            let arudhas = jyotish_core::bhava_arudha_longitudes(vlagna.longitude(), &alongs)
-                .iter()
-                .enumerate()
-                .map(|(i, &lon)| {
+            // Bhava arudhas (A1..A12): both the sign-level (Jaimini counting)
+            // and degree-precise (PVR reflection) results for this varga.
+            let mut asigns = [0usize; 9];
+            let mut adegs = [0.0f64; 9];
+            for i in 0..9 {
+                asigns[i] = (alongs[i] / 30.0).floor() as usize % 12;
+                adegs[i] = alongs[i] % 30.0;
+            }
+            let sign_arudhas = jyotish_core::bhava_arudhas(vlagna.rashi, &asigns, &adegs);
+            let degree_arudhas = jyotish_core::bhava_arudha_longitudes(vlagna.longitude(), &alongs);
+            let arudhas = (0..12)
+                .map(|i| {
+                    let lon = degree_arudhas[i];
                     let nak = NakshatraPosition::from_longitude(lon);
+                    let sr = sign_arudhas[i];
                     ArudhaRow {
                         name: format!("A{}", i + 1),
+                        sign_rashi: sr.to_string(),
+                        sign_longitude: sr.index() as f64 * 30.0,
                         rashi: Rashi::from_longitude(lon).to_string(),
                         degree_in_sign: lon.rem_euclid(30.0),
                         nakshatra: nak.nakshatra.to_string(),
@@ -800,6 +816,9 @@ struct AppSettings {
     /// Per-varga method (varga code → method number).
     #[serde(default)]
     varga_methods: Option<BTreeMap<String, u8>>,
+    /// Bhava arudha display method: "sign" or "degree".
+    #[serde(default)]
+    arudha_mode: Option<String>,
     /// Customizable dashboard workspaces, stored as an opaque JSON blob — the
     /// backend does not model the layout, the frontend validates it via
     /// `parseDashboard`.

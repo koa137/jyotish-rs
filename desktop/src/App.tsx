@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
 import "vedic-astrology-chart-solid/styles";
 import "./App.css";
-import type { VargaChart, DashaSpan, BirthPayload, ChartResponse, City, Style, DashaScheme, DashaOpts, MixedSpec, TithiPravesha } from "./lib/types";
+import type { VargaChart, DashaSpan, BirthPayload, ChartResponse, City, Style, DashaScheme, DashaOpts, MixedSpec, TithiPravesha, ArudhaMode } from "./lib/types";
 import { dms } from "./lib/format";
 import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, PANEL } from "./lib/ui";
 import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
@@ -505,6 +505,8 @@ function App() {
   const [style, setStyle] = createSignal<Style>("north");
   const [ayanamsa, setAyanamsa] = createSignal("Lahiri");
   const [node, setNode] = createSignal("Mean");
+  // Bhava arudha display method: sign-level counting vs degree-precise (PVR).
+  const [arudhaMode, setArudhaMode] = createSignal<ArudhaMode>("degree");
   // Per-varga calculation method (varga code → method number); default 1.
   const [vargaMethods, setVargaMethods] = createSignal<Record<string, number>>({});
   // varga code → { method number → label }, from list_varga_methods.
@@ -571,8 +573,13 @@ function App() {
   const vargaByCode = (c: ChartResponse, code: string): VargaChart | undefined =>
     c.vargas.find((v) => v.code === code);
 
+  const changeArudhaMode = (m: ArudhaMode) => {
+    setArudhaMode(m);
+    saveSettings();
+  };
   const chartCtx: ChartCtx = {
-    chart, castBirth, style, vargaMethods, nakshatras, dashaList,
+    chart, castBirth, style, arudhaMode, setArudhaMode: changeArudhaMode,
+    vargaMethods, nakshatras, dashaList,
     vargaByCode, vargaMethodCustom, vargaMethodLabel, vargaMethodAbbr, setError, editBirth,
     birthSummary: () => birthSummary(),
   };
@@ -663,6 +670,7 @@ function App() {
           ayanamsa: ayanamsa(),
           node: node(),
           vargaMethods: vargaMethods(),
+          arudhaMode: arudhaMode(),
           workspaces: dashboard(),
         },
       });
@@ -790,12 +798,14 @@ function App() {
         ayanamsa?: string;
         node?: string;
         vargaMethods?: Record<string, number>;
+        arudhaMode?: string;
         workspaces?: unknown;
       }>("load_settings");
       if (s.style === "north" || s.style === "south") setStyle(s.style);
       if (s.ayanamsa) setAyanamsa(s.ayanamsa);
       if (s.node) setNode(s.node);
       if (s.vargaMethods) setVargaMethods(s.vargaMethods);
+      if (s.arudhaMode === "sign" || s.arudhaMode === "degree") setArudhaMode(s.arudhaMode);
       setDashboard(parseDashboard(s.workspaces));
     } catch {
       /* defaults */
