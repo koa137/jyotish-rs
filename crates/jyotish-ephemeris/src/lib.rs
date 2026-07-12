@@ -504,6 +504,25 @@ mod tests {
         SIDEREAL_LOCK.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// The bundled full Swiss Ephemeris covers historical dates. `#[ignore]`d
+    /// because it sets the process-global ephemeris path (Swiss instead of the
+    /// default Moshier); run explicitly with `--ignored`. A year-1000 chart
+    /// needs the `sepl_06`/`semo_06` blocks that this feature added.
+    #[test]
+    #[ignore]
+    fn bundled_swiss_covers_historical_dates() {
+        let _g = serial();
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../desktop/src-tauri/ephe");
+        set_ephemeris_path(dir);
+        assert!(ephemeris_available(), "ephemeris path not accepted");
+        let jd = julian_day_ut(1000, 6, 15, 12, 0, 0.0);
+        let grahas = compute_grahas(jd, Settings::default()).unwrap();
+        assert_eq!(grahas.len(), 9);
+        for p in &grahas {
+            assert!(p.longitude.is_finite() && (0.0..360.0).contains(&p.longitude), "{p:?}");
+        }
+    }
+
     /// 2000-01-01 12:00 UT — the J2000 epoch, a convenient fixed reference.
     fn j2000_ut() -> f64 {
         julian_day_ut(2000, 1, 1, 12, 0, 0.0)
