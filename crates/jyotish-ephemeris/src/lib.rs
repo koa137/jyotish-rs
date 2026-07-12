@@ -302,10 +302,10 @@ pub fn lagna(jd_ut: f64, latitude: f64, longitude: f64, settings: Settings) -> R
 const SE_CALC_RISE: std::os::raw::c_int = 1;
 const SE_CALC_SET: std::os::raw::c_int = 2;
 // SE_BIT_HINDU_RISING = SE_BIT_DISC_CENTER | SE_BIT_NO_REFRACTION |
-// SE_BIT_GEOCTR_NO_ECL_LAT (256 | 512 | 128). The traditional Vedic sunrise:
-// centre of the disc at the geometric horizon, no atmospheric refraction —
-// what JHora/PyJHora use, so time-based points (upagrahas, special lagnas) and
-// the Vara match.
+// SE_BIT_GEOCTR_NO_ECL_LAT (256 | 512 | 128): centre of the disc at the
+// geometric horizon, no refraction. The book recommends upper-limb, but JHora's
+// GUI actually uses this disc-centre convention (matched empirically), so the
+// time-based points and the Vara agree with it.
 const SE_BIT_HINDU_RISING: std::os::raw::c_int = 256 | 512 | 128;
 
 extern "C" {

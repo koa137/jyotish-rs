@@ -5,40 +5,11 @@
 //! Hindu-rising sunrise (disc-centre, no refraction) from `jyotish-ephemeris`,
 //! matching JHora.
 
-use chrono::{Datelike, FixedOffset, TimeZone, Utc};
 use jyotish_core::{Graha, NakshatraPosition};
-use jyotish_ephemeris::{graha_position, lagna, sun_rise_set};
+use jyotish_ephemeris::{lagna, sun_rise_set};
 
 use crate::panchanga::{governing_sunrise, local_weekday};
 use crate::{Chart, ChartError, Zone};
-
-/// The Julian Day (UT) of local midnight starting the same local day as `jd_ut`.
-fn local_midnight_jd(jd_ut: f64, zone: Zone) -> f64 {
-    let unix = (jd_ut - 2_440_587.5) * 86_400.0;
-    let dt = match Utc.timestamp_opt(unix.round() as i64, 0).single() {
-        Some(d) => d,
-        None => return jd_ut,
-    };
-    let midnight_utc = match zone {
-        Zone::Iana(tz) => {
-            let l = dt.with_timezone(&tz);
-            tz.with_ymd_and_hms(l.year(), l.month(), l.day(), 0, 0, 0)
-                .single()
-                .map(|m| m.with_timezone(&Utc))
-        }
-        Zone::FixedMinutes(mins) => {
-            let off = FixedOffset::east_opt(mins * 60).unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
-            let l = dt.with_timezone(&off);
-            off.with_ymd_and_hms(l.year(), l.month(), l.day(), 0, 0, 0)
-                .single()
-                .map(|m| m.with_timezone(&Utc))
-        }
-    };
-    match midnight_utc {
-        Some(m) => 2_440_587.5 + m.timestamp() as f64 / 86_400.0,
-        None => jd_ut,
-    }
-}
 
 /// One upagraha / special lagna as a D1 sidereal longitude.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -168,20 +139,16 @@ pub fn special_points(
     let upaketu = norm(sun - 30.0);
 
     // --- Progressed special lagnas: JHora advances from the *birth* Sun by a
-    // fixed rate per (signed) minute since today's sunrise. -------------------
-    let today_sunrise =
-        sun_rise_set(local_midnight_jd(jd, zone), latitude, longitude, s)?.sunrise.unwrap_or(jd);
-    let spl_minutes = (jd - today_sunrise) * 1440.0;
-
-    // Bhava / Hora / Ghati / Vighati lagnas.
-    let bhava = progressed_lagna(sun, spl_minutes, 0.25);
-    let hora = progressed_lagna(sun, spl_minutes, 0.5);
-    let ghati = progressed_lagna(sun, spl_minutes, 1.25);
-    let vighati = progressed_lagna(sun, spl_minutes, 15.0);
-
-    // Pranapada uses the *governing* sunrise (previous day for a pre-dawn birth).
+    // fixed rate per minute since the governing sunrise (the previous day's for
+    // a pre-dawn birth — PVR Rao §5, Exercise 8). ----------------------------
     let sunrise = governing_sunrise(jd, latitude, longitude, s)?.unwrap_or(jd);
     let minutes = (jd - sunrise) * 1440.0;
+
+    // Bhava / Hora / Ghati / Vighati lagnas.
+    let bhava = progressed_lagna(sun, minutes, 0.25);
+    let hora = progressed_lagna(sun, minutes, 0.5);
+    let ghati = progressed_lagna(sun, minutes, 1.25);
+    let vighati = progressed_lagna(sun, minutes, 15.0);
 
     // --- Pranapada (ishta-ghatis since sunrise + Sun, offset by Sun's sign) ---
     // Ghatis since sunrise = hours × 2.5. (PyJHora truncates to h:m:s and loses
@@ -318,10 +285,6 @@ mod tests {
     // with JHora's own Bhava/Hora/Ghati) yet shares Pranapada's exact
     // degree-in-sign — a JHora-internal computation not reproduced by PyJHora.
     const VIGHATI_UNMATCHED: bool = false;
-    // For a pre-dawn birth, "today's sunrise" lands ~1.5 min off JHora's, which
-    // the fast progressed lagnas (Bhava/Hora/Ghati/Vighati, rates ≥ 0.25°/min)
-    // amplify. Daytime births (see `swindon_matches_jhora`) match to arc-minutes.
-    const PREDAWN_FAST: bool = false;
 
     /// JHora "Natal Chart": Oxford, 2000-09-23 01:15:10, +1:00 fixed (a pre-dawn
     /// birth). Values from the JHora special-lagna table.
@@ -334,9 +297,9 @@ mod tests {
         check(&bd, 51.75, -1.25, &[
             ("Maandi", Rashi::Karka, 12.0 + 26.0 / 60.0, true),
             ("Gulika", Rashi::Karka, 4.0 + 18.0 / 60.0, true),
-            ("Bhava Lagna", Rashi::Mithuna, 12.0 + 9.0 / 60.0, PREDAWN_FAST),
-            ("Hora Lagna", Rashi::Meena, 16.0 + 45.0 / 60.0, PREDAWN_FAST),
-            ("Ghati Lagna", Rashi::Karka, 0.0 + 33.0 / 60.0, PREDAWN_FAST),
+            ("Bhava Lagna", Rashi::Mithuna, 12.0 + 9.0 / 60.0, true),
+            ("Hora Lagna", Rashi::Meena, 16.0 + 45.0 / 60.0, true),
+            ("Ghati Lagna", Rashi::Karka, 0.0 + 33.0 / 60.0, true),
             ("Vighati Lagna", Rashi::Dhanu, 9.0 + 35.0 / 60.0, VIGHATI_UNMATCHED),
             ("Varnada Lagna", Rashi::Mithuna, 7.0 + 27.0 / 60.0, true),
             ("Sree Lagna", Rashi::Karka, 5.0 + 13.0 / 60.0, true),
