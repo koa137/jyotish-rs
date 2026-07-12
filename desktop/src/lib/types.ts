@@ -52,6 +52,9 @@ export type VargaChart = {
   arudhas: Arudha[];
   /** Graha drishti %: 9 rows (aspecting Su..Ke) × 21 cols (Su..Ke, 1st..12th). */
   aspects: number[][];
+  /** Friendship colour code per cell (same shape): 0 worst-enemy · 1 enemy ·
+   * 2 neutral · 3 friend · 4 best-friend · 5 own sign (house columns only). */
+  aspectRel: number[][];
 };
 
 export type DashaSpan = {

@@ -43,6 +43,11 @@ impl Graha {
         Graha::Ketu,
     ];
 
+    /// This graha's position in [`Graha::ALL`] (Sun = 0 … Ketu = 8).
+    pub fn index(self) -> usize {
+        Graha::ALL.iter().position(|&g| g == self).unwrap()
+    }
+
     /// English name for this graha — the default for display.
     pub fn english_name(self) -> &'static str {
         match self {

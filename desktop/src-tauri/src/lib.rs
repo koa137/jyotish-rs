@@ -297,6 +297,9 @@ struct VargaChartDto {
     /// Graha drishti (aspect) strengths as %: 9 rows (aspecting Sun..Ketu) ×
     /// 21 cols (aspected Sun..Ketu, then the 1st..12th house cusps).
     aspects: Vec<Vec<u8>>,
+    /// Friendship colour code per aspect cell, same 9×21 shape: 0 worst-enemy,
+    /// 1 enemy, 2 neutral, 3 friend, 4 best-friend, 5 own sign (house cols only).
+    aspect_rel: Vec<Vec<u8>>,
 }
 
 /// A dasha period at any level. Boundaries are Julian Days (UT); the UI
@@ -539,6 +542,31 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                     row
                 })
                 .collect();
+            // Friendship colour code for each aspect cell (JHora's legend):
+            // 0 worst-enemy · 1 enemy · 2 neutral · 3 friend · 4 best-friend,
+            // plus 5 = the graha's own sign (Swagriha). For a house column the
+            // relationship is to the lord of that house's sign.
+            let asc_sign = (asc_lon / 30.0).floor() as usize % 12;
+            let aspect_rel: Vec<Vec<u8>> = (0..9)
+                .map(|asp| {
+                    let g = Graha::ALL[asp];
+                    let mut row: Vec<u8> = (0..9)
+                        .map(|t| {
+                            jyotish_core::compound_relationship(g, Graha::ALL[t], &asigns).code()
+                        })
+                        .collect();
+                    for h in 0..12 {
+                        let sign = (asc_sign + h) % 12;
+                        let lord = Rashi::ALL[sign].lord();
+                        row.push(if lord.index() == asp {
+                            5
+                        } else {
+                            jyotish_core::compound_relationship(g, lord, &asigns).code()
+                        });
+                    }
+                    row
+                })
+                .collect();
             VargaChartDto {
                 code: v.code().to_string(),
                 name: v.name().to_string(),
@@ -555,6 +583,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                 special_points,
                 arudhas,
                 aspects,
+                aspect_rel,
             }
         })
         .collect();
@@ -1617,6 +1646,7 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
         special_points: Vec::new(),
         arudhas: Vec::new(),
         aspects: Vec::new(),
+        aspect_rel: Vec::new(),
     })
 }
 

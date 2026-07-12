@@ -19,6 +19,7 @@ pub mod aspect;
 pub mod arudha;
 pub mod ayanamsa;
 pub mod dasha;
+pub mod friendship;
 pub mod graha;
 pub mod jaimini;
 pub mod nakshatra;
@@ -34,6 +35,7 @@ pub use dasha::{
     scheme_by_name, vimshottari, vimshottari_with, DashaPeriod, DashaScheme, DashaSpan, MahaDasha,
     TrueDasha, SCHEMES,
 };
+pub use friendship::{compound_relationship, Relationship};
 pub use graha::Graha;
 pub use nakshatra::{Nakshatra, NakshatraPosition};
 pub use panchanga::{karana, tithi, yoga, Karana, Paksha, Tithi, Vara, Yoga};
