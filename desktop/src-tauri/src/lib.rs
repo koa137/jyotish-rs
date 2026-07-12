@@ -128,7 +128,8 @@ const VARGA_METHODS: &[(&str, &[(u8, &str, &str)])] = &[
         &[
             (1, "Traditional Parasara", ""),
             (2, "Parivritti (Ojha)", "PV"),
-            (3, "Even-sign reversal", "Rev"),
+            (3, "Even reversal (from sign)", "Rev"),
+            (4, "Even reversal (from Aries)", "Rev-Ar"),
         ],
     ),
 ];

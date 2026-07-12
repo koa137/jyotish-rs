@@ -433,9 +433,11 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> Varg
             let width = 30.0; // 0°30'
             let div = ((total_min / width).floor() as usize).min(59);
             // 1 traditional (from sign); 2 Parivritti (Ojha, from Aries);
-            // 3 even-sign reversal (from sign).
+            // 3 even-sign reversal (from sign); 4 even reversal from Aries
+            // (Somanatha / parivritti-alternate).
             let (sign, reversed) = match method {
                 2 => parivritti_sign(z, div, 60, Parivritti::Cyclic),
+                4 => parivritti_sign(z, div, 60, Parivritti::Alternate),
                 3 if z % 2 == 1 => ((z as isize - div as isize).rem_euclid(12) as usize, true),
                 _ => ((z + div) % 12, false),
             };
@@ -606,6 +608,27 @@ mod tests {
         let lon = at(Rashi::Vrishabha, 1.0);
         let fwd = varga_position(lon, Varga::D20, 2).degree_in_sign;
         let rev = varga_position(lon, Varga::D20, 3).degree_in_sign;
+        assert!((fwd + rev - 30.0).abs() < 1e-6, "fwd {fwd} + rev {rev} ≈ 30");
+    }
+
+    // D60 even reversal from Aries (Somanatha, method 4), matching PyJHora's
+    // parivritti_alternate: odd signs count up from Aries, even signs count down
+    // from Pisces. Taurus 5°15' (div 10) separates all four D60 methods.
+    #[test]
+    fn shashtiamsa_d60_somanatha() {
+        // Method 1 is unchanged from the plain default.
+        for (r, d) in [(Rashi::Mesha, 3.0), (Rashi::Vrishabha, 5.25), (Rashi::Mithuna, 20.0)] {
+            assert_eq!(sign_m(at(r, d), Varga::D60, 1), sign(at(r, d), Varga::D60));
+        }
+        let ta = at(Rashi::Vrishabha, 5.25); // even sign, div 10
+        assert_eq!(sign_m(ta, Varga::D60, 1), Rashi::Meena); // traditional (from sign)
+        assert_eq!(sign_m(ta, Varga::D60, 2), Rashi::Kumbha); // Ojha cyclic (from Aries)
+        assert_eq!(sign_m(ta, Varga::D60, 3), Rashi::Karka); // even reversal (from sign)
+        assert_eq!(sign_m(ta, Varga::D60, 4), Rashi::Vrishabha); // even reversal (from Aries)
+        // Even signs count backward, so the degree is reckoned from the sign's
+        // end: the cyclic (forward) and Somanatha degrees sum to 30.
+        let fwd = varga_position(ta, Varga::D60, 2).degree_in_sign;
+        let rev = varga_position(ta, Varga::D60, 4).degree_in_sign;
         assert!((fwd + rev - 30.0).abs() < 1e-6, "fwd {fwd} + rev {rev} ≈ 30");
     }
 
