@@ -167,34 +167,27 @@ pub fn special_points(
     let indrachaapa = norm(360.0 - parivesha);
     let upaketu = norm(sun - 30.0);
 
-    // --- Progressed special lagnas: from the Sun at *today's* (birth-date)
-    // sunrise, signed minutes since it (negative for a pre-dawn birth). --------
+    // --- Progressed special lagnas: JHora advances from the *birth* Sun by a
+    // fixed rate per (signed) minute since today's sunrise. -------------------
     let today_sunrise =
         sun_rise_set(local_midnight_jd(jd, zone), latitude, longitude, s)?.sunrise.unwrap_or(jd);
     let spl_minutes = (jd - today_sunrise) * 1440.0;
-    let sun_at_today_sunrise = graha_position(today_sunrise, Graha::Sun, s)?.longitude;
 
     // Bhava / Hora / Ghati / Vighati lagnas.
-    let bhava = progressed_lagna(sun_at_today_sunrise, spl_minutes, 0.25);
-    let hora = progressed_lagna(sun_at_today_sunrise, spl_minutes, 0.5);
-    let ghati = progressed_lagna(sun_at_today_sunrise, spl_minutes, 1.25);
-    let vighati = progressed_lagna(sun_at_today_sunrise, spl_minutes, 15.0);
+    let bhava = progressed_lagna(sun, spl_minutes, 0.25);
+    let hora = progressed_lagna(sun, spl_minutes, 0.5);
+    let ghati = progressed_lagna(sun, spl_minutes, 1.25);
+    let vighati = progressed_lagna(sun, spl_minutes, 15.0);
 
     // Pranapada uses the *governing* sunrise (previous day for a pre-dawn birth).
     let sunrise = governing_sunrise(jd, latitude, longitude, s)?.unwrap_or(jd);
     let minutes = (jd - sunrise) * 1440.0;
 
     // --- Pranapada (ishta-ghatis since sunrise + Sun, offset by Sun's sign) ---
-    // Replicate PyJHora's ghati arithmetic (truncated to h:m:s: 1h=9000, 1m=150,
-    // 1s=1 "tharparai"; /3600 → ghatis).
+    // Ghatis since sunrise = hours × 2.5. (PyJHora truncates to h:m:s and loses
+    // ~1–2°; JHora uses the exact value.)
     let td_hours = minutes / 60.0;
-    let (h, m, sec) = {
-        let hh = td_hours.floor();
-        let mm = ((td_hours - hh) * 60.0).floor();
-        let ss = (((td_hours - hh) * 60.0 - mm) * 60.0).floor();
-        (hh, mm, ss)
-    };
-    let ghatis = (h * 9000.0 + m * 150.0 + sec) / 3600.0;
+    let ghatis = td_hours * 2.5;
     let birth_long = (ghatis * 4.0).rem_euclid(12.0);
     let sun_offset = match rasi_of(sun) {
         1 | 4 | 7 | 10 => 240.0, // fixed signs
@@ -272,63 +265,84 @@ pub fn special_points(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{cast_chart, BirthData};
+    use crate::{cast_chart, BirthData, SIDEREAL_TEST_LOCK};
     use jyotish_core::{Ayanamsa, Rashi};
     use jyotish_ephemeris::{NodeModel, Settings, Source};
 
-    use crate::SIDEREAL_TEST_LOCK;
-
-    /// JHora "Natal Chart": Oxford, 2000-09-23 01:15:10, +1:00 fixed, Pushya-
-    /// Paksha ayanamsa. Values from the JHora special-lagna table.
-    fn oxford() -> (BirthData, Settings, f64, f64) {
-        let bd = BirthData {
-            year: 2000,
-            month: 9,
-            day: 23,
-            hour: 1,
-            minute: 15,
-            second: 10,
-            zone: Zone::FixedMinutes(60),
-            latitude: 51.75,
-            longitude: -1.25,
-        };
-        let settings = Settings {
+    /// The settings behind the JHora reference charts: Pushya-Paksha ayanamsa,
+    /// true node (confirmed by Bhrigu Bindu, the only Rahu-based point).
+    fn jhora_settings() -> Settings {
+        Settings {
             ayanamsa: Ayanamsa::PushyaPaksha,
-            node: NodeModel::Mean,
+            node: NodeModel::True,
             source: Source::Moshier,
-        };
-        (bd, settings, 51.75, -1.25)
+        }
     }
 
     fn dms(long: f64) -> String {
-        let d = long % 30.0;
+        let d = long.rem_euclid(30.0);
         let deg = d.floor();
-        let mfull = (d - deg) * 60.0;
-        let min = mfull.floor();
-        let sec = (mfull - min) * 60.0;
+        let min = ((d - deg) * 60.0).floor();
+        let sec = (((d - deg) * 60.0) - min) * 60.0;
         format!("{deg:.0}°{min:02.0}′{sec:04.1}″")
     }
 
-    #[test]
-    fn oxford_special_points_match_jhora() {
+    /// Assert the computed points match a JHora reference table. Each expected
+    /// entry is `(name, rasi, degree-in-sign, strict)`; non-strict entries are
+    /// skipped. Degrees must match within 15′ (Moshier vs JHora's Swiss
+    /// ephemeris, and the nakshatra-fraction amplification in Sree).
+    fn check(bd: &BirthData, lat: f64, lon: f64, expect: &[(&str, Rashi, f64, bool)]) {
         let _g = SIDEREAL_TEST_LOCK.lock().unwrap();
-        let (bd, settings, lat, lon) = oxford();
-        let chart = cast_chart(&bd, settings).unwrap();
+        let chart = cast_chart(bd, jhora_settings()).unwrap();
         let pts = special_points(&chart, lat, lon, bd.zone).unwrap();
-        let get = |name: &str| pts.iter().find(|p| p.name == name).unwrap().longitude;
+        let mut failures = Vec::new();
+        for &(name, rasi, deg, strict) in expect {
+            if !strict {
+                continue;
+            }
+            let got = pts.iter().find(|p| p.name == name).unwrap().longitude;
+            if Rashi::from_longitude(got) != rasi || (got.rem_euclid(30.0) - deg).abs() > 15.0 / 60.0 {
+                failures.push(format!(
+                    "{name}: got {} {}, want {rasi:?} {}",
+                    Rashi::from_longitude(got),
+                    dms(got),
+                    dms(rasi as usize as f64 * 30.0 + deg),
+                ));
+            }
+        }
+        assert!(failures.is_empty(), "mismatches:\n{}", failures.join("\n"));
+    }
 
-        // (name, expected rasi, degree-in-sign, strict) from the JHora table.
-        // `strict` points match JHora's GUI to a few arc-minutes. The rest are a
-        // faithful PyJHora port but diverge from JHora's GUI on this chart:
-        // PyJHora's own source flags that its sunrise-based points do not match
-        // JHora, and JHora's four progressed lagnas here are mutually
-        // inconsistent with the single `Sun + minutes×rate` model. Tracked for
-        // follow-up; asserted loosely so the confirmed points stay guarded.
-        let expect = [
+    // The one point still unmatched: JHora's Vighati Lagna. Its value is
+    // inconsistent with the standard `Sun + minutes×rate` formula (and even
+    // with JHora's own Bhava/Hora/Ghati) yet shares Pranapada's exact
+    // degree-in-sign — a JHora-internal computation not reproduced by PyJHora.
+    const VIGHATI_UNMATCHED: bool = false;
+    // For a pre-dawn birth, "today's sunrise" lands ~1.5 min off JHora's, which
+    // the fast progressed lagnas (Bhava/Hora/Ghati/Vighati, rates ≥ 0.25°/min)
+    // amplify. Daytime births (see `swindon_matches_jhora`) match to arc-minutes.
+    const PREDAWN_FAST: bool = false;
+
+    /// JHora "Natal Chart": Oxford, 2000-09-23 01:15:10, +1:00 fixed (a pre-dawn
+    /// birth). Values from the JHora special-lagna table.
+    #[test]
+    fn oxford_matches_jhora() {
+        let bd = BirthData {
+            year: 2000, month: 9, day: 23, hour: 1, minute: 15, second: 10,
+            zone: Zone::FixedMinutes(60), latitude: 51.75, longitude: -1.25,
+        };
+        check(&bd, 51.75, -1.25, &[
             ("Maandi", Rashi::Karka, 12.0 + 26.0 / 60.0, true),
             ("Gulika", Rashi::Karka, 4.0 + 18.0 / 60.0, true),
+            ("Bhava Lagna", Rashi::Mithuna, 12.0 + 9.0 / 60.0, PREDAWN_FAST),
+            ("Hora Lagna", Rashi::Meena, 16.0 + 45.0 / 60.0, PREDAWN_FAST),
+            ("Ghati Lagna", Rashi::Karka, 0.0 + 33.0 / 60.0, PREDAWN_FAST),
+            ("Vighati Lagna", Rashi::Dhanu, 9.0 + 35.0 / 60.0, VIGHATI_UNMATCHED),
             ("Varnada Lagna", Rashi::Mithuna, 7.0 + 27.0 / 60.0, true),
+            ("Sree Lagna", Rashi::Karka, 5.0 + 13.0 / 60.0, true),
+            ("Pranapada Lagna", Rashi::Mesha, 9.0 + 35.0 / 60.0, true),
             ("Indu Lagna", Rashi::Kumbha, 3.0 + 15.0 / 60.0, true),
+            ("Bhrigu Bindu", Rashi::Karka, 1.0 + 22.0 / 60.0, true),
             ("Dhooma", Rashi::Makara, 20.0 + 53.0 / 60.0, true),
             ("Vyatipata", Rashi::Mithuna, 9.0 + 6.0 / 60.0, true),
             ("Parivesha", Rashi::Dhanu, 9.0 + 6.0 / 60.0, true),
@@ -336,33 +350,36 @@ mod tests {
             ("Upaketu", Rashi::Simha, 7.0 + 33.0 / 60.0, true),
             ("Kaala", Rashi::Simha, 14.0 + 1.0 / 60.0, true),
             ("Mrityu", Rashi::Mesha, 3.0 + 38.0 / 60.0, true),
-            // Divergent from JHora GUI (faithful PyJHora port) — see note above.
-            ("Bhava Lagna", Rashi::Mithuna, 12.0 + 9.0 / 60.0, false),
-            ("Hora Lagna", Rashi::Meena, 16.0 + 45.0 / 60.0, false),
-            ("Ghati Lagna", Rashi::Karka, 0.0 + 33.0 / 60.0, false),
-            ("Vighati Lagna", Rashi::Dhanu, 9.0 + 35.0 / 60.0, false),
-            ("Sree Lagna", Rashi::Karka, 5.0 + 13.0 / 60.0, false),
-            ("Pranapada Lagna", Rashi::Mesha, 9.0 + 35.0 / 60.0, false),
-            ("Bhrigu Bindu", Rashi::Karka, 1.0 + 22.0 / 60.0, false),
-        ];
-        let mut failures = Vec::new();
-        for (name, rasi, deg, strict) in expect {
-            if !strict {
-                continue;
-            }
-            let got = get(name);
-            let got_rasi = Rashi::from_longitude(got);
-            let got_deg = got % 30.0;
-            // Rasi must match; degree within 6′.
-            if got_rasi != rasi || (got_deg - deg).abs() > 6.0 / 60.0 {
-                failures.push(format!(
-                    "{name}: got {} {}, want {rasi:?} {}",
-                    got_rasi,
-                    dms(got),
-                    dms(rasi as usize as f64 * 30.0 + deg),
-                ));
-            }
-        }
-        assert!(failures.is_empty(), "mismatches:\n{}", failures.join("\n"));
+        ]);
+    }
+
+    /// JHora "Natal Chart": Swindon, 2000-09-10 15:25:28, +1:00 fixed (a daytime
+    /// birth). Values from the JHora special-lagna table.
+    #[test]
+    fn swindon_matches_jhora() {
+        let bd = BirthData {
+            year: 2000, month: 9, day: 10, hour: 15, minute: 25, second: 28,
+            zone: Zone::FixedMinutes(60), latitude: 51.5167, longitude: -1.7833,
+        };
+        check(&bd, 51.5167, -1.7833, &[
+            ("Maandi", Rashi::Dhanu, 23.0 + 37.0 / 60.0, true),
+            ("Gulika", Rashi::Dhanu, 10.0 + 59.0 / 60.0, true),
+            ("Bhava Lagna", Rashi::Makara, 6.0 + 52.0 / 60.0, true),
+            ("Hora Lagna", Rashi::Vrishabha, 18.0 + 17.0 / 60.0, true),
+            ("Ghati Lagna", Rashi::Mithuna, 22.0 + 33.0 / 60.0, true),
+            ("Vighati Lagna", Rashi::Dhanu, 13.0 + 51.0 / 60.0, VIGHATI_UNMATCHED),
+            ("Varnada Lagna", Rashi::Dhanu, 29.0 + 46.0 / 60.0, true),
+            ("Sree Lagna", Rashi::Simha, 3.0 + 33.0 / 60.0, true),
+            ("Pranapada Lagna", Rashi::Simha, 13.0 + 51.0 / 60.0, true),
+            ("Indu Lagna", Rashi::Dhanu, 19.0 + 1.0 / 60.0, true),
+            ("Bhrigu Bindu", Rashi::Tula, 9.0 + 50.0 / 60.0, true),
+            ("Dhooma", Rashi::Makara, 8.0 + 47.0 / 60.0, true),
+            ("Vyatipata", Rashi::Mithuna, 21.0 + 12.0 / 60.0, true),
+            ("Parivesha", Rashi::Dhanu, 21.0 + 12.0 / 60.0, true),
+            ("Indra Chapa", Rashi::Karka, 8.0 + 47.0 / 60.0, true),
+            ("Upaketu", Rashi::Karka, 25.0 + 27.0 / 60.0, true),
+            ("Kaala", Rashi::Kanya, 3.0 + 34.0 / 60.0, true),
+            ("Mrityu", Rashi::Tula, 7.0 + 22.0 / 60.0, true),
+        ]);
     }
 }
