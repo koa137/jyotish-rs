@@ -258,14 +258,17 @@ struct SpecialPointRow {
     pada: u8,
 }
 
-/// A bhava arudha (A1 = Arudha Lagna … A12 = Upapada). Sign-level for now, so
-/// `longitude` sits at 0° of the sign (the PVR degree method comes later).
+/// A bhava arudha (A1 = Arudha Lagna … A12 = Upapada), degree-precise via the
+/// PVR reflection method.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ArudhaRow {
     name: String,
     rashi: String,
-    /// Sidereal longitude for placing the marker on the wheel (sign * 30).
+    degree_in_sign: f64,
+    nakshatra: String,
+    pada: u8,
+    /// Full sidereal longitude, for placing the marker on the wheel.
     longitude: f64,
 }
 
@@ -431,16 +434,14 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
         .map(|&v| {
             let mut planets = BTreeMap::new();
             let mut graha_rows = Vec::with_capacity(chart.grahas.len());
-            // This varga's graha signs/degrees, for the bhava arudhas.
-            let mut asigns = [0usize; 9];
-            let mut adegs = [0.0f64; 9];
+            // This varga's graha longitudes, for the bhava arudhas.
+            let mut alongs = [0.0f64; 9];
             let method = varga_method(birth, v);
             for p in &chart.grahas {
                 let vp = varga_position(p.longitude, v, method);
                 let nak = NakshatraPosition::from_longitude(vp.longitude());
                 let name = p.graha.to_string();
-                asigns[p.graha as usize] = vp.rashi.index();
-                adegs[p.graha as usize] = vp.degree_in_sign;
+                alongs[p.graha as usize] = vp.longitude();
                 planets.insert(
                     name.clone(),
                     PlanetDto {
@@ -475,15 +476,21 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                     }
                 })
                 .collect();
-            // Bhava arudhas (A1..A12) for this varga's placements. Sign-level:
-            // the marker sits at 0° of its sign (PVR degrees come later).
-            let arudhas = jyotish_core::bhava_arudhas(vlagna.rashi, &asigns, &adegs)
+            // Bhava arudhas (A1..A12), degree-precise (PVR reflection method),
+            // computed for this varga's placements.
+            let arudhas = jyotish_core::bhava_arudha_longitudes(vlagna.longitude(), &alongs)
                 .iter()
                 .enumerate()
-                .map(|(i, r)| ArudhaRow {
-                    name: format!("A{}", i + 1),
-                    rashi: r.to_string(),
-                    longitude: r.index() as f64 * 30.0,
+                .map(|(i, &lon)| {
+                    let nak = NakshatraPosition::from_longitude(lon);
+                    ArudhaRow {
+                        name: format!("A{}", i + 1),
+                        rashi: Rashi::from_longitude(lon).to_string(),
+                        degree_in_sign: lon.rem_euclid(30.0),
+                        nakshatra: nak.nakshatra.to_string(),
+                        pada: nak.pada,
+                        longitude: lon,
+                    }
                 })
                 .collect();
             VargaChartDto {

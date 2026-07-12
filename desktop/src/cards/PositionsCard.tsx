@@ -105,9 +105,10 @@ export function PositionsCard(p: {
                       <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
                         <td class="font-semibold text-muted">{a.name}</td>
                         <td>{a.rashi}</td>
-                        <td class="text-faint" colspan="4">
-                          &mdash;
-                        </td>
+                        <td class="text-left tabular-nums">{dms(a.degreeInSign)}</td>
+                        <td>{a.nakshatra}</td>
+                        <td class="text-left tabular-nums">{a.pada}</td>
+                        <td></td>
                       </tr>
                     )}
                   </For>

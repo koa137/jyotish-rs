@@ -29,6 +29,9 @@ export type SpecialPoint = {
 export type Arudha = {
   name: string;
   rashi: string;
+  degreeInSign: number;
+  nakshatra: string;
+  pada: number;
   longitude: number;
 };
 

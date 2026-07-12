@@ -26,7 +26,7 @@ pub mod rashi;
 pub mod varga;
 
 pub use angle::normalize_degrees;
-pub use arudha::bhava_arudhas;
+pub use arudha::{bhava_arudha_longitudes, bhava_arudhas};
 pub use ayanamsa::Ayanamsa;
 pub use dasha::{
     scheme_by_name, vimshottari, vimshottari_with, DashaPeriod, DashaScheme, DashaSpan, MahaDasha,

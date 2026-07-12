@@ -42,6 +42,38 @@ pub fn bhava_arudhas(lagna: Rashi, signs: &[usize; 9], degrees: &[f64; 9]) -> [R
     out
 }
 
+/// The twelve bhava arudha *longitudes* (PVR degree method). Each house's lord
+/// is reflected across the house's cusp: `A = 2·L − B`, where the cusp `B` runs
+/// on equal houses from the ascendant (which sits at the 1st house's middle),
+/// with PVR's −90° "padamsa transit" correction when the arudha lands in the
+/// same or 7th house. `ascendant` and `longitudes[i]` (`Graha as usize`) are
+/// full sidereal longitudes `[0, 360)`.
+pub fn bhava_arudha_longitudes(ascendant: f64, longitudes: &[f64; 9]) -> [f64; 12] {
+    let mut signs = [0usize; 9];
+    let mut degrees = [0.0f64; 9];
+    for i in 0..9 {
+        let l = longitudes[i].rem_euclid(360.0);
+        signs[i] = (l / 30.0).floor() as usize % 12;
+        degrees[i] = l % 30.0;
+    }
+    let mut out = [0.0f64; 12];
+    for (i, slot) in out.iter_mut().enumerate() {
+        let cusp = (ascendant + i as f64 * 30.0).rem_euclid(360.0);
+        let house_sign = (cusp / 30.0).floor() as usize % 12;
+        let lord = acting_lord(house_sign, &signs, &degrees);
+        let lord_lon = longitudes[lord as usize].rem_euclid(360.0);
+        let mut a = (2.0 * lord_lon - cusp).rem_euclid(360.0);
+        // −90° when the arudha falls in the house's own or 7th 30° span.
+        let start = (cusp - 15.0).rem_euclid(360.0);
+        let delta = (a - start).rem_euclid(360.0);
+        if (0.0..30.0).contains(&delta) || (180.0..210.0).contains(&delta) {
+            a = (a - 90.0).rem_euclid(360.0);
+        }
+        *slot = a;
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -70,5 +102,25 @@ mod tests {
         // it to the 10th from there (Cancer).
         let (s, d) = only(Graha::Mars, 3);
         assert_eq!(bhava_arudhas(Rashi::Mesha, &s, &d)[0], Rashi::Karka);
+    }
+
+    #[test]
+    fn chennai_arudha_longitudes_match_jhora() {
+        // PyJHora's Chennai chart (True Pushya): ascendant + full graha
+        // longitudes, and JHora's expected A1..A12 longitudes.
+        let ascendant = 293.5809;
+        let longitudes = [
+            232.7004, 188.0946, 146.6749, 251.0716, 266.9632, // Su Mo Ma Me Ju
+            204.8523, 337.9424, 162.8372, 342.8372, // Ve Sa Ra Ke
+        ];
+        let want = [
+            22.3039, 352.3039, 90.3455, 269.7689, 356.1236, 58.5623, // A1..A6
+            262.6084, 231.8199, 328.5623, 116.1236, 92.0936, 180.3455, // A7..A12
+        ];
+        let got = bhava_arudha_longitudes(ascendant, &longitudes);
+        for i in 0..12 {
+            let diff = (got[i] - want[i] + 180.0).rem_euclid(360.0) - 180.0;
+            assert!(diff.abs() < 0.01, "A{}: got {} want {}", i + 1, got[i], want[i]);
+        }
     }
 }
