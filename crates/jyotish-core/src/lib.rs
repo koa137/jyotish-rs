@@ -15,6 +15,7 @@
 //! are planned — see the repository roadmap.
 
 pub mod angle;
+pub mod arudha;
 pub mod ayanamsa;
 pub mod dasha;
 pub mod graha;
@@ -24,6 +25,7 @@ pub mod rashi;
 pub mod varga;
 
 pub use angle::normalize_degrees;
+pub use arudha::bhava_arudhas;
 pub use ayanamsa::Ayanamsa;
 pub use dasha::{
     scheme_by_name, vimshottari, vimshottari_with, DashaPeriod, DashaScheme, DashaSpan, MahaDasha,

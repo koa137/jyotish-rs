@@ -74,6 +74,26 @@ impl Rashi {
         Rashi::ALL.iter().position(|&r| r == self).unwrap()
     }
 
+    /// The classical ruling graha of this sign. (Scorpio and Aquarius also have
+    /// Ketu and Rahu as co-lords; this returns the traditional planet.)
+    pub fn lord(self) -> crate::graha::Graha {
+        use crate::graha::Graha::*;
+        match self {
+            Rashi::Mesha => Mars,
+            Rashi::Vrishabha => Venus,
+            Rashi::Mithuna => Mercury,
+            Rashi::Karka => Moon,
+            Rashi::Simha => Sun,
+            Rashi::Kanya => Mercury,
+            Rashi::Tula => Venus,
+            Rashi::Vrishchika => Mars,
+            Rashi::Dhanu => Jupiter,
+            Rashi::Makara => Saturn,
+            Rashi::Kumbha => Saturn,
+            Rashi::Meena => Jupiter,
+        }
+    }
+
     /// English (Western tropical) name for this rashi — the default for display.
     pub fn english_name(self) -> &'static str {
         match self {

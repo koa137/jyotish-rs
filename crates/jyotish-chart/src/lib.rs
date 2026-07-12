@@ -18,10 +18,12 @@
 //! assert_eq!(chart.grahas.len(), 9);
 //! ```
 
+mod arudha;
 mod birth;
 mod panchanga;
 mod special_points;
 
+pub use arudha::bhava_arudhas;
 pub use birth::{BirthData, BirthError, Zone};
 pub use panchanga::{panchanga, Panchanga};
 pub use special_points::{special_points, SpecialPoint};
