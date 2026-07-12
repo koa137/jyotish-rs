@@ -434,6 +434,15 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
         jyotish_chart::special_points(chart, birth.latitude, birth.longitude, Zone::Iana(tz))
             .map_err(|e| e.to_string())?;
 
+    // Degree-method bhava arudhas are found from the RASI (D1) longitudes and
+    // then mapped into each divisional chart — JHora's default (the "use
+    // divisional longitudes" option is off), not recomputed per varga.
+    let mut d1_longs = [0.0f64; 9];
+    for p in &chart.grahas {
+        d1_longs[p.graha as usize] = p.longitude;
+    }
+    let d1_arudha_lons = jyotish_core::bhava_arudha_longitudes(chart.lagna.longitude, &d1_longs);
+
     // Compute all sixteen divisional charts from the D1 longitudes.
     let vargas = Varga::SHODASAVARGA
         .iter()
@@ -490,11 +499,12 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                 asigns[i] = (alongs[i] / 30.0).floor() as usize % 12;
                 adegs[i] = alongs[i] % 30.0;
             }
+            // Sign method: counted from this varga's signs. Degree method: the
+            // D1 arudha longitude mapped into this varga (JHora default).
             let sign_arudhas = jyotish_core::bhava_arudhas(vlagna.rashi, &asigns, &adegs);
-            let degree_arudhas = jyotish_core::bhava_arudha_longitudes(vlagna.longitude(), &alongs);
             let arudhas = (0..12)
                 .map(|i| {
-                    let lon = degree_arudhas[i];
+                    let lon = varga_position(d1_arudha_lons[i], v, method).longitude();
                     let nak = NakshatraPosition::from_longitude(lon);
                     let sr = sign_arudhas[i];
                     ArudhaRow {
