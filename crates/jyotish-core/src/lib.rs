@@ -19,6 +19,7 @@ pub mod arudha;
 pub mod ayanamsa;
 pub mod dasha;
 pub mod graha;
+pub mod jaimini;
 pub mod nakshatra;
 pub mod panchanga;
 pub mod rashi;

@@ -6,14 +6,14 @@ use crate::Chart;
 
 /// The twelve bhava arudhas from the chart's D1 placements.
 pub fn bhava_arudhas(chart: &Chart) -> [Rashi; 12] {
-    core_bhava_arudhas(chart.lagna.rashi, |g| {
-        chart
-            .grahas
-            .iter()
-            .find(|p| p.graha == g)
-            .map(|p| p.rashi)
-            .unwrap_or(Rashi::Mesha)
-    })
+    let mut signs = [0usize; 9];
+    let mut degrees = [0.0f64; 9];
+    for p in &chart.grahas {
+        let i = p.graha as usize;
+        signs[i] = p.rashi.index();
+        degrees[i] = p.degrees_in_rashi();
+    }
+    core_bhava_arudhas(chart.lagna.rashi, &signs, &degrees)
 }
 
 #[cfg(test)]
@@ -40,19 +40,13 @@ mod tests {
         let chart = cast_chart(&bd, settings).unwrap();
         let got = bhava_arudhas(&chart);
         use Rashi::*;
-        // JHora's sign-level A1..A12 (via PyJHora on these placements).
+        // JHora's sign-level A1..A12 (via PyJHora on these placements). A11 is
+        // Scorpio-ruled and resolves to Ketu's sign (Cancer) via the Jaimini
+        // stronger-co-lord rule.
         let jhora = [
             Vrishabha, Mesha, Mithuna, Dhanu, Meena, Meena, // A1..A6
             Tula, Vrishchika, Dhanu, Karka, Karka, Kanya, // A7..A12
         ];
-        for i in 0..12 {
-            // A11 (index 10) is ruled by Scorpio, whose stronger co-lord here is
-            // Ketu (Cancer); our classical single-lord uses Mars (Aquarius).
-            // Known limitation until the Jaimini stronger-planet ranking exists.
-            if i == 10 {
-                continue;
-            }
-            assert_eq!(got[i], jhora[i], "A{}", i + 1);
-        }
+        assert_eq!(got, jhora);
     }
 }
