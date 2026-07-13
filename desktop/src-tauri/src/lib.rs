@@ -925,6 +925,9 @@ struct SavedChart {
     timezone: String,
     latitude: f64,
     longitude: f64,
+    /// The user-defined category this chart belongs to; `None` = Uncategorized.
+    #[serde(default)]
+    category: Option<String>,
 }
 
 /// The app's config directory, created if missing.
@@ -985,6 +988,36 @@ fn delete_chart(app: AppHandle, id: String) -> Result<Vec<SavedChart>, String> {
     charts.retain(|c| c.id != id);
     write_json(&path, &charts)?;
     Ok(charts)
+}
+
+/// The user's ordered list of chart categories (independent of which charts
+/// currently use them, so an empty category persists).
+#[tauri::command]
+fn list_categories(app: AppHandle) -> Result<Vec<String>, String> {
+    read_json(&config_dir(&app)?.join("categories.json"))
+}
+
+/// Replace the whole category list. Any saved chart whose category no longer
+/// exists is reset to Uncategorized so the two files stay consistent.
+#[tauri::command]
+fn save_categories(app: AppHandle, categories: Vec<String>) -> Result<Vec<String>, String> {
+    let dir = config_dir(&app)?;
+    write_json(&dir.join("categories.json"), &categories)?;
+    let chart_path = dir.join("charts.json");
+    let mut charts: Vec<SavedChart> = read_json(&chart_path)?;
+    let mut changed = false;
+    for c in charts.iter_mut() {
+        if let Some(cat) = &c.category {
+            if !categories.contains(cat) {
+                c.category = None;
+                changed = true;
+            }
+        }
+    }
+    if changed {
+        write_json(&chart_path, &charts)?;
+    }
+    Ok(categories)
 }
 
 #[cfg(test)]
@@ -1280,12 +1313,14 @@ mod tests {
             timezone: "Asia/Kolkata".into(),
             latitude: 28.6139,
             longitude: 77.209,
+            category: Some("Engineers".into()),
         }];
         write_json(&path, &charts).unwrap();
         let back: Vec<SavedChart> = read_json(&path).unwrap();
         assert_eq!(back.len(), 1);
         assert_eq!(back[0].name, "Test");
         assert_eq!(back[0].timezone, "Asia/Kolkata");
+        assert_eq!(back[0].category.as_deref(), Some("Engineers"));
         let _ = std::fs::remove_file(&path);
     }
 }
@@ -1904,7 +1939,9 @@ pub fn run() {
             save_settings,
             list_charts,
             save_chart,
-            delete_chart
+            delete_chart,
+            list_categories,
+            save_categories
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

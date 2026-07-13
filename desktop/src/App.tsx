@@ -22,7 +22,11 @@ type SavedChart = {
   timezone: string;
   latitude: number;
   longitude: number;
+  /** User-defined category; null/undefined = Uncategorized. */
+  category?: string | null;
 };
+
+const UNCATEGORIZED = "Uncategorized";
 
 const STARTING_POINTS = [
   "Moon", "Lagna", "Sun", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu",
@@ -561,6 +565,9 @@ function App() {
   }
   const [pickerOpen, setPickerOpen] = createSignal(false);
   const [savedCharts, setSavedCharts] = createSignal<SavedChart[]>([]);
+  const [categories, setCategories] = createSignal<string[]>([]);
+  const [chartSearch, setChartSearch] = createSignal("");
+  const [newCategory, setNewCategory] = createSignal("");
   const [currentChartId, setCurrentChartId] = createSignal<string | null>(null);
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
   const [chart, setChart] = createSignal<ChartResponse | null>(null);
@@ -695,6 +702,8 @@ function App() {
   async function saveCurrentChart() {
     const id = currentChartId() ?? newId();
     setCurrentChartId(id);
+    // Preserve the category if this chart was already saved.
+    const existing = savedCharts().find((c) => c.id === id);
     const record: SavedChart = {
       id,
       name: name().trim() || place(),
@@ -704,6 +713,7 @@ function App() {
       timezone: timezone(),
       latitude: latitude(),
       longitude: longitude(),
+      category: existing?.category ?? null,
     };
     try {
       setSavedCharts(await invoke<SavedChart[]>("save_chart", { chart: record }));
@@ -714,12 +724,66 @@ function App() {
 
   async function openPicker() {
     try {
-      setSavedCharts(await invoke<SavedChart[]>("list_charts"));
+      const [charts, cats] = await Promise.all([
+        invoke<SavedChart[]>("list_charts"),
+        invoke<string[]>("list_categories"),
+      ]);
+      setSavedCharts(charts);
+      setCategories(cats);
     } catch {
       setSavedCharts([]);
+      setCategories([]);
     }
+    setChartSearch("");
+    setNewCategory("");
     setPickerOpen(true);
   }
+
+  async function moveChartToCategory(chart: SavedChart, category: string | null) {
+    try {
+      setSavedCharts(
+        await invoke<SavedChart[]>("save_chart", { chart: { ...chart, category } }),
+      );
+    } catch (err) {
+      setError(String(err));
+    }
+  }
+
+  async function addCategory() {
+    const cat = newCategory().trim();
+    if (!cat || categories().includes(cat)) {
+      setNewCategory("");
+      return;
+    }
+    try {
+      setCategories(await invoke<string[]>("save_categories", { categories: [...categories(), cat] }));
+      setNewCategory("");
+    } catch (err) {
+      setError(String(err));
+    }
+  }
+
+  async function deleteCategory(cat: string) {
+    try {
+      setCategories(
+        await invoke<string[]>("save_categories", {
+          categories: categories().filter((c) => c !== cat),
+        }),
+      );
+      // The backend resets affected charts to Uncategorized; refresh the list.
+      setSavedCharts(await invoke<SavedChart[]>("list_charts"));
+    } catch (err) {
+      setError(String(err));
+    }
+  }
+
+  // Charts matching the search box (by name or place); empty query matches all.
+  const chartMatches = (c: SavedChart) => {
+    const q = chartSearch().trim().toLowerCase();
+    return !q || c.name.toLowerCase().includes(q) || c.place.toLowerCase().includes(q);
+  };
+  const chartsInCategory = (cat: string | null) =>
+    savedCharts().filter((c) => (c.category ?? null) === cat && chartMatches(c));
 
   function openSavedChart(c: SavedChart) {
     setName(c.name);
@@ -948,11 +1012,18 @@ function App() {
         />
       </Show>
 
-      {/* Open-chart picker. */}
+      {/* Open-chart picker — searchable, grouped by category. */}
       <Show when={pickerOpen()}>
-        <div class="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 pt-[12vh]">
-          <div class="flex w-[420px] max-w-[90vw] flex-col gap-[0.9rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]">
-            <h2 class="mb-1 text-[1.15rem] font-semibold">Open chart</h2>
+        <div class="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 pt-[10vh]">
+          <div class="flex max-h-[80vh] w-[460px] max-w-[92vw] flex-col gap-[0.8rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]">
+            <h2 class="text-[1.15rem] font-semibold">Open chart</h2>
+            <input
+              type="search"
+              class={INPUT}
+              placeholder="Search by name or place…"
+              value={chartSearch()}
+              onInput={(e) => setChartSearch(e.currentTarget.value)}
+            />
             <Show
               when={savedCharts().length > 0}
               fallback={
@@ -961,32 +1032,95 @@ function App() {
                 </p>
               }
             >
-              <ul class="max-h-[50vh] overflow-y-auto">
-                <For each={savedCharts()}>
-                  {(c) => (
-                    <li class="flex items-stretch gap-[0.35rem]">
-                      <button
-                        class="flex flex-1 cursor-pointer flex-col gap-[0.15rem] rounded-lg border border-transparent px-[0.6rem] py-2 text-left text-fg hover:border-line hover:bg-panel-2"
-                        onClick={() => openSavedChart(c)}
-                      >
-                        <span class="text-[0.9rem] font-semibold">{c.name}</span>
-                        <span class="text-[0.78rem] text-muted tabular-nums">
-                          {c.place} · {c.date} {c.time}
-                        </span>
-                      </button>
-                      <button
-                        class="w-8 shrink-0 cursor-pointer rounded-lg border border-transparent bg-transparent text-[1.1rem] text-faint hover:bg-panel-2 hover:text-error"
-                        title="Delete"
-                        onClick={() => deleteSavedChart(c.id)}
-                      >
-                        ×
-                      </button>
-                    </li>
+              <div class="flex flex-col gap-2 overflow-y-auto pr-1">
+                {/* Every user category, then the implicit Uncategorized bucket. */}
+                <For each={[...categories().map((c) => c as string | null), null]}>
+                  {(cat) => (
+                    <Show when={chartsInCategory(cat).length > 0 || (cat !== null && !chartSearch().trim())}>
+                      <details open class="rounded-lg border border-line bg-panel-2">
+                        <summary class="flex cursor-pointer items-center justify-between px-2.5 py-1.5 text-[0.78rem] font-semibold text-muted select-none">
+                          <span>
+                            {cat ?? UNCATEGORIZED}
+                            <span class="ml-1.5 text-faint">{chartsInCategory(cat).length}</span>
+                          </span>
+                          <Show when={cat !== null}>
+                            <button
+                              class="px-1 text-faint hover:text-error"
+                              title="Delete category (charts move to Uncategorized)"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                deleteCategory(cat as string);
+                              }}
+                            >
+                              ✕
+                            </button>
+                          </Show>
+                        </summary>
+                        <ul class="flex flex-col gap-[0.2rem] p-1.5 pt-0">
+                          <For
+                            each={chartsInCategory(cat)}
+                            fallback={<li class="px-2 py-1 text-[0.76rem] text-faint">Empty</li>}
+                          >
+                            {(c) => (
+                              <li class="flex items-center gap-[0.35rem]">
+                                <button
+                                  class="flex flex-1 cursor-pointer flex-col gap-[0.1rem] rounded-lg border border-transparent px-[0.6rem] py-1.5 text-left text-fg hover:border-line hover:bg-panel"
+                                  onClick={() => openSavedChart(c)}
+                                >
+                                  <span class="text-[0.88rem] font-semibold">{c.name}</span>
+                                  <span class="text-[0.76rem] text-muted tabular-nums">
+                                    {c.place} · {c.date} {c.time}
+                                  </span>
+                                </button>
+                                <select
+                                  class={`${SELECT} max-w-[7.5rem] shrink-0`}
+                                  title="Move to category"
+                                  value={c.category ?? ""}
+                                  onChange={(e) =>
+                                    moveChartToCategory(c, e.currentTarget.value || null)
+                                  }
+                                >
+                                  <option value="">{UNCATEGORIZED}</option>
+                                  <For each={categories()}>
+                                    {(cn) => <option value={cn}>{cn}</option>}
+                                  </For>
+                                </select>
+                                <button
+                                  class="w-7 shrink-0 cursor-pointer rounded-lg border border-transparent bg-transparent text-[1.1rem] text-faint hover:bg-panel hover:text-error"
+                                  title="Delete chart"
+                                  onClick={() => deleteSavedChart(c.id)}
+                                >
+                                  ×
+                                </button>
+                              </li>
+                            )}
+                          </For>
+                        </ul>
+                      </details>
+                    </Show>
                   )}
                 </For>
-              </ul>
+              </div>
             </Show>
-            <div class="mt-[0.4rem] flex justify-end gap-[0.65rem]">
+            {/* Create a new category. */}
+            <form
+              class="flex gap-[0.5rem]"
+              onSubmit={(e) => {
+                e.preventDefault();
+                addCategory();
+              }}
+            >
+              <input
+                class={`flex-1 ${INPUT}`}
+                placeholder="New category…"
+                value={newCategory()}
+                onInput={(e) => setNewCategory(e.currentTarget.value)}
+              />
+              <button type="submit" class={BTN_SECONDARY} disabled={!newCategory().trim()}>
+                Add
+              </button>
+            </form>
+            <div class="mt-[0.2rem] flex justify-end gap-[0.65rem]">
               <button type="button" class={BTN_SECONDARY} onClick={() => setPickerOpen(false)}>
                 Close
               </button>
