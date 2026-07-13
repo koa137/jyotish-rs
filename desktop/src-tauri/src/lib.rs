@@ -997,6 +997,41 @@ fn list_categories(app: AppHandle) -> Result<Vec<String>, String> {
     read_json(&config_dir(&app)?.join("categories.json"))
 }
 
+/// Rename a category, reassigning every chart that used it. Renaming onto an
+/// existing name merges the two. Returns the updated category list.
+#[tauri::command]
+fn rename_category(app: AppHandle, old: String, new: String) -> Result<Vec<String>, String> {
+    let new = new.trim().to_string();
+    if new.is_empty() {
+        return Err("Category name cannot be empty".into());
+    }
+    let dir = config_dir(&app)?;
+    let cat_path = dir.join("categories.json");
+    let mut cats: Vec<String> = read_json(&cat_path)?;
+    if let Some(pos) = cats.iter().position(|c| c == &old) {
+        // Merge into an existing name, otherwise rename in place.
+        if new != old && cats.iter().any(|c| c == &new) {
+            cats.remove(pos);
+        } else {
+            cats[pos] = new.clone();
+        }
+    }
+    write_json(&cat_path, &cats)?;
+    let chart_path = dir.join("charts.json");
+    let mut charts: Vec<SavedChart> = read_json(&chart_path)?;
+    let mut changed = false;
+    for c in charts.iter_mut() {
+        if c.category.as_deref() == Some(old.as_str()) {
+            c.category = Some(new.clone());
+            changed = true;
+        }
+    }
+    if changed {
+        write_json(&chart_path, &charts)?;
+    }
+    Ok(cats)
+}
+
 /// Replace the whole category list. Any saved chart whose category no longer
 /// exists is reset to Uncategorized so the two files stay consistent.
 #[tauri::command]
@@ -1941,7 +1976,8 @@ pub fn run() {
             save_chart,
             delete_chart,
             list_categories,
-            save_categories
+            save_categories,
+            rename_category
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

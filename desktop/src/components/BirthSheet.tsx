@@ -10,6 +10,11 @@ export interface BirthSheetProps {
   editing: () => boolean;
   name: () => string;
   setName: (v: string) => void;
+  /** Category this chart belongs to (null = Uncategorized). */
+  category: () => string | null;
+  setCategory: (v: string | null) => void;
+  /** Existing categories, offered as autocomplete suggestions. */
+  categories: () => string[];
   place: () => string;
   /** Debounced city search, mirrors the place input's value. */
   onPlaceInput: (v: string) => void;
@@ -51,16 +56,32 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
           {props.editing() ? "Edit birth data" : "New chart"}
         </h2>
 
-        <label class="block">
-          <span class={FIELD_LABEL}>Name</span>
-          <input
-            class={INPUT}
-            type="text"
-            value={props.name()}
-            onInput={(e) => props.setName(e.currentTarget.value)}
-            placeholder="Chart name (optional)"
-          />
-        </label>
+        <div class="flex gap-[0.7rem]">
+          <label class="min-w-0 flex-1">
+            <span class={FIELD_LABEL}>Name</span>
+            <input
+              class={INPUT}
+              type="text"
+              value={props.name()}
+              onInput={(e) => props.setName(e.currentTarget.value)}
+              placeholder="Chart name (optional)"
+            />
+          </label>
+          <label class="min-w-0 flex-1">
+            <span class={FIELD_LABEL}>Category</span>
+            <input
+              class={INPUT}
+              type="text"
+              list="birth-categories"
+              value={props.category() ?? ""}
+              onInput={(e) => props.setCategory(e.currentTarget.value.trim() || null)}
+              placeholder="Uncategorized"
+            />
+            <datalist id="birth-categories">
+              <For each={props.categories()}>{(c) => <option value={c} />}</For>
+            </datalist>
+          </label>
+        </div>
 
         <label class="relative block">
           <span class={FIELD_LABEL}>Place</span>

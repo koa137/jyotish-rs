@@ -566,8 +566,19 @@ function App() {
   const [pickerOpen, setPickerOpen] = createSignal(false);
   const [savedCharts, setSavedCharts] = createSignal<SavedChart[]>([]);
   const [categories, setCategories] = createSignal<string[]>([]);
+  const [category, setCategory] = createSignal<string | null>(null);
   const [chartSearch, setChartSearch] = createSignal("");
   const [newCategory, setNewCategory] = createSignal("");
+  // The category being renamed inline (and its draft name).
+  const [editingCat, setEditingCat] = createSignal<string | null>(null);
+  const [editCatName, setEditCatName] = createSignal("");
+  // A pending destructive action, held until the user confirms.
+  const [confirmAction, setConfirmAction] = createSignal<{
+    message: string;
+    onConfirm: () => void;
+  } | null>(null);
+  const askConfirm = (message: string, onConfirm: () => void) =>
+    setConfirmAction({ message, onConfirm });
   const [currentChartId, setCurrentChartId] = createSignal<string | null>(null);
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
   const [chart, setChart] = createSignal<ChartResponse | null>(null);
@@ -689,6 +700,7 @@ function App() {
   function newChart() {
     setCurrentChartId(null);
     setName("");
+    setCategory(null);
     setSheetEditing(false);
     setSheetOpen(true);
   }
@@ -702,8 +714,7 @@ function App() {
   async function saveCurrentChart() {
     const id = currentChartId() ?? newId();
     setCurrentChartId(id);
-    // Preserve the category if this chart was already saved.
-    const existing = savedCharts().find((c) => c.id === id);
+    const cat = category();
     const record: SavedChart = {
       id,
       name: name().trim() || place(),
@@ -713,9 +724,16 @@ function App() {
       timezone: timezone(),
       latitude: latitude(),
       longitude: longitude(),
-      category: existing?.category ?? null,
+      category: cat,
     };
     try {
+      // Register a brand-new category (e.g. typed on the birth sheet) so it
+      // shows up as its own group and survives.
+      if (cat && !categories().includes(cat)) {
+        setCategories(
+          await invoke<string[]>("save_categories", { categories: [...categories(), cat] }),
+        );
+      }
       setSavedCharts(await invoke<SavedChart[]>("save_chart", { chart: record }));
     } catch (err) {
       setError(String(err));
@@ -777,6 +795,18 @@ function App() {
     }
   }
 
+  async function renameCategory(oldName: string, next: string) {
+    const nn = next.trim();
+    setEditingCat(null);
+    if (!nn || nn === oldName) return;
+    try {
+      setCategories(await invoke<string[]>("rename_category", { old: oldName, new: nn }));
+      setSavedCharts(await invoke<SavedChart[]>("list_charts"));
+    } catch (err) {
+      setError(String(err));
+    }
+  }
+
   // Charts matching the search box (by name or place); empty query matches all.
   const chartMatches = (c: SavedChart) => {
     const q = chartSearch().trim().toLowerCase();
@@ -793,6 +823,7 @@ function App() {
     setTimezone(c.timezone);
     setLatitude(c.latitude);
     setLongitude(c.longitude);
+    setCategory(c.category ?? null);
     setCurrentChartId(c.id);
     setPickerOpen(false);
     castChart();
@@ -839,6 +870,7 @@ function App() {
     try {
       setDashaList(await invoke<DashaScheme[]>("list_dashas"));
       setNakshatras(await invoke<string[]>("list_nakshatras"));
+      setCategories(await invoke<string[]>("list_categories"));
       // Per-varga method labels (varga code → { number → label }).
       const vm = await invoke<{ varga: string; methods: [number, string, string][] }[]>(
         "list_varga_methods",
@@ -987,6 +1019,9 @@ function App() {
           editing={sheetEditing}
           name={name}
           setName={setName}
+          category={category}
+          setCategory={setCategory}
+          categories={categories}
           place={place}
           onPlaceInput={onPlaceInput}
           suggestions={suggestions}
@@ -1038,22 +1073,87 @@ function App() {
                   {(cat) => (
                     <Show when={chartsInCategory(cat).length > 0 || (cat !== null && !chartSearch().trim())}>
                       <details open class="rounded-lg border border-line bg-panel-2">
-                        <summary class="flex cursor-pointer items-center justify-between px-2.5 py-1.5 text-[0.78rem] font-semibold text-muted select-none">
-                          <span>
-                            {cat ?? UNCATEGORIZED}
-                            <span class="ml-1.5 text-faint">{chartsInCategory(cat).length}</span>
-                          </span>
-                          <Show when={cat !== null}>
-                            <button
-                              class="px-1 text-faint hover:text-error"
-                              title="Delete category (charts move to Uncategorized)"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                deleteCategory(cat as string);
+                        <summary class="flex cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-[0.78rem] font-semibold text-muted select-none">
+                          <Show
+                            when={cat !== null && editingCat() === cat}
+                            fallback={
+                              <span>
+                                {cat ?? UNCATEGORIZED}
+                                <span class="ml-1.5 text-faint">{chartsInCategory(cat).length}</span>
+                              </span>
+                            }
+                          >
+                            <input
+                              class={`${INPUT} h-7 flex-1 py-0`}
+                              value={editCatName()}
+                              onClick={(e) => e.preventDefault()}
+                              onInput={(e) => setEditCatName(e.currentTarget.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  renameCategory(cat as string, editCatName());
+                                } else if (e.key === "Escape") {
+                                  e.preventDefault();
+                                  setEditingCat(null);
+                                }
                               }}
-                            >
-                              ✕
-                            </button>
+                            />
+                          </Show>
+                          <Show when={cat !== null}>
+                            <span class="flex shrink-0 items-center gap-1">
+                              <Show
+                                when={editingCat() === cat}
+                                fallback={
+                                  <>
+                                    <button
+                                      class="px-1 text-faint hover:text-accent"
+                                      title="Rename category"
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        setEditCatName(cat as string);
+                                        setEditingCat(cat as string);
+                                      }}
+                                    >
+                                      ✎
+                                    </button>
+                                    <button
+                                      class="px-1 text-faint hover:text-error"
+                                      title="Delete category (charts move to Uncategorized)"
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        askConfirm(
+                                          `Delete category "${cat}"? Its charts move to Uncategorized.`,
+                                          () => deleteCategory(cat as string),
+                                        );
+                                      }}
+                                    >
+                                      ✕
+                                    </button>
+                                  </>
+                                }
+                              >
+                                <button
+                                  class="px-1 text-faint hover:text-accent"
+                                  title="Save name"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    renameCategory(cat as string, editCatName());
+                                  }}
+                                >
+                                  ✓
+                                </button>
+                                <button
+                                  class="px-1 text-faint hover:text-error"
+                                  title="Cancel"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    setEditingCat(null);
+                                  }}
+                                >
+                                  ✕
+                                </button>
+                              </Show>
+                            </span>
                           </Show>
                         </summary>
                         <ul class="flex flex-col gap-[0.2rem] p-1.5 pt-0">
@@ -1088,7 +1188,11 @@ function App() {
                                 <button
                                   class="w-7 shrink-0 cursor-pointer rounded-lg border border-transparent bg-transparent text-[1.1rem] text-faint hover:bg-panel hover:text-error"
                                   title="Delete chart"
-                                  onClick={() => deleteSavedChart(c.id)}
+                                  onClick={() =>
+                                    askConfirm(`Delete chart "${c.name}"?`, () =>
+                                      deleteSavedChart(c.id),
+                                    )
+                                  }
                                 >
                                   ×
                                 </button>
@@ -1127,6 +1231,32 @@ function App() {
             </div>
           </div>
         </div>
+      </Show>
+
+      {/* Confirmation modal for destructive actions (delete chart/category). */}
+      <Show when={confirmAction()}>
+        {(c) => (
+          <div class="fixed inset-0 z-[110] flex items-start justify-center bg-black/40 pt-[20vh]">
+            <div class="flex w-[360px] max-w-[90vw] flex-col gap-[1rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]">
+              <p class="text-[0.92rem] text-fg">{c().message}</p>
+              <div class="flex justify-end gap-[0.65rem]">
+                <button type="button" class={BTN_SECONDARY} onClick={() => setConfirmAction(null)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  class={`${BTN_SECONDARY} !border-error !text-error`}
+                  onClick={() => {
+                    c().onConfirm();
+                    setConfirmAction(null);
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </Show>
     </div>
     </ChartProvider>
