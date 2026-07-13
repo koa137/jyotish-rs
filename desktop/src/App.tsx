@@ -1067,7 +1067,7 @@ function App() {
                 </p>
               }
             >
-              <div class="flex flex-col gap-2 overflow-y-auto pr-1">
+              <div class="flex flex-col gap-2 overflow-x-hidden overflow-y-auto pr-1">
                 {/* Every user category, then the implicit Uncategorized bucket. */}
                 <For each={[...categories().map((c) => c as string | null), null]}>
                   {(cat) => (
@@ -1164,11 +1164,11 @@ function App() {
                             {(c) => (
                               <li class="flex items-center gap-[0.35rem]">
                                 <button
-                                  class="flex flex-1 cursor-pointer flex-col gap-[0.1rem] rounded-lg border border-transparent px-[0.6rem] py-1.5 text-left text-fg hover:border-line hover:bg-panel"
+                                  class="flex min-w-0 flex-1 cursor-pointer flex-col gap-[0.1rem] rounded-lg border border-transparent px-[0.6rem] py-1.5 text-left text-fg hover:border-line hover:bg-panel"
                                   onClick={() => openSavedChart(c)}
                                 >
-                                  <span class="text-[0.88rem] font-semibold">{c.name}</span>
-                                  <span class="text-[0.76rem] text-muted tabular-nums">
+                                  <span class="w-full truncate text-[0.88rem] font-semibold">{c.name}</span>
+                                  <span class="w-full truncate text-[0.76rem] text-muted tabular-nums">
                                     {c.place} · {c.date} {c.time}
                                   </span>
                                 </button>
