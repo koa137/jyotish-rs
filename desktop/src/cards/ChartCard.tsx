@@ -1,4 +1,4 @@
-import { createSignal, createEffect, createMemo, on, Show, For, type JSX } from "solid-js";
+import { createSignal, createEffect, createMemo, on, onMount, onCleanup, Show, For, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { invoke } from "@tauri-apps/api/core";
 import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
@@ -36,6 +36,19 @@ export function ChartCard(p: {
   onConfig: (c: ChartCardConfig) => void;
 }): JSX.Element {
   const ctx = useChart();
+
+  // Size the (square) wheel to fill the available card space, remeasured on
+  // resize. The container is often much larger than the old fixed 400px.
+  let wheelWrap!: HTMLDivElement;
+  const [wheelSize, setWheelSize] = createSignal(400);
+  onMount(() => {
+    const ro = new ResizeObserver(() => {
+      const s = Math.max(220, Math.min(wheelWrap.clientWidth, wheelWrap.clientHeight));
+      setWheelSize(Math.round(s));
+    });
+    ro.observe(wheelWrap);
+    onCleanup(() => ro.disconnect());
+  });
 
   // The resolved sub-divisional (mixed) chart, derived from `config.mixed` via a
   // backend call — card-local, never persisted in config.
@@ -208,6 +221,10 @@ export function ChartCard(p: {
                 </span>
               </Show>
             </div>
+            <div
+              ref={wheelWrap}
+              class="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden"
+            >
             <VedicChart
               planets={vcAcc().planets as unknown as VedicChartProps["planets"]}
               ascendant={p.config.lagna ?? vcAcc().ascendant}
@@ -235,9 +252,10 @@ export function ChartCard(p: {
                     }))
                   : undefined
               }
-              width={400}
-              height={400}
+              width={wheelSize()}
+              height={wheelSize()}
             />
+            </div>
 
             {/* Right-click "when will lagna change sign" menu / result popover. */}
             <Portal>
