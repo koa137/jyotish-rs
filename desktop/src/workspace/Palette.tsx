@@ -6,6 +6,7 @@ const ITEMS: { type: CardType; label: string }[] = [
   { type: "dasha", label: "Dasha" },
   { type: "positions", label: "Positions" },
   { type: "aspects", label: "Aspects" },
+  { type: "deities", label: "Deities" },
   { type: "birth", label: "Birth details" },
 ];
 
@@ -18,7 +19,9 @@ export function Palette(p: { open: boolean; existing: Card[]; onAdd: (c: Card) =
         ? { varga: "D1", chalit: false }
         : type === "positions" || type === "aspects"
           ? { varga: "D1" }
-          : {};
+          : type === "deities"
+            ? { varga: "D60" }
+            : {};
     p.onAdd({ id: uid(), type, x: slot.x, y: slot.y, w: size.w, h: size.h, config });
   };
   return (

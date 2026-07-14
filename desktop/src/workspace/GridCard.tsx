@@ -4,6 +4,7 @@ import { ChartCard, type ChartCardConfig } from "../cards/ChartCard";
 import { DashaCard, type DashaCardConfig } from "../cards/DashaCard";
 import { PositionsCard, type PositionsCardConfig } from "../cards/PositionsCard";
 import { AspectsCard, type AspectsCardConfig } from "../cards/AspectsCard";
+import { DeitiesCard, type DeitiesCardConfig } from "../cards/DeitiesCard";
 import { BirthCard } from "../cards/BirthCard";
 import { PANEL } from "../lib/ui";
 
@@ -20,9 +21,14 @@ export function GridCard(p: {
 }): JSX.Element {
   const c = () => p.card;
   const title = () =>
-    ({ chart: "Chart", dasha: "Dasha", positions: "Positions", birth: "Birth", aspects: "Aspects" })[
-      c().type
-    ];
+    ({
+      chart: "Chart",
+      dasha: "Dasha",
+      positions: "Positions",
+      birth: "Birth",
+      aspects: "Aspects",
+      deities: "Deities",
+    })[c().type];
   const resizing = () => p.live?.mode === "resize";
   const width = () => {
     const base = c().w * p.cellW - GAP;
@@ -69,6 +75,9 @@ export function GridCard(p: {
         </Show>
         <Show when={c().type === "aspects"}>
           <AspectsCard config={c().config as AspectsCardConfig} onConfig={p.onConfig} />
+        </Show>
+        <Show when={c().type === "deities"}>
+          <DeitiesCard config={c().config as DeitiesCardConfig} onConfig={p.onConfig} />
         </Show>
         <Show when={c().type === "birth"}>
           <BirthCard config={{}} />
