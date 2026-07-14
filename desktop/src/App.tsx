@@ -1,4 +1,4 @@
-import { createSignal, createEffect, on, onMount, Show, For } from "solid-js";
+import { createSignal, createEffect, on, onMount, onCleanup, Show, For } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
@@ -6,6 +6,7 @@ import "vedic-astrology-chart-solid/styles";
 import "./App.css";
 import type { VargaChart, DashaSpan, BirthPayload, ChartResponse, City, Style, DashaScheme, DashaOpts, MixedSpec, TithiPravesha, ArudhaMode } from "./lib/types";
 import { dms } from "./lib/format";
+import { installSmoothWheel } from "./lib/smoothWheel";
 import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, PANEL } from "./lib/ui";
 import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
 import { DashaNode } from "./components/DashaNode";
@@ -839,6 +840,9 @@ function App() {
   }
 
   onMount(async () => {
+    // Animate discrete mouse-wheel scrolling (WKWebView jumps otherwise).
+    onCleanup(installSmoothWheel());
+
     // Native menu-bar actions.
     listen("menu-new-chart", () => newChart());
     listen("menu-open-chart", () => openPicker());
