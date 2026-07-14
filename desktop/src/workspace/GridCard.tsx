@@ -44,6 +44,10 @@ export function GridCard(p: {
         width: `${width()}px`,
         height: `${height()}px`,
         transform: transform(),
+        // Give each card its own compositing layer so page scrolling
+        // translates the rasterized cards on the GPU instead of repainting
+        // their SVG charts / tables every wheel step (WKWebView scroll jank).
+        "will-change": "transform",
       }}
     >
       <div
