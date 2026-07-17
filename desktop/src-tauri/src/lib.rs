@@ -5,7 +5,10 @@ use std::collections::BTreeMap;
 use jyotish_chart::{
     cast_chart as engine_cast, panchanga as compute_panchanga, BirthData, Chart, Panchanga, Tz, Zone,
 };
-use jyotish_core::{varga_position, Ayanamsa, Graha, Nakshatra, NakshatraPosition, Rashi, Varga};
+use jyotish_core::{
+    varga_position, Ayanamsa, BodyPlacement, Graha, Nakshatra, NakshatraPosition, Rashi, Varga,
+    VargaPlacements,
+};
 use jyotish_ephemeris::{
     ayanamsa_value, compute_grahas, dasha_mahadashas, dasha_subdivide, lagna as compute_lagna,
     scheme_by_name, NodeModel, Settings, SCHEMES,
@@ -189,6 +192,25 @@ fn settings_for(birth: &BirthInput) -> Settings {
             .unwrap_or(NodeModel::Mean),
         ..Settings::default()
     }
+}
+
+/// Build engine [`BirthData`] from a UI [`BirthInput`], resolving its time zone.
+fn birthdata_from(birth: &BirthInput) -> Result<BirthData, String> {
+    let tz: Tz = birth
+        .timezone
+        .parse()
+        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
+    Ok(BirthData {
+        year: birth.year,
+        month: birth.month,
+        day: birth.day,
+        hour: birth.hour,
+        minute: birth.minute,
+        second: birth.second,
+        zone: Zone::Iana(tz),
+        latitude: birth.latitude,
+        longitude: birth.longitude,
+    })
 }
 
 /// A planet as the `vedic-astrology-chart-solid` component consumes it.
@@ -386,23 +408,7 @@ struct ChartResponse {
 /// strings for the UI to display.
 #[tauri::command]
 fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
-    let tz: Tz = birth
-        .timezone
-        .parse()
-        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
-
-    let bd = BirthData {
-        year: birth.year,
-        month: birth.month,
-        day: birth.day,
-        hour: birth.hour,
-        minute: birth.minute,
-        second: birth.second,
-        zone: Zone::Iana(tz),
-        latitude: birth.latitude,
-        longitude: birth.longitude,
-    };
-
+    let bd = birthdata_from(&birth)?;
     check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
     let settings = settings_for(&birth);
     let chart = engine_cast(&bd, settings).map_err(|e| e.to_string())?;
@@ -692,6 +698,32 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
     })
 }
 
+/// Reduce a cast chart to per-varga placement structs for comparative analysis:
+/// each varga's nine grahas + lagna, as (sign, nakshatra). Aligned to
+/// `Varga::SHODASAVARGA` order.
+fn chart_placements_for(chart: &Chart, birth: &BirthInput) -> Vec<VargaPlacements> {
+    Varga::SHODASAVARGA
+        .iter()
+        .map(|&v| {
+            let method = varga_method(birth, v);
+            let mut bodies: [Option<BodyPlacement>; 9] = [None; 9];
+            for p in &chart.grahas {
+                let vp = varga_position(p.longitude, v, method);
+                let nak = NakshatraPosition::from_longitude(vp.longitude());
+                bodies[p.graha as usize] = Some(BodyPlacement {
+                    sign: vp.rashi,
+                    nakshatra: nak.nakshatra,
+                });
+            }
+            let vl = varga_position(chart.lagna.longitude, v, method);
+            let vl_nak = NakshatraPosition::from_longitude(vl.longitude());
+            VargaPlacements {
+                lagna: BodyPlacement { sign: vl.rashi, nakshatra: vl_nak.nakshatra },
+                bodies: std::array::from_fn(|i| bodies[i].expect("all nine grahas are present")),
+            }
+        })
+        .collect()
+}
 
 /// Look up a graha by its English display name.
 fn graha_from_name(name: &str) -> Option<Graha> {
@@ -1078,6 +1110,22 @@ mod tests {
             ayanamsa: None,
             node: None,
             varga_methods: None,
+        }
+    }
+
+    #[test]
+    fn chart_placements_has_16_vargas_with_full_bodies() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let birth = delhi_1990();
+        let bd = birthdata_from(&birth).unwrap();
+        let chart = engine_cast(&bd, settings_for(&birth)).unwrap();
+        let placements = chart_placements_for(&chart, &birth);
+        assert_eq!(placements.len(), 16); // Shodasavarga
+        // D1 is first; its lagna sign must equal the cast chart's lagna sign.
+        assert_eq!(placements[0].lagna.sign, chart.lagna.rashi);
+        // Every graha's D1 sign matches the cast chart.
+        for p in &chart.grahas {
+            assert_eq!(placements[0].bodies[p.graha as usize].sign, p.rashi);
         }
     }
 
