@@ -5,7 +5,10 @@ use std::collections::BTreeMap;
 use jyotish_chart::{
     cast_chart as engine_cast, panchanga as compute_panchanga, BirthData, Chart, Panchanga, Tz, Zone,
 };
-use jyotish_core::{varga_position, Ayanamsa, Graha, Nakshatra, NakshatraPosition, Rashi, Varga};
+use jyotish_core::{
+    varga_position, Ayanamsa, BodyPlacement, Graha, Nakshatra, NakshatraPosition, Rashi, Varga,
+    VargaPlacements,
+};
 use jyotish_ephemeris::{
     ayanamsa_value, compute_grahas, dasha_mahadashas, dasha_subdivide, lagna as compute_lagna,
     scheme_by_name, NodeModel, Settings, SCHEMES,
@@ -189,6 +192,25 @@ fn settings_for(birth: &BirthInput) -> Settings {
             .unwrap_or(NodeModel::Mean),
         ..Settings::default()
     }
+}
+
+/// Build engine [`BirthData`] from a UI [`BirthInput`], resolving its time zone.
+fn birthdata_from(birth: &BirthInput) -> Result<BirthData, String> {
+    let tz: Tz = birth
+        .timezone
+        .parse()
+        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
+    Ok(BirthData {
+        year: birth.year,
+        month: birth.month,
+        day: birth.day,
+        hour: birth.hour,
+        minute: birth.minute,
+        second: birth.second,
+        zone: Zone::Iana(tz),
+        latitude: birth.latitude,
+        longitude: birth.longitude,
+    })
 }
 
 /// A planet as the `vedic-astrology-chart-solid` component consumes it.
@@ -386,23 +408,7 @@ struct ChartResponse {
 /// strings for the UI to display.
 #[tauri::command]
 fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
-    let tz: Tz = birth
-        .timezone
-        .parse()
-        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
-
-    let bd = BirthData {
-        year: birth.year,
-        month: birth.month,
-        day: birth.day,
-        hour: birth.hour,
-        minute: birth.minute,
-        second: birth.second,
-        zone: Zone::Iana(tz),
-        latitude: birth.latitude,
-        longitude: birth.longitude,
-    };
-
+    let bd = birthdata_from(&birth)?;
     check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
     let settings = settings_for(&birth);
     let chart = engine_cast(&bd, settings).map_err(|e| e.to_string())?;
@@ -692,6 +698,32 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
     })
 }
 
+/// Reduce a cast chart to per-varga placement structs for comparative analysis:
+/// each varga's nine grahas + lagna, as (sign, nakshatra). Aligned to
+/// `Varga::SHODASAVARGA` order.
+fn chart_placements_for(chart: &Chart, birth: &BirthInput) -> Vec<VargaPlacements> {
+    Varga::SHODASAVARGA
+        .iter()
+        .map(|&v| {
+            let method = varga_method(birth, v);
+            let mut bodies: [Option<BodyPlacement>; 9] = [None; 9];
+            for p in &chart.grahas {
+                let vp = varga_position(p.longitude, v, method);
+                let nak = NakshatraPosition::from_longitude(vp.longitude());
+                bodies[p.graha as usize] = Some(BodyPlacement {
+                    sign: vp.rashi,
+                    nakshatra: nak.nakshatra,
+                });
+            }
+            let vl = varga_position(chart.lagna.longitude, v, method);
+            let vl_nak = NakshatraPosition::from_longitude(vl.longitude());
+            VargaPlacements {
+                lagna: BodyPlacement { sign: vl.rashi, nakshatra: vl_nak.nakshatra },
+                bodies: std::array::from_fn(|i| bodies[i].expect("all nine grahas are present")),
+            }
+        })
+        .collect()
+}
 
 /// Look up a graha by its English display name.
 fn graha_from_name(name: &str) -> Option<Graha> {
@@ -1055,6 +1087,235 @@ fn save_categories(app: AppHandle, categories: Vec<String>) -> Result<Vec<String
     Ok(categories)
 }
 
+/// Calculation settings for the analysis (same knobs as a birth cast).
+#[derive(Debug, Deserialize)]
+struct AnalysisSettings {
+    #[serde(default)]
+    ayanamsa: Option<String>,
+    #[serde(default)]
+    node: Option<String>,
+    #[serde(default)]
+    varga_methods: Option<BTreeMap<String, u8>>,
+}
+
+/// Which charts form the comparison baseline.
+/// `mode`: `"allOthers"` (every chart not in the category), `"whole"` (all saved
+/// charts), or `"category"` (another category named by `category`).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BaselineSpec {
+    mode: String,
+    #[serde(default)]
+    category: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CellDto {
+    bucket: String,
+    cat_count: u32,
+    cat_pct: f64,
+    base_count: u32,
+    base_pct: f64,
+    /// `cat_pct / base_pct`; `None` when the baseline never shows this bucket.
+    ratio: Option<f64>,
+    score: f64,
+    low_confidence: bool,
+    only_in_group: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BodyCellsDto {
+    body: String,
+    cells: Vec<CellDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ConjCellDto {
+    a: String,
+    b: String,
+    #[serde(flatten)]
+    cell: CellDto,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct VargaAnalysisDto {
+    code: String,
+    name: String,
+    sign: Vec<BodyCellsDto>,
+    house: Vec<BodyCellsDto>,
+    nakshatra: Vec<BodyCellsDto>,
+    conjunctions: Vec<ConjCellDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AnalysisResponse {
+    category: String,
+    n_category: usize,
+    baseline_label: String,
+    n_baseline: usize,
+    min_support: u32,
+    vargas: Vec<VargaAnalysisDto>,
+}
+
+fn body_label(body: jyotish_core::Body) -> String {
+    match body {
+        jyotish_core::Body::Graha(g) => g.to_string(),
+        jyotish_core::Body::Lagna => "Lagna".to_string(),
+    }
+}
+
+fn cell_dto(c: &jyotish_core::Cell, label: String) -> CellDto {
+    CellDto {
+        bucket: label,
+        cat_count: c.cat_count,
+        cat_pct: c.cat_pct,
+        base_count: c.base_count,
+        base_pct: c.base_pct,
+        ratio: c.ratio,
+        score: c.score,
+        low_confidence: c.low_confidence,
+        only_in_group: c.only_in_group,
+    }
+}
+
+/// Map a body's cells to DTOs, labelling each bucket via `label(bucket_index)`.
+fn body_cells_dto(bc: &jyotish_core::BodyCells, label: impl Fn(usize) -> String) -> BodyCellsDto {
+    BodyCellsDto {
+        body: body_label(bc.body),
+        cells: bc.cells.iter().map(|c| cell_dto(c, label(c.bucket))).collect(),
+    }
+}
+
+fn sign_label(i: usize) -> String {
+    Rashi::ALL[i].to_string()
+}
+fn house_label(i: usize) -> String {
+    format!("{}", i + 1)
+}
+fn nak_label(i: usize) -> String {
+    Nakshatra::ALL[i].name().to_string()
+}
+
+/// Combine a saved chart's date/time/place with the app's analysis settings into
+/// a `BirthInput` for casting.
+fn saved_to_birth_input(c: &SavedChart, settings: &AnalysisSettings) -> BirthInput {
+    // date "YYYY-MM-DD", time "HH:MM[:SS]".
+    let d: Vec<i64> = c.date.split('-').filter_map(|x| x.parse().ok()).collect();
+    let t: Vec<u32> = c.time.split(':').filter_map(|x| x.parse().ok()).collect();
+    BirthInput {
+        year: *d.first().unwrap_or(&2000) as i32,
+        month: *d.get(1).unwrap_or(&1) as u32,
+        day: *d.get(2).unwrap_or(&1) as u32,
+        hour: *t.first().unwrap_or(&0),
+        minute: *t.get(1).unwrap_or(&0),
+        second: *t.get(2).unwrap_or(&0),
+        timezone: c.timezone.clone(),
+        latitude: c.latitude,
+        longitude: c.longitude,
+        ayanamsa: settings.ayanamsa.clone(),
+        node: settings.node.clone(),
+        varga_methods: settings.varga_methods.clone(),
+    }
+}
+
+/// Run the comparative analysis over an in-memory chart list. Split out from the
+/// command so it is testable without an `AppHandle`.
+fn run_analysis(
+    charts: &[SavedChart],
+    category: &str,
+    baseline: &BaselineSpec,
+    settings: &AnalysisSettings,
+    min_support: u32,
+) -> Result<AnalysisResponse, String> {
+    let in_category = |c: &SavedChart| c.category.as_deref() == Some(category);
+    let category_charts: Vec<&SavedChart> = charts.iter().filter(|c| in_category(c)).collect();
+    if category_charts.is_empty() {
+        return Err(format!("No charts in category \"{category}\"."));
+    }
+    let (baseline_charts, baseline_label): (Vec<&SavedChart>, String) = match baseline.mode.as_str() {
+        "whole" => (charts.iter().collect(), "whole library".into()),
+        "category" => {
+            let name = baseline.category.clone().unwrap_or_default();
+            (
+                charts.iter().filter(|c| c.category.as_deref() == Some(name.as_str())).collect(),
+                format!("category \"{name}\""),
+            )
+        }
+        // "allOthers" (default)
+        _ => (
+            charts.iter().filter(|c| !in_category(c)).collect(),
+            "all other charts".into(),
+        ),
+    };
+
+    // Cast every needed chart once (the caller guards sweph's global sidereal mode).
+    let cast = |c: &SavedChart| -> Result<Vec<VargaPlacements>, String> {
+        let birth = saved_to_birth_input(c, settings);
+        let bd = birthdata_from(&birth)?;
+        check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
+        let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
+        Ok(chart_placements_for(&chart, &birth))
+    };
+
+    let cat_placements: Vec<Vec<VargaPlacements>> =
+        category_charts.iter().map(|c| cast(c)).collect::<Result<_, _>>()?;
+    let base_placements: Vec<Vec<VargaPlacements>> =
+        baseline_charts.iter().map(|c| cast(c)).collect::<Result<_, _>>()?;
+
+    let vargas = Varga::SHODASAVARGA
+        .iter()
+        .enumerate()
+        .map(|(vi, v)| {
+            let cat: Vec<VargaPlacements> = cat_placements.iter().map(|p| p[vi]).collect();
+            let base: Vec<VargaPlacements> = base_placements.iter().map(|p| p[vi]).collect();
+            let tables = jyotish_core::analyze_varga(&cat, &base, min_support);
+            VargaAnalysisDto {
+                code: v.code().to_string(),
+                name: v.name().to_string(),
+                sign: tables.sign.iter().map(|bc| body_cells_dto(bc, sign_label)).collect(),
+                house: tables.house.iter().map(|bc| body_cells_dto(bc, house_label)).collect(),
+                nakshatra: tables.nakshatra.iter().map(|bc| body_cells_dto(bc, nak_label)).collect(),
+                conjunctions: tables
+                    .conjunctions
+                    .iter()
+                    .map(|cc| ConjCellDto {
+                        a: cc.a.to_string(),
+                        b: cc.b.to_string(),
+                        cell: cell_dto(&cc.cell, String::new()),
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
+
+    Ok(AnalysisResponse {
+        category: category.to_string(),
+        n_category: category_charts.len(),
+        baseline_label,
+        n_baseline: baseline_charts.len(),
+        min_support,
+        vargas,
+    })
+}
+
+/// Comparative analysis over a category vs a baseline. Reads `charts.json`.
+#[tauri::command]
+fn analyze_category(
+    app: AppHandle,
+    category: String,
+    baseline: BaselineSpec,
+    settings: AnalysisSettings,
+    min_support: u32,
+) -> Result<AnalysisResponse, String> {
+    let charts: Vec<SavedChart> = read_json(&config_dir(&app)?.join("charts.json"))?;
+    run_analysis(&charts, &category, &baseline, &settings, min_support)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1078,6 +1339,63 @@ mod tests {
             ayanamsa: None,
             node: None,
             varga_methods: None,
+        }
+    }
+
+    fn saved(id: &str, name: &str, category: Option<&str>) -> SavedChart {
+        SavedChart {
+            id: id.into(),
+            name: name.into(),
+            place: "New Delhi".into(),
+            date: "1990-03-15".into(),
+            time: "14:30:00".into(),
+            timezone: "Asia/Kolkata".into(),
+            latitude: 28.6139,
+            longitude: 77.209,
+            category: category.map(|c| c.into()),
+        }
+    }
+
+    #[test]
+    fn run_analysis_counts_category_and_baseline() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let charts = vec![
+            saved("1", "A", Some("Cat")),
+            saved("2", "B", Some("Cat")),
+            saved("3", "C", None), // baseline (outside the category)
+        ];
+        let settings = AnalysisSettings { ayanamsa: None, node: None, varga_methods: None };
+        let baseline = BaselineSpec { mode: "allOthers".into(), category: None };
+        let res = run_analysis(&charts, "Cat", &baseline, &settings, 3).unwrap();
+
+        assert_eq!(res.n_category, 2);
+        assert_eq!(res.n_baseline, 1);
+        assert_eq!(res.vargas.len(), 16);
+        assert_eq!(res.vargas[0].code, "D1");
+        // Sign table has 10 bodies (9 grahas + Lagna); house has 9.
+        assert_eq!(res.vargas[0].sign.len(), 10);
+        assert_eq!(res.vargas[0].house.len(), 9);
+        assert_eq!(res.vargas[0].conjunctions.len(), 36);
+        // The two identical category charts place each graha's sign in exactly
+        // one bucket with count 2.
+        let sun = &res.vargas[0].sign[0];
+        assert_eq!(sun.body, "Sun");
+        assert_eq!(sun.cells.iter().map(|c| c.cat_count).sum::<u32>(), 2);
+    }
+
+    #[test]
+    fn chart_placements_has_16_vargas_with_full_bodies() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let birth = delhi_1990();
+        let bd = birthdata_from(&birth).unwrap();
+        let chart = engine_cast(&bd, settings_for(&birth)).unwrap();
+        let placements = chart_placements_for(&chart, &birth);
+        assert_eq!(placements.len(), 16); // Shodasavarga
+        // D1 is first; its lagna sign must equal the cast chart's lagna sign.
+        assert_eq!(placements[0].lagna.sign, chart.lagna.rashi);
+        // Every graha's D1 sign matches the cast chart.
+        for p in &chart.grahas {
+            assert_eq!(placements[0].bodies[p.graha as usize].sign, p.rashi);
         }
     }
 
@@ -1975,6 +2293,7 @@ pub fn run() {
             list_charts,
             save_chart,
             delete_chart,
+            analyze_category,
             list_categories,
             save_categories,
             rename_category

@@ -147,6 +147,8 @@ table, and the Vimshottari dasha computed from the annual moment.
 - [x] Tithi Pravesha annual charts and divisional-lagna transit windows
 - [x] Customizable workspace dashboard (draggable/resizable cards) with
       persisted settings and saved charts (categories + search)
+- [x] Comparative analysis — category-vs-baseline enrichment of sign / house /
+      nakshatra / conjunction placements across all vargas
 - [ ] Full house cusps + chart angles surfaced through the engine
 - [ ] Jaimini chara karakas & rasi dashas (the strength primitive is in place)
 - [ ] Ashtakavarga
