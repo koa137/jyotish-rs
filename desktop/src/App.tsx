@@ -13,6 +13,7 @@ import { DashaNode } from "./components/DashaNode";
 import { BirthSheet } from "./components/BirthSheet";
 import { defaultDashboard, parseDashboard, type Dashboard, type Workspace as WS } from "./workspace/layout";
 import { Workspace } from "./workspace/Workspace";
+import { CompareView } from "./compare/CompareView";
 
 type SavedChart = {
   id: string;
@@ -583,7 +584,7 @@ function App() {
   const [currentChartId, setCurrentChartId] = createSignal<string | null>(null);
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
   const [chart, setChart] = createSignal<ChartResponse | null>(null);
-  const [tab, setTab] = createSignal<"chart" | "tithi">("chart");
+  const [tab, setTab] = createSignal<"chart" | "tithi" | "compare">("chart");
   const [error, setError] = createSignal<string | null>(null);
   const [loading, setLoading] = createSignal(false);
 
@@ -939,7 +940,7 @@ function App() {
           <div class="flex flex-col gap-5 p-5">
             {/* Top-level content tabs. */}
             <div class="flex gap-1 border-b border-line">
-              <For each={[["chart", "Chart"], ["tithi", "Tithi Pravesha"]] as const}>
+              <For each={[["chart", "Chart"], ["tithi", "Tithi Pravesha"], ["compare", "Compare"]] as const}>
                 {([id, label]) => (
                   <button
                     class="-mb-px border-b-2 px-4 py-2 text-[0.88rem] font-semibold"
@@ -1011,6 +1012,13 @@ function App() {
                 vargaMethodLabel={vargaMethodLabel}
                 vargaMethodAbbr={vargaMethodAbbr}
                 onError={setError}
+              />
+            </div>
+
+            <div classList={{ hidden: tab() !== "compare" }}>
+              <CompareView
+                categories={categories()}
+                settings={() => ({ ayanamsa: ayanamsa(), node: node(), varga_methods: vargaMethods() })}
               />
             </div>
           </div>
