@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use chrono::Datelike;
 use jyotish_chart::{
     cast_chart as engine_cast, panchanga as compute_panchanga, BirthData, Chart, Panchanga, Tz, Zone,
 };
@@ -10,8 +11,8 @@ use jyotish_core::{
     VargaPlacements,
 };
 use jyotish_ephemeris::{
-    ayanamsa_value, compute_grahas, dasha_mahadashas, dasha_subdivide, lagna as compute_lagna,
-    scheme_by_name, NodeModel, Settings, SCHEMES,
+    ayanamsa_value, compute_grahas, dasha_mahadashas, dasha_subdivide, graha_position,
+    julian_day_ut, lagna as compute_lagna, scheme_by_name, NodeModel, Settings, SCHEMES,
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -760,6 +761,117 @@ fn list_dashas() -> Vec<DashaInfo> {
 #[tauri::command]
 fn list_nakshatras() -> Vec<String> {
     Nakshatra::ALL.iter().map(|n| n.to_string()).collect()
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EphemerisSearchInput {
+    body: String,
+    kind: String,
+    target: String,
+    start_date: String,
+    end_date: String,
+    ayanamsa: String,
+    node: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EphemerisMatch {
+    start_jd: f64,
+    end_jd: f64,
+}
+
+fn search_ephemeris_inner(input: EphemerisSearchInput) -> Result<Vec<EphemerisMatch>, String> {
+    let body =
+        graha_from_name(&input.body).ok_or_else(|| format!("Unknown planet: {}", input.body))?;
+    match input.kind.as_str() {
+        "sign" if Rashi::ALL.iter().any(|r| r.to_string() == input.target) => {}
+        "nakshatra" if nakshatra_from_name(&input.target).is_some() => {}
+        "sign" | "nakshatra" => return Err(format!("Unknown {}: {}", input.kind, input.target)),
+        _ => return Err("Placement must be sign or nakshatra".into()),
+    }
+
+    let start = chrono::NaiveDate::parse_from_str(&input.start_date, "%Y-%m-%d")
+        .map_err(|_| "Invalid start date".to_string())?;
+    let end = chrono::NaiveDate::parse_from_str(&input.end_date, "%Y-%m-%d")
+        .map_err(|_| "Invalid end date".to_string())?;
+    let end_exclusive = end
+        .succ_opt()
+        .ok_or_else(|| "Invalid end date".to_string())?;
+    let days = end_exclusive.signed_duration_since(start).num_days();
+    if days <= 0 {
+        return Err("End date must not be before start date".into());
+    }
+    if days > 36_600 {
+        return Err("Date range cannot exceed 100 years".into());
+    }
+
+    let start_jd = julian_day_ut(start.year(), start.month(), start.day(), 0, 0, 0.0);
+    let end_jd = julian_day_ut(
+        end_exclusive.year(), end_exclusive.month(), end_exclusive.day(), 0, 0, 0.0,
+    );
+    check_jd_range(start_jd)?;
+    check_jd_range(end_jd)?;
+
+    let settings = Settings {
+        ayanamsa: ayanamsa_from_name(&input.ayanamsa),
+        node: node_from_name(&input.node),
+        ..Settings::default()
+    };
+    let matches = |jd: f64| -> Result<bool, String> {
+        let p = graha_position(jd, body, settings).map_err(|e| e.to_string())?;
+        Ok(match input.kind.as_str() {
+            "sign" => p.rashi.to_string() == input.target,
+            _ => p.nakshatra.nakshatra.to_string() == input.target,
+        })
+    };
+
+    // ponytail: six-hour samples are safe for sign/nakshatra stays; use an
+    // adaptive scan if predicates shorter than six hours are added later.
+    const STEP_DAYS: f64 = 0.25;
+    let mut results = Vec::new();
+    let mut jd = start_jd;
+    let mut inside = matches(jd)?;
+    let mut interval_start = inside.then_some(jd);
+
+    while jd < end_jd {
+        let next = (jd + STEP_DAYS).min(end_jd);
+        let next_inside = matches(next)?;
+        if next_inside != inside {
+            let mut lo = jd;
+            let mut hi = next;
+            for _ in 0..20 {
+                let mid = (lo + hi) / 2.0;
+                if matches(mid)? == inside {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            let boundary = (lo + hi) / 2.0;
+            if next_inside {
+                interval_start = Some(boundary);
+            } else if let Some(start_jd) = interval_start.take() {
+                results.push(EphemerisMatch { start_jd, end_jd: boundary });
+            }
+        }
+        jd = next;
+        inside = next_inside;
+    }
+    if let Some(start_jd) = interval_start {
+        if start_jd < end_jd {
+            results.push(EphemerisMatch { start_jd, end_jd });
+        }
+    }
+    Ok(results)
+}
+
+#[tauri::command]
+async fn search_ephemeris(input: EphemerisSearchInput) -> Result<Vec<EphemerisMatch>, String> {
+    tauri::async_runtime::spawn_blocking(move || search_ephemeris_inner(input))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Nakshatra-dasha options mirroring JHora's dialog: which body seeds the dasha,
@@ -1651,6 +1763,39 @@ mod tests {
     }
 
     #[test]
+    fn ephemeris_search_returns_matching_intervals() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let start_jd = julian_day_ut(2024, 1, 1, 0, 0, 0.0);
+        let target = graha_position(start_jd, Graha::Moon, Settings::default())
+            .unwrap()
+            .rashi
+            .to_string();
+        let results = search_ephemeris_inner(EphemerisSearchInput {
+            body: "Moon".into(),
+            kind: "sign".into(),
+            target: target.clone(),
+            start_date: "2024-01-01".into(),
+            end_date: "2024-01-07".into(),
+            ayanamsa: "Lahiri".into(),
+            node: "Mean".into(),
+        })
+        .unwrap();
+
+        assert!(!results.is_empty());
+        assert!((results[0].start_jd - start_jd).abs() < 1e-9);
+        for interval in results {
+            assert!(interval.start_jd < interval.end_jd);
+            let p = graha_position(
+                (interval.start_jd + interval.end_jd) / 2.0,
+                Graha::Moon,
+                Settings::default(),
+            )
+            .unwrap();
+            assert_eq!(p.rashi.to_string(), target);
+        }
+    }
+
+    #[test]
     fn persistence_json_roundtrip_and_missing_defaults() {
         let dir = std::env::temp_dir().join(format!("jyotish-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -2313,6 +2458,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             cast_chart,
             search_cities,
+            search_ephemeris,
             list_dashas,
             list_nakshatras,
             list_varga_methods,
