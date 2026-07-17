@@ -513,6 +513,8 @@ function App() {
   const [node, setNode] = createSignal("Mean");
   // Bhava arudha display method: sign-level counting vs degree-precise (PVR).
   const [arudhaMode, setArudhaMode] = createSignal<ArudhaMode>("degree");
+  // Chart text size multiplier (drives the --vedic-font-scale CSS variable).
+  const [fontScale, setFontScale] = createSignal(1);
   // Per-varga calculation method (varga code → method number); default 1.
   const [vargaMethods, setVargaMethods] = createSignal<Record<string, number>>({});
   // varga code → { method number → label }, from list_varga_methods.
@@ -547,6 +549,12 @@ function App() {
       ...dashboard(),
       workspaces: dashboard().workspaces.map((w) => (w.id === ws.id ? ws : w)),
     });
+
+  // Scale all chart label fonts by setting the CSS variable the chart
+  // component reads (custom properties inherit, so this covers every chart).
+  createEffect(() => {
+    document.documentElement.style.setProperty("--vedic-font-scale", String(fontScale()));
+  });
 
   // Persist layout/card edits without requiring an explicit save action.
   let loaded = false;
@@ -691,6 +699,7 @@ function App() {
           node: node(),
           vargaMethods: vargaMethods(),
           arudhaMode: arudhaMode(),
+          fontScale: fontScale(),
           workspaces: dashboard(),
         },
       });
@@ -869,6 +878,11 @@ function App() {
       saveSettings();
       if (chart()) castChart();
     });
+    listen<string>("menu-font-scale", (e) => {
+      // Payload is the scale, e.g. "1.2". Only the display changes — no re-cast.
+      setFontScale(Number(e.payload) || 1);
+      saveSettings();
+    });
 
     // Available dasha systems (with their applicability conditions + base seed)
     // and the nakshatra list for the seed picker.
@@ -900,6 +914,7 @@ function App() {
         node?: string;
         vargaMethods?: Record<string, number>;
         arudhaMode?: string;
+        fontScale?: number;
         workspaces?: unknown;
       }>("load_settings");
       if (s.style === "north" || s.style === "south") setStyle(s.style);
@@ -907,6 +922,7 @@ function App() {
       if (s.node) setNode(s.node);
       if (s.vargaMethods) setVargaMethods(s.vargaMethods);
       if (s.arudhaMode === "sign" || s.arudhaMode === "degree") setArudhaMode(s.arudhaMode);
+      if (typeof s.fontScale === "number" && s.fontScale > 0) setFontScale(s.fontScale);
       setDashboard(parseDashboard(s.workspaces));
     } catch {
       /* defaults */

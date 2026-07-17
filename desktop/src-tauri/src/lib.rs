@@ -938,6 +938,9 @@ struct AppSettings {
     /// Bhava arudha display method: "sign" or "degree".
     #[serde(default)]
     arudha_mode: Option<String>,
+    /// Chart text size multiplier (e.g. 0.85 / 1.0 / 1.2 / 1.4); default 1.0.
+    #[serde(default)]
+    font_scale: Option<f64>,
     /// Customizable dashboard workspaces, stored as an opaque JSON blob — the
     /// backend does not model the layout, the frontend validates it via
     /// `parseDashboard`.
@@ -1690,6 +1693,8 @@ struct MenuChecks {
     node: Vec<(String, CheckMenuItem<Wry>)>,
     /// All per-varga method items, id `vm:<code>:<num>` (one radio group per varga).
     varga: Vec<(String, CheckMenuItem<Wry>)>,
+    /// Chart-text-size items, id `font:<scale>` (checkable radio group).
+    font: Vec<(String, CheckMenuItem<Wry>)>,
 }
 
 /// Check exactly the item whose id equals `selected`, unchecking the rest.
@@ -1711,8 +1716,9 @@ fn check_varga(group: &[(String, CheckMenuItem<Wry>)], selected: &str) {
     }
 }
 
-/// The persisted style/ayanamsa/node/varga-methods, for the initial checkmarks.
-fn saved_selection(handle: &AppHandle) -> (String, String, String, BTreeMap<String, u8>) {
+/// The persisted style/ayanamsa/node/varga-methods/font-scale, for the initial
+/// checkmarks.
+fn saved_selection(handle: &AppHandle) -> (String, String, String, BTreeMap<String, u8>, f64) {
     let settings: AppSettings = config_dir(handle)
         .and_then(|d| read_json(&d.join("settings.json")))
         .unwrap_or_default();
@@ -1721,6 +1727,7 @@ fn saved_selection(handle: &AppHandle) -> (String, String, String, BTreeMap<Stri
         settings.ayanamsa.unwrap_or_else(|| "Lahiri".into()),
         settings.node.unwrap_or_else(|| "Mean".into()),
         settings.varga_methods.unwrap_or_default(),
+        settings.font_scale.unwrap_or(1.0),
     )
 }
 
@@ -2193,11 +2200,26 @@ pub fn run() {
             }
             let varga_menu = varga_builder.build()?;
 
+            // View → Chart Text Size (checkable radio group; scales chart label
+            // fonts via the --vedic-font-scale CSS variable).
+            let mut font_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
+            let mut font_builder = SubmenuBuilder::new(handle, "Chart Text Size");
+            for (scale, label) in [("0.85", "Small"), ("1", "Medium"), ("1.2", "Large"), ("1.4", "Extra Large")] {
+                let id = format!("font:{scale}");
+                let item = CheckMenuItemBuilder::with_id(&id, label)
+                    .checked(scale == "1")
+                    .build(handle)?;
+                font_builder = font_builder.item(&item);
+                font_items.push((id, item));
+            }
+            let font_menu = font_builder.build()?;
+
             handle.manage(MenuChecks {
                 style: style_items,
                 ayanamsa: ayan_items,
                 node: node_items,
                 varga: varga_items,
+                font: font_items,
             });
 
             let view_menu = SubmenuBuilder::new(handle, "View")
@@ -2205,6 +2227,7 @@ pub fn run() {
                 .item(&ayan_menu)
                 .item(&node_menu)
                 .item(&varga_menu)
+                .item(&font_menu)
                 .build()?;
 
             let window_menu = SubmenuBuilder::new(handle, "Window")
@@ -2237,11 +2260,12 @@ pub fn run() {
 
             // Path resolver is ready here, so apply the persisted selection to
             // the (default-checked) menu items.
-            let (style, ayan, node, vargas) = saved_selection(app.handle());
+            let (style, ayan, node, vargas, font) = saved_selection(app.handle());
             let checks = app.state::<MenuChecks>();
             check_only(&checks.style, &format!("style_{style}"));
             check_only(&checks.ayanamsa, &format!("ayan:{ayan}"));
             check_only(&checks.node, &format!("node:{node}"));
+            check_only(&checks.font, &format!("font:{font}"));
             // Each varga defaults to method 1; apply any persisted overrides.
             for (code, _) in VARGA_METHODS {
                 let m = vargas.get(*code).copied().unwrap_or(1);
@@ -2277,6 +2301,11 @@ pub fn run() {
                     check_varga(&app.state::<MenuChecks>().varga, id);
                     // Payload "code:num" (e.g. "D9:3").
                     let _ = app.emit("menu-varga-method", &id["vm:".len()..]);
+                }
+                _ if id.starts_with("font:") => {
+                    check_only(&app.state::<MenuChecks>().font, id);
+                    // Payload is the scale, e.g. "1.2".
+                    let _ = app.emit("menu-font-scale", &id["font:".len()..]);
                 }
                 _ => {}
             }
