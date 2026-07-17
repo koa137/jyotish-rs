@@ -31,7 +31,10 @@ pub mod varga;
 
 pub use angle::normalize_degrees;
 pub use aspect::{drishti_percent, drishti_virupas};
-pub use compare::{cell, house_of, Body, BodyPlacement, Cell, VargaPlacements};
+pub use compare::{
+    analyze_varga, cell, house_of, Body, BodyCells, BodyPlacement, Cell, ConjCell, MetricTables,
+    VargaPlacements, ANALYZED_BODIES,
+};
 pub use arudha::{bhava_arudha_longitudes, bhava_arudhas};
 pub use ayanamsa::Ayanamsa;
 pub use dasha::{

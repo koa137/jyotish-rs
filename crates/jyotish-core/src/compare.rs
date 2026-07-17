@@ -84,6 +84,126 @@ pub fn cell(
     }
 }
 
+/// A body's frequency table for one metric: one [`Cell`] per bucket, in bucket
+/// order (12 signs, 12 houses, or 27 nakshatras). Callers sort as they display.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BodyCells {
+    pub body: Body,
+    pub cells: Vec<Cell>,
+}
+
+/// A graha-pair conjunction (both bodies sharing a sign) frequency.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConjCell {
+    pub a: Graha,
+    pub b: Graha,
+    pub cell: Cell,
+}
+
+/// All four metric tables for a single divisional chart.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MetricTables {
+    pub sign: Vec<BodyCells>,
+    pub house: Vec<BodyCells>,
+    pub nakshatra: Vec<BodyCells>,
+    pub conjunctions: Vec<ConjCell>,
+}
+
+/// The ten bodies analyzed for sign / nakshatra: the nine grahas then the Lagna.
+pub const ANALYZED_BODIES: [Body; 10] = [
+    Body::Graha(Graha::Sun),
+    Body::Graha(Graha::Moon),
+    Body::Graha(Graha::Mars),
+    Body::Graha(Graha::Mercury),
+    Body::Graha(Graha::Jupiter),
+    Body::Graha(Graha::Venus),
+    Body::Graha(Graha::Saturn),
+    Body::Graha(Graha::Rahu),
+    Body::Graha(Graha::Ketu),
+    Body::Lagna,
+];
+
+fn placement(vp: &VargaPlacements, body: Body) -> BodyPlacement {
+    match body {
+        Body::Graha(g) => vp.bodies[g.index()],
+        Body::Lagna => vp.lagna,
+    }
+}
+
+/// Count one bucketed metric for a body across both groups into a [`BodyCells`].
+fn body_cells(
+    body: Body,
+    n_buckets: usize,
+    category: &[VargaPlacements],
+    baseline: &[VargaPlacements],
+    bucket_of: impl Fn(&VargaPlacements) -> usize,
+    min_support: u32,
+) -> BodyCells {
+    let cat_n = category.len() as u32;
+    let base_n = baseline.len() as u32;
+    let mut cat_counts = vec![0u32; n_buckets];
+    let mut base_counts = vec![0u32; n_buckets];
+    for vp in category {
+        cat_counts[bucket_of(vp)] += 1;
+    }
+    for vp in baseline {
+        base_counts[bucket_of(vp)] += 1;
+    }
+    let cells = (0..n_buckets)
+        .map(|b| cell(b, cat_counts[b], cat_n, base_counts[b], base_n, min_support))
+        .collect();
+    BodyCells { body, cells }
+}
+
+/// Aggregate the sign, house, nakshatra, and conjunction tables for one varga.
+pub fn analyze_varga(
+    category: &[VargaPlacements],
+    baseline: &[VargaPlacements],
+    min_support: u32,
+) -> MetricTables {
+    let sign = ANALYZED_BODIES
+        .iter()
+        .map(|&body| {
+            body_cells(body, 12, category, baseline, |vp| placement(vp, body).sign.index(), min_support)
+        })
+        .collect();
+
+    let house = Graha::ALL
+        .iter()
+        .map(|&g| {
+            let body = Body::Graha(g);
+            body_cells(body, 12, category, baseline, |vp| house_of(vp.bodies[g.index()].sign, vp.lagna.sign), min_support)
+        })
+        .collect();
+
+    let nakshatra = ANALYZED_BODIES
+        .iter()
+        .map(|&body| {
+            body_cells(body, 27, category, baseline, |vp| placement(vp, body).nakshatra.index(), min_support)
+        })
+        .collect();
+
+    let cat_n = category.len() as u32;
+    let base_n = baseline.len() as u32;
+    let mut conjunctions = Vec::with_capacity(36);
+    for i in 0..9 {
+        for j in (i + 1)..9 {
+            let a = Graha::ALL[i];
+            let b = Graha::ALL[j];
+            let share = |vp: &VargaPlacements| vp.bodies[i].sign == vp.bodies[j].sign;
+            let cat_count = category.iter().filter(|vp| share(vp)).count() as u32;
+            let base_count = baseline.iter().filter(|vp| share(vp)).count() as u32;
+            conjunctions.push(ConjCell {
+                a,
+                b,
+                cell: cell(0, cat_count, cat_n, base_count, base_n, min_support),
+            });
+        }
+    }
+
+    MetricTables { sign, house, nakshatra, conjunctions }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,5 +241,53 @@ mod tests {
         let c = cell(0, 5, 50, 0, 478, 3);
         assert!(c.only_in_group);
         assert_eq!(c.ratio, None);
+    }
+
+    // Build a VargaPlacements with every graha and the lagna in `sign`, and a
+    // fixed nakshatra, for concise fixtures.
+    fn all_in(sign: Rashi) -> VargaPlacements {
+        let p = BodyPlacement { sign, nakshatra: Nakshatra::Ashwini };
+        VargaPlacements { lagna: p, bodies: [p; 9] }
+    }
+
+    #[test]
+    fn analyze_counts_sign_frequency_per_body() {
+        // Three category charts, everyone in Simha; one baseline chart in Mesha.
+        let cat = vec![all_in(Rashi::Simha), all_in(Rashi::Simha), all_in(Rashi::Simha)];
+        let base = vec![all_in(Rashi::Mesha)];
+        let tables = analyze_varga(&cat, &base, 3);
+
+        // Sun is body 0 in ANALYZED_BODIES.
+        let sun = &tables.sign[0];
+        assert_eq!(sun.body, Body::Graha(Graha::Sun));
+        // Simha is index 4: all three category charts, zero baseline.
+        assert_eq!(sun.cells[Rashi::Simha.index()].cat_count, 3);
+        assert!(sun.cells[Rashi::Simha.index()].only_in_group);
+        // Mesha (0): none in category.
+        assert_eq!(sun.cells[Rashi::Mesha.index()].cat_count, 0);
+        // Last sign body is the Lagna.
+        assert_eq!(tables.sign[9].body, Body::Lagna);
+    }
+
+    #[test]
+    fn analyze_counts_conjunctions_when_bodies_share_a_sign() {
+        // Everyone in one sign → every one of the 36 pairs is conjunct.
+        let cat = vec![all_in(Rashi::Karka), all_in(Rashi::Karka)];
+        let base = vec![all_in(Rashi::Mesha)];
+        let tables = analyze_varga(&cat, &base, 3);
+        assert_eq!(tables.conjunctions.len(), 36);
+        for cc in &tables.conjunctions {
+            assert_eq!(cc.cell.cat_count, 2);
+        }
+    }
+
+    #[test]
+    fn analyze_house_excludes_lagna_and_has_nine_bodies() {
+        let cat = vec![all_in(Rashi::Mesha)];
+        let base = vec![all_in(Rashi::Mesha)];
+        let tables = analyze_varga(&cat, &base, 3);
+        assert_eq!(tables.house.len(), 9);
+        // All bodies share the lagna's sign → 1st house (bucket 0).
+        assert_eq!(tables.house[0].cells[0].cat_count, 1);
     }
 }
