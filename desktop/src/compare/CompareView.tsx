@@ -5,6 +5,8 @@ import type {
   AnalysisBodyCells,
   AnalysisCell,
   AnalysisMetric,
+  AnalysisVarga,
+  HouseSystem,
   SortMode,
 } from "../lib/types";
 import { sortCells, ratioLabel, pct } from "./analysis";
@@ -74,7 +76,14 @@ export function CompareView(props: {
   const [minSupport, setMinSupport] = createSignal(3);
   const [varga, setVarga] = createSignal("D1");
   const [metric, setMetric] = createSignal<AnalysisMetric>("sign");
+  const [houseSystem, setHouseSystem] = createSignal<HouseSystem>("whole");
   const [sort, setSort] = createSignal<SortMode>("over");
+
+  // The per-body tables for the active metric (House honours the chalit toggle).
+  const bodyTables = (v: AnalysisVarga): AnalysisBodyCells[] => {
+    if (metric() === "house") return houseSystem() === "chalit" ? v.houseChalit : v.house;
+    return v[metric()] as AnalysisBodyCells[];
+  };
   const [result, setResult] = createSignal<AnalysisResponse | null>(null);
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
@@ -177,6 +186,21 @@ export function CompareView(props: {
                   )}
                 </For>
               </div>
+              <Show when={metric() === "house"}>
+                <div class="flex gap-1">
+                  <For each={[["whole", "Whole-sign"], ["chalit", "Bhava Chalit"]] as const}>
+                    {([id, label]) => (
+                      <button
+                        class="rounded-md border border-line px-3 py-1 text-[0.8rem]"
+                        classList={{ "bg-accent text-white border-transparent": houseSystem() === id, "text-muted": houseSystem() !== id }}
+                        onClick={() => setHouseSystem(id)}
+                      >
+                        {label}
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </Show>
               <select class={`ml-auto ${SELECT}`} value={sort()} onChange={(e) => setSort(e.currentTarget.value as SortMode)}>
                 <For each={SORTS}>{([id, label]) => <option value={id}>{label}</option>}</For>
               </select>
@@ -198,7 +222,7 @@ export function CompareView(props: {
                   }
                 >
                   <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
-                    <For each={v()[metric()] as AnalysisBodyCells[]}>
+                    <For each={bodyTables(v())}>
                       {(bc) => (
                         <section class={`p-[0.9rem] ${PANEL}`}>
                           <h3 class="mb-2 text-[0.88rem] font-semibold">{bc.body}</h3>

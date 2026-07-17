@@ -713,12 +713,13 @@ fn chart_placements_for(chart: &Chart, birth: &BirthInput) -> Vec<VargaPlacement
                 bodies[p.graha as usize] = Some(BodyPlacement {
                     sign: vp.rashi,
                     nakshatra: nak.nakshatra,
+                    longitude: vp.longitude(),
                 });
             }
             let vl = varga_position(chart.lagna.longitude, v, method);
             let vl_nak = NakshatraPosition::from_longitude(vl.longitude());
             VargaPlacements {
-                lagna: BodyPlacement { sign: vl.rashi, nakshatra: vl_nak.nakshatra },
+                lagna: BodyPlacement { sign: vl.rashi, nakshatra: vl_nak.nakshatra, longitude: vl.longitude() },
                 bodies: std::array::from_fn(|i| bodies[i].expect("all nine grahas are present")),
             }
         })
@@ -1147,6 +1148,7 @@ struct VargaAnalysisDto {
     name: String,
     sign: Vec<BodyCellsDto>,
     house: Vec<BodyCellsDto>,
+    house_chalit: Vec<BodyCellsDto>,
     nakshatra: Vec<BodyCellsDto>,
     conjunctions: Vec<ConjCellDto>,
 }
@@ -1279,6 +1281,7 @@ fn run_analysis(
                 name: v.name().to_string(),
                 sign: tables.sign.iter().map(|bc| body_cells_dto(bc, sign_label)).collect(),
                 house: tables.house.iter().map(|bc| body_cells_dto(bc, house_label)).collect(),
+                house_chalit: tables.house_chalit.iter().map(|bc| body_cells_dto(bc, house_label)).collect(),
                 nakshatra: tables.nakshatra.iter().map(|bc| body_cells_dto(bc, nak_label)).collect(),
                 conjunctions: tables
                     .conjunctions
@@ -1375,6 +1378,7 @@ mod tests {
         // Sign table has 10 bodies (9 grahas + Lagna); house has 9.
         assert_eq!(res.vargas[0].sign.len(), 10);
         assert_eq!(res.vargas[0].house.len(), 9);
+        assert_eq!(res.vargas[0].house_chalit.len(), 9);
         assert_eq!(res.vargas[0].conjunctions.len(), 36);
         // The two identical category charts place each graha's sign in exactly
         // one bucket with count 2.
