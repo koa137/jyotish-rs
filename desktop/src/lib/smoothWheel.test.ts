@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { decideScroller, isMouseWheel } from "./smoothWheel";
+import { decideScroller, isMouseWheel, needsSmoothWheel } from "./smoothWheel";
 
 // Minimal stand-in for an HTMLElement — only the fields the latch logic touches.
 const elem = (parent: HTMLElement | null = null) =>
   ({ parentElement: parent }) as unknown as HTMLElement;
+
+it("only installs the WKWebView workaround on macOS", () => {
+  expect(needsSmoothWheel("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toBe(true);
+  expect(needsSmoothWheel("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe(false);
+});
 
 describe("isMouseWheel (device classification)", () => {
   it("treats line/page delta modes as a wheel", () => {

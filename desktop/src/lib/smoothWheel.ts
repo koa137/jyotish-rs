@@ -36,6 +36,8 @@ const GESTURE_GAP_MS = 150;
 /** Fields of a WheelEvent we classify on (`wheelDeltaY` is non-standard). */
 type WheelLike = { deltaMode: number; deltaX: number; wheelDeltaY?: number };
 
+export const needsSmoothWheel = (userAgent: string): boolean => userAgent.includes("Macintosh");
+
 /**
  * Is this a physical mouse wheel (which we ease) rather than a trackpad (which
  * scrolls natively)? Uses only speed-independent signals so a fast trackpad
@@ -93,6 +95,8 @@ export function decideScroller(
 
 /** Install the shim on `window`; returns a disposer that removes it. */
 export function installSmoothWheel(): () => void {
+  if (!needsSmoothWheel(navigator.userAgent)) return () => {};
+
   const anims = new WeakMap<Element | Window, Anim>();
   const doc = document.documentElement;
   const latch: Latch = { el: null, set: false };
