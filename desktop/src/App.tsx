@@ -14,6 +14,7 @@ import { BirthSheet } from "./components/BirthSheet";
 import { defaultDashboard, parseDashboard, type Dashboard, type Workspace as WS } from "./workspace/layout";
 import { Workspace } from "./workspace/Workspace";
 import { CompareView } from "./compare/CompareView";
+import { EphemerisSearch } from "./EphemerisSearch";
 
 type SavedChart = {
   id: string;
@@ -584,7 +585,7 @@ function App() {
   const [currentChartId, setCurrentChartId] = createSignal<string | null>(null);
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
   const [chart, setChart] = createSignal<ChartResponse | null>(null);
-  const [tab, setTab] = createSignal<"chart" | "tithi" | "compare">("chart");
+  const [tab, setTab] = createSignal<"chart" | "tithi" | "compare" | "ephemeris">("chart");
   const [error, setError] = createSignal<string | null>(null);
   const [loading, setLoading] = createSignal(false);
 
@@ -923,13 +924,14 @@ function App() {
     <ChartProvider value={chartCtx}>
     <div class="min-h-screen">
       <Show
-        when={chart()}
+        when={chart() || tab() === "ephemeris"}
         fallback={
           <div class="flex h-screen flex-col items-center justify-center gap-4 text-faint">
             <p>{loading() ? "Casting…" : "No chart yet."}</p>
-            <button class={BTN_PRIMARY} onClick={newChart}>
-              New chart
-            </button>
+            <div class="flex gap-2">
+              <button class={BTN_PRIMARY} onClick={newChart}>New chart</button>
+              <button class={BTN_SECONDARY} onClick={() => setTab("ephemeris")}>Ephemeris search</button>
+            </div>
             <Show when={error()}>
               <p class="text-[0.84rem] text-error">{error()}</p>
             </Show>
@@ -939,11 +941,11 @@ function App() {
         {(_chart) => (
           <div class="flex flex-col gap-5 p-5">
             {/* Top-level content tabs. */}
-            <div class="flex gap-1 border-b border-line">
-              <For each={[["chart", "Chart"], ["tithi", "Tithi Pravesha"], ["compare", "Compare"]] as const}>
+            <div class="flex gap-1 overflow-x-auto border-b border-line">
+              <For each={[["chart", "Chart"], ["tithi", "Tithi Pravesha"], ["compare", "Compare"], ["ephemeris", "Ephemeris"]] as const}>
                 {([id, label]) => (
                   <button
-                    class="-mb-px border-b-2 px-4 py-2 text-[0.88rem] font-semibold"
+                    class="-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2 text-[0.88rem] font-semibold"
                     classList={{
                       "border-accent text-accent": tab() === id,
                       "border-transparent text-muted hover:text-fg": tab() !== id,
@@ -983,14 +985,16 @@ function App() {
                     ⟲
                   </button>
                 </Show>
-                <button
-                  class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
-                  classList={{ "text-accent": paletteOpen() }}
-                  title="Add cards"
-                  onClick={() => setPaletteOpen(!paletteOpen())}
-                >
-                  🧰
-                </button>
+                <Show when={tab() === "chart"}>
+                  <button
+                    class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
+                    classList={{ "text-accent": paletteOpen() }}
+                    title="Add cards"
+                    onClick={() => setPaletteOpen(!paletteOpen())}
+                  >
+                    🧰
+                  </button>
+                </Show>
               </div>
             </div>
 
@@ -1020,6 +1024,10 @@ function App() {
                 categories={categories()}
                 settings={() => ({ ayanamsa: ayanamsa(), node: node(), varga_methods: vargaMethods() })}
               />
+            </div>
+
+            <div classList={{ hidden: tab() !== "ephemeris" }}>
+              <EphemerisSearch ayanamsa={ayanamsa()} node={node()} nakshatras={nakshatras()} />
             </div>
           </div>
         )}
