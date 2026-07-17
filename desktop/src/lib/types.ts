@@ -150,6 +150,46 @@ export type DashaOpts = {
 /** A custom sub-divisional (mixed) chart: the `sub` varga of the `base` varga. */
 export type MixedSpec = { base: string; sub: string; chart: VargaChart };
 
+/** One bucket's frequency + enrichment from the comparative analysis. */
+export type AnalysisCell = {
+  bucket: string;
+  catCount: number;
+  catPct: number;
+  baseCount: number;
+  basePct: number;
+  /** catPct / basePct; null when the baseline never shows this bucket. */
+  ratio: number | null;
+  score: number;
+  lowConfidence: boolean;
+  onlyInGroup: boolean;
+};
+
+export type AnalysisBodyCells = { body: string; cells: AnalysisCell[] };
+
+/** A conjunction row: two grahas plus the shared cell fields (flattened). */
+export type AnalysisConjCell = AnalysisCell & { a: string; b: string };
+
+export type AnalysisVarga = {
+  code: string;
+  name: string;
+  sign: AnalysisBodyCells[];
+  house: AnalysisBodyCells[];
+  nakshatra: AnalysisBodyCells[];
+  conjunctions: AnalysisConjCell[];
+};
+
+export type AnalysisResponse = {
+  category: string;
+  nCategory: number;
+  baselineLabel: string;
+  nBaseline: number;
+  minSupport: number;
+  vargas: AnalysisVarga[];
+};
+
+export type SortMode = "over" | "under" | "raw";
+export type AnalysisMetric = "sign" | "house" | "nakshatra" | "conjunctions";
+
 /** The Tithi Pravesha annual chart returned by the backend. */
 export type TithiPravesha = {
   year: number;
