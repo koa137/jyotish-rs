@@ -17,6 +17,7 @@
 pub mod angle;
 pub mod aspect;
 pub mod arudha;
+pub mod compare;
 pub mod ayanamsa;
 pub mod dasha;
 pub mod dignity;
@@ -30,6 +31,7 @@ pub mod varga;
 
 pub use angle::normalize_degrees;
 pub use aspect::{drishti_percent, drishti_virupas};
+pub use compare::{cell, house_of, Body, BodyPlacement, Cell, VargaPlacements};
 pub use arudha::{bhava_arudha_longitudes, bhava_arudhas};
 pub use ayanamsa::Ayanamsa;
 pub use dasha::{
