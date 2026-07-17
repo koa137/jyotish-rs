@@ -957,7 +957,7 @@ function App() {
         {(_chart) => (
           <div class="flex flex-col gap-5 p-5">
             {/* Top-level content tabs. */}
-            <div class="flex gap-1 overflow-x-auto border-b border-line">
+            <div class="flex gap-1 border-b border-line">
               <For each={[["chart", "Chart"], ["tithi", "Tithi Pravesha"], ["compare", "Compare"], ["ephemeris", "Ephemeris"]] as const}>
                 {([id, label]) => (
                   <button
