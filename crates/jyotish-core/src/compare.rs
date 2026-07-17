@@ -13,6 +13,9 @@ use crate::rashi::Rashi;
 pub struct BodyPlacement {
     pub sign: Rashi,
     pub nakshatra: Nakshatra,
+    /// Sidereal longitude within this divisional chart, `[0, 360)`. Needed for
+    /// the equal-chalit bhava (which depends on the degree, not just the sign).
+    pub longitude: f64,
 }
 
 /// Every analyzed body's placement within one divisional chart: the nine grahas
@@ -34,6 +37,17 @@ pub enum Body {
 /// (0 = 1st house … 11 = 12th).
 pub fn house_of(body_sign: Rashi, lagna_sign: Rashi) -> usize {
     (body_sign.index() + 12 - lagna_sign.index()) % 12
+}
+
+/// Zero-based equal-chalit bhava (0 = 1st … 11 = 12th) for a body at
+/// `body_lon`, given the ascendant at `lagna_lon` (both sidereal degrees).
+///
+/// The ascendant sits at the midpoint of the 1st bhava, so cusps fall at
+/// `lagna ± 15°, ± 45°, …` and each bhava is the 30° segment centred on a cusp.
+/// This is the longitude-only method the chart component draws (JHora's chalit),
+/// and unlike [`house_of`] it depends on the degree within the sign.
+pub fn bhava_chalit(body_lon: f64, lagna_lon: f64) -> usize {
+    ((body_lon - lagna_lon + 15.0).rem_euclid(360.0) / 30.0).floor() as usize % 12
 }
 
 /// One bucket's frequency in the category and baseline, with enrichment.
@@ -100,11 +114,13 @@ pub struct ConjCell {
     pub cell: Cell,
 }
 
-/// All four metric tables for a single divisional chart.
+/// All metric tables for a single divisional chart. `house` uses whole-sign
+/// houses; `house_chalit` uses the equal-chalit bhava (degree-based).
 #[derive(Debug, Clone, PartialEq)]
 pub struct MetricTables {
     pub sign: Vec<BodyCells>,
     pub house: Vec<BodyCells>,
+    pub house_chalit: Vec<BodyCells>,
     pub nakshatra: Vec<BodyCells>,
     pub conjunctions: Vec<ConjCell>,
 }
@@ -176,6 +192,14 @@ pub fn analyze_varga(
         })
         .collect();
 
+    let house_chalit = Graha::ALL
+        .iter()
+        .map(|&g| {
+            let body = Body::Graha(g);
+            body_cells(body, 12, category, baseline, |vp| bhava_chalit(vp.bodies[g.index()].longitude, vp.lagna.longitude), min_support)
+        })
+        .collect();
+
     let nakshatra = ANALYZED_BODIES
         .iter()
         .map(|&body| {
@@ -201,7 +225,7 @@ pub fn analyze_varga(
         }
     }
 
-    MetricTables { sign, house, nakshatra, conjunctions }
+    MetricTables { sign, house, house_chalit, nakshatra, conjunctions }
 }
 
 #[cfg(test)]
@@ -243,10 +267,14 @@ mod tests {
         assert_eq!(c.ratio, None);
     }
 
-    // Build a VargaPlacements with every graha and the lagna in `sign`, and a
-    // fixed nakshatra, for concise fixtures.
+    // Build a VargaPlacements with every graha and the lagna in `sign` (at 0° of
+    // that sign), and a fixed nakshatra, for concise fixtures.
     fn all_in(sign: Rashi) -> VargaPlacements {
-        let p = BodyPlacement { sign, nakshatra: Nakshatra::Ashwini };
+        let p = BodyPlacement {
+            sign,
+            nakshatra: Nakshatra::Ashwini,
+            longitude: sign.index() as f64 * 30.0,
+        };
         VargaPlacements { lagna: p, bodies: [p; 9] }
     }
 
@@ -289,5 +317,40 @@ mod tests {
         assert_eq!(tables.house.len(), 9);
         // All bodies share the lagna's sign → 1st house (bucket 0).
         assert_eq!(tables.house[0].cells[0].cat_count, 1);
+    }
+
+    #[test]
+    fn bhava_chalit_places_by_degree() {
+        // Ascendant at 25° Aries. A body at 5° Taurus (35°) is only 10° ahead,
+        // still within the 1st bhava (asc ± 15°) → bhava 0. Whole-sign would put
+        // it in the 2nd house.
+        assert_eq!(bhava_chalit(35.0, 25.0), 0);
+        assert_eq!(house_of(Rashi::Vrishabha, Rashi::Mesha), 1);
+        // A body exactly on the ascendant is in the 1st bhava.
+        assert_eq!(bhava_chalit(25.0, 25.0), 0);
+        // 20° ahead of the ascendant crosses into the 2nd bhava (past +15°).
+        assert_eq!(bhava_chalit(45.0, 25.0), 1);
+        // 20° behind the ascendant is the 12th bhava (wraps).
+        assert_eq!(bhava_chalit(5.0, 25.0), 11);
+    }
+
+    #[test]
+    fn analyze_produces_both_house_systems() {
+        // Lagna at 25° Aries; a body at 5° Taurus. Whole-sign → 2nd house;
+        // chalit → 1st bhava. Everything else at 0° Aries (1st in both).
+        let asc = BodyPlacement { sign: Rashi::Mesha, nakshatra: Nakshatra::Ashwini, longitude: 25.0 };
+        let taurus_body =
+            BodyPlacement { sign: Rashi::Vrishabha, nakshatra: Nakshatra::Krittika, longitude: 35.0 };
+        let mut vp = VargaPlacements {
+            lagna: asc,
+            bodies: [BodyPlacement { sign: Rashi::Mesha, nakshatra: Nakshatra::Ashwini, longitude: 0.0 }; 9],
+        };
+        vp.bodies[Graha::Sun.index()] = taurus_body;
+        let tables = analyze_varga(&[vp], &[vp], 1);
+
+        assert_eq!(tables.house_chalit.len(), 9);
+        // Sun (body 0): whole-sign 2nd house (bucket 1), chalit 1st (bucket 0).
+        assert_eq!(tables.house[0].cells[1].cat_count, 1);
+        assert_eq!(tables.house_chalit[0].cells[0].cat_count, 1);
     }
 }

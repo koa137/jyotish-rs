@@ -173,10 +173,16 @@ export type AnalysisVarga = {
   code: string;
   name: string;
   sign: AnalysisBodyCells[];
+  /** Whole-sign houses (body's sign counted from the lagna sign). */
   house: AnalysisBodyCells[];
+  /** Equal-chalit bhavas (degree-based, ascendant at the midpoint of house 1). */
+  houseChalit: AnalysisBodyCells[];
   nakshatra: AnalysisBodyCells[];
   conjunctions: AnalysisConjCell[];
 };
+
+/** Which house system the House metric displays. */
+export type HouseSystem = "whole" | "chalit";
 
 export type AnalysisResponse = {
   category: string;
