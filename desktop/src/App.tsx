@@ -1043,7 +1043,17 @@ function App() {
             </div>
 
             <div classList={{ hidden: tab() !== "ephemeris" }}>
-              <EphemerisSearch ayanamsa={ayanamsa()} node={node()} nakshatras={nakshatras()} />
+              <EphemerisSearch
+                ayanamsa={ayanamsa()}
+                node={node()}
+                nakshatras={nakshatras()}
+                vargaMethods={vargaMethods()}
+                place={place()}
+                time={time()}
+                timezone={timezone()}
+                latitude={latitude()}
+                longitude={longitude()}
+              />
             </div>
           </div>
         )}
