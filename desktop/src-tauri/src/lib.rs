@@ -7,8 +7,8 @@ use jyotish_chart::{
     cast_chart as engine_cast, panchanga as compute_panchanga, BirthData, Chart, Panchanga, Tz, Zone,
 };
 use jyotish_core::{
-    varga_position, Ayanamsa, BodyPlacement, Graha, Nakshatra, NakshatraPosition, Rashi, Varga,
-    VargaPlacements,
+    chara_karakas, varga_position, Ayanamsa, BodyPlacement, Graha, KarakaScheme, Nakshatra,
+    NakshatraPosition, Rashi, Varga, VargaPlacements,
 };
 use jyotish_ephemeris::{
     ayanamsa_value, compute_grahas, dasha_mahadashas, dasha_subdivide, graha_position,
@@ -42,6 +42,17 @@ struct BirthInput {
     /// from the map uses method 1 (its traditional/standard calculation).
     #[serde(default)]
     varga_methods: Option<BTreeMap<String, u8>>,
+    /// Chara-karaka scheme: 7 or 8 karakas; absent means 8 (the default).
+    #[serde(default)]
+    karaka_scheme: Option<u8>,
+}
+
+/// Map a karaka-scheme count (7 or 8) to the engine enum; default 8.
+fn karaka_scheme_of(count: Option<u8>) -> KarakaScheme {
+    match count {
+        Some(7) => KarakaScheme::Seven,
+        _ => KarakaScheme::Eight,
+    }
 }
 
 /// The available calculation methods for each varga (varga code → `(number,
@@ -233,6 +244,9 @@ struct GrahaRow {
     nakshatra: String,
     pada: u8,
     retrograde: bool,
+    /// Jaimini chara karaka (AK/AmK/…), or null if this body takes none in the
+    /// active scheme. D1-based, so the same value repeats across vargas.
+    karaka: Option<String>,
 }
 
 /// The ascendant details.
@@ -257,6 +271,9 @@ struct VargaGrahaRow {
     retrograde: bool,
     nakshatra: String,
     pada: u8,
+    /// Jaimini chara karaka (AK/AmK/…) for this body — computed from the D1
+    /// chart, so it's constant across vargas. Null if the body takes none.
+    karaka: Option<String>,
 }
 
 /// The lagna within a divisional chart.
@@ -422,6 +439,15 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
     let ayanamsa = ayanamsa_value(chart.jd_ut, chart.settings.ayanamsa).map_err(|e| e.to_string())?;
     let ayanamsa_name = chart.settings.ayanamsa.to_string();
 
+    // Jaimini chara karakas from the D1 longitudes — a fixed per-graha label
+    // that repeats across every divisional chart.
+    let mut d1_lons = [0.0f64; 9];
+    for p in &chart.grahas {
+        d1_lons[p.graha as usize] = p.longitude;
+    }
+    let karakas = chara_karakas(&d1_lons, karaka_scheme_of(birth.karaka_scheme));
+    let karaka_of = |g: Graha| karakas[g.index()].map(|s| s.to_string());
+
     let mut planets = BTreeMap::new();
     let mut grahas = Vec::with_capacity(chart.grahas.len());
     for p in &chart.grahas {
@@ -441,6 +467,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
             nakshatra: p.nakshatra.nakshatra.to_string(),
             pada: p.nakshatra.pada,
             retrograde: p.retrograde,
+            karaka: karaka_of(p.graha),
         });
     }
 
@@ -465,11 +492,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
     // Degree-method bhava arudhas are found from the RASI (D1) longitudes and
     // then mapped into each divisional chart — JHora's default (the "use
     // divisional longitudes" option is off), not recomputed per varga.
-    let mut d1_longs = [0.0f64; 9];
-    for p in &chart.grahas {
-        d1_longs[p.graha as usize] = p.longitude;
-    }
-    let d1_arudha_lons = jyotish_core::bhava_arudha_longitudes(chart.lagna.longitude, &d1_longs);
+    let d1_arudha_lons = jyotish_core::bhava_arudha_longitudes(chart.lagna.longitude, &d1_lons);
 
     // Compute all sixteen divisional charts from the D1 longitudes.
     let vargas = Varga::SHODASAVARGA
@@ -500,6 +523,8 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                     // Nakshatra of the body's position within the divisional sign.
                     nakshatra: nak.nakshatra.to_string(),
                     pada: nak.pada,
+                    // Chara karaka is D1-based, constant across vargas.
+                    karaka: karaka_of(p.graha),
                 });
             }
             let vlagna = varga_position(chart.lagna.longitude, v, method);
@@ -1053,6 +1078,9 @@ struct AppSettings {
     /// Chart text size multiplier (e.g. 0.85 / 1.0 / 1.2 / 1.4); default 1.0.
     #[serde(default)]
     font_scale: Option<f64>,
+    /// Chara-karaka scheme: 7 or 8 karakas; default 8.
+    #[serde(default)]
+    karaka_scheme: Option<u8>,
     /// Customizable dashboard workspaces, stored as an opaque JSON blob — the
     /// backend does not model the layout, the frontend validates it via
     /// `parseDashboard`.
@@ -1337,6 +1365,7 @@ fn saved_to_birth_input(c: &SavedChart, settings: &AnalysisSettings) -> BirthInp
         ayanamsa: settings.ayanamsa.clone(),
         node: settings.node.clone(),
         varga_methods: settings.varga_methods.clone(),
+        karaka_scheme: None, // karakas aren't used in comparative analysis
     }
 }
 
@@ -1457,6 +1486,7 @@ mod tests {
             ayanamsa: None,
             node: None,
             varga_methods: None,
+            karaka_scheme: None,
         }
     }
 
@@ -1500,6 +1530,35 @@ mod tests {
         let sun = &res.vargas[0].sign[0];
         assert_eq!(sun.body, "Sun");
         assert_eq!(sun.cells.iter().map(|c| c.cat_count).sum::<u32>(), 2);
+    }
+
+    #[test]
+    fn cast_chart_populates_chara_karakas() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        // Default (8-karaka) scheme: exactly one AK and one DK, Ketu has none.
+        let eight = cast_chart(delhi_1990()).unwrap();
+        let ks: Vec<&Option<String>> = eight.grahas.iter().map(|g| &g.karaka).collect();
+        assert_eq!(ks.iter().filter(|k| k.as_deref() == Some("AK")).count(), 1);
+        assert_eq!(ks.iter().filter(|k| k.as_deref() == Some("DK")).count(), 1);
+        assert_eq!(ks.iter().filter(|k| k.is_some()).count(), 8);
+        let ketu = eight.grahas.iter().find(|g| g.graha == "Ketu").unwrap();
+        assert_eq!(ketu.karaka, None);
+        // Same karaka repeats across vargas (D1-based).
+        let d9 = eight.vargas.iter().find(|v| v.code == "D9").unwrap();
+        for g in &eight.grahas {
+            let v = d9.grahas.iter().find(|x| x.graha == g.graha).unwrap();
+            assert_eq!(v.karaka, g.karaka);
+        }
+        // 7-karaka scheme: Rahu also drops out (7 assigned).
+        let mut b = delhi_1990();
+        b.karaka_scheme = Some(7);
+        let seven = cast_chart(b).unwrap();
+        assert_eq!(
+            seven.grahas.iter().filter(|g| g.karaka.is_some()).count(),
+            7
+        );
+        let rahu = seven.grahas.iter().find(|g| g.graha == "Rahu").unwrap();
+        assert_eq!(rahu.karaka, None);
     }
 
     #[test]
@@ -1840,6 +1899,8 @@ struct MenuChecks {
     varga: Vec<(String, CheckMenuItem<Wry>)>,
     /// Chart-text-size items, id `font:<scale>` (checkable radio group).
     font: Vec<(String, CheckMenuItem<Wry>)>,
+    /// Chara-karaka-scheme items, id `karaka:<7|8>` (checkable radio group).
+    karaka: Vec<(String, CheckMenuItem<Wry>)>,
 }
 
 /// Check exactly the item whose id equals `selected`, unchecking the rest.
@@ -1861,9 +1922,11 @@ fn check_varga(group: &[(String, CheckMenuItem<Wry>)], selected: &str) {
     }
 }
 
-/// The persisted style/ayanamsa/node/varga-methods/font-scale, for the initial
-/// checkmarks.
-fn saved_selection(handle: &AppHandle) -> (String, String, String, BTreeMap<String, u8>, f64) {
+/// The persisted style/ayanamsa/node/varga-methods/font-scale/karaka-scheme, for
+/// the initial checkmarks.
+fn saved_selection(
+    handle: &AppHandle,
+) -> (String, String, String, BTreeMap<String, u8>, f64, u8) {
     let settings: AppSettings = config_dir(handle)
         .and_then(|d| read_json(&d.join("settings.json")))
         .unwrap_or_default();
@@ -1873,6 +1936,7 @@ fn saved_selection(handle: &AppHandle) -> (String, String, String, BTreeMap<Stri
         settings.node.unwrap_or_else(|| "Mean".into()),
         settings.varga_methods.unwrap_or_default(),
         settings.font_scale.unwrap_or(1.0),
+        settings.karaka_scheme.unwrap_or(8),
     )
 }
 
@@ -2175,6 +2239,13 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
         varga_position(l1, sub_v, sm)
     };
 
+    // Chara karakas (D1-based) for the karaka column.
+    let mut d1_lons = [0.0f64; 9];
+    for p in &chart.grahas {
+        d1_lons[p.graha as usize] = p.longitude;
+    }
+    let karakas = chara_karakas(&d1_lons, karaka_scheme_of(birth.karaka_scheme));
+
     let mut planets = BTreeMap::new();
     let mut grahas = Vec::with_capacity(chart.grahas.len());
     for p in &chart.grahas {
@@ -2195,6 +2266,7 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
             retrograde: p.retrograde,
             nakshatra: nak.nakshatra.to_string(),
             pada: nak.pada,
+            karaka: karakas[p.graha as usize].map(|s| s.to_string()),
         });
     }
     let vlagna = map(chart.lagna.longitude);
@@ -2359,12 +2431,26 @@ pub fn run() {
             }
             let font_menu = font_builder.build()?;
 
+            // View → Chara Karakas → 8 / 7 (checkable radio group).
+            let mut karaka_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
+            let mut karaka_builder = SubmenuBuilder::new(handle, "Chara Karakas");
+            for (n, label) in [("8", "8 Karakas (with Rahu)"), ("7", "7 Karakas")] {
+                let id = format!("karaka:{n}");
+                let item = CheckMenuItemBuilder::with_id(&id, label)
+                    .checked(n == "8")
+                    .build(handle)?;
+                karaka_builder = karaka_builder.item(&item);
+                karaka_items.push((id, item));
+            }
+            let karaka_menu = karaka_builder.build()?;
+
             handle.manage(MenuChecks {
                 style: style_items,
                 ayanamsa: ayan_items,
                 node: node_items,
                 varga: varga_items,
                 font: font_items,
+                karaka: karaka_items,
             });
 
             let view_menu = SubmenuBuilder::new(handle, "View")
@@ -2373,6 +2459,7 @@ pub fn run() {
                 .item(&node_menu)
                 .item(&varga_menu)
                 .item(&font_menu)
+                .item(&karaka_menu)
                 .build()?;
 
             let window_menu = SubmenuBuilder::new(handle, "Window")
@@ -2405,12 +2492,13 @@ pub fn run() {
 
             // Path resolver is ready here, so apply the persisted selection to
             // the (default-checked) menu items.
-            let (style, ayan, node, vargas, font) = saved_selection(app.handle());
+            let (style, ayan, node, vargas, font, karaka) = saved_selection(app.handle());
             let checks = app.state::<MenuChecks>();
             check_only(&checks.style, &format!("style_{style}"));
             check_only(&checks.ayanamsa, &format!("ayan:{ayan}"));
             check_only(&checks.node, &format!("node:{node}"));
             check_only(&checks.font, &format!("font:{font}"));
+            check_only(&checks.karaka, &format!("karaka:{karaka}"));
             // Each varga defaults to method 1; apply any persisted overrides.
             for (code, _) in VARGA_METHODS {
                 let m = vargas.get(*code).copied().unwrap_or(1);
@@ -2451,6 +2539,11 @@ pub fn run() {
                     check_only(&app.state::<MenuChecks>().font, id);
                     // Payload is the scale, e.g. "1.2".
                     let _ = app.emit("menu-font-scale", &id["font:".len()..]);
+                }
+                _ if id.starts_with("karaka:") => {
+                    check_only(&app.state::<MenuChecks>().karaka, id);
+                    // Payload is the scheme count, "7" or "8".
+                    let _ = app.emit("menu-karaka-scheme", &id["karaka:".len()..]);
                 }
                 _ => {}
             }
