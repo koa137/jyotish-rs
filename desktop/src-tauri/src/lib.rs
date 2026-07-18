@@ -1054,11 +1054,7 @@ fn list_rasi_dashas() -> Vec<String> {
 /// Compute a Jaimini rasi dasha (Narayana or Chara) from the natal chart:
 /// mahadashas with their antardashas, as Julian-Day spans from the birth moment.
 #[tauri::command]
-fn get_rasi_dasha(
-    birth: BirthInput,
-    system: String,
-    varga: String,
-) -> Result<Vec<RasiMahaDto>, String> {
+fn get_rasi_dasha(birth: BirthInput, system: String) -> Result<Vec<RasiMahaDto>, String> {
     /// Sidereal solar year (days) — the rasi-dasha year length (matches JHora).
     const YEAR_DAYS: f64 = 365.2563627;
 
@@ -1067,40 +1063,20 @@ fn get_rasi_dasha(
     check_jd_range(jd)?;
     let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
 
-    // D1 (rasi) positions — needed for the Narayana divisional-chart seed.
-    let mut d1_signs = [0usize; 9];
-    let mut d1_degrees = [0.0f64; 9];
-    for p in &chart.grahas {
-        d1_signs[p.graha as usize] = p.rashi.index();
-        d1_degrees[p.graha as usize] = p.degrees_in_rashi();
-    }
-    let d1_lagna = chart.lagna.rashi.index();
-
-    // Positions in the chosen divisional chart (D1 = the Rasi chart itself).
-    let v = varga_from_code(&varga).ok_or_else(|| format!("Unknown chart: {varga}"))?;
-    let method = varga_method(&birth, v);
+    // Rasi dashas are computed on the D1 (Rasi) chart. (JHora's divisional-chart
+    // variants diverge from the reference in both the varga ascendant and the
+    // per-varga method, so they can't be reproduced reliably — D1 only.)
     let mut signs = [0usize; 9];
     let mut degrees = [0.0f64; 9];
     for p in &chart.grahas {
-        let vp = varga_position(p.longitude, v, method);
-        signs[p.graha as usize] = vp.rashi.index();
-        degrees[p.graha as usize] = vp.degree_in_sign;
+        signs[p.graha as usize] = p.rashi.index();
+        degrees[p.graha as usize] = p.degrees_in_rashi();
     }
-    let lagna_sign = varga_position(chart.lagna.longitude, v, method).rashi.index();
-    let n = v.divisions() as usize;
+    let lagna_sign = chart.lagna.rashi.index();
 
     let mahas = match system.as_str() {
-        // Chara's seed is just the varga lagna, for any chart.
         "Chara" => jyotish_core::chara(&signs, &degrees, lagna_sign),
-        // Narayana: the D1 seed is the lagna/7th; divisional charts follow the
-        // n-th-house-lord rule.
-        "Narayana" if n == 1 => jyotish_core::narayana(&signs, &degrees, lagna_sign),
-        "Narayana" => {
-            let seed = jyotish_core::narayana_divisional_seed(
-                &d1_signs, &d1_degrees, d1_lagna, &signs, &degrees, n,
-            );
-            jyotish_core::narayana_from_seed(&signs, &degrees, seed)
-        }
+        "Narayana" => jyotish_core::narayana(&signs, &degrees, lagna_sign),
         other => return Err(format!("Unknown rasi dasha: {other}")),
     };
 
@@ -1637,12 +1613,10 @@ mod tests {
     #[test]
     fn rasi_dasha_returns_dated_periods() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
-        let nar = get_rasi_dasha(delhi_1990(), "Narayana".into(), "D1".into()).unwrap();
+        let nar = get_rasi_dasha(delhi_1990(), "Narayana".into()).unwrap();
         assert_eq!(nar.len(), 24); // two cycles
-        let chara = get_rasi_dasha(delhi_1990(), "Chara".into(), "D1".into()).unwrap();
+        let chara = get_rasi_dasha(delhi_1990(), "Chara".into()).unwrap();
         assert_eq!(chara.len(), 12); // one cycle
-        // A divisional chart (D9) also computes (generally a different order).
-        assert_eq!(get_rasi_dasha(delhi_1990(), "Narayana".into(), "D9".into()).unwrap().len(), 24);
         // Periods are consecutive and each maha's antars tile the maha span.
         for md in [&nar, &chara] {
             for w in md.windows(2) {
@@ -1654,7 +1628,7 @@ mod tests {
                 assert!((m.antars[11].end_jd - m.end_jd).abs() < 1e-6);
             }
         }
-        assert!(get_rasi_dasha(delhi_1990(), "Bogus".into(), "D1".into()).is_err());
+        assert!(get_rasi_dasha(delhi_1990(), "Bogus".into()).is_err());
     }
 
     #[test]

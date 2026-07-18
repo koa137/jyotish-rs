@@ -24,8 +24,7 @@ PyJHora reference tables. It covers:
 - **Bhava arudhas** A1–A12 by both the sign-level (Jaimini) and degree-precise
   (PVR reflection) methods.
 - **Jaimini chara karakas** (7- and 8-karaka schemes) and **rasi dashas**
-  (Narayana and Chara, of any divisional chart), on Jaimini planetary- and
-  sign-strength primitives.
+  (Narayana and Chara), on Jaimini planetary- and sign-strength primitives.
 - The **panchanga** (tithi, vara, nakshatra, yoga, karana) and 17 **upagrahas /
   special lagnas** (Gulika, Maandi, and the solar upagrahas and special lagnas).
 - **Tithi Pravesha** annual charts and divisional-lagna transit windows.
@@ -87,8 +86,8 @@ types:
   retrograde state, and Jaimini chara karaka (AK/AmK/…) for a chosen varga.
 - **Dasha** — a Nakshatra ↔ Rasi toggle: nakshatra dashas (system selector with
   JHora-style options — starting point, divisional chart, seed nakshatra,
-  antizodiacal) or Jaimini **rasi dashas** (Narayana / Chara of any divisional
-  chart), each with an unlimited drill-down tree.
+  antizodiacal) or Jaimini **rasi dashas** (Narayana / Chara), each with an
+  unlimited drill-down tree.
 - **Aspects** — a graha-drishti strength table with dignity symbols
   (exalted / debilitated / moolatrikona / own / combust) and friendship
   coloring.
@@ -162,8 +161,8 @@ toggle for the house metric.
       persisted settings and saved charts (categories + search)
 - [x] Comparative analysis — category-vs-baseline enrichment of sign / house /
       nakshatra / conjunction placements across all vargas
-- [x] Jaimini chara karakas (7 & 8 schemes) and rasi dashas (Narayana, Chara,
-      of any divisional chart), built on a Jaimini sign-strength primitive
+- [x] Jaimini chara karakas (7 & 8 schemes) and rasi dashas (Narayana, Chara),
+      built on a Jaimini sign-strength primitive
 - [ ] Full house cusps + chart angles surfaced through the engine
 - [ ] Ashtakavarga
 - [ ] Broader verification suite against published reference charts

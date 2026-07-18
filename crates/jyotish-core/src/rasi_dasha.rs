@@ -96,15 +96,9 @@ fn build_maha(sign: usize, years: f64, signs: &[usize; 9], degrees: &[f64; 9]) -
 /// progression). `signs[i]`/`degrees[i]` are graha `i`'s sign (0–11) and
 /// degree-in-sign; `lagna_sign` is the ascendant's sign.
 pub fn narayana(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize) -> Vec<RasiMaha> {
-    // Rasi (D1) seed: the stronger of the lagna and its 7th.
+    // Seed: the stronger of the lagna and its 7th.
     let seed = stronger_rasi(lagna_sign, (lagna_sign + 6) % 12, signs, degrees);
-    narayana_from_seed(signs, degrees, seed)
-}
 
-/// Narayana dasha from an already-chosen seed sign (the varga positions do the
-/// rest). Used directly for divisional charts, whose seed follows a different
-/// rule — see [`narayana_divisional_seed`].
-pub fn narayana_from_seed(signs: &[usize; 9], degrees: &[f64; 9], seed: usize) -> Vec<RasiMaha> {
     // Progression order, with the Ketu/Saturn-in-seed exceptions.
     let progression = if signs[Graha::Ketu as usize] == seed {
         NARAYANA_KETU[seed]
@@ -128,24 +122,6 @@ pub fn narayana_from_seed(signs: &[usize; 9], degrees: &[f64; 9], seed: usize) -
         mahas.push(build_maha(s, (12.0 - cycle1[i]).max(0.0), signs, degrees));
     }
     mahas
-}
-
-/// The Narayana seed sign for a **divisional** chart D-`n` (n > 1). Per PyJHora:
-/// take the n-th house from the D1 (rasi) lagna, find its lord, locate that lord
-/// in the divisional chart, and return the stronger of that sign and its 7th.
-/// `d1_*` are the rasi-chart positions; `varga_*` the divisional-chart positions.
-pub fn narayana_divisional_seed(
-    d1_signs: &[usize; 9],
-    d1_degrees: &[f64; 9],
-    d1_lagna_sign: usize,
-    varga_signs: &[usize; 9],
-    varga_degrees: &[f64; 9],
-    n: usize,
-) -> usize {
-    let seed_house = (d1_lagna_sign + n - 1) % 12;
-    let lord = acting_lord(seed_house, d1_signs, d1_degrees);
-    let lord_sign = varga_signs[lord as usize];
-    stronger_rasi(lord_sign, (lord_sign + 6) % 12, varga_signs, varga_degrees)
 }
 
 /// **Chara Dasha** (KN Rao method — PyJHora's default). Seed is the lagna; the

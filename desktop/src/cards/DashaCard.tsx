@@ -25,8 +25,6 @@ export type DashaCardConfig = {
   mode?: "nakshatra" | "rasi";
   /** Selected rasi dasha system (Narayana / Chara) when `mode` is "rasi". */
   rasiSystem?: string;
-  /** Divisional chart the rasi dasha is computed from (default "D1"). */
-  rasiVarga?: string;
 };
 
 const STARTING_POINTS = [
@@ -55,7 +53,6 @@ export function DashaCard(p: {
 
   const mode = createMemo(() => p.config.mode ?? "nakshatra");
   const rasiSystem = createMemo(() => p.config.rasiSystem ?? "Narayana");
-  const rasiVarga = createMemo(() => p.config.rasiVarga ?? "D1");
 
   const opts = (): DashaOpts => ({
     startingPoint: start(),
@@ -87,11 +84,7 @@ export function DashaCard(p: {
     if (!birth) return;
     try {
       setRasiMahas(
-        await invoke<RasiMahaSpan[]>("get_rasi_dasha", {
-          birth,
-          system: rasiSystem(),
-          varga: rasiVarga(),
-        }),
+        await invoke<RasiMahaSpan[]>("get_rasi_dasha", { birth, system: rasiSystem() }),
       );
     } catch {
       setRasiMahas([]);
@@ -108,9 +101,9 @@ export function DashaCard(p: {
     });
   }
 
-  // Recompute the rasi dasha when the chart, system, or divisional chart changes.
+  // Recompute the rasi dasha when the chart or the selected system changes.
   createEffect(
-    on(() => [ctx.castBirth(), mode(), rasiSystem(), rasiVarga()] as const, () => {
+    on(() => [ctx.castBirth(), mode(), rasiSystem()] as const, () => {
       if (mode() === "rasi") loadRasi();
     }),
   );
@@ -175,19 +168,6 @@ export function DashaCard(p: {
                       {(s) => (
                         <option value={s} selected={s === rasiSystem()}>
                           {s}
-                        </option>
-                      )}
-                    </For>
-                  </select>
-                  <select
-                    class={SELECT}
-                    title="Divisional chart the rasi dasha is computed from"
-                    onChange={(e) => p.onConfig({ ...p.config, rasiVarga: e.currentTarget.value })}
-                  >
-                    <For each={ctx.chart()?.vargas ?? []}>
-                      {(o) => (
-                        <option value={o.code} selected={o.code === rasiVarga()}>
-                          {o.code} · {o.name}
                         </option>
                       )}
                     </For>
