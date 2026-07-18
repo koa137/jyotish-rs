@@ -199,13 +199,31 @@ pub fn stronger_rasi(
     }
 }
 
-/// `+1` if `graha` is exalted in `sign`, `−1` if debilitated, else `0` — the
-/// Narayana-dasha duration adjustment (PyJHora `_dhasa_duration`).
+/// Exaltation sign per graha (`Graha as usize`); debilitation is the 7th from
+/// it. A dedicated table because the shared strength table encodes Mercury's
+/// exaltation sign (Virgo) as its *own* sign, masking the exaltation.
+const EXALTATION_SIGN: [usize; 9] = [
+    0,  // Sun — Aries
+    1,  // Moon — Taurus
+    9,  // Mars — Capricorn
+    5,  // Mercury — Virgo
+    3,  // Jupiter — Cancer
+    11, // Venus — Pisces
+    6,  // Saturn — Libra
+    1,  // Rahu — Taurus (JHora convention)
+    7,  // Ketu — Scorpio
+];
+
+/// `+1` if `graha` is exalted in `sign`, `−1` if debilitated (the 7th from its
+/// exaltation), else `0` — the Narayana-dasha duration adjustment.
 pub fn exaltation_adjustment(graha: Graha, sign: usize) -> i32 {
-    match STRENGTH[graha as usize][sign] {
-        EXALTED => 1,
-        0 => -1, // debilitated (neecha)
-        _ => 0,
+    let exalted = EXALTATION_SIGN[graha as usize];
+    if sign == exalted {
+        1
+    } else if sign == (exalted + 6) % 12 {
+        -1
+    } else {
+        0
     }
 }
 

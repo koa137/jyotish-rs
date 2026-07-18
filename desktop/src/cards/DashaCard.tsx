@@ -134,7 +134,7 @@ export function DashaCard(p: {
           class={`min-w-[320px] flex-[1_1_340px] max-h-[620px] overflow-y-auto px-[1.1rem] pt-[1.1rem] pb-5 ${PANEL}`}
         >
           {/* Nakshatra ↔ Rasi (Jaimini) dasha mode. */}
-          <div class="mb-3 flex items-center gap-1">
+          <div class="mb-3 flex items-center justify-center gap-1">
             <For each={[["nakshatra", "Nakshatra"], ["rasi", "Rasi"]] as const}>
               {([id, label]) => (
                 <button

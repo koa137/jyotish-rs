@@ -48,9 +48,12 @@ fn duration(sign: usize, signs: &[usize; 9], degrees: &[f64; 9]) -> f64 {
     };
     let mut period = count as i32 - 1;
     if period <= 0 {
+        // Lord sits in the dasha rasi itself → fixed 12 years, no exaltation
+        // adjustment (JHora keeps this at 12 even for an exalted lord).
         period = 12;
+    } else {
+        period += exaltation_adjustment(lord, house_of_lord);
     }
-    period += exaltation_adjustment(lord, house_of_lord);
     period as f64
 }
 
@@ -249,6 +252,18 @@ mod tests {
         for m in narayana(&signs, &degrees, 0) {
             assert!(m.years >= 0.0 && m.years <= 13.0);
         }
+    }
+
+    #[test]
+    fn exalted_lord_adds_a_year_but_not_when_in_own_dasha_rasi() {
+        // Mercury (graha index 3) in Virgo (5), exalted there.
+        let mut signs = [0usize; 9];
+        signs[3] = 5;
+        let degrees = [10.0f64; 9];
+        // Gemini (Mercury-ruled, odd-footed): count(Ge→Vi)=4 → 3, +1 exalted = 4.
+        assert_eq!(duration(2, &signs, &degrees), 4.0);
+        // Virgo (Mercury in its own dasha rasi): reset to 12, no exalted +1.
+        assert_eq!(duration(5, &signs, &degrees), 12.0);
     }
 
     #[test]
