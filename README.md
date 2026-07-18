@@ -22,16 +22,20 @@ PyJHora reference tables. It covers:
   **dignity** (exaltation, moolatrikona, own/friend/enemy, debilitation,
   combustion), and compound **friendship**.
 - **Bhava arudhas** A1–A12 by both the sign-level (Jaimini) and degree-precise
-  (PVR reflection) methods, plus a Jaimini planetary-strength primitive.
+  (PVR reflection) methods.
+- **Jaimini chara karakas** (7- and 8-karaka schemes) and **rasi dashas**
+  (Narayana and Chara, of any divisional chart), on Jaimini planetary- and
+  sign-strength primitives.
 - The **panchanga** (tithi, vara, nakshatra, yoga, karana) and 17 **upagrahas /
   special lagnas** (Gulika, Maandi, and the solar upagrahas and special lagnas).
 - **Tithi Pravesha** annual charts and divisional-lagna transit windows.
 
-A native macOS desktop app renders charts, positions, dashas, aspects, varga
-presiding deities, and a customizable workspace dashboard. Full house cusps /
-bhava angles (the engine is whole-sign today), Jaimini chara karakas / rasi
-dashas, Ashtakavarga, and a broader reference-chart verification suite are the
-next milestones.
+A native macOS desktop app renders charts, positions (with chara karakas),
+nakshatra and Jaimini rasi dashas, aspects, varga presiding deities, a
+category-vs-baseline comparative-analysis view, and a customizable workspace
+dashboard. Full house cusps / bhava angles (the engine is whole-sign today),
+Ashtakavarga, and a broader reference-chart verification suite are the next
+milestones.
 
 ## Architecture
 
@@ -80,10 +84,11 @@ types:
   toggle, bhava-arudha (A1–A12) markers, per-card lagna rotation, sub-divisional
   ("mixed") overlay, and lagna-transit info.
 - **Positions** — Lagna and each graha's rashi, degree (DMS), nakshatra, pada,
-  and retrograde state for a chosen varga.
-- **Dasha** — a dasha-system selector with JHora-style options (starting point,
-  divisional chart, seed nakshatra, antizodiacal) and an unlimited drill-down
-  tree.
+  retrograde state, and Jaimini chara karaka (AK/AmK/…) for a chosen varga.
+- **Dasha** — a Nakshatra ↔ Rasi toggle: nakshatra dashas (system selector with
+  JHora-style options — starting point, divisional chart, seed nakshatra,
+  antizodiacal) or Jaimini **rasi dashas** (Narayana / Chara of any divisional
+  chart), each with an unlimited drill-down tree.
 - **Aspects** — a graha-drishti strength table with dignity symbols
   (exalted / debilitated / moolatrikona / own / combust) and friendship
   coloring.
@@ -92,14 +97,21 @@ types:
   Julian Day, and the ayanamsa line.
 
 Saved charts can be organized into categories, searched, renamed, and moved.
-Chart style, ayanamsa, node model, per-varga calculation methods, and the arudha
-method (sign vs degree/PVR) are chosen from the native menu bar and persisted
-between sessions (as `settings.json`, `charts.json`, and `categories.json` in
-the app config directory), along with the workspace layout.
+Chart style, ayanamsa, node model, per-varga calculation methods, the arudha
+method (sign vs degree/PVR), the chara-karaka scheme (7/8), and chart text size
+are chosen from the native menu bar and persisted between sessions (as
+`settings.json`, `charts.json`, and `categories.json` in the app config
+directory), along with the workspace layout.
 
 The **Tithi Pravesha** tab casts the annual chart (the moment the natal tithi
 recurs), with divisional panels, sub-divisional (mixed) charts, a positions
 table, and the Vimshottari dasha computed from the annual moment.
+
+The **Compare** tab scans every saved chart in a category and surfaces the sign,
+house, nakshatra, and conjunction placements that are over- and
+under-represented versus a chosen baseline (all other charts, the whole library,
+or another category), per divisional chart — with a whole-sign / bhava-chalit
+toggle for the house metric.
 
 ### Engine notes
 
@@ -109,7 +121,8 @@ table, and the Vimshottari dasha computed from the annual moment.
   (D1–D60) with JHora-style per-varga method variants, eleven nakshatra dashas
   (with the actual-solar-motion method matching Jagannatha Hora), degree-based
   Parasari graha drishti, dignity, compound friendship, bhava arudhas, the
-  panchanga, and a Jaimini planetary-strength primitive.
+  panchanga, Jaimini chara karakas and rasi dashas (Narayana and Chara) with
+  planetary- and sign-strength, and category-vs-baseline comparative analysis.
 - **Ephemeris (`jyotish-ephemeris`)** — sidereal planetary positions, the lagna
   (whole-sign houses), Rahu/Ketu (mean node by default, matching JHora; true
   node optional), sunrise/sunset, and ayanamsa values from the
@@ -149,8 +162,9 @@ table, and the Vimshottari dasha computed from the annual moment.
       persisted settings and saved charts (categories + search)
 - [x] Comparative analysis — category-vs-baseline enrichment of sign / house /
       nakshatra / conjunction placements across all vargas
+- [x] Jaimini chara karakas (7 & 8 schemes) and rasi dashas (Narayana, Chara,
+      of any divisional chart), built on a Jaimini sign-strength primitive
 - [ ] Full house cusps + chart angles surfaced through the engine
-- [ ] Jaimini chara karakas & rasi dashas (the strength primitive is in place)
 - [ ] Ashtakavarga
 - [ ] Broader verification suite against published reference charts
 
@@ -166,7 +180,8 @@ cargo build       # build the workspace
 Engine correctness is checked against two external references: **VAIA** (P.V.R.
 Narasimha Rao's *Vedic Astrology: An Integrated Approach*) for ephemeris, varga,
 and dasha results, and **Jagannatha Hora / PyJHora** for aspects, dignity,
-friendship, Jaimini strength, arudhas, and special points.
+friendship, Jaimini strength, arudhas, chara karakas, rasi dashas, and special
+points.
 
 ## Data attribution
 
