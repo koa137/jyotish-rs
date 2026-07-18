@@ -4,6 +4,7 @@
 //! match JHora.
 
 use crate::graha::Graha;
+use crate::rashi::Rashi;
 
 /// Jaimini rasi drishti: the three signs each sign aspects.
 const RASI_DRISHTI: [[usize; 3]; 12] = [
@@ -195,6 +196,27 @@ pub fn stronger_rasi(
         rasi1
     } else {
         rasi2
+    }
+}
+
+/// `+1` if `graha` is exalted in `sign`, `−1` if debilitated, else `0` — the
+/// Narayana-dasha duration adjustment (PyJHora `_dhasa_duration`).
+pub fn exaltation_adjustment(graha: Graha, sign: usize) -> i32 {
+    match STRENGTH[graha as usize][sign] {
+        EXALTED => 1,
+        0 => -1, // debilitated (neecha)
+        _ => 0,
+    }
+}
+
+/// The acting lord of a sign for dasha purposes: the stronger co-lord for
+/// Scorpio (Mars/Ketu) and Aquarius (Saturn/Rahu), else the classical lord.
+/// (PyJHora `house_owner_from_planet_positions` with `check_during_dhasa`.)
+pub fn acting_lord(sign: usize, signs: &[usize; 9], degrees: &[f64; 9]) -> Graha {
+    match sign {
+        7 => stronger_planet(Graha::Mars, Graha::Ketu, signs, degrees), // Scorpio
+        10 => stronger_planet(Graha::Saturn, Graha::Rahu, signs, degrees), // Aquarius
+        _ => Rashi::ALL[sign].lord(),
     }
 }
 

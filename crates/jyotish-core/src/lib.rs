@@ -28,6 +28,7 @@ pub mod jaimini;
 pub mod nakshatra;
 pub mod panchanga;
 pub mod rashi;
+pub mod rasi_dasha;
 pub mod varga;
 
 pub use angle::normalize_degrees;
@@ -49,4 +50,5 @@ pub use graha::Graha;
 pub use nakshatra::{Nakshatra, NakshatraPosition};
 pub use panchanga::{karana, tithi, yoga, Karana, Paksha, Tithi, Vara, Yoga};
 pub use rashi::Rashi;
+pub use rasi_dasha::{narayana, RasiAntar, RasiMaha};
 pub use varga::{varga_position, Varga, VargaPosition};
