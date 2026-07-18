@@ -173,9 +173,12 @@ export function CompareView(props: {
             </div>
 
             <div class="flex flex-wrap items-center gap-3">
-              <select class={SELECT} value={varga()} onChange={(e) => setVarga(e.currentTarget.value)}>
-                <For each={res().vargas}>{(v) => <option value={v.code}>{v.code} · {v.name}</option>}</For>
-              </select>
+              {/* Retrograde is chart-level — no divisional chart to pick. */}
+              <Show when={metric() !== "retrograde"}>
+                <select class={SELECT} value={varga()} onChange={(e) => setVarga(e.currentTarget.value)}>
+                  <For each={res().vargas}>{(v) => <option value={v.code}>{v.code} · {v.name}</option>}</For>
+                </select>
+              </Show>
               <div class="flex gap-1">
                 <For each={METRICS}>
                   {([id, label]) => (
@@ -225,7 +228,8 @@ export function CompareView(props: {
                   <Match when={metric() === "retrograde"}>
                     <p class="mb-3 text-[0.72rem] text-faint">
                       Natal retrograde vs direct (Mars–Saturn); Sun/Moon never and Rahu/Ketu always
-                      retrograde are excluded. Chart-level — the varga picker doesn't affect it.
+                      retrograde are excluded. A planet's retrograde state is the same in every
+                      divisional chart, so there's no chart to pick.
                     </p>
                     <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
                       <For each={res().retrograde}>
