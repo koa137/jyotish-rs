@@ -36,7 +36,7 @@ pub use aspect::{drishti_percent, drishti_virupas};
 pub use chara_karaka::{chara_karakas, karaka_full_name, KarakaScheme};
 pub use compare::{
     analyze_retrograde, analyze_varga, bhava_chalit, cell, house_of, Body, BodyCells, BodyPlacement,
-    Cell, ConjCell, MetricTables, RetroCell, VargaPlacements, ANALYZED_BODIES, RETRO_GRAHAS,
+    Cell, ConjCell, MetricTables, VargaPlacements, ANALYZED_BODIES, RETRO_GRAHAS,
 };
 pub use arudha::{bhava_arudha_longitudes, bhava_arudhas};
 pub use ayanamsa::Ayanamsa;

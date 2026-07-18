@@ -1362,14 +1362,6 @@ struct ConjCellDto {
     cell: CellDto,
 }
 
-/// A graha's retrograde frequency (graha name + the flattened cell fields).
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct RetroCellDto {
-    graha: String,
-    #[serde(flatten)]
-    cell: CellDto,
-}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1392,8 +1384,9 @@ struct AnalysisResponse {
     n_baseline: usize,
     min_support: u32,
     vargas: Vec<VargaAnalysisDto>,
-    /// Retrograde frequency per graha — a chart-level metric (same across vargas).
-    retrograde: Vec<RetroCellDto>,
+    /// Retrograde-vs-direct per retro-capable graha — a chart-level metric (same
+    /// across vargas); each body's cells are [Direct, Retrograde].
+    retrograde: Vec<BodyCellsDto>,
 }
 
 fn body_label(body: jyotish_core::Body) -> String {
@@ -1433,6 +1426,9 @@ fn house_label(i: usize) -> String {
 }
 fn nak_label(i: usize) -> String {
     Nakshatra::ALL[i].name().to_string()
+}
+fn retro_label(i: usize) -> String {
+    if i == 1 { "Retrograde".into() } else { "Direct".into() }
 }
 
 /// Combine a saved chart's date/time/place with the app's analysis settings into
@@ -1540,10 +1536,7 @@ fn run_analysis(
 
     let retrograde = jyotish_core::analyze_retrograde(&cat_retro, &base_retro, min_support)
         .iter()
-        .map(|rc| RetroCellDto {
-            graha: rc.graha.to_string(),
-            cell: cell_dto(&rc.cell, String::new()),
-        })
+        .map(|bc| body_cells_dto(bc, retro_label))
         .collect();
 
     Ok(AnalysisResponse {

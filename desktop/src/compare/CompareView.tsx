@@ -223,18 +223,20 @@ export function CompareView(props: {
                     </section>
                   </Match>
                   <Match when={metric() === "retrograde"}>
-                    <section class={`p-[1.1rem] ${PANEL}`}>
-                      <h3 class="mb-1 text-[0.9rem] font-semibold">Retrograde</h3>
-                      <p class="mb-2 text-[0.72rem] text-faint">
-                        Natal retrograde state (Mars–Saturn); Sun/Moon never and Rahu/Ketu always
-                        retrograde are excluded. Chart-level — the varga picker doesn't affect it.
-                      </p>
-                      <CellList
-                        cells={res().retrograde.map((r) => ({ ...r, bucket: r.graha }))}
-                        sort={sort()}
-                        total={res().nCategory}
-                      />
-                    </section>
+                    <p class="mb-3 text-[0.72rem] text-faint">
+                      Natal retrograde vs direct (Mars–Saturn); Sun/Moon never and Rahu/Ketu always
+                      retrograde are excluded. Chart-level — the varga picker doesn't affect it.
+                    </p>
+                    <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
+                      <For each={res().retrograde}>
+                        {(bc) => (
+                          <section class={`p-[0.9rem] ${PANEL}`}>
+                            <h3 class="mb-2 text-[0.88rem] font-semibold">{bc.body}</h3>
+                            <CellList cells={bc.cells} sort={sort()} total={res().nCategory} />
+                          </section>
+                        )}
+                      </For>
+                    </div>
                   </Match>
                   <Match when={true}>
                     <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">

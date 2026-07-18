@@ -177,8 +177,6 @@ export type AnalysisBodyCells = { body: string; cells: AnalysisCell[] };
 
 /** A conjunction row: two grahas plus the shared cell fields (flattened). */
 export type AnalysisConjCell = AnalysisCell & { a: string; b: string };
-/** A retrograde row: a graha plus the shared cell fields (flattened). */
-export type AnalysisRetroCell = AnalysisCell & { graha: string };
 
 export type AnalysisVarga = {
   code: string;
@@ -202,8 +200,9 @@ export type AnalysisResponse = {
   nBaseline: number;
   minSupport: number;
   vargas: AnalysisVarga[];
-  /** Retrograde frequency per graha — chart-level (not per varga). */
-  retrograde: AnalysisRetroCell[];
+  /** Retrograde-vs-direct per retro-capable graha — chart-level (not per varga);
+   * each body's cells are Direct and Retrograde. */
+  retrograde: AnalysisBodyCells[];
 };
 
 export type SortMode = "over" | "under" | "raw";
