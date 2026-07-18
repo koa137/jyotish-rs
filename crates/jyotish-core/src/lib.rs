@@ -17,6 +17,7 @@
 pub mod angle;
 pub mod aspect;
 pub mod arudha;
+pub mod chara_karaka;
 pub mod compare;
 pub mod ayanamsa;
 pub mod dasha;
@@ -31,6 +32,7 @@ pub mod varga;
 
 pub use angle::normalize_degrees;
 pub use aspect::{drishti_percent, drishti_virupas};
+pub use chara_karaka::{chara_karakas, karaka_full_name, KarakaScheme};
 pub use compare::{
     analyze_varga, bhava_chalit, cell, house_of, Body, BodyCells, BodyPlacement, Cell, ConjCell,
     MetricTables, VargaPlacements, ANALYZED_BODIES,
