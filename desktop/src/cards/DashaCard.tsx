@@ -1,9 +1,14 @@
 import { createSignal, createEffect, createMemo, on, Show, For, type JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import type { DashaSpan, DashaOpts } from "../lib/types";
+import type { DashaSpan, DashaOpts, RasiMahaSpan } from "../lib/types";
 import { SELECT, PANEL } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 import { DashaNode } from "../components/DashaNode";
+import { RasiDashaNode } from "../components/RasiDashaNode";
+
+/** The Jaimini rasi (sign-based) dasha systems, shown when the card is in Rasi
+ * mode. Mirrors the backend `list_rasi_dashas`. */
+const RASI_SYSTEMS = ["Narayana", "Chara"];
 
 /** A dasha panel's persisted state: the chosen scheme and its JHora-style
  * options (starting point, divisional chart, seed, antizodiacal). */
@@ -16,6 +21,10 @@ export type DashaCardConfig = {
   /** For annual charts (TP): consolidate the whole cycle into this many days.
    * Unused by this card (natal); left for parity with the TP variant. */
   annualDays?: number | null;
+  /** "nakshatra" (default) or "rasi" (Jaimini sign-based dashas). */
+  mode?: "nakshatra" | "rasi";
+  /** Selected rasi dasha system (Narayana / Chara) when `mode` is "rasi". */
+  rasiSystem?: string;
 };
 
 const STARTING_POINTS = [
@@ -40,6 +49,10 @@ export function DashaCard(p: {
   const backward = createMemo(() => p.config.backward ?? forType(dashaType())?.backward ?? false);
 
   const [mahadashas, setMahadashas] = createSignal<DashaSpan[]>([]);
+  const [rasiMahas, setRasiMahas] = createSignal<RasiMahaSpan[]>([]);
+
+  const mode = createMemo(() => p.config.mode ?? "nakshatra");
+  const rasiSystem = createMemo(() => p.config.rasiSystem ?? "Narayana");
 
   const opts = (): DashaOpts => ({
     startingPoint: start(),
@@ -66,6 +79,18 @@ export function DashaCard(p: {
     }
   }
 
+  async function loadRasi() {
+    const birth = ctx.castBirth();
+    if (!birth) return;
+    try {
+      setRasiMahas(
+        await invoke<RasiMahaSpan[]>("get_rasi_dasha", { birth, system: rasiSystem() }),
+      );
+    } catch {
+      setRasiMahas([]);
+    }
+  }
+
   function selectDasha(name: string) {
     const d = forType(name);
     p.onConfig({
@@ -75,6 +100,13 @@ export function DashaCard(p: {
       backward: d?.backward ?? backward(),
     });
   }
+
+  // Recompute the rasi dasha when the chart or the selected system changes.
+  createEffect(
+    on(() => [ctx.castBirth(), mode(), rasiSystem()] as const, () => {
+      if (mode() === "rasi") loadRasi();
+    }),
+  );
 
   // Recompute whenever the birth (chart) or any dasha option changes —
   // including the initial load.
@@ -103,6 +135,51 @@ export function DashaCard(p: {
         <section
           class={`min-w-[320px] flex-[1_1_340px] max-h-[620px] overflow-y-auto px-[1.1rem] pt-[1.1rem] pb-5 ${PANEL}`}
         >
+          {/* Nakshatra ↔ Rasi (Jaimini) dasha mode — segmented pill toggle. */}
+          <div class="mb-3 flex justify-center">
+            <div class="inline-flex rounded-full border border-line bg-panel-2 p-[3px]">
+              <For each={[["nakshatra", "Nakshatra"], ["rasi", "Rasi"]] as const}>
+                {([id, label]) => (
+                  <button
+                    class="rounded-full px-4 py-1 text-[0.78rem] font-semibold transition-colors duration-150"
+                    classList={{
+                      "bg-accent text-white shadow-[var(--shadow)]": mode() === id,
+                      "text-muted hover:text-fg": mode() !== id,
+                    }}
+                    onClick={() => p.onConfig({ ...p.config, mode: id })}
+                  >
+                    {label}
+                  </button>
+                )}
+              </For>
+            </div>
+          </div>
+
+          <Show
+            when={mode() === "nakshatra"}
+            fallback={
+              <>
+                <div class="mb-3 flex flex-wrap items-center gap-2">
+                  <select
+                    class={`font-semibold ${SELECT}`}
+                    onChange={(e) => p.onConfig({ ...p.config, rasiSystem: e.currentTarget.value })}
+                  >
+                    <For each={RASI_SYSTEMS}>
+                      {(s) => (
+                        <option value={s} selected={s === rasiSystem()}>
+                          {s}
+                        </option>
+                      )}
+                    </For>
+                  </select>
+                  <span class="text-[0.7rem] text-faint">click a maha to drill down</span>
+                </div>
+                <ul>
+                  <For each={rasiMahas()}>{(m) => <RasiDashaNode node={m} level={0} />}</For>
+                </ul>
+              </>
+            }
+          >
           <div class="mb-3 flex flex-wrap items-center gap-2">
             <select class={`font-semibold ${SELECT}`} onChange={(e) => selectDasha(e.currentTarget.value)}>
               <For each={ctx.dashaList()}>
@@ -202,6 +279,7 @@ export function DashaCard(p: {
               )}
             </For>
           </ul>
+          </Show>
         </section>
       )}
     </Show>
