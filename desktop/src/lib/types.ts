@@ -7,6 +7,8 @@ export type VargaGrahaRow = {
   retrograde: boolean;
   nakshatra: string;
   pada: number;
+  /** Jaimini chara karaka (AK/AmK/…); null if the body takes none. */
+  karaka?: string | null;
 };
 
 export type VargaLagna = {
@@ -89,6 +91,8 @@ export type BirthPayload = {
   ayanamsa: string;
   node: string;
   varga_methods: Record<string, number>;
+  /** Chara-karaka scheme: 7 or 8 (default 8). */
+  karaka_scheme?: number;
 };
 
 export type Panchanga = {

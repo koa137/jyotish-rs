@@ -512,6 +512,8 @@ function App() {
   const [style, setStyle] = createSignal<Style>("north");
   const [ayanamsa, setAyanamsa] = createSignal("Lahiri");
   const [node, setNode] = createSignal("Mean");
+  // Jaimini chara-karaka scheme: 7 or 8 karakas (default 8).
+  const [karakaScheme, setKarakaScheme] = createSignal(8);
   // Bhava arudha display method: sign-level counting vs degree-precise (PVR).
   const [arudhaMode, setArudhaMode] = createSignal<ArudhaMode>("degree");
   // Chart text size multiplier (drives the --vedic-font-scale CSS variable).
@@ -667,6 +669,7 @@ function App() {
         ayanamsa: ayanamsa(),
         node: node(),
         varga_methods: vargaMethods(),
+        karaka_scheme: karakaScheme(),
       };
       const result = await invoke<ChartResponse>("cast_chart", { birth });
       setChart(result);
@@ -701,6 +704,7 @@ function App() {
           vargaMethods: vargaMethods(),
           arudhaMode: arudhaMode(),
           fontScale: fontScale(),
+          karakaScheme: karakaScheme(),
           workspaces: dashboard(),
         },
       });
@@ -884,6 +888,12 @@ function App() {
       setFontScale(Number(e.payload) || 1);
       saveSettings();
     });
+    listen<string>("menu-karaka-scheme", (e) => {
+      // Payload is "7" or "8"; the karakas are computed backend-side, so re-cast.
+      setKarakaScheme(Number(e.payload) || 8);
+      saveSettings();
+      if (chart()) castChart();
+    });
 
     // Available dasha systems (with their applicability conditions + base seed)
     // and the nakshatra list for the seed picker.
@@ -916,6 +926,7 @@ function App() {
         vargaMethods?: Record<string, number>;
         arudhaMode?: string;
         fontScale?: number;
+        karakaScheme?: number;
         workspaces?: unknown;
       }>("load_settings");
       if (s.style === "north" || s.style === "south") setStyle(s.style);
@@ -924,6 +935,7 @@ function App() {
       if (s.vargaMethods) setVargaMethods(s.vargaMethods);
       if (s.arudhaMode === "sign" || s.arudhaMode === "degree") setArudhaMode(s.arudhaMode);
       if (typeof s.fontScale === "number" && s.fontScale > 0) setFontScale(s.fontScale);
+      if (s.karakaScheme === 7 || s.karakaScheme === 8) setKarakaScheme(s.karakaScheme);
       setDashboard(parseDashboard(s.workspaces));
     } catch {
       /* defaults */

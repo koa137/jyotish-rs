@@ -3,6 +3,18 @@ import { SELECT } from "../lib/ui";
 import { dms } from "../lib/format";
 import { useChart } from "../chart/ChartContext";
 
+/** Full names for the chara-karaka abbreviations, for the cell tooltip. */
+const KARAKA_NAMES: Record<string, string> = {
+  AK: "Atmakaraka",
+  AmK: "Amatyakaraka",
+  BK: "Bhratrikaraka",
+  MK: "Matrikaraka",
+  PiK: "Pitrikaraka",
+  PK: "Putrakaraka",
+  GK: "Gnatikaraka",
+  DK: "Darakaraka",
+};
+
 /** A positions card's persisted state: the chosen divisional chart (varga). */
 export type PositionsCardConfig = {
   varga: string;
@@ -46,6 +58,7 @@ export function PositionsCard(p: {
                   <th>Nakshatra</th>
                   <th>Pada</th>
                   <th></th>
+                  <th>Karaka</th>
                 </tr>
               </thead>
               <tbody>
@@ -55,6 +68,7 @@ export function PositionsCard(p: {
                   <td class="text-left tabular-nums">{dms(v().lagna.degreeInSign)}</td>
                   <td>{v().lagna.nakshatra}</td>
                   <td class="text-left tabular-nums">{v().lagna.pada}</td>
+                  <td></td>
                   <td></td>
                 </tr>
                 <For each={v().grahas}>
@@ -66,13 +80,16 @@ export function PositionsCard(p: {
                       <td>{g.nakshatra}</td>
                       <td class="text-left tabular-nums">{g.pada}</td>
                       <td class="text-center text-accent">{g.retrograde ? "℞" : ""}</td>
+                      <td class="font-semibold text-accent" title={g.karaka ? KARAKA_NAMES[g.karaka] : ""}>
+                        {g.karaka ?? ""}
+                      </td>
                     </tr>
                   )}
                 </For>
                 <Show when={v().specialPoints?.length}>
                   <tr>
                     <td
-                      colspan="6"
+                      colspan="7"
                       class="border-b border-line px-[0.8rem] pt-4 pb-2 text-[0.7rem] font-semibold uppercase tracking-[0.04em] text-faint"
                     >
                       Upagrahas & Special Lagnas
@@ -87,6 +104,7 @@ export function PositionsCard(p: {
                         <td>{sp.nakshatra}</td>
                         <td class="text-left tabular-nums">{sp.pada}</td>
                         <td></td>
+                        <td></td>
                       </tr>
                     )}
                   </For>
@@ -94,7 +112,7 @@ export function PositionsCard(p: {
                 <Show when={v().arudhas?.length}>
                   <tr>
                     <td
-                      colspan="6"
+                      colspan="7"
                       class="border-b border-line px-[0.8rem] pt-4 pb-2 text-[0.7rem] font-semibold uppercase tracking-[0.04em] text-faint"
                     >
                       Arudha Padas
@@ -121,6 +139,7 @@ export function PositionsCard(p: {
                           <td class="text-left tabular-nums">{a.pada}</td>
                           <td></td>
                         </Show>
+                        <td></td>
                       </tr>
                     )}
                   </For>
