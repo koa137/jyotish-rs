@@ -177,6 +177,8 @@ export type AnalysisBodyCells = { body: string; cells: AnalysisCell[] };
 
 /** A conjunction row: two grahas plus the shared cell fields (flattened). */
 export type AnalysisConjCell = AnalysisCell & { a: string; b: string };
+/** A retrograde row: a graha plus the shared cell fields (flattened). */
+export type AnalysisRetroCell = AnalysisCell & { graha: string };
 
 export type AnalysisVarga = {
   code: string;
@@ -200,10 +202,12 @@ export type AnalysisResponse = {
   nBaseline: number;
   minSupport: number;
   vargas: AnalysisVarga[];
+  /** Retrograde frequency per graha — chart-level (not per varga). */
+  retrograde: AnalysisRetroCell[];
 };
 
 export type SortMode = "over" | "under" | "raw";
-export type AnalysisMetric = "sign" | "house" | "nakshatra" | "conjunctions";
+export type AnalysisMetric = "sign" | "house" | "nakshatra" | "conjunctions" | "retrograde";
 
 /** The Tithi Pravesha annual chart returned by the backend. */
 export type TithiPravesha = {

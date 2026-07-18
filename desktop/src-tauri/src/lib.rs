@@ -1362,6 +1362,15 @@ struct ConjCellDto {
     cell: CellDto,
 }
 
+/// A graha's retrograde frequency (graha name + the flattened cell fields).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RetroCellDto {
+    graha: String,
+    #[serde(flatten)]
+    cell: CellDto,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct VargaAnalysisDto {
@@ -1383,6 +1392,8 @@ struct AnalysisResponse {
     n_baseline: usize,
     min_support: u32,
     vargas: Vec<VargaAnalysisDto>,
+    /// Retrograde frequency per graha — a chart-level metric (same across vargas).
+    retrograde: Vec<RetroCellDto>,
 }
 
 fn body_label(body: jyotish_core::Body) -> String {
@@ -1477,19 +1488,28 @@ fn run_analysis(
         ),
     };
 
-    // Cast every needed chart once (the caller guards sweph's global sidereal mode).
-    let cast = |c: &SavedChart| -> Result<Vec<VargaPlacements>, String> {
+    // Cast every needed chart once (the caller guards sweph's global sidereal
+    // mode). Also carries each chart's per-graha retrograde flags (chart-level).
+    let cast = |c: &SavedChart| -> Result<(Vec<VargaPlacements>, [bool; 9]), String> {
         let birth = saved_to_birth_input(c, settings);
         let bd = birthdata_from(&birth)?;
         check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
         let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
-        Ok(chart_placements_for(&chart, &birth))
+        let mut retro = [false; 9];
+        for p in &chart.grahas {
+            retro[p.graha as usize] = p.retrograde;
+        }
+        Ok((chart_placements_for(&chart, &birth), retro))
     };
 
-    let cat_placements: Vec<Vec<VargaPlacements>> =
+    let cat_cast: Vec<(Vec<VargaPlacements>, [bool; 9])> =
         category_charts.iter().map(|c| cast(c)).collect::<Result<_, _>>()?;
-    let base_placements: Vec<Vec<VargaPlacements>> =
+    let base_cast: Vec<(Vec<VargaPlacements>, [bool; 9])> =
         baseline_charts.iter().map(|c| cast(c)).collect::<Result<_, _>>()?;
+    let cat_placements: Vec<&Vec<VargaPlacements>> = cat_cast.iter().map(|(p, _)| p).collect();
+    let base_placements: Vec<&Vec<VargaPlacements>> = base_cast.iter().map(|(p, _)| p).collect();
+    let cat_retro: Vec<[bool; 9]> = cat_cast.iter().map(|(_, r)| *r).collect();
+    let base_retro: Vec<[bool; 9]> = base_cast.iter().map(|(_, r)| *r).collect();
 
     let vargas = Varga::SHODASAVARGA
         .iter()
@@ -1518,6 +1538,14 @@ fn run_analysis(
         })
         .collect();
 
+    let retrograde = jyotish_core::analyze_retrograde(&cat_retro, &base_retro, min_support)
+        .iter()
+        .map(|rc| RetroCellDto {
+            graha: rc.graha.to_string(),
+            cell: cell_dto(&rc.cell, String::new()),
+        })
+        .collect();
+
     Ok(AnalysisResponse {
         category: category.to_string(),
         n_category: category_charts.len(),
@@ -1525,6 +1553,7 @@ fn run_analysis(
         n_baseline: baseline_charts.len(),
         min_support,
         vargas,
+        retrograde,
     })
 }
 
@@ -1603,6 +1632,8 @@ mod tests {
         assert_eq!(res.vargas[0].house.len(), 9);
         assert_eq!(res.vargas[0].house_chalit.len(), 9);
         assert_eq!(res.vargas[0].conjunctions.len(), 36);
+        // Retrograde is chart-level: the five retro-capable grahas.
+        assert_eq!(res.retrograde.len(), 5);
         // The two identical category charts place each graha's sign in exactly
         // one bucket with count 2.
         let sun = &res.vargas[0].sign[0];

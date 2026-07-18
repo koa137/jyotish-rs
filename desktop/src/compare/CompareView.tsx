@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show, Switch, Match } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AnalysisResponse,
@@ -17,6 +17,7 @@ const METRICS: [AnalysisMetric, string][] = [
   ["house", "House"],
   ["nakshatra", "Nakshatra"],
   ["conjunctions", "Conjunctions"],
+  ["retrograde", "Retrograde"],
 ];
 const SORTS: [SortMode, string][] = [
   ["over", "Over-represented"],
@@ -79,10 +80,12 @@ export function CompareView(props: {
   const [houseSystem, setHouseSystem] = createSignal<HouseSystem>("whole");
   const [sort, setSort] = createSignal<SortMode>("over");
 
-  // The per-body tables for the active metric (House honours the chalit toggle).
+  // The per-body tables for the active body-metric (House honours the chalit
+  // toggle). Only called for sign/house/nakshatra.
   const bodyTables = (v: AnalysisVarga): AnalysisBodyCells[] => {
     if (metric() === "house") return houseSystem() === "chalit" ? v.houseChalit : v.house;
-    return v[metric()] as AnalysisBodyCells[];
+    if (metric() === "nakshatra") return v.nakshatra;
+    return v.sign;
   };
   const [result, setResult] = createSignal<AnalysisResponse | null>(null);
   const [loading, setLoading] = createSignal(false);
@@ -208,9 +211,8 @@ export function CompareView(props: {
 
             <Show when={activeVarga()}>
               {(v) => (
-                <Show
-                  when={metric() !== "conjunctions"}
-                  fallback={
+                <Switch>
+                  <Match when={metric() === "conjunctions"}>
                     <section class={`p-[1.1rem] ${PANEL}`}>
                       <h3 class="mb-2 text-[0.9rem] font-semibold">Conjunctions</h3>
                       <CellList
@@ -219,19 +221,34 @@ export function CompareView(props: {
                         total={res().nCategory}
                       />
                     </section>
-                  }
-                >
-                  <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
-                    <For each={bodyTables(v())}>
-                      {(bc) => (
-                        <section class={`p-[0.9rem] ${PANEL}`}>
-                          <h3 class="mb-2 text-[0.88rem] font-semibold">{bc.body}</h3>
-                          <CellList cells={bc.cells} sort={sort()} total={res().nCategory} />
-                        </section>
-                      )}
-                    </For>
-                  </div>
-                </Show>
+                  </Match>
+                  <Match when={metric() === "retrograde"}>
+                    <section class={`p-[1.1rem] ${PANEL}`}>
+                      <h3 class="mb-1 text-[0.9rem] font-semibold">Retrograde</h3>
+                      <p class="mb-2 text-[0.72rem] text-faint">
+                        Natal retrograde state (Mars–Saturn); Sun/Moon never and Rahu/Ketu always
+                        retrograde are excluded. Chart-level — the varga picker doesn't affect it.
+                      </p>
+                      <CellList
+                        cells={res().retrograde.map((r) => ({ ...r, bucket: r.graha }))}
+                        sort={sort()}
+                        total={res().nCategory}
+                      />
+                    </section>
+                  </Match>
+                  <Match when={true}>
+                    <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
+                      <For each={bodyTables(v())}>
+                        {(bc) => (
+                          <section class={`p-[0.9rem] ${PANEL}`}>
+                            <h3 class="mb-2 text-[0.88rem] font-semibold">{bc.body}</h3>
+                            <CellList cells={bc.cells} sort={sort()} total={res().nCategory} />
+                          </section>
+                        )}
+                      </For>
+                    </div>
+                  </Match>
+                </Switch>
               )}
             </Show>
           </>
