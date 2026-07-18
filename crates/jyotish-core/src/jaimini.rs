@@ -140,6 +140,64 @@ pub fn stronger_planet(
     }
 }
 
+/// The stronger of two rasis by Jaimini rules (Rules 1–6), used e.g. for the
+/// Narayana-dasha seed. `signs[i]`/`degrees[i]` are graha `i`'s sign (0–11) and
+/// degree-in-sign (`Graha as usize`: 0 = Sun … 8 = Ketu). Ported from PyJHora
+/// `stronger_rasi_from_planet_positions`.
+pub fn stronger_rasi(
+    rasi1: usize,
+    rasi2: usize,
+    signs: &[usize; 9],
+    degrees: &[f64; 9],
+) -> usize {
+    if rasi1 == rasi2 {
+        return rasi1;
+    }
+    // Rule 1: the rasi holding more planets is stronger.
+    let c1 = (0..9).filter(|&p| signs[p] == rasi1).count();
+    let c2 = (0..9).filter(|&p| signs[p] == rasi2).count();
+    if c1 != c2 {
+        return if c1 > c2 { rasi1 } else { rasi2 };
+    }
+    // Rule 2: more of {Jupiter, Mercury, dispositor} conjoining/aspecting it.
+    let (r1, r2) = (jup_merc_disp(rasi1, signs), jup_merc_disp(rasi2, signs));
+    if r1 != r2 {
+        return if r1 > r2 { rasi1 } else { rasi2 };
+    }
+    // Rule 3: contains an exalted planet while the other does not.
+    let has_exalted = |r: usize| (0..9).any(|p| signs[p] == r && STRENGTH[p][r] == EXALTED);
+    let (e1, e2) = (has_exalted(rasi1), has_exalted(rasi2));
+    if e1 && !e2 {
+        return rasi1;
+    }
+    if e2 && !e1 {
+        return rasi2;
+    }
+    // Rule 4: a rasi whose lord sits in a sign of the *opposite* oddity is
+    // stronger. (Odd signs are the 0-indexed-even ones: Aries, Gemini, …)
+    let is_odd = |s: usize| s % 2 == 0;
+    let has_oddity = |r: usize| is_odd(r) != is_odd(signs[SIGN_LORD[r]]);
+    let (o1, o2) = (has_oddity(rasi1), has_oddity(rasi2));
+    if o1 && !o2 {
+        return rasi1;
+    }
+    if o2 && !o1 {
+        return rasi2;
+    }
+    // Rule 5: natural strength — dual (3) > fixed (2) > movable (1).
+    let (m1, m2) = (modality(rasi1), modality(rasi2));
+    if m1 != m2 {
+        return if m1 > m2 { rasi1 } else { rasi2 };
+    }
+    // Rule 6: the rasi whose lord is more advanced in its sign (ties → rasi2,
+    // matching PyJHora).
+    if degrees[SIGN_LORD[rasi1]] > degrees[SIGN_LORD[rasi2]] {
+        rasi1
+    } else {
+        rasi2
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,6 +245,19 @@ mod tests {
 6,11,8,5,5,11,7,4,4 | 7.54,3.62,5.78,3.59,16.08,22.87,5.55,6.49,14.53 | 8 7
 8,9,4,1,3,4,3,5,2 | 9.07,21.24,3.8,1.37,1.64,8.76,28.32,19.14,22.58 | 2 6
 9,4,7,7,7,5,2,0,4 | 28.23,14.33,24.66,12.02,2.22,18.88,1.61,4.48,16.89 | 8 7";
+
+    #[test]
+    fn stronger_rasi_rule1_planet_count() {
+        // Sun+Moon in Aries(0), Mars in Virgo(5), the rest spread out.
+        let signs = [0, 0, 5, 1, 2, 3, 4, 6, 7];
+        let degs = [0.0f64; 9];
+        // Aries holds 2 planets vs Virgo's 1 → Aries wins, both call orders,
+        // degree-independent (Rule 1 decides before Rule 6).
+        assert_eq!(stronger_rasi(0, 5, &signs, &degs), 0);
+        assert_eq!(stronger_rasi(5, 0, &signs, &degs), 0);
+        // Same rasi is trivially itself.
+        assert_eq!(stronger_rasi(3, 3, &signs, &degs), 3);
+    }
 
     #[test]
     fn matches_pyjhora_co_lords() {
