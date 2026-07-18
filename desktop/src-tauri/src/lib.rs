@@ -1067,6 +1067,15 @@ fn get_rasi_dasha(
     check_jd_range(jd)?;
     let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
 
+    // D1 (rasi) positions — needed for the Narayana divisional-chart seed.
+    let mut d1_signs = [0usize; 9];
+    let mut d1_degrees = [0.0f64; 9];
+    for p in &chart.grahas {
+        d1_signs[p.graha as usize] = p.rashi.index();
+        d1_degrees[p.graha as usize] = p.degrees_in_rashi();
+    }
+    let d1_lagna = chart.lagna.rashi.index();
+
     // Positions in the chosen divisional chart (D1 = the Rasi chart itself).
     let v = varga_from_code(&varga).ok_or_else(|| format!("Unknown chart: {varga}"))?;
     let method = varga_method(&birth, v);
@@ -1078,10 +1087,20 @@ fn get_rasi_dasha(
         degrees[p.graha as usize] = vp.degree_in_sign;
     }
     let lagna_sign = varga_position(chart.lagna.longitude, v, method).rashi.index();
+    let n = v.divisions() as usize;
 
     let mahas = match system.as_str() {
+        // Chara's seed is just the varga lagna, for any chart.
         "Chara" => jyotish_core::chara(&signs, &degrees, lagna_sign),
-        "Narayana" => jyotish_core::narayana(&signs, &degrees, lagna_sign),
+        // Narayana: the D1 seed is the lagna/7th; divisional charts follow the
+        // n-th-house-lord rule.
+        "Narayana" if n == 1 => jyotish_core::narayana(&signs, &degrees, lagna_sign),
+        "Narayana" => {
+            let seed = jyotish_core::narayana_divisional_seed(
+                &d1_signs, &d1_degrees, d1_lagna, &signs, &degrees, n,
+            );
+            jyotish_core::narayana_from_seed(&signs, &degrees, seed)
+        }
         other => return Err(format!("Unknown rasi dasha: {other}")),
     };
 
