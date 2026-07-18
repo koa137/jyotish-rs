@@ -120,6 +120,41 @@ pub fn narayana(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize) -> Ve
     mahas
 }
 
+/// **Chara Dasha** (KN Rao method — PyJHora's default). Seed is the lagna; the
+/// 12 mahadashas run consecutively from it, forward unless the 9th-from-seed is
+/// an even-footed sign (then reverse). Durations use the same lord-placement
+/// rule as Narayana. Antardashas follow the maha progression order (PyJHora
+/// KN Rao `_antardhasa` method 2 — the same order under every maha).
+pub fn chara(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize) -> Vec<RasiMaha> {
+    let ninth = (lagna_sign + 8) % 12;
+    let forward = !EVEN_FOOTED.contains(&ninth);
+    let progression: [usize; 12] = std::array::from_fn(|h| {
+        if forward {
+            (lagna_sign + h) % 12
+        } else {
+            (lagna_sign + 12 - h) % 12
+        }
+    });
+    progression
+        .iter()
+        .map(|&s| {
+            let years = duration(s, signs, degrees);
+            let antars = progression
+                .iter()
+                .map(|&a| RasiAntar {
+                    sign: Rashi::ALL[a],
+                    years: years / 12.0,
+                })
+                .collect();
+            RasiMaha {
+                sign: Rashi::ALL[s],
+                years,
+                antars,
+            }
+        })
+        .collect()
+}
+
 // Narayana progression tables (seed sign → 12-sign order), from PyJHora const.py.
 #[rustfmt::skip]
 const NARAYANA_NORMAL: [[usize; 12]; 12] = [
@@ -213,6 +248,22 @@ mod tests {
         let (signs, degrees) = chart();
         for m in narayana(&signs, &degrees, 0) {
             assert!(m.years >= 0.0 && m.years <= 13.0);
+        }
+    }
+
+    #[test]
+    fn chara_has_12_consecutive_mahas_from_lagna() {
+        let (signs, degrees) = chart();
+        let mahas = chara(&signs, &degrees, 0);
+        assert_eq!(mahas.len(), 12); // one cycle
+        // Lagna (Aries) is the first maha.
+        assert_eq!(mahas[0].sign, Rashi::Mesha);
+        // The 12 mahas cover all 12 rashis exactly once.
+        let mut seen: Vec<usize> = mahas.iter().map(|m| m.sign.index()).collect();
+        seen.sort_unstable();
+        assert_eq!(seen, (0..12).collect::<Vec<_>>());
+        for m in &mahas {
+            assert_eq!(m.antars.len(), 12);
         }
     }
 }
