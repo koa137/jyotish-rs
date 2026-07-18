@@ -142,6 +142,26 @@ export function DashaCard(p: {
         <section
           class={`min-w-[320px] flex-[1_1_340px] max-h-[620px] overflow-y-auto px-[1.1rem] pt-[1.1rem] pb-5 ${PANEL}`}
         >
+          {/* Nakshatra ↔ Rasi (Jaimini) dasha mode — segmented pill toggle. */}
+          <div class="mb-3 flex justify-center">
+            <div class="inline-flex rounded-full border border-line bg-panel-2 p-[3px]">
+              <For each={[["nakshatra", "Nakshatra"], ["rasi", "Rasi"]] as const}>
+                {([id, label]) => (
+                  <button
+                    class="rounded-full px-4 py-1 text-[0.78rem] font-semibold transition-colors duration-150"
+                    classList={{
+                      "bg-accent text-white shadow-[var(--shadow)]": mode() === id,
+                      "text-muted hover:text-fg": mode() !== id,
+                    }}
+                    onClick={() => p.onConfig({ ...p.config, mode: id })}
+                  >
+                    {label}
+                  </button>
+                )}
+              </For>
+            </div>
+          </div>
+
           <Show
             when={mode() === "nakshatra"}
             fallback={
@@ -280,24 +300,6 @@ export function DashaCard(p: {
             </For>
           </ul>
           </Show>
-
-          {/* Nakshatra ↔ Rasi (Jaimini) dasha mode — at the foot of the card. */}
-          <div class="mt-4 flex items-center justify-center gap-1">
-            <For each={[["nakshatra", "Nakshatra"], ["rasi", "Rasi"]] as const}>
-              {([id, label]) => (
-                <button
-                  class="rounded-md border border-line px-2.5 py-1 text-[0.75rem]"
-                  classList={{
-                    "bg-accent text-white border-transparent": mode() === id,
-                    "text-muted": mode() !== id,
-                  }}
-                  onClick={() => p.onConfig({ ...p.config, mode: id })}
-                >
-                  {label}
-                </button>
-              )}
-            </For>
-          </div>
         </section>
       )}
     </Show>
