@@ -1026,6 +1026,81 @@ fn expand_dasha(
     Ok(subs.into_iter().map(DashaSpanDto::from).collect())
 }
 
+/// One rasi-dasha antardasha (sign lord + JD bounds).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RasiSpanDto {
+    lord: String,
+    start_jd: f64,
+    end_jd: f64,
+}
+
+/// One rasi-dasha mahadasha, with its antardashas precomputed.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RasiMahaDto {
+    lord: String,
+    start_jd: f64,
+    end_jd: f64,
+    antars: Vec<RasiSpanDto>,
+}
+
+/// The available rasi (sign-based) dasha systems, for the UI selector.
+#[tauri::command]
+fn list_rasi_dashas() -> Vec<String> {
+    vec!["Narayana".into(), "Chara".into()]
+}
+
+/// Compute a Jaimini rasi dasha (Narayana or Chara) from the natal chart:
+/// mahadashas with their antardashas, as Julian-Day spans from the birth moment.
+#[tauri::command]
+fn get_rasi_dasha(birth: BirthInput, system: String) -> Result<Vec<RasiMahaDto>, String> {
+    /// Sidereal solar year (days) — the rasi-dasha year length (matches JHora).
+    const YEAR_DAYS: f64 = 365.2563627;
+
+    let bd = birthdata_from(&birth)?;
+    let jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
+    check_jd_range(jd)?;
+    let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
+
+    let mut signs = [0usize; 9];
+    let mut degrees = [0.0f64; 9];
+    for p in &chart.grahas {
+        signs[p.graha as usize] = p.rashi.index();
+        degrees[p.graha as usize] = p.degrees_in_rashi();
+    }
+    let lagna_sign = chart.lagna.rashi.index();
+
+    let mahas = match system.as_str() {
+        "Chara" => jyotish_core::chara(&signs, &degrees, lagna_sign),
+        "Narayana" => jyotish_core::narayana(&signs, &degrees, lagna_sign),
+        other => return Err(format!("Unknown rasi dasha: {other}")),
+    };
+
+    let mut cursor = jd;
+    let out = mahas
+        .iter()
+        .map(|m| {
+            let start = cursor;
+            let end = cursor + m.years * YEAR_DAYS;
+            cursor = end;
+            let mut ac = start;
+            let antars = m
+                .antars
+                .iter()
+                .map(|a| {
+                    let s = ac;
+                    let e = ac + a.years * YEAR_DAYS;
+                    ac = e;
+                    RasiSpanDto { lord: a.sign.to_string(), start_jd: s, end_jd: e }
+                })
+                .collect();
+            RasiMahaDto { lord: m.sign.to_string(), start_jd: start, end_jd: end, antars }
+        })
+        .collect();
+    Ok(out)
+}
+
 /// A city search result for the UI's place picker.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1530,6 +1605,27 @@ mod tests {
         let sun = &res.vargas[0].sign[0];
         assert_eq!(sun.body, "Sun");
         assert_eq!(sun.cells.iter().map(|c| c.cat_count).sum::<u32>(), 2);
+    }
+
+    #[test]
+    fn rasi_dasha_returns_dated_periods() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let nar = get_rasi_dasha(delhi_1990(), "Narayana".into()).unwrap();
+        assert_eq!(nar.len(), 24); // two cycles
+        let chara = get_rasi_dasha(delhi_1990(), "Chara".into()).unwrap();
+        assert_eq!(chara.len(), 12); // one cycle
+        // Periods are consecutive and each maha's antars tile the maha span.
+        for md in [&nar, &chara] {
+            for w in md.windows(2) {
+                assert!((w[0].end_jd - w[1].start_jd).abs() < 1e-6);
+            }
+            for m in md {
+                assert_eq!(m.antars.len(), 12);
+                assert!((m.antars[0].start_jd - m.start_jd).abs() < 1e-6);
+                assert!((m.antars[11].end_jd - m.end_jd).abs() < 1e-6);
+            }
+        }
+        assert!(get_rasi_dasha(delhi_1990(), "Bogus".into()).is_err());
     }
 
     #[test]
@@ -2560,6 +2656,8 @@ pub fn run() {
             tithi_pravesha,
             get_dasha,
             expand_dasha,
+            list_rasi_dashas,
+            get_rasi_dasha,
             load_settings,
             save_settings,
             list_charts,
