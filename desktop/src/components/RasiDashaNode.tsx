@@ -1,0 +1,41 @@
+import { createSignal, Show, For } from "solid-js";
+import type { RasiMahaSpan, RasiSpan } from "../lib/types";
+import { fmtDate, isActive } from "../lib/format";
+
+/** One row of a rasi (sign-based) dasha. Mahadashas expand to their precomputed
+ * antardashas (no lazy fetch — both levels come from the backend at once). */
+export function RasiDashaNode(props: { node: RasiMahaSpan | RasiSpan; level: number }) {
+  const [open, setOpen] = createSignal(false);
+  const antars = () => (props.node as RasiMahaSpan).antars ?? [];
+  const canExpand = () => props.level === 0 && antars().length > 0;
+  const running = () => isActive(props.node.startJd, props.node.endJd);
+
+  return (
+    <li>
+      <button
+        class="flex w-full items-baseline gap-2 rounded-md py-[0.32rem] px-2 text-left text-fg hover:bg-panel-2"
+        classList={{ "bg-accent-soft": running() }}
+        style={{ "padding-left": `${0.4 + props.level * 0.85}rem` }}
+        onClick={() => canExpand() && setOpen(!open())}
+      >
+        <span class="w-3 shrink-0 text-[0.7rem] text-faint">
+          {canExpand() ? (open() ? "▾" : "▸") : "·"}
+        </span>
+        <span class="min-w-[4.5rem] text-[0.85rem] font-semibold" classList={{ "text-accent": running() }}>
+          {props.node.lord}
+          <Show when={running()}>
+            <span class="ml-1.5 text-[0.6rem] font-bold text-accent">● now</span>
+          </Show>
+        </span>
+        <span class="flex-1 whitespace-nowrap text-right text-[0.76rem] text-muted tabular-nums">
+          {fmtDate(props.node.startJd)} – {fmtDate(props.node.endJd)}
+        </span>
+      </button>
+      <Show when={open()}>
+        <ul>
+          <For each={antars()}>{(a) => <RasiDashaNode node={a} level={props.level + 1} />}</For>
+        </ul>
+      </Show>
+    </li>
+  );
+}

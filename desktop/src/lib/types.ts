@@ -131,6 +131,11 @@ export type Style = "north" | "south";
 
 export type DashaScheme = { name: string; condition: string; seed: string; backward: boolean };
 
+/** A rasi (sign-based) dasha period: a sign lord over a JD span. */
+export type RasiSpan = { lord: string; startJd: number; endJd: number };
+/** A rasi mahadasha with its precomputed antardashas. */
+export type RasiMahaSpan = RasiSpan & { antars: RasiSpan[] };
+
 /** When the (divisional) lagna changes sign around the birth moment. */
 export type LagnaTransit = {
   varga: string;
