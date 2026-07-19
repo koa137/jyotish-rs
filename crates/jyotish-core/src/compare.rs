@@ -265,21 +265,21 @@ pub fn analyze_retrograde(
         .collect()
 }
 
-/// For each graha, its distribution over D60 (shashtiamsa) deities. Each chart's
-/// `category`/`baseline` entry gives every graha's deity as an index into
-/// `crate::deity::d60_deities()`; `n_deities` is that list's length.
+/// For each analyzed body (the 9 grahas + the Lagna), its distribution over D60
+/// (shashtiamsa) deities. Each chart's `category`/`baseline` entry gives every
+/// body's deity as an index into `crate::deity::d60_deities()`, ordered like
+/// [`ANALYZED_BODIES`] (grahas 0–8, then the Lagna at 9); `n_deities` is that
+/// list's length.
 pub fn analyze_d60_deity(
-    category: &[[usize; 9]],
-    baseline: &[[usize; 9]],
+    category: &[[usize; 10]],
+    baseline: &[[usize; 10]],
     n_deities: usize,
     min_support: u32,
 ) -> Vec<BodyCells> {
     let cat_n = category.len() as u32;
     let base_n = baseline.len() as u32;
-    Graha::ALL
-        .iter()
-        .map(|&g| {
-            let i = g.index();
+    (0..ANALYZED_BODIES.len())
+        .map(|i| {
             let mut cat_counts = vec![0u32; n_deities];
             let mut base_counts = vec![0u32; n_deities];
             for c in category {
@@ -291,7 +291,7 @@ pub fn analyze_d60_deity(
             let cells = (0..n_deities)
                 .map(|b| cell(b, cat_counts[b], cat_n, base_counts[b], base_n, min_support))
                 .collect();
-            BodyCells { body: Body::Graha(g), cells }
+            BodyCells { body: ANALYZED_BODIES[i], cells }
         })
         .collect()
 }
