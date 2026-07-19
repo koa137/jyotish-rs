@@ -19,7 +19,6 @@ pub mod aspect;
 pub mod arudha;
 pub mod chara_karaka;
 pub mod compare;
-pub mod deity;
 pub mod ayanamsa;
 pub mod dasha;
 pub mod dignity;
@@ -35,11 +34,9 @@ pub mod varga;
 pub use angle::normalize_degrees;
 pub use aspect::{drishti_percent, drishti_virupas};
 pub use chara_karaka::{chara_karakas, karaka_full_name, KarakaScheme};
-pub use deity::{d60_deities, d60_deity, d60_deity_index};
 pub use compare::{
-    analyze_d60_deity, analyze_retrograde, analyze_varga, bhava_chalit, cell, house_of, Body,
-    BodyCells, BodyPlacement, Cell, ConjCell, MetricTables, VargaPlacements, ANALYZED_BODIES,
-    RETRO_GRAHAS,
+    analyze_retrograde, analyze_varga, bhava_chalit, cell, house_of, Body, BodyCells, BodyPlacement,
+    Cell, ConjCell, MetricTables, VargaPlacements, ANALYZED_BODIES, RETRO_GRAHAS,
 };
 pub use arudha::{bhava_arudha_longitudes, bhava_arudhas};
 pub use ayanamsa::Ayanamsa;

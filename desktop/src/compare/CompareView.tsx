@@ -1,4 +1,4 @@
-import { createSignal, For, Show, Switch, Match } from "solid-js";
+import { createSignal, createMemo, For, Show, Switch, Match } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AnalysisResponse,
@@ -9,12 +9,42 @@ import type {
   HouseSystem,
   SortMode,
 } from "../lib/types";
-import { sortCells, ratioLabel, pct } from "./analysis";
-import { d60DeityDescriptions } from "../lib/deities";
+import { sortCells, ratioLabel, pct, computeCell } from "./analysis";
+import { deityFor, DEITY_VARGAS } from "../lib/deities";
 import { INPUT, SELECT, BTN_PRIMARY, FIELD_LABEL, PANEL } from "../lib/ui";
 
-/** Deity name → description, for the D60-deity hover tooltip (built once). */
-const DEITY_DESC = d60DeityDescriptions();
+/** The 10 analyzed bodies, in the order their D1 longitude is sent (grahas 0–8,
+ * then the Lagna at index 9). */
+const BODY_NAMES = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu", "Lagna"];
+
+/** Per-body presiding-deity distribution for `varga`, computed client-side from
+ * the sent D1 longitudes; also collects each deity's description for tooltips. */
+function deityBodyCells(res: AnalysisResponse, varga: string): {
+  bodies: AnalysisBodyCells[];
+  desc: Record<string, string>;
+} {
+  const desc: Record<string, string> = {};
+  const bodies = BODY_NAMES.map((body, i) => {
+    const cat = new Map<string, number>();
+    const base = new Map<string, number>();
+    const tally = (rows: number[][], into: Map<string, number>) => {
+      for (const lons of rows) {
+        const d = deityFor(varga, lons[i]);
+        if (!d) continue;
+        into.set(d.name, (into.get(d.name) ?? 0) + 1);
+        if (!(d.name in desc)) desc[d.name] = d.description;
+      }
+    };
+    tally(res.catLongitudes, cat);
+    tally(res.baseLongitudes, base);
+    const names = new Set([...cat.keys(), ...base.keys()]);
+    const cells = [...names].map((name) =>
+      computeCell(name, cat.get(name) ?? 0, res.nCategory, base.get(name) ?? 0, res.nBaseline, res.minSupport),
+    );
+    return { body, cells };
+  });
+  return { bodies, desc };
+}
 
 const METRICS: [AnalysisMetric, string][] = [
   ["sign", "Sign"],
@@ -22,10 +52,11 @@ const METRICS: [AnalysisMetric, string][] = [
   ["nakshatra", "Nakshatra"],
   ["conjunctions", "Conjunctions"],
   ["retrograde", "Retrograde"],
-  ["d60Deity", "D60 Deity"],
+  ["deity", "Deity"],
 ];
-/** Metrics derived from the D1 chart, so the varga picker doesn't apply. */
-const CHART_LEVEL: AnalysisMetric[] = ["retrograde", "d60Deity"];
+/** Metrics with no divisional chart to pick from the main varga selector
+ * (retrograde is chart-level; deity has its own deity-varga selector). */
+const CHART_LEVEL: AnalysisMetric[] = ["retrograde", "deity"];
 const SORTS: [SortMode, string][] = [
   ["over", "Over-represented"],
   ["under", "Under-represented"],
@@ -107,7 +138,15 @@ export function CompareView(props: {
   const [varga, setVarga] = createSignal("D1");
   const [metric, setMetric] = createSignal<AnalysisMetric>("sign");
   const [houseSystem, setHouseSystem] = createSignal<HouseSystem>("whole");
+  const [deityVarga, setDeityVarga] = createSignal("D60");
   const [sort, setSort] = createSignal<SortMode>("over");
+
+  // Presiding deities for the selected deity-varga (recomputed client-side from
+  // the sent longitudes when the result or the varga changes).
+  const deityData = createMemo(() => {
+    const r = result();
+    return r ? deityBodyCells(r, deityVarga()) : { bodies: [], desc: {} };
+  });
 
   // The per-body tables for the active body-metric (House honours the chalit
   // toggle). Only called for sign/house/nakshatra.
@@ -236,6 +275,18 @@ export function CompareView(props: {
                   </For>
                 </div>
               </Show>
+              <Show when={metric() === "deity"}>
+                <select
+                  class={SELECT}
+                  title="Divisional chart whose presiding deities are shown"
+                  value={deityVarga()}
+                  onChange={(e) => setDeityVarga(e.currentTarget.value)}
+                >
+                  <For each={DEITY_VARGAS}>
+                    {(o) => <option value={o.code}>{o.code} · {o.name}</option>}
+                  </For>
+                </select>
+              </Show>
               <select class={`ml-auto ${SELECT}`} value={sort()} onChange={(e) => setSort(e.currentTarget.value as SortMode)}>
                 <For each={SORTS}>{([id, label]) => <option value={id}>{label}</option>}</For>
               </select>
@@ -271,13 +322,13 @@ export function CompareView(props: {
                       </For>
                     </div>
                   </Match>
-                  <Match when={metric() === "d60Deity"}>
+                  <Match when={metric() === "deity"}>
                     <p class="mb-3 text-[0.72rem] text-faint">
-                      D60 (Shashtiamsa) presiding deity per planet, from the natal chart — the same
-                      in every divisional chart, so there's no chart to pick.
+                      Presiding deity per body for the selected divisional chart. Hover a deity for
+                      its meaning.
                     </p>
                     <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
-                      <For each={res().d60Deities}>
+                      <For each={deityData().bodies}>
                         {(bc) => (
                           <section class={`p-[0.9rem] ${PANEL}`}>
                             <h3 class="mb-2 text-[0.88rem] font-semibold">{bc.body}</h3>
@@ -285,7 +336,7 @@ export function CompareView(props: {
                               cells={bc.cells}
                               sort={sort()}
                               total={res().nCategory}
-                              describe={(name) => DEITY_DESC[name]}
+                              describe={(name) => deityData().desc[name]}
                             />
                           </section>
                         )}
