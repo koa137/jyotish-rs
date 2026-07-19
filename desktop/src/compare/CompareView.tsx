@@ -53,12 +53,22 @@ function CellList(props: {
               classList={{ "opacity-40": c.lowConfidence }}
             >
               <div class="flex items-center gap-2 min-w-0">
-                <span
-                  class="w-24 shrink-0 truncate"
-                  classList={{ "cursor-help": !!props.describe?.(c.bucket) }}
-                  title={props.describe?.(c.bucket)}
-                >
-                  {c.bucket}
+                {/* A real hover tooltip — WKWebView doesn't render `title`. The
+                    label truncates, but the tooltip sits outside its overflow. */}
+                <span class="group relative w-24 shrink-0">
+                  <span
+                    class="block truncate"
+                    classList={{ "cursor-help": !!props.describe?.(c.bucket) }}
+                  >
+                    {c.bucket}
+                  </span>
+                  <Show when={props.describe?.(c.bucket)}>
+                    {(desc) => (
+                      <span class="pointer-events-none invisible absolute left-0 top-full z-50 mt-1 w-60 whitespace-normal rounded-md border border-line-strong bg-panel p-2 text-[0.72rem] leading-snug text-fg opacity-0 shadow-[var(--shadow)] group-hover:visible group-hover:opacity-100">
+                        <b>{c.bucket}</b> — {desc()}
+                      </span>
+                    )}
+                  </Show>
                 </span>
                 <span class="relative h-2 flex-1 rounded bg-panel-2">
                   <span class="absolute inset-y-0 left-0 rounded bg-line-strong opacity-50" style={{ width: pct(c.basePct) }} />
