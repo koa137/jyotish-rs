@@ -140,6 +140,9 @@ export function CompareView(props: {
   const [houseSystem, setHouseSystem] = createSignal<HouseSystem>("whole");
   const [deityVarga, setDeityVarga] = createSignal("D60");
   const [sort, setSort] = createSignal<SortMode>("over");
+  const [result, setResult] = createSignal<AnalysisResponse | null>(null);
+  const [loading, setLoading] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
 
   // Presiding deities for the selected deity-varga (recomputed client-side from
   // the sent longitudes when the result or the varga changes).
@@ -155,9 +158,6 @@ export function CompareView(props: {
     if (metric() === "nakshatra") return v.nakshatra;
     return v.sign;
   };
-  const [result, setResult] = createSignal<AnalysisResponse | null>(null);
-  const [loading, setLoading] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
 
   const activeVarga = () => result()?.vargas.find((v) => v.code === varga());
 
