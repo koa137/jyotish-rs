@@ -18,7 +18,10 @@ const METRICS: [AnalysisMetric, string][] = [
   ["nakshatra", "Nakshatra"],
   ["conjunctions", "Conjunctions"],
   ["retrograde", "Retrograde"],
+  ["d60Deity", "D60 Deity"],
 ];
+/** Metrics derived from the D1 chart, so the varga picker doesn't apply. */
+const CHART_LEVEL: AnalysisMetric[] = ["retrograde", "d60Deity"];
 const SORTS: [SortMode, string][] = [
   ["over", "Over-represented"],
   ["under", "Under-represented"],
@@ -173,8 +176,8 @@ export function CompareView(props: {
             </div>
 
             <div class="flex flex-wrap items-center gap-3">
-              {/* Retrograde is chart-level — no divisional chart to pick. */}
-              <Show when={metric() !== "retrograde"}>
+              {/* Chart-level metrics have no divisional chart to pick. */}
+              <Show when={!CHART_LEVEL.includes(metric())}>
                 <select class={SELECT} value={varga()} onChange={(e) => setVarga(e.currentTarget.value)}>
                   <For each={res().vargas}>{(v) => <option value={v.code}>{v.code} · {v.name}</option>}</For>
                 </select>
@@ -233,6 +236,22 @@ export function CompareView(props: {
                     </p>
                     <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
                       <For each={res().retrograde}>
+                        {(bc) => (
+                          <section class={`p-[0.9rem] ${PANEL}`}>
+                            <h3 class="mb-2 text-[0.88rem] font-semibold">{bc.body}</h3>
+                            <CellList cells={bc.cells} sort={sort()} total={res().nCategory} />
+                          </section>
+                        )}
+                      </For>
+                    </div>
+                  </Match>
+                  <Match when={metric() === "d60Deity"}>
+                    <p class="mb-3 text-[0.72rem] text-faint">
+                      D60 (Shashtiamsa) presiding deity per planet, from the natal chart — the same
+                      in every divisional chart, so there's no chart to pick.
+                    </p>
+                    <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
+                      <For each={res().d60Deities}>
                         {(bc) => (
                           <section class={`p-[0.9rem] ${PANEL}`}>
                             <h3 class="mb-2 text-[0.88rem] font-semibold">{bc.body}</h3>

@@ -1387,6 +1387,9 @@ struct AnalysisResponse {
     /// Retrograde-vs-direct per retro-capable graha — a chart-level metric (same
     /// across vargas); each body's cells are [Direct, Retrograde].
     retrograde: Vec<BodyCellsDto>,
+    /// D60 (shashtiamsa) presiding deity per graha — chart-level, from the D1
+    /// longitude; each body's cells span the distinct deities.
+    d60_deities: Vec<BodyCellsDto>,
 }
 
 fn body_label(body: jyotish_core::Body) -> String {
@@ -1484,28 +1487,35 @@ fn run_analysis(
         ),
     };
 
+    // The distinct D60 deities — the bucket space for the deity metric.
+    let deities = jyotish_core::d60_deities();
+
     // Cast every needed chart once (the caller guards sweph's global sidereal
-    // mode). Also carries each chart's per-graha retrograde flags (chart-level).
-    let cast = |c: &SavedChart| -> Result<(Vec<VargaPlacements>, [bool; 9]), String> {
+    // mode). Also carries each chart's per-graha retrograde flags and D60 deity
+    // indices (both chart-level, from the D1 longitudes).
+    let cast = |c: &SavedChart| -> Result<(Vec<VargaPlacements>, [bool; 9], [usize; 9]), String> {
         let birth = saved_to_birth_input(c, settings);
         let bd = birthdata_from(&birth)?;
         check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
         let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
         let mut retro = [false; 9];
+        let mut deity = [0usize; 9];
         for p in &chart.grahas {
             retro[p.graha as usize] = p.retrograde;
+            deity[p.graha as usize] = jyotish_core::d60_deity_index(p.longitude, &deities);
         }
-        Ok((chart_placements_for(&chart, &birth), retro))
+        Ok((chart_placements_for(&chart, &birth), retro, deity))
     };
 
-    let cat_cast: Vec<(Vec<VargaPlacements>, [bool; 9])> =
-        category_charts.iter().map(|c| cast(c)).collect::<Result<_, _>>()?;
-    let base_cast: Vec<(Vec<VargaPlacements>, [bool; 9])> =
-        baseline_charts.iter().map(|c| cast(c)).collect::<Result<_, _>>()?;
-    let cat_placements: Vec<&Vec<VargaPlacements>> = cat_cast.iter().map(|(p, _)| p).collect();
-    let base_placements: Vec<&Vec<VargaPlacements>> = base_cast.iter().map(|(p, _)| p).collect();
-    let cat_retro: Vec<[bool; 9]> = cat_cast.iter().map(|(_, r)| *r).collect();
-    let base_retro: Vec<[bool; 9]> = base_cast.iter().map(|(_, r)| *r).collect();
+    type Cast = (Vec<VargaPlacements>, [bool; 9], [usize; 9]);
+    let cat_cast: Vec<Cast> = category_charts.iter().map(|c| cast(c)).collect::<Result<_, _>>()?;
+    let base_cast: Vec<Cast> = baseline_charts.iter().map(|c| cast(c)).collect::<Result<_, _>>()?;
+    let cat_placements: Vec<&Vec<VargaPlacements>> = cat_cast.iter().map(|(p, ..)| p).collect();
+    let base_placements: Vec<&Vec<VargaPlacements>> = base_cast.iter().map(|(p, ..)| p).collect();
+    let cat_retro: Vec<[bool; 9]> = cat_cast.iter().map(|(_, r, _)| *r).collect();
+    let base_retro: Vec<[bool; 9]> = base_cast.iter().map(|(_, r, _)| *r).collect();
+    let cat_deity: Vec<[usize; 9]> = cat_cast.iter().map(|(_, _, d)| *d).collect();
+    let base_deity: Vec<[usize; 9]> = base_cast.iter().map(|(_, _, d)| *d).collect();
 
     let vargas = Varga::SHODASAVARGA
         .iter()
@@ -1539,6 +1549,11 @@ fn run_analysis(
         .map(|bc| body_cells_dto(bc, retro_label))
         .collect();
 
+    let d60_deities = jyotish_core::analyze_d60_deity(&cat_deity, &base_deity, deities.len(), min_support)
+        .iter()
+        .map(|bc| body_cells_dto(bc, |i| deities[i].to_string()))
+        .collect();
+
     Ok(AnalysisResponse {
         category: category.to_string(),
         n_category: category_charts.len(),
@@ -1547,6 +1562,7 @@ fn run_analysis(
         min_support,
         vargas,
         retrograde,
+        d60_deities,
     })
 }
 
@@ -1627,6 +1643,9 @@ mod tests {
         assert_eq!(res.vargas[0].conjunctions.len(), 36);
         // Retrograde is chart-level: the five retro-capable grahas.
         assert_eq!(res.retrograde.len(), 5);
+        // D60 deity: one distribution per graha (all nine).
+        assert_eq!(res.d60_deities.len(), 9);
+        assert!(res.d60_deities.iter().all(|b| b.cells.len() > 40));
         // The two identical category charts place each graha's sign in exactly
         // one bucket with count 2.
         let sun = &res.vargas[0].sign[0];
