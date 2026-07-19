@@ -10,7 +10,11 @@ import type {
   SortMode,
 } from "../lib/types";
 import { sortCells, ratioLabel, pct } from "./analysis";
+import { d60DeityDescriptions } from "../lib/deities";
 import { INPUT, SELECT, BTN_PRIMARY, FIELD_LABEL, PANEL } from "../lib/ui";
+
+/** Deity name → description, for the D60-deity hover tooltip (built once). */
+const DEITY_DESC = d60DeityDescriptions();
 
 const METRICS: [AnalysisMetric, string][] = [
   ["sign", "Sign"],
@@ -29,7 +33,13 @@ const SORTS: [SortMode, string][] = [
 ];
 
 /** A ranked bar list for one body (or the conjunctions list). Top 5, expandable. */
-function CellList(props: { cells: AnalysisCell[]; sort: SortMode; total: number }) {
+function CellList(props: {
+  cells: AnalysisCell[];
+  sort: SortMode;
+  total: number;
+  /** Optional hover text for a bucket label (e.g. a deity's meaning). */
+  describe?: (bucket: string) => string | undefined;
+}) {
   const [expanded, setExpanded] = createSignal(false);
   const ranked = () => sortCells(props.cells, props.sort);
   const shown = () => (expanded() ? ranked() : ranked().slice(0, 5));
@@ -43,7 +53,13 @@ function CellList(props: { cells: AnalysisCell[]; sort: SortMode; total: number 
               classList={{ "opacity-40": c.lowConfidence }}
             >
               <div class="flex items-center gap-2 min-w-0">
-                <span class="w-24 shrink-0 truncate">{c.bucket}</span>
+                <span
+                  class="w-24 shrink-0 truncate"
+                  classList={{ "cursor-help": !!props.describe?.(c.bucket) }}
+                  title={props.describe?.(c.bucket)}
+                >
+                  {c.bucket}
+                </span>
                 <span class="relative h-2 flex-1 rounded bg-panel-2">
                   <span class="absolute inset-y-0 left-0 rounded bg-line-strong opacity-50" style={{ width: pct(c.basePct) }} />
                   <span class="absolute inset-y-0 left-0 rounded bg-accent" style={{ width: pct(c.catPct) }} />
@@ -255,7 +271,12 @@ export function CompareView(props: {
                         {(bc) => (
                           <section class={`p-[0.9rem] ${PANEL}`}>
                             <h3 class="mb-2 text-[0.88rem] font-semibold">{bc.body}</h3>
-                            <CellList cells={bc.cells} sort={sort()} total={res().nCategory} />
+                            <CellList
+                              cells={bc.cells}
+                              sort={sort()}
+                              total={res().nCategory}
+                              describe={(name) => DEITY_DESC[name]}
+                            />
                           </section>
                         )}
                       </For>
