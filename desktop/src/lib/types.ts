@@ -200,10 +200,13 @@ export type AnalysisResponse = {
   nBaseline: number;
   minSupport: number;
   vargas: AnalysisVarga[];
+  /** Retrograde-vs-direct per retro-capable graha — chart-level (not per varga);
+   * each body's cells are Direct and Retrograde. */
+  retrograde: AnalysisBodyCells[];
 };
 
 export type SortMode = "over" | "under" | "raw";
-export type AnalysisMetric = "sign" | "house" | "nakshatra" | "conjunctions";
+export type AnalysisMetric = "sign" | "house" | "nakshatra" | "conjunctions" | "retrograde";
 
 /** The Tithi Pravesha annual chart returned by the backend. */
 export type TithiPravesha = {

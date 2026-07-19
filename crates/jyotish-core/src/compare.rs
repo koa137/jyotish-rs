@@ -228,6 +228,43 @@ pub fn analyze_varga(
     MetricTables { sign, house, house_chalit, nakshatra, conjunctions }
 }
 
+/// The grahas that can be retrograde. Sun and Moon never are; Rahu and Ketu are
+/// always retrograde — all four are excluded, leaving these five.
+pub const RETRO_GRAHAS: [Graha; 5] = [
+    Graha::Mars,
+    Graha::Mercury,
+    Graha::Jupiter,
+    Graha::Venus,
+    Graha::Saturn,
+];
+
+/// For each retrograde-capable graha, its **Direct** (bucket 0) and
+/// **Retrograde** (bucket 1) frequencies, so the two can be compared. Retrograde
+/// is a natal (chart-level) property, so `category` / `baseline` give one flag
+/// array per chart (indexed by [`Graha::index`]).
+pub fn analyze_retrograde(
+    category: &[[bool; 9]],
+    baseline: &[[bool; 9]],
+    min_support: u32,
+) -> Vec<BodyCells> {
+    let cat_n = category.len() as u32;
+    let base_n = baseline.len() as u32;
+    RETRO_GRAHAS
+        .iter()
+        .map(|&g| {
+            let i = g.index();
+            let cat_r = category.iter().filter(|r| r[i]).count() as u32;
+            let base_r = baseline.iter().filter(|r| r[i]).count() as u32;
+            let cells = vec![
+                // Bucket 0 = Direct (the complement), bucket 1 = Retrograde.
+                cell(0, cat_n - cat_r, cat_n, base_n - base_r, base_n, min_support),
+                cell(1, cat_r, cat_n, base_r, base_n, min_support),
+            ];
+            BodyCells { body: Body::Graha(g), cells }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -307,6 +344,28 @@ mod tests {
         for cc in &tables.conjunctions {
             assert_eq!(cc.cell.cat_count, 2);
         }
+    }
+
+    #[test]
+    fn analyze_retrograde_counts_the_five_capable_grahas() {
+        // Two category charts, both with Mercury retrograde; one also Saturn.
+        let mut a = [false; 9];
+        a[Graha::Mercury.index()] = true;
+        let mut b = [false; 9];
+        b[Graha::Mercury.index()] = true;
+        b[Graha::Saturn.index()] = true;
+        let base = [[false; 9]];
+        let bodies = analyze_retrograde(&[a, b], &base, 1);
+        assert_eq!(bodies.len(), 5); // Mars, Mercury, Jupiter, Venus, Saturn
+        let by = |g: Graha| bodies.iter().find(|b| b.body == Body::Graha(g)).unwrap();
+        // cells[1] = Retrograde, cells[0] = Direct.
+        assert_eq!(by(Graha::Mercury).cells[1].cat_count, 2); // both retrograde
+        assert_eq!(by(Graha::Mercury).cells[0].cat_count, 0); // none direct
+        assert_eq!(by(Graha::Saturn).cells[1].cat_count, 1);
+        assert_eq!(by(Graha::Saturn).cells[0].cat_count, 1); // one direct
+        assert_eq!(by(Graha::Mars).cells[1].cat_count, 0);
+        // Sun/Moon/Rahu/Ketu are not in the list at all.
+        assert!(!bodies.iter().any(|b| b.body == Body::Graha(Graha::Sun) || b.body == Body::Graha(Graha::Rahu)));
     }
 
     #[test]
