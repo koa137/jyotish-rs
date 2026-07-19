@@ -129,7 +129,16 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
 
         <label class="block">
           <span class={FIELD_LABEL}>Time zone</span>
-          <input class={INPUT} type="text" value={props.timezone()} onInput={(e) => props.setTimezone(e.currentTarget.value)} />
+          <input
+            class={INPUT}
+            type="text"
+            value={props.timezone()}
+            onInput={(e) => props.setTimezone(e.currentTarget.value)}
+            placeholder="America/Chicago or -06:00"
+          />
+          <span class="mt-[0.3rem] block text-[0.72rem] text-muted">
+            An IANA name, or a fixed UTC offset (e.g. <code>-06:00</code>) for historical dates.
+          </span>
         </label>
 
         <div class="flex flex-col gap-[0.6rem]">
