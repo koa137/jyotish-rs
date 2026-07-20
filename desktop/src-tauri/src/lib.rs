@@ -206,12 +206,33 @@ fn settings_for(birth: &BirthInput) -> Settings {
     }
 }
 
+/// Resolve a time-zone string: an IANA name (e.g. `"America/Chicago"`) or a
+/// fixed UTC offset (`"-06:00"`, `"UTC-6"`, `"+5:30"`). The offset form is for
+/// historical charts where IANA DST rules disagree with the era's actual
+/// observance (e.g. pre-1966 US locales that didn't keep DST).
+fn parse_zone(s: &str) -> Result<Zone, String> {
+    let s = s.trim();
+    if let Ok(tz) = s.parse::<Tz>() {
+        return Ok(Zone::Iana(tz));
+    }
+    // Fixed offset: strip an optional UTC/GMT prefix, then ±H or ±H:MM.
+    let body = s.trim_start_matches(|c: char| c.is_ascii_alphabetic()).trim();
+    let (sign, rest) = match body.strip_prefix('-') {
+        Some(r) => (-1i32, r),
+        None => (1i32, body.strip_prefix('+').unwrap_or(body)),
+    };
+    let (hh, mm) = rest.split_once(':').unwrap_or((rest, "0"));
+    let err = || format!("Unknown time zone: {s}");
+    let hours: i32 = hh.trim().parse().map_err(|_| err())?;
+    let minutes: i32 = mm.trim().parse().map_err(|_| err())?;
+    if !(0..=14).contains(&hours) || !(0..60).contains(&minutes) {
+        return Err(err());
+    }
+    Ok(Zone::FixedMinutes(sign * (hours * 60 + minutes)))
+}
+
 /// Build engine [`BirthData`] from a UI [`BirthInput`], resolving its time zone.
 fn birthdata_from(birth: &BirthInput) -> Result<BirthData, String> {
-    let tz: Tz = birth
-        .timezone
-        .parse()
-        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
     Ok(BirthData {
         year: birth.year,
         month: birth.month,
@@ -219,7 +240,7 @@ fn birthdata_from(birth: &BirthInput) -> Result<BirthData, String> {
         hour: birth.hour,
         minute: birth.minute,
         second: birth.second,
-        zone: Zone::Iana(tz),
+        zone: parse_zone(&birth.timezone)?,
         latitude: birth.latitude,
         longitude: birth.longitude,
     })
@@ -480,13 +501,10 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
     };
 
     // The birth zone, reused for the special points and the panchanga.
-    let tz: Tz = birth
-        .timezone
-        .parse()
-        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
+    let zone = parse_zone(&birth.timezone)?;
     // Upagrahas and special lagnas (D1 longitudes); mapped into each varga below.
     let specials =
-        jyotish_chart::special_points(chart, birth.latitude, birth.longitude, Zone::Iana(tz))
+        jyotish_chart::special_points(chart, birth.latitude, birth.longitude, zone)
             .map_err(|e| e.to_string())?;
 
     // Degree-method bhava arudhas are found from the RASI (D1) longitudes and
@@ -687,7 +705,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
         chart.jd_ut,
         birth.latitude,
         birth.longitude,
-        Zone::Iana(tz),
+        zone,
         sun_lon,
         moon_lon,
         chart.settings,
@@ -701,8 +719,8 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
         pada: pan.nakshatra.pada,
         yoga: pan.yoga.to_string(),
         karana: pan.karana.to_string(),
-        sunrise: pan.sunrise.and_then(|jd| jd_to_local_hm(jd, tz)),
-        sunset: pan.sunset.and_then(|jd| jd_to_local_hm(jd, tz)),
+        sunrise: pan.sunrise.and_then(|jd| jd_to_local_hm(jd, zone)),
+        sunset: pan.sunset.and_then(|jd| jd_to_local_hm(jd, zone)),
     };
 
     Ok(ChartResponse {
@@ -931,10 +949,6 @@ fn varga_from_code(code: &str) -> Option<Varga> {
 /// the starting body's longitude in the chosen divisional chart, plus the seed
 /// nakshatra to count from.
 fn seed_context(birth: &BirthInput, opts: &DashaOpts) -> Result<(f64, f64, Nakshatra), String> {
-    let tz: Tz = birth
-        .timezone
-        .parse()
-        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
     let bd = BirthData {
         year: birth.year,
         month: birth.month,
@@ -942,7 +956,7 @@ fn seed_context(birth: &BirthInput, opts: &DashaOpts) -> Result<(f64, f64, Naksh
         hour: birth.hour,
         minute: birth.minute,
         second: birth.second,
-        zone: Zone::Iana(tz),
+        zone: parse_zone(&birth.timezone)?,
         latitude: birth.latitude,
         longitude: birth.longitude,
     };
@@ -1957,8 +1971,20 @@ mod tests {
         assert_eq!(m.timezone, "Asia/Kolkata");
         assert!(m.label.contains("Mumbai"));
         // The returned time zone must be castable by the engine path.
-        let tz: Tz = m.timezone.parse().unwrap();
-        assert!(matches!(Zone::Iana(tz), Zone::Iana(_)));
+        assert!(matches!(parse_zone(&m.timezone), Ok(Zone::Iana(_))));
+    }
+
+    #[test]
+    fn parse_zone_accepts_iana_and_fixed_offsets() {
+        assert!(matches!(parse_zone("America/Chicago"), Ok(Zone::Iana(_))));
+        // Fixed offsets, for historical charts that IANA DST rules misdate.
+        assert_eq!(parse_zone("-06:00"), Ok(Zone::FixedMinutes(-360)));
+        assert_eq!(parse_zone("UTC-6"), Ok(Zone::FixedMinutes(-360)));
+        assert_eq!(parse_zone("-6"), Ok(Zone::FixedMinutes(-360)));
+        assert_eq!(parse_zone("+5:30"), Ok(Zone::FixedMinutes(330)));
+        assert_eq!(parse_zone("UTC+0"), Ok(Zone::FixedMinutes(0)));
+        assert!(parse_zone("Not/AZone").is_err());
+        assert!(parse_zone("-15:00").is_err());
     }
 
     #[test]
@@ -2152,10 +2178,6 @@ fn lagna_transit(
         Some(b) => Some(varga_from_code(b).ok_or_else(|| format!("Unknown chart: {b}"))?),
         None => None,
     };
-    let tz: Tz = birth
-        .timezone
-        .parse()
-        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
     let bd = BirthData {
         year: birth.year,
         month: birth.month,
@@ -2163,7 +2185,7 @@ fn lagna_transit(
         hour: birth.hour,
         minute: birth.minute,
         second: birth.second,
-        zone: Zone::Iana(tz),
+        zone: parse_zone(&birth.timezone)?,
         latitude: birth.latitude,
         longitude: birth.longitude,
     };
@@ -2255,10 +2277,21 @@ fn refine_return<F: Fn(f64) -> Result<f64, String>>(
 }
 
 /// A Julian Day (UT) as a local `HH:MM` string in `tz`.
-fn jd_to_local_hm(jd: f64, tz: Tz) -> Option<String> {
+/// Convert a Julian Day (UT) to local wall-clock time in the given zone,
+/// honouring either an IANA zone's DST history or a fixed UTC offset.
+fn jd_to_local(jd: f64, zone: Zone) -> Option<chrono::DateTime<chrono::FixedOffset>> {
     let unix = (jd - 2_440_587.5) * 86_400.0;
-    chrono::DateTime::from_timestamp(unix.round() as i64, 0)
-        .map(|dt| dt.with_timezone(&tz).format("%H:%M").to_string())
+    let utc = chrono::DateTime::from_timestamp(unix.round() as i64, 0)?;
+    Some(match zone {
+        Zone::Iana(tz) => utc.with_timezone(&tz).fixed_offset(),
+        Zone::FixedMinutes(mins) => {
+            utc.with_timezone(&chrono::FixedOffset::east_opt(mins.checked_mul(60)?)?)
+        }
+    })
+}
+
+fn jd_to_local_hm(jd: f64, zone: Zone) -> Option<String> {
+    jd_to_local(jd, zone).map(|dt| dt.format("%H:%M").to_string())
 }
 
 /// The tithi name for a Moon−Sun elongation, e.g. 54° → "Shukla Panchami".
@@ -2271,10 +2304,7 @@ fn tithi_name(elongation: f64) -> String {
 /// Moon−Sun elongation at birth) recurs nearest the solar return in `year`.
 #[tauri::command]
 fn tithi_pravesha(birth: BirthInput, year: i32) -> Result<TithiPraveshaResponse, String> {
-    let tz: Tz = birth
-        .timezone
-        .parse()
-        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
+    let zone = parse_zone(&birth.timezone)?;
     let bd = BirthData {
         year: birth.year,
         month: birth.month,
@@ -2282,7 +2312,7 @@ fn tithi_pravesha(birth: BirthInput, year: i32) -> Result<TithiPraveshaResponse,
         hour: birth.hour,
         minute: birth.minute,
         second: birth.second,
-        zone: Zone::Iana(tz),
+        zone,
         latitude: birth.latitude,
         longitude: birth.longitude,
     };
@@ -2326,10 +2356,8 @@ fn tithi_pravesha(birth: BirthInput, year: i32) -> Result<TithiPraveshaResponse,
     };
     let response = build_chart_response(&chart, &birth)?;
 
-    let unix = (tp_jd - 2_440_587.5) * 86_400.0;
-    let local = chrono::DateTime::from_timestamp(unix.round() as i64, 0)
-        .map(|dt| dt.with_timezone(&tz))
-        .ok_or("Could not resolve the Tithi Pravesha moment")?;
+    let local =
+        jd_to_local(tp_jd, zone).ok_or("Could not resolve the Tithi Pravesha moment")?;
     use chrono::{Datelike, Timelike};
     Ok(TithiPraveshaResponse {
         year,
@@ -2355,10 +2383,6 @@ fn tithi_pravesha(birth: BirthInput, year: i32) -> Result<TithiPraveshaResponse,
 fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChartDto, String> {
     let base_v = varga_from_code(&base).ok_or_else(|| format!("Unknown chart: {base}"))?;
     let sub_v = varga_from_code(&sub).ok_or_else(|| format!("Unknown chart: {sub}"))?;
-    let tz: Tz = birth
-        .timezone
-        .parse()
-        .map_err(|_| format!("Unknown time zone: {}", birth.timezone))?;
     let bd = BirthData {
         year: birth.year,
         month: birth.month,
@@ -2366,7 +2390,7 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
         hour: birth.hour,
         minute: birth.minute,
         second: birth.second,
-        zone: Zone::Iana(tz),
+        zone: parse_zone(&birth.timezone)?,
         latitude: birth.latitude,
         longitude: birth.longitude,
     };
