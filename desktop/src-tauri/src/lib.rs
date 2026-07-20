@@ -1387,6 +1387,11 @@ struct AnalysisResponse {
     /// Retrograde-vs-direct per retro-capable graha — a chart-level metric (same
     /// across vargas); each body's cells are [Direct, Retrograde].
     retrograde: Vec<BodyCellsDto>,
+    /// Per-chart D1 sidereal longitudes of the 10 bodies (grahas 0–8, Lagna 9),
+    /// for the category and baseline — the frontend derives presiding deities
+    /// for any deity-carrying varga from these.
+    cat_longitudes: Vec<[f64; 10]>,
+    base_longitudes: Vec<[f64; 10]>,
 }
 
 fn body_label(body: jyotish_core::Body) -> String {
@@ -1485,27 +1490,33 @@ fn run_analysis(
     };
 
     // Cast every needed chart once (the caller guards sweph's global sidereal
-    // mode). Also carries each chart's per-graha retrograde flags (chart-level).
-    let cast = |c: &SavedChart| -> Result<(Vec<VargaPlacements>, [bool; 9]), String> {
+    // mode). Also carries each chart's per-graha retrograde flags and per-body
+    // D1 longitudes (grahas 0–8, Lagna 9) — the latter lets the frontend derive
+    // presiding deities for any deity-carrying varga via `deities.ts`.
+    let cast = |c: &SavedChart| -> Result<(Vec<VargaPlacements>, [bool; 9], [f64; 10]), String> {
         let birth = saved_to_birth_input(c, settings);
         let bd = birthdata_from(&birth)?;
         check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
         let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
         let mut retro = [false; 9];
+        let mut lons = [0.0f64; 10];
         for p in &chart.grahas {
             retro[p.graha as usize] = p.retrograde;
+            lons[p.graha as usize] = p.longitude;
         }
-        Ok((chart_placements_for(&chart, &birth), retro))
+        lons[9] = chart.lagna.longitude;
+        Ok((chart_placements_for(&chart, &birth), retro, lons))
     };
 
-    let cat_cast: Vec<(Vec<VargaPlacements>, [bool; 9])> =
-        category_charts.iter().map(|c| cast(c)).collect::<Result<_, _>>()?;
-    let base_cast: Vec<(Vec<VargaPlacements>, [bool; 9])> =
-        baseline_charts.iter().map(|c| cast(c)).collect::<Result<_, _>>()?;
-    let cat_placements: Vec<&Vec<VargaPlacements>> = cat_cast.iter().map(|(p, _)| p).collect();
-    let base_placements: Vec<&Vec<VargaPlacements>> = base_cast.iter().map(|(p, _)| p).collect();
-    let cat_retro: Vec<[bool; 9]> = cat_cast.iter().map(|(_, r)| *r).collect();
-    let base_retro: Vec<[bool; 9]> = base_cast.iter().map(|(_, r)| *r).collect();
+    type Cast = (Vec<VargaPlacements>, [bool; 9], [f64; 10]);
+    let cat_cast: Vec<Cast> = category_charts.iter().map(|c| cast(c)).collect::<Result<_, _>>()?;
+    let base_cast: Vec<Cast> = baseline_charts.iter().map(|c| cast(c)).collect::<Result<_, _>>()?;
+    let cat_placements: Vec<&Vec<VargaPlacements>> = cat_cast.iter().map(|(p, ..)| p).collect();
+    let base_placements: Vec<&Vec<VargaPlacements>> = base_cast.iter().map(|(p, ..)| p).collect();
+    let cat_retro: Vec<[bool; 9]> = cat_cast.iter().map(|(_, r, _)| *r).collect();
+    let base_retro: Vec<[bool; 9]> = base_cast.iter().map(|(_, r, _)| *r).collect();
+    let cat_longitudes: Vec<[f64; 10]> = cat_cast.iter().map(|(_, _, l)| *l).collect();
+    let base_longitudes: Vec<[f64; 10]> = base_cast.iter().map(|(_, _, l)| *l).collect();
 
     let vargas = Varga::SHODASAVARGA
         .iter()
@@ -1547,6 +1558,8 @@ fn run_analysis(
         min_support,
         vargas,
         retrograde,
+        cat_longitudes,
+        base_longitudes,
     })
 }
 
@@ -1627,6 +1640,10 @@ mod tests {
         assert_eq!(res.vargas[0].conjunctions.len(), 36);
         // Retrograde is chart-level: the five retro-capable grahas.
         assert_eq!(res.retrograde.len(), 5);
+        // Per-body D1 longitudes are carried for the frontend deity metric
+        // (one array of 10 bodies per category chart).
+        assert_eq!(res.cat_longitudes.len(), 2);
+        assert!(res.cat_longitudes.iter().all(|l| l.iter().all(|&x| (0.0..360.0).contains(&x))));
         // The two identical category charts place each graha's sign in exactly
         // one bucket with count 2.
         let sun = &res.vargas[0].sign[0];

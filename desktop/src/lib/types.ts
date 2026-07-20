@@ -203,10 +203,20 @@ export type AnalysisResponse = {
   /** Retrograde-vs-direct per retro-capable graha — chart-level (not per varga);
    * each body's cells are Direct and Retrograde. */
   retrograde: AnalysisBodyCells[];
+  /** Per-chart D1 sidereal longitudes of the 10 bodies (grahas 0–8, Lagna 9),
+   * for computing presiding deities of any deity-carrying varga client-side. */
+  catLongitudes: number[][];
+  baseLongitudes: number[][];
 };
 
 export type SortMode = "over" | "under" | "raw";
-export type AnalysisMetric = "sign" | "house" | "nakshatra" | "conjunctions" | "retrograde";
+export type AnalysisMetric =
+  | "sign"
+  | "house"
+  | "nakshatra"
+  | "conjunctions"
+  | "retrograde"
+  | "deity";
 
 /** The Tithi Pravesha annual chart returned by the backend. */
 export type TithiPravesha = {

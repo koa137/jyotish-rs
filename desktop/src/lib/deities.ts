@@ -460,3 +460,16 @@ export function deityFor(code: string, d1Longitude: number): Deity | null {
       return null;
   }
 }
+
+/**
+ * Map of D60 deity name → description. A few names recur in the 60-division
+ * list with distinct meanings; those are joined with " · " so nothing is lost.
+ */
+export function d60DeityDescriptions(): Record<string, string> {
+  const parts: Record<string, string[]> = {};
+  for (const { name, description } of D60_ODD) {
+    const list = (parts[name] ??= []);
+    if (!list.includes(description)) list.push(description);
+  }
+  return Object.fromEntries(Object.entries(parts).map(([name, ds]) => [name, ds.join(" · ")]));
+}
