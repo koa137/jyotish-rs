@@ -1,10 +1,11 @@
 import { createSignal, createEffect, createResource, on, onMount, onCleanup, Show, For } from "solid-js";
+import { nowInZone } from "./lib/nowInZone";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
 import "vedic-astrology-chart-solid/styles";
 import "./App.css";
-import type { VargaChart, DashaSpan, BirthPayload, ChartResponse, City, Style, DashaScheme, DashaOpts, MixedSpec, TithiPravesha, ArudhaMode, DstWarning } from "./lib/types";
+import type { VargaChart, DashaSpan, BirthPayload, ChartResponse, City, Style, DashaScheme, DashaOpts, MixedSpec, TithiPravesha, ArudhaMode, DstWarning, TransitResponse } from "./lib/types";
 import { dms } from "./lib/format";
 import { installSmoothWheel } from "./lib/smoothWheel";
 import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, PANEL } from "./lib/ui";
@@ -621,11 +622,60 @@ function App() {
     setArudhaMode(m);
     saveSettings();
   };
+  // --- Transit (gochara) state, shared by the Transit table + chart cards. ---
+  const [tPlace, setTPlace] = createSignal("");
+  const [tLat, setTLat] = createSignal(0);
+  const [tLon, setTLon] = createSignal(0);
+  const [tZone, setTZone] = createSignal("+00:00");
+  const [tDate, setTDate] = createSignal("");
+  const [tTime, setTTime] = createSignal("");
+  const transitNow = () => {
+    const n = nowInZone(tZone());
+    setTDate(n.date);
+    setTTime(n.time);
+  };
+  // Default the transit place/moment to the natal chart's, refreshed to "now"
+  // whenever a (new) chart is cast.
+  createEffect(
+    on(castBirth, (b) => {
+      if (!b) return;
+      setTPlace(place());
+      setTLat(b.latitude);
+      setTLon(b.longitude);
+      setTZone(b.timezone);
+      transitNow();
+    }),
+  );
+  const [transitData] = createResource(
+    () => {
+      const b = castBirth();
+      return b ? { b, date: tDate(), time: tTime(), zone: tZone(), lat: tLat(), lon: tLon() } : null;
+    },
+    async ({ b, date, time, zone, lat, lon }) => {
+      const [year, month, day] = date.split("-").map(Number);
+      const [hour, minute] = time.split(":").map(Number);
+      if (![year, month, day, hour, minute].every(Number.isFinite)) return undefined;
+      return await invoke<TransitResponse>("transit_chart", {
+        natal: b,
+        at: { year, month, day, hour, minute, second: 0, timezone: zone, latitude: lat, longitude: lon },
+      });
+    },
+  );
+
   const chartCtx: ChartCtx = {
     chart, castBirth, place, style, arudhaMode, setArudhaMode: changeArudhaMode,
     vargaMethods, nakshatras, dashaList,
     vargaByCode, vargaMethodCustom, vargaMethodLabel, vargaMethodAbbr, setError, editBirth,
     birthSummary: () => birthSummary(),
+    transit: {
+      place: tPlace, setPlace: setTPlace,
+      lat: tLat, lon: tLon, zone: tZone,
+      setLocation: (lat, lon, zone) => { setTLat(lat); setTLon(lon); setTZone(zone); },
+      date: tDate, setDate: setTDate,
+      time: tTime, setTime: setTTime,
+      now: transitNow,
+      data: transitData,
+    },
   };
 
   function onPlaceInput(value: string) {

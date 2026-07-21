@@ -2,12 +2,12 @@ export const COLS = 12;
 export const ROW_H = 80;
 export const GAP = 12;
 
-export type CardType = "chart" | "dasha" | "positions" | "birth" | "aspects" | "deities" | "ashtakavarga" | "transits";
+export type CardType = "chart" | "dasha" | "positions" | "birth" | "aspects" | "deities" | "ashtakavarga" | "transits" | "transitChart";
 export type Card = { id: string; type: CardType; x: number; y: number; w: number; h: number; config: Record<string, unknown> };
 export type Workspace = { id: string; name: string; cards: Card[] };
 export type Dashboard = { workspaces: Workspace[]; active: string };
 
-const TYPES: CardType[] = ["chart", "dasha", "positions", "birth", "aspects", "deities", "ashtakavarga", "transits"];
+const TYPES: CardType[] = ["chart", "dasha", "positions", "birth", "aspects", "deities", "ashtakavarga", "transits", "transitChart"];
 
 export const MIN_SIZE: Record<CardType, { w: number; h: number }> = {
   chart: { w: 4, h: 5 },
@@ -18,6 +18,7 @@ export const MIN_SIZE: Record<CardType, { w: number; h: number }> = {
   deities: { w: 5, h: 4 },
   ashtakavarga: { w: 5, h: 4 },
   transits: { w: 4, h: 5 },
+  transitChart: { w: 4, h: 5 },
 };
 export const DEFAULT_SIZE: Record<CardType, { w: number; h: number }> = {
   chart: { w: 4, h: 6 },
@@ -27,7 +28,8 @@ export const DEFAULT_SIZE: Record<CardType, { w: number; h: number }> = {
   aspects: { w: 8, h: 6 },
   deities: { w: 7, h: 6 },
   ashtakavarga: { w: 7, h: 5 },
-  transits: { w: 6, h: 9 },
+  transits: { w: 6, h: 7 },
+  transitChart: { w: 5, h: 6 },
 };
 
 let counter = 0;
