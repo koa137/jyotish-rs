@@ -30,11 +30,14 @@ PyJHora reference tables. It covers:
 - **Tithi Pravesha** annual charts and divisional-lagna transit windows.
 - **Ashtakavarga** — Bhinnashtakavarga for the seven grahas and the lagna, and
   the Sarvashtakavarga, in every varga (verified against PyJHora).
+- **Gochara** (transits) — planet positions at any moment, related to the natal
+  chart: house from the Moon and lagna, the classical favorable/vedha verdict,
+  and the natal ashtakavarga support of each transited sign.
 
 A native macOS desktop app renders charts, positions (with chara karakas),
 nakshatra and Jaimini rasi dashas, aspects, varga presiding deities,
-ashtakavarga bindu tables, a category-vs-baseline comparative-analysis view,
-and a customizable workspace dashboard. Full house cusps / bhava angles (the
+ashtakavarga bindu tables, a gochara (transit) view, a category-vs-baseline
+comparative-analysis view, and a customizable workspace dashboard. Full house cusps / bhava angles (the
 engine is whole-sign today), ashtakavarga reductions (shodhana / pindas), and
 a broader reference-chart verification suite are the next milestones.
 
@@ -167,6 +170,8 @@ toggle for the house metric.
       built on a Jaimini sign-strength primitive
 - [x] Ashtakavarga — BAV (7 grahas + lagna) and SAV per varga, on a dashboard
       card (verified against PyJHora)
+- [x] Gochara (transits) — classical favorable/vedha from the Moon, house from
+      the lagna, and ashtakavarga transit support, on a dashboard card
 - [ ] Full house cusps + chart angles surfaced through the engine
 - [ ] Ashtakavarga reductions — trikona/ekadhipatya shodhana, shodya pindas
 - [ ] Broader verification suite against published reference charts

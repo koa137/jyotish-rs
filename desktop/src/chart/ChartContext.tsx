@@ -1,9 +1,30 @@
 import { createContext, useContext, type JSX } from "solid-js";
-import type { ChartResponse, BirthPayload, Style, DashaScheme, VargaChart, ArudhaMode } from "../lib/types";
+import type { ChartResponse, BirthPayload, Style, DashaScheme, VargaChart, ArudhaMode, TransitResponse } from "../lib/types";
+
+/** Shared transit (gochara) state — one source of truth so the Transit table
+ * (the editor) and Transit chart (the wheel) stay in lockstep. */
+export type TransitCtx = {
+  place: () => string;
+  setPlace: (v: string) => void;
+  lat: () => number;
+  lon: () => number;
+  zone: () => string;
+  /** Set the location's coordinates + zone together (from a city pick). */
+  setLocation: (lat: number, lon: number, zone: string) => void;
+  date: () => string;
+  setDate: (v: string) => void;
+  time: () => string;
+  setTime: (v: string) => void;
+  /** Reset the date/time to the current instant in the selected zone. */
+  now: () => void;
+  data: () => TransitResponse | undefined;
+};
 
 export type ChartCtx = {
   chart: () => ChartResponse | null;
   castBirth: () => BirthPayload | null;
+  /** The natal chart's place label, for defaulting location-aware cards. */
+  place: () => string;
   style: () => Style;
   arudhaMode: () => ArudhaMode;
   setArudhaMode: (m: ArudhaMode) => void;
@@ -17,6 +38,7 @@ export type ChartCtx = {
   setError: (e: string) => void;
   editBirth: () => void;
   birthSummary: () => string;
+  transit: TransitCtx;
 };
 
 const Ctx = createContext<ChartCtx>();

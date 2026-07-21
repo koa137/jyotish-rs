@@ -231,6 +231,45 @@ export type AnalysisMetric =
   | "retrograde"
   | "deity";
 
+/** One graha's transit (gochara), related to the natal chart. */
+export type TransitRow = {
+  graha: string;
+  rashi: string;
+  degreeInSign: number;
+  retrograde: boolean;
+  /** House (1–12) from the natal Moon — the classical gochara reference. */
+  houseFromMoon: number;
+  /** House (1–12) from the natal lagna. */
+  houseFromLagna: number;
+  /** Auspicious transit house for this graha (from the Moon)? */
+  favorable: boolean;
+  /** Benefic transit cancelled by vedha (obstruction)? */
+  obstructed: boolean;
+  /** Natal Sarvashtakavarga bindus of the transited sign. */
+  sav: number;
+  /** The graha's own natal BAV bindus in the transited sign; null for nodes. */
+  bav: number | null;
+};
+
+/** Gochara (transits) at a moment, related to a natal chart. */
+export type TransitResponse = {
+  moment: string;
+  jdUt: number;
+  natalMoonRashi: string;
+  natalLagnaRashi: string;
+  /** The ascendant rising at the transit place and moment. */
+  transitLagnaRashi: string;
+  transitLagnaDegree: number;
+  /** Transit planet longitudes (name → position/retrograde) for the wheel. */
+  planets: Record<string, PlanetDto>;
+  /** Reference longitudes for the wheel's ascendant options. */
+  natalMoonLongitude: number;
+  natalLagnaLongitude: number;
+  transitLagnaLongitude: number;
+  ayanamsa: number;
+  rows: TransitRow[];
+};
+
 /** The Tithi Pravesha annual chart returned by the backend. */
 export type TithiPravesha = {
   year: number;
