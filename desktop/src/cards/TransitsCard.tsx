@@ -73,7 +73,7 @@ export function TransitsCard(): JSX.Element {
   const [wheelSize, setWheelSize] = createSignal(360);
   onMount(() => {
     const ro = new ResizeObserver(() => {
-      setWheelSize(Math.round(Math.max(240, Math.min(wheelWrap.clientWidth, 620))));
+      setWheelSize(Math.round(Math.max(240, wheelWrap.clientWidth)));
     });
     ro.observe(wheelWrap);
     onCleanup(() => ro.disconnect());
