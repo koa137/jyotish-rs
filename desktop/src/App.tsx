@@ -1,10 +1,10 @@
-import { createSignal, createEffect, on, onMount, onCleanup, Show, For } from "solid-js";
+import { createSignal, createEffect, createResource, on, onMount, onCleanup, Show, For } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
 import "vedic-astrology-chart-solid/styles";
 import "./App.css";
-import type { VargaChart, DashaSpan, BirthPayload, ChartResponse, City, Style, DashaScheme, DashaOpts, MixedSpec, TithiPravesha, ArudhaMode } from "./lib/types";
+import type { VargaChart, DashaSpan, BirthPayload, ChartResponse, City, Style, DashaScheme, DashaOpts, MixedSpec, TithiPravesha, ArudhaMode, DstWarning } from "./lib/types";
 import { dms } from "./lib/format";
 import { installSmoothWheel } from "./lib/smoothWheel";
 import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, PANEL } from "./lib/ui";
@@ -572,6 +572,19 @@ function App() {
   const [sheetOpen, setSheetOpen] = createSignal(false);
   // Whether the birth sheet is editing the current chart (vs. creating a new one).
   const [sheetEditing, setSheetEditing] = createSignal(false);
+  // Live DST-ambiguity check for the birth sheet: re-runs as the date/time/zone
+  // fields change. Null for reliable zones/eras and unparsable partial input.
+  const [dstWarning] = createResource(
+    () => (sheetOpen() ? { tz: timezone(), d: date(), t: time() } : null),
+    async ({ tz, d, t }) => {
+      const [year, month, day] = d.split("-").map(Number);
+      const [hour, minute, second = 0] = t.split(":").map(Number);
+      if (![year, month, day, hour, minute].every(Number.isFinite)) return null;
+      return await invoke<DstWarning | null>("check_dst_warning", {
+        timezone: tz, year, month, day, hour, minute, second: second || 0,
+      });
+    },
+  );
   function editBirth() {
     setSheetEditing(true);
     setSheetOpen(true);
@@ -1029,28 +1042,6 @@ function App() {
             {/* Both tabs stay mounted (hidden, not unmounted) so their state
                 — computed TP charts, panel selections — persists across switches. */}
             <div classList={{ hidden: tab() !== "chart" }}>
-              {/* IANA guessed DST for a patchwork-era date; the true offset needs a
-                  historical source (JHora's atlas). One click recasts at standard time. */}
-              <Show when={chart()?.dstWarning} keyed>
-                {(w) => (
-                  <div class="mx-6 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border border-line bg-panel px-4 py-2.5 text-[0.84rem] text-muted">
-                    <span>
-                      ⚠️ DST uncertain — IANA assumes daylight time ({w.ianaOffset}) here, but
-                      observance was local before standardization. Verify against a historical
-                      source (e.g. JHora's atlas).
-                    </span>
-                    <button
-                      class="rounded-md border border-line px-2.5 py-1 text-[0.8rem] text-fg hover:border-accent hover:text-accent"
-                      onClick={() => {
-                        setTimezone(w.standardOffset);
-                        castChart();
-                      }}
-                    >
-                      Recast at {w.standardOffset}
-                    </button>
-                  </div>
-                )}
-              </Show>
               <Show when={chart()} fallback={<p class="p-6 text-faint">No chart yet — File → New.</p>}>
                 <Workspace workspace={activeWs()} onChange={updateWs} paletteOpen={paletteOpen()} />
               </Show>
@@ -1102,6 +1093,7 @@ function App() {
           setTime={setTime}
           timezone={timezone}
           setTimezone={setTimezone}
+          dstWarning={() => dstWarning() ?? null}
           latitude={latitude}
           setLatitude={setLatitude}
           longitude={longitude}

@@ -124,7 +124,6 @@ export type ChartResponse = {
   dashas: DashaSpan[];
   jdUt: number;
   panchanga: Panchanga;
-  dstWarning?: DstWarning | null;
 };
 
 export type City = {

@@ -280,20 +280,31 @@ fn fmt_offset(d: chrono::Duration) -> String {
     format!("{sign}{:02}:{:02}", m / 60, m % 60)
 }
 
-/// If IANA applies daylight time to this birth *and* the date predates the
+/// If IANA applies daylight time to this moment *and* the date predates the
 /// zone's DST standardization, return a warning with both offsets. Post-cutoff
-/// dates (reliable data) and fixed-offset zones never warn.
-fn dst_warning(birth: &BirthInput) -> Option<DstWarningDto> {
-    let tz: Tz = birth.timezone.trim().parse().ok()?;
+/// dates (reliable data) and fixed-offset zones never warn. Invoked live from
+/// the birth sheet as the user edits, so bad partial input returns `None`
+/// rather than erroring.
+#[tauri::command]
+fn check_dst_warning(
+    timezone: String,
+    year: i32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    minute: u32,
+    second: u32,
+) -> Option<DstWarningDto> {
+    let tz: Tz = timezone.trim().parse().ok()?;
     let cutoff = DST_ADOPTION
         .iter()
         .find(|(name, _)| *name == tz.name())
-        .map(|(_, year)| *year)?;
-    if birth.year >= cutoff {
+        .map(|(_, y)| *y)?;
+    if year >= cutoff {
         return None;
     }
-    let naive = chrono::NaiveDate::from_ymd_opt(birth.year, birth.month, birth.day)?
-        .and_hms_opt(birth.hour, birth.minute, birth.second)?;
+    let naive =
+        chrono::NaiveDate::from_ymd_opt(year, month, day)?.and_hms_opt(hour, minute, second)?;
     use chrono::TimeZone;
     let offset = match tz.offset_from_local_datetime(&naive) {
         chrono::LocalResult::Single(o) => o,
@@ -522,9 +533,6 @@ struct ChartResponse {
     jd_ut: f64,
     /// The Panchanga (five limbs) for the chart moment.
     panchanga: PanchangaDto,
-    /// Set when IANA applies DST to a pre-standardization date — the offset is
-    /// uncertain and the UI should surface it. `None` = nothing suspect.
-    dst_warning: Option<DstWarningDto>,
 }
 
 /// Cast a sidereal chart from birth data. Errors are returned as human-readable
@@ -823,7 +831,6 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
         dashas,
         jd_ut: chart.jd_ut,
         panchanga,
-        dst_warning: dst_warning(birth),
     })
 }
 
@@ -2061,42 +2068,30 @@ mod tests {
 
     #[test]
     fn dst_warning_flags_only_pre_standardization_dst() {
-        let birth = |year, month, day, timezone: &str| BirthInput {
-            year,
-            month,
-            day,
-            hour: 12,
-            minute: 0,
-            second: 0,
-            timezone: timezone.into(),
-            latitude: 40.0,
-            longitude: -95.0,
-            ayanamsa: None,
-            node: None,
-            varga_methods: None,
-            karaka_scheme: None,
-        };
+        let check = |tz: &str, y, m, d| check_dst_warning(tz.into(), y, m, d, 12, 0, 0);
         // 1953 Nebraska (the Lehman case): IANA applies CDT before the Uniform
         // Time Act — warn, offering the flat standard offset.
-        let w = dst_warning(&birth(1953, 9, 9, "America/Chicago")).unwrap();
+        let w = check("America/Chicago", 1953, 9, 9).unwrap();
         assert_eq!(w.iana_offset, "-05:00");
         assert_eq!(w.standard_offset, "-06:00");
         // 1946 NYC (the Trump case): IANA is likely right (the city did keep
         // DST), but observance was still local — flag it, user decides.
-        let w = dst_warning(&birth(1946, 6, 14, "America/New_York")).unwrap();
+        let w = check("America/New_York", 1946, 6, 14).unwrap();
         assert_eq!(w.standard_offset, "-05:00");
         // Post-1966 US DST is uniform and reliable: no warning.
-        assert!(dst_warning(&birth(1968, 7, 1, "America/Chicago")).is_none());
+        assert!(check("America/Chicago", 1968, 7, 1).is_none());
         // Winter date pre-1966: standard time anyway, nothing suspect.
-        assert!(dst_warning(&birth(1953, 1, 9, "America/Chicago")).is_none());
+        assert!(check("America/Chicago", 1953, 1, 9).is_none());
         // India War Time (1942–45): always suspect vs JHora's flat +5:30.
-        let w = dst_warning(&birth(1945, 8, 3, "Asia/Kolkata")).unwrap();
+        let w = check("Asia/Kolkata", 1945, 8, 3).unwrap();
         assert_eq!(w.iana_offset, "+06:30");
         assert_eq!(w.standard_offset, "+05:30");
         // European summer time was national law — deliberately never warned.
-        assert!(dst_warning(&birth(1943, 7, 1, "Europe/Berlin")).is_none());
+        assert!(check("Europe/Berlin", 1943, 7, 1).is_none());
         // Fixed offsets and unknown zones can't warn.
-        assert!(dst_warning(&birth(1953, 9, 9, "-06:00")).is_none());
+        assert!(check("-06:00", 1953, 9, 9).is_none());
+        // Garbage partial input (live typing) is silent, not an error.
+        assert!(check("America/Chicago", 1953, 13, 40).is_none());
     }
 
     #[test]
@@ -2839,6 +2834,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             cast_chart,
+            check_dst_warning,
             search_cities,
             search_ephemeris,
             list_dashas,
