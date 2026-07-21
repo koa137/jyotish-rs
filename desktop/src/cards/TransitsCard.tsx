@@ -147,11 +147,11 @@ export function TransitsCard(): JSX.Element {
               <tr class="[&>th]:px-1.5 [&>th]:py-1 [&>th]:text-left [&>th]:font-semibold [&>th]:text-faint">
                 <th>Graha</th>
                 <th>Sign</th>
-                <th class="text-right" title="House from the natal Moon">Moon</th>
-                <th class="text-right" title="House from the natal lagna">Asc</th>
+                <th title="House from the natal Moon">Moon</th>
+                <th title="House from the natal lagna">Asc</th>
                 <th>Gochara</th>
-                <th class="text-right" title="Sarvashtakavarga bindus of the transited sign">SAV</th>
-                <th class="text-right" title="This graha's own bindus in the transited sign">BAV</th>
+                <th title="Sarvashtakavarga bindus of the transited sign">SAV</th>
+                <th title="This graha's own bindus in the transited sign">BAV</th>
               </tr>
             </thead>
             <tbody>
@@ -163,8 +163,8 @@ export function TransitsCard(): JSX.Element {
                       <Show when={r.retrograde}><span class="text-accent"> ℞</span></Show>
                     </td>
                     <td class="whitespace-nowrap tabular-nums">{r.rashi} {fmtDeg(r.degreeInSign)}</td>
-                    <td class="text-right tabular-nums text-muted">{ORDINAL[r.houseFromMoon - 1]}</td>
-                    <td class="text-right tabular-nums text-muted">{ORDINAL[r.houseFromLagna - 1]}</td>
+                    <td class="tabular-nums text-muted">{ORDINAL[r.houseFromMoon - 1]}</td>
+                    <td class="tabular-nums text-muted">{ORDINAL[r.houseFromLagna - 1]}</td>
                     <td>
                       <span
                         classList={{
@@ -179,10 +179,10 @@ export function TransitsCard(): JSX.Element {
                         <span class="text-faint"> vedha</span>
                       </Show>
                     </td>
-                    <td class="text-right tabular-nums" classList={{ "font-semibold text-accent": r.sav >= 30, "text-faint": r.sav <= 22 }}>
+                    <td class="tabular-nums" classList={{ "font-semibold text-accent": r.sav >= 30, "text-faint": r.sav <= 22 }}>
                       {r.sav}
                     </td>
-                    <td class="text-right tabular-nums" classList={{ "font-semibold": (r.bav ?? 0) >= 5, "text-faint": r.bav != null && r.bav <= 1 }}>
+                    <td class="tabular-nums" classList={{ "font-semibold": (r.bav ?? 0) >= 5, "text-faint": r.bav != null && r.bav <= 1 }}>
                       {r.bav ?? "—"}
                     </td>
                   </tr>
