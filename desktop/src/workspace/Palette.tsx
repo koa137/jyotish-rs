@@ -8,6 +8,7 @@ const ITEMS: { type: CardType; label: string }[] = [
   { type: "aspects", label: "Aspects" },
   { type: "deities", label: "Deities" },
   { type: "ashtakavarga", label: "Ashtakavarga" },
+  { type: "transits", label: "Transits" },
   { type: "birth", label: "Birth details" },
 ];
 

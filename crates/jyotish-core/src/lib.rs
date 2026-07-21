@@ -24,6 +24,7 @@ pub mod ayanamsa;
 pub mod dasha;
 pub mod dignity;
 pub mod friendship;
+pub mod gochara;
 pub mod graha;
 pub mod jaimini;
 pub mod nakshatra;
@@ -48,6 +49,7 @@ pub use dasha::{
 };
 pub use dignity::{dignity, is_combust, Dignity};
 pub use friendship::{compound_relationship, Relationship};
+pub use gochara::{gochara_from_moon, GocharaResult};
 pub use graha::Graha;
 pub use nakshatra::{Nakshatra, NakshatraPosition};
 pub use panchanga::{karana, tithi, yoga, Karana, Paksha, Tithi, Vara, Yoga};

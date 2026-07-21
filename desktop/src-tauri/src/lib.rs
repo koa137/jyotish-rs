@@ -561,6 +561,134 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
     build_chart_response(&chart, &birth)
 }
 
+/// The civil moment (in `timezone`) to compute transits for.
+#[derive(Debug, Deserialize)]
+struct TransitAt {
+    year: i32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    minute: u32,
+    #[serde(default)]
+    second: u32,
+    timezone: String,
+}
+
+/// One graha's transit, related to the natal chart.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TransitRow {
+    graha: String,
+    rashi: String,
+    degree_in_sign: f64,
+    retrograde: bool,
+    /// House (1–12) from the natal Moon — the classical gochara reference.
+    house_from_moon: u8,
+    /// House (1–12) from the natal lagna.
+    house_from_lagna: u8,
+    /// Auspicious transit house for this graha (from the Moon)?
+    favorable: bool,
+    /// Benefic transit cancelled by vedha (obstruction)?
+    obstructed: bool,
+    /// Natal Sarvashtakavarga bindus of the transited sign (transit strength).
+    sav: u16,
+    /// The graha's own natal Bhinnashtakavarga bindus in the transited sign;
+    /// `None` for the nodes (which have no BAV).
+    bav: Option<u8>,
+}
+
+/// Gochara (transits) at a chosen moment, related to a natal chart: each
+/// graha's transit sign, its house from the natal Moon and lagna, the classical
+/// favorable/vedha verdict, and the natal ashtakavarga support of the sign.
+#[tauri::command]
+fn transit_chart(natal: BirthInput, at: TransitAt) -> Result<TransitResponse, String> {
+    let settings = settings_for(&natal);
+    // Natal chart: Moon and lagna signs (gochara references) + D1 ashtakavarga.
+    let natal_bd = birthdata_from(&natal)?;
+    let natal_chart = engine_cast(&natal_bd, settings).map_err(|e| e.to_string())?;
+    let mut natal_signs = [Rashi::Mesha; 7];
+    for p in &natal_chart.grahas {
+        if (p.graha as usize) < 7 {
+            natal_signs[p.graha as usize] = p.rashi;
+        }
+    }
+    let moon_rashi = natal_chart.grahas[Graha::Moon as usize].rashi;
+    let lagna_rashi = natal_chart.lagna.rashi;
+    let (bav, sav) = ashtakavarga_tables(natal_signs, lagna_rashi);
+
+    // Transit positions at the chosen moment (its own timezone → UT). Reuse
+    // BirthData's local→UT conversion; lat/lon are irrelevant to the JD.
+    let transit_bd = BirthData {
+        year: at.year,
+        month: at.month,
+        day: at.day,
+        hour: at.hour,
+        minute: at.minute,
+        second: at.second,
+        zone: parse_zone(&at.timezone)?,
+        latitude: natal.latitude,
+        longitude: natal.longitude,
+    };
+    let transit_jd = transit_bd.julian_day_ut().map_err(|e| e.to_string())?;
+    check_jd_range(transit_jd)?;
+    let transit = compute_grahas(transit_jd, settings).map_err(|e| e.to_string())?;
+    let mut transit_signs = [Rashi::Mesha; 9];
+    for p in &transit {
+        transit_signs[p.graha as usize] = p.rashi;
+    }
+    let gochara = jyotish_core::gochara_from_moon(moon_rashi, transit_signs);
+
+    let rows = transit
+        .iter()
+        .map(|p| {
+            let i = p.graha as usize;
+            let sign = p.rashi as usize;
+            TransitRow {
+                graha: p.graha.to_string(),
+                rashi: p.rashi.to_string(),
+                degree_in_sign: p.degrees_in_rashi(),
+                retrograde: p.retrograde,
+                house_from_moon: gochara[i].house,
+                house_from_lagna: house_from(lagna_rashi, p.rashi),
+                favorable: gochara[i].favorable,
+                obstructed: gochara[i].obstructed,
+                sav: sav[sign],
+                bav: (i < 7).then(|| bav[i][sign]),
+            }
+        })
+        .collect();
+
+    Ok(TransitResponse {
+        moment: format!(
+            "{:04}-{:02}-{:02} {:02}:{:02} {}",
+            at.year, at.month, at.day, at.hour, at.minute, at.timezone
+        ),
+        jd_ut: transit_jd,
+        natal_moon_rashi: moon_rashi.to_string(),
+        natal_lagna_rashi: lagna_rashi.to_string(),
+        rows,
+    })
+}
+
+/// Whole-sign house (1–12) of `sign` counted from `reference`.
+fn house_from(reference: Rashi, sign: Rashi) -> u8 {
+    (((sign as i32 - reference as i32).rem_euclid(12)) + 1) as u8
+}
+
+/// The response for [`transit_chart`].
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TransitResponse {
+    /// The civil moment echoed back (date, time, zone label).
+    moment: String,
+    jd_ut: f64,
+    /// The natal Moon sign — the classical gochara reference.
+    natal_moon_rashi: String,
+    /// The natal lagna sign.
+    natal_lagna_rashi: String,
+    rows: Vec<TransitRow>,
+}
+
 /// Build the full chart response (grahas, lagna, 16 vargas, default Vimshottari
 /// dasha) from a cast chart. Shared by the natal chart and Tithi Pravesha.
 fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartResponse, String> {
@@ -2088,6 +2216,51 @@ mod tests {
     }
 
     #[test]
+    fn transit_chart_relates_transits_to_natal() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let natal = BirthInput {
+            year: 1990,
+            month: 3,
+            day: 15,
+            hour: 14,
+            minute: 30,
+            second: 0,
+            timezone: "Asia/Kolkata".into(),
+            latitude: 13.0827,
+            longitude: 80.2707,
+            ayanamsa: None,
+            node: None,
+            varga_methods: None,
+            karaka_scheme: None,
+        };
+        let at = TransitAt {
+            year: 2026,
+            month: 7,
+            day: 20,
+            hour: 12,
+            minute: 0,
+            second: 0,
+            timezone: "Asia/Kolkata".into(),
+        };
+        let r = transit_chart(natal, at).unwrap();
+        assert_eq!(r.rows.len(), 9);
+        for row in &r.rows {
+            assert!((1..=12).contains(&row.house_from_moon));
+            assert!((1..=12).contains(&row.house_from_lagna));
+            assert!(row.sav <= 56); // no sign exceeds its max bindu load
+            // A benefic result can only be obstructed when the house is favorable.
+            assert!(!row.obstructed || row.favorable);
+        }
+        // The Moon's house from the natal Moon is self-consistent: whatever sign
+        // the transit Moon occupies, counting must land back in 1..=12.
+        let moon = r.rows.iter().find(|r| r.graha == "Moon").unwrap();
+        assert!(moon.bav.is_some()); // Moon has a BAV row; nodes don't
+        let rahu = r.rows.iter().find(|r| r.graha == "Rahu").unwrap();
+        assert!(rahu.bav.is_none());
+        assert!(!rahu.obstructed); // nodes never carry vedha
+    }
+
+    #[test]
     fn dst_warning_flags_only_pre_standardization_dst() {
         let check = |tz: &str, y, m, d| check_dst_warning(tz.into(), y, m, d, 12, 0, 0);
         // 1953 Nebraska (the Lehman case): IANA applies CDT before the Uniform
@@ -2862,6 +3035,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             cast_chart,
+            transit_chart,
             check_dst_warning,
             search_cities,
             search_ephemeris,
