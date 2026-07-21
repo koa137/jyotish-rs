@@ -1,8 +1,17 @@
-import { For, Show, createResource, createSignal, type JSX } from "solid-js";
+import { For, Show, createResource, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
+import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
 import { INPUT } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 import type { TransitResponse, City } from "../lib/types";
+
+/** Which sign anchors the wheel's 1st house. */
+type Ref = "moon" | "asc" | "transit";
+const REFS: { key: Ref; label: string }[] = [
+  { key: "moon", label: "Moon" },
+  { key: "asc", label: "Lagna" },
+  { key: "transit", label: "Transit Asc" },
+];
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -56,6 +65,21 @@ export function TransitsCard(): JSX.Element {
   const [date, setDate] = createSignal(init.date);
   const [time, setTime] = createSignal(init.time);
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
+  const [ref, setRef] = createSignal<Ref>("moon");
+
+  // Size the (square) wheel to the card width, capped so the table stays visible.
+  let wheelWrap!: HTMLDivElement;
+  const [wheelSize, setWheelSize] = createSignal(280);
+  onMount(() => {
+    const ro = new ResizeObserver(() => {
+      setWheelSize(Math.round(Math.max(200, Math.min(wheelWrap.clientWidth, 360))));
+    });
+    ro.observe(wheelWrap);
+    onCleanup(() => ro.disconnect());
+  });
+
+  const refLongitude = (d: TransitResponse): number =>
+    ref() === "asc" ? d.natalLagnaLongitude : ref() === "transit" ? d.transitLagnaLongitude : d.natalMoonLongitude;
 
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   const onPlaceInput = (v: string) => {
@@ -140,6 +164,45 @@ export function TransitsCard(): JSX.Element {
           )}
         </Show>
       </div>
+      <Show when={data()}>
+        {(d) => (
+          <div class="mb-2 flex flex-col items-center gap-1.5">
+            {/* Which sign anchors the wheel's 1st house. */}
+            <div class="flex overflow-hidden rounded-md border border-line-strong text-[0.72rem]">
+              <For each={REFS}>
+                {(r, i) => (
+                  <button
+                    class="px-2.5 py-0.5"
+                    classList={{
+                      "bg-accent text-white": ref() === r.key,
+                      "text-muted": ref() !== r.key,
+                      "border-l border-line-strong": i() > 0,
+                    }}
+                    title={`Wheel from the ${r.label}`}
+                    onClick={() => setRef(r.key)}
+                  >
+                    {r.label}
+                  </button>
+                )}
+              </For>
+            </div>
+            <div ref={wheelWrap} class="flex w-full justify-center">
+              <VedicChart
+                planets={d().planets as unknown as VedicChartProps["planets"]}
+                ascendant={refLongitude(d())}
+                lagnaMarker={refLongitude(d())}
+                ayanamsa={d().ayanamsa}
+                style={ctx.style()}
+                planetDisplayMode="names"
+                showRetrograde={true}
+                allowKetuOverride={true}
+                width={wheelSize()}
+                height={wheelSize()}
+              />
+            </div>
+          </div>
+        )}
+      </Show>
       <Show when={data()} fallback={<p class="p-2 text-[0.78rem] text-faint">Cast a chart to see transits.</p>}>
         {(d) => (
           <table class="w-full border-collapse text-[0.74rem]">

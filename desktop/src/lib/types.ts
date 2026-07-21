@@ -260,6 +260,13 @@ export type TransitResponse = {
   /** The ascendant rising at the transit place and moment. */
   transitLagnaRashi: string;
   transitLagnaDegree: number;
+  /** Transit planet longitudes (name → position/retrograde) for the wheel. */
+  planets: Record<string, PlanetDto>;
+  /** Reference longitudes for the wheel's ascendant options. */
+  natalMoonLongitude: number;
+  natalLagnaLongitude: number;
+  transitLagnaLongitude: number;
+  ayanamsa: number;
   rows: TransitRow[];
 };
 

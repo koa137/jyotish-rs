@@ -644,6 +644,15 @@ fn transit_chart(natal: BirthInput, at: TransitAt) -> Result<TransitResponse, St
         transit_signs[p.graha as usize] = p.rashi;
     }
     let gochara = jyotish_core::gochara_from_moon(moon_rashi, transit_signs);
+    // Transit planet longitudes, for the gochara wheel.
+    let mut planets = BTreeMap::new();
+    for p in &transit {
+        planets.insert(
+            p.graha.to_string(),
+            PlanetDto { position: p.longitude, is_retrograde: p.retrograde },
+        );
+    }
+    let moon_longitude = natal_chart.grahas[Graha::Moon as usize].longitude;
 
     let rows = transit
         .iter()
@@ -675,6 +684,11 @@ fn transit_chart(natal: BirthInput, at: TransitAt) -> Result<TransitResponse, St
         natal_lagna_rashi: lagna_rashi.to_string(),
         transit_lagna_rashi: transit_lagna.rashi.to_string(),
         transit_lagna_degree: transit_lagna.longitude.rem_euclid(30.0),
+        planets,
+        natal_moon_longitude: moon_longitude,
+        natal_lagna_longitude: natal_chart.lagna.longitude,
+        transit_lagna_longitude: transit_lagna.longitude,
+        ayanamsa: ayanamsa_value(transit_jd, settings.ayanamsa).map_err(|e| e.to_string())?,
         rows,
     })
 }
@@ -699,6 +713,14 @@ struct TransitResponse {
     transit_lagna_rashi: String,
     /// Degrees into the transit lagna's sign.
     transit_lagna_degree: f64,
+    /// Transit planet longitudes (name → position/retrograde) for the wheel.
+    planets: BTreeMap<String, PlanetDto>,
+    /// Reference longitudes for the wheel's ascendant options.
+    natal_moon_longitude: f64,
+    natal_lagna_longitude: f64,
+    transit_lagna_longitude: f64,
+    /// Ayanamsa at the transit moment, for the chart component.
+    ayanamsa: f64,
     rows: Vec<TransitRow>,
 }
 

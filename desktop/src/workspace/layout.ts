@@ -17,7 +17,7 @@ export const MIN_SIZE: Record<CardType, { w: number; h: number }> = {
   aspects: { w: 6, h: 4 },
   deities: { w: 5, h: 4 },
   ashtakavarga: { w: 5, h: 4 },
-  transits: { w: 5, h: 4 },
+  transits: { w: 4, h: 5 },
 };
 export const DEFAULT_SIZE: Record<CardType, { w: number; h: number }> = {
   chart: { w: 4, h: 6 },
@@ -27,7 +27,7 @@ export const DEFAULT_SIZE: Record<CardType, { w: number; h: number }> = {
   aspects: { w: 8, h: 6 },
   deities: { w: 7, h: 6 },
   ashtakavarga: { w: 7, h: 5 },
-  transits: { w: 6, h: 6 },
+  transits: { w: 6, h: 9 },
 };
 
 let counter = 0;
