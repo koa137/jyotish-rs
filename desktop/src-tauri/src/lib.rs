@@ -231,6 +231,87 @@ fn parse_zone(s: &str) -> Result<Zone, String> {
     Ok(Zone::FixedMinutes(sign * (hours * 60 + minutes)))
 }
 
+/// Warns that IANA applies daylight time to a date from an era when observance
+/// was a local patchwork, so the offset is a guess. The UI shows both offsets
+/// and offers the standard-time one as a one-click alternative.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DstWarningDto {
+    /// The offset IANA applied (DST included), e.g. "-05:00".
+    iana_offset: String,
+    /// The zone's standard-time offset for the same moment, e.g. "-06:00".
+    standard_offset: String,
+}
+
+/// Year each zone's country made DST nationally uniform. Before this, IANA
+/// models the *named city's* observance, which was a city/state-local choice —
+/// often wrong for other towns in the zone (e.g. Nebraska didn't keep the DST
+/// that `America/Chicago` applies for 1953). European zones are deliberately
+/// absent: their historical summer time was national law, so IANA is reliable
+/// there. `i32::MAX` = never adopted (war-time episodes only).
+const DST_ADOPTION: &[(&str, i32)] = &[
+    // US: Uniform Time Act of 1966.
+    ("America/New_York", 1966),
+    ("America/Chicago", 1966),
+    ("America/Denver", 1966),
+    ("America/Los_Angeles", 1966),
+    ("America/Detroit", 1966),
+    ("America/Phoenix", 1966),
+    ("America/Boise", 1966),
+    ("America/Anchorage", 1966),
+    ("America/Indiana/Indianapolis", 1966),
+    // Canada: the same patchwork era, aligned on the US timetable.
+    ("America/Toronto", 1966),
+    ("America/Montreal", 1966),
+    ("America/Vancouver", 1966),
+    ("America/Edmonton", 1966),
+    ("America/Winnipeg", 1966),
+    ("America/Halifax", 1966),
+    // India: no permanent DST; IANA's 1942–45 War Time diverges from the flat
+    // +5:30 that reference software (JHora) uses.
+    ("Asia/Kolkata", i32::MAX),
+];
+
+/// "+05:30" / "-06:00" for a duration east of UTC.
+fn fmt_offset(d: chrono::Duration) -> String {
+    let mins = d.num_minutes();
+    let sign = if mins < 0 { '-' } else { '+' };
+    let m = mins.abs();
+    format!("{sign}{:02}:{:02}", m / 60, m % 60)
+}
+
+/// If IANA applies daylight time to this birth *and* the date predates the
+/// zone's DST standardization, return a warning with both offsets. Post-cutoff
+/// dates (reliable data) and fixed-offset zones never warn.
+fn dst_warning(birth: &BirthInput) -> Option<DstWarningDto> {
+    let tz: Tz = birth.timezone.trim().parse().ok()?;
+    let cutoff = DST_ADOPTION
+        .iter()
+        .find(|(name, _)| *name == tz.name())
+        .map(|(_, year)| *year)?;
+    if birth.year >= cutoff {
+        return None;
+    }
+    let naive = chrono::NaiveDate::from_ymd_opt(birth.year, birth.month, birth.day)?
+        .and_hms_opt(birth.hour, birth.minute, birth.second)?;
+    use chrono::TimeZone;
+    let offset = match tz.offset_from_local_datetime(&naive) {
+        chrono::LocalResult::Single(o) => o,
+        chrono::LocalResult::Ambiguous(o, _) => o,
+        chrono::LocalResult::None => return None,
+    };
+    use chrono_tz::OffsetComponents;
+    let dst = offset.dst_offset();
+    if dst.is_zero() {
+        return None;
+    }
+    let base = offset.base_utc_offset();
+    Some(DstWarningDto {
+        iana_offset: fmt_offset(base + dst),
+        standard_offset: fmt_offset(base),
+    })
+}
+
 /// Build engine [`BirthData`] from a UI [`BirthInput`], resolving its time zone.
 fn birthdata_from(birth: &BirthInput) -> Result<BirthData, String> {
     Ok(BirthData {
@@ -441,6 +522,9 @@ struct ChartResponse {
     jd_ut: f64,
     /// The Panchanga (five limbs) for the chart moment.
     panchanga: PanchangaDto,
+    /// Set when IANA applies DST to a pre-standardization date — the offset is
+    /// uncertain and the UI should surface it. `None` = nothing suspect.
+    dst_warning: Option<DstWarningDto>,
 }
 
 /// Cast a sidereal chart from birth data. Errors are returned as human-readable
@@ -739,6 +823,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
         dashas,
         jd_ut: chart.jd_ut,
         panchanga,
+        dst_warning: dst_warning(birth),
     })
 }
 
@@ -1972,6 +2057,46 @@ mod tests {
         assert!(m.label.contains("Mumbai"));
         // The returned time zone must be castable by the engine path.
         assert!(matches!(parse_zone(&m.timezone), Ok(Zone::Iana(_))));
+    }
+
+    #[test]
+    fn dst_warning_flags_only_pre_standardization_dst() {
+        let birth = |year, month, day, timezone: &str| BirthInput {
+            year,
+            month,
+            day,
+            hour: 12,
+            minute: 0,
+            second: 0,
+            timezone: timezone.into(),
+            latitude: 40.0,
+            longitude: -95.0,
+            ayanamsa: None,
+            node: None,
+            varga_methods: None,
+            karaka_scheme: None,
+        };
+        // 1953 Nebraska (the Lehman case): IANA applies CDT before the Uniform
+        // Time Act — warn, offering the flat standard offset.
+        let w = dst_warning(&birth(1953, 9, 9, "America/Chicago")).unwrap();
+        assert_eq!(w.iana_offset, "-05:00");
+        assert_eq!(w.standard_offset, "-06:00");
+        // 1946 NYC (the Trump case): IANA is likely right (the city did keep
+        // DST), but observance was still local — flag it, user decides.
+        let w = dst_warning(&birth(1946, 6, 14, "America/New_York")).unwrap();
+        assert_eq!(w.standard_offset, "-05:00");
+        // Post-1966 US DST is uniform and reliable: no warning.
+        assert!(dst_warning(&birth(1968, 7, 1, "America/Chicago")).is_none());
+        // Winter date pre-1966: standard time anyway, nothing suspect.
+        assert!(dst_warning(&birth(1953, 1, 9, "America/Chicago")).is_none());
+        // India War Time (1942–45): always suspect vs JHora's flat +5:30.
+        let w = dst_warning(&birth(1945, 8, 3, "Asia/Kolkata")).unwrap();
+        assert_eq!(w.iana_offset, "+06:30");
+        assert_eq!(w.standard_offset, "+05:30");
+        // European summer time was national law — deliberately never warned.
+        assert!(dst_warning(&birth(1943, 7, 1, "Europe/Berlin")).is_none());
+        // Fixed offsets and unknown zones can't warn.
+        assert!(dst_warning(&birth(1953, 9, 9, "-06:00")).is_none());
     }
 
     #[test]

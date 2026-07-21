@@ -1029,6 +1029,28 @@ function App() {
             {/* Both tabs stay mounted (hidden, not unmounted) so their state
                 — computed TP charts, panel selections — persists across switches. */}
             <div classList={{ hidden: tab() !== "chart" }}>
+              {/* IANA guessed DST for a patchwork-era date; the true offset needs a
+                  historical source (JHora's atlas). One click recasts at standard time. */}
+              <Show when={chart()?.dstWarning} keyed>
+                {(w) => (
+                  <div class="mx-6 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border border-line bg-panel px-4 py-2.5 text-[0.84rem] text-muted">
+                    <span>
+                      ⚠️ DST uncertain — IANA assumes daylight time ({w.ianaOffset}) here, but
+                      observance was local before standardization. Verify against a historical
+                      source (e.g. JHora's atlas).
+                    </span>
+                    <button
+                      class="rounded-md border border-line px-2.5 py-1 text-[0.8rem] text-fg hover:border-accent hover:text-accent"
+                      onClick={() => {
+                        setTimezone(w.standardOffset);
+                        castChart();
+                      }}
+                    >
+                      Recast at {w.standardOffset}
+                    </button>
+                  </div>
+                )}
+              </Show>
               <Show when={chart()} fallback={<p class="p-6 text-faint">No chart yet — File → New.</p>}>
                 <Workspace workspace={activeWs()} onChange={updateWs} paletteOpen={paletteOpen()} />
               </Show>

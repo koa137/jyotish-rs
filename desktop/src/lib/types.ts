@@ -107,6 +107,15 @@ export type Panchanga = {
   sunset: string | null;
 };
 
+/** IANA applied DST to a date from before this zone standardized it — the
+ * offset is a guess (pre-1966 US observance was city/state-local). */
+export type DstWarning = {
+  /** What IANA applied, DST included, e.g. "-05:00". */
+  ianaOffset: string;
+  /** The standard-time alternative for the same moment, e.g. "-06:00". */
+  standardOffset: string;
+};
+
 export type ChartResponse = {
   ayanamsa: number;
   ayanamsaName: string;
@@ -115,6 +124,7 @@ export type ChartResponse = {
   dashas: DashaSpan[];
   jdUt: number;
   panchanga: Panchanga;
+  dstWarning?: DstWarning | null;
 };
 
 export type City = {
