@@ -28,13 +28,15 @@ PyJHora reference tables. It covers:
 - The **panchanga** (tithi, vara, nakshatra, yoga, karana) and 17 **upagrahas /
   special lagnas** (Gulika, Maandi, and the solar upagrahas and special lagnas).
 - **Tithi Pravesha** annual charts and divisional-lagna transit windows.
+- **Ashtakavarga** — Bhinnashtakavarga for the seven grahas and the lagna, and
+  the Sarvashtakavarga, in every varga (verified against PyJHora).
 
 A native macOS desktop app renders charts, positions (with chara karakas),
-nakshatra and Jaimini rasi dashas, aspects, varga presiding deities, a
-category-vs-baseline comparative-analysis view, and a customizable workspace
-dashboard. Full house cusps / bhava angles (the engine is whole-sign today),
-Ashtakavarga, and a broader reference-chart verification suite are the next
-milestones.
+nakshatra and Jaimini rasi dashas, aspects, varga presiding deities,
+ashtakavarga bindu tables, a category-vs-baseline comparative-analysis view,
+and a customizable workspace dashboard. Full house cusps / bhava angles (the
+engine is whole-sign today), ashtakavarga reductions (shodhana / pindas), and
+a broader reference-chart verification suite are the next milestones.
 
 ## Architecture
 
@@ -163,8 +165,10 @@ toggle for the house metric.
       nakshatra / conjunction placements across all vargas
 - [x] Jaimini chara karakas (7 & 8 schemes) and rasi dashas (Narayana, Chara),
       built on a Jaimini sign-strength primitive
+- [x] Ashtakavarga — BAV (7 grahas + lagna) and SAV per varga, on a dashboard
+      card (verified against PyJHora)
 - [ ] Full house cusps + chart angles surfaced through the engine
-- [ ] Ashtakavarga
+- [ ] Ashtakavarga reductions — trikona/ekadhipatya shodhana, shodya pindas
 - [ ] Broader verification suite against published reference charts
 
 ## Building

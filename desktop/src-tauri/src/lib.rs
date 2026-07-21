@@ -456,6 +456,21 @@ struct VargaChartDto {
     /// Each graha's dignity in this varga (Sun..Ketu order), for the aspect
     /// table's planet-label symbols.
     dignities: Vec<DignityDto>,
+    /// Ashtakavarga: eight BAV rows (Sun..Saturn, then Lagna) × 12 signs,
+    /// Aries-first. Sign-level, so valid for every varga.
+    bav: Vec<Vec<u8>>,
+    /// Sarvashtakavarga per sign — the seven planet rows summed (total 337);
+    /// the lagna row is excluded, per the classical definition.
+    sav: Vec<u16>,
+}
+
+/// Ashtakavarga tables for a varga chart, from its seven planet signs + lagna.
+fn ashtakavarga_tables(planet_signs: [Rashi; 7], lagna: Rashi) -> (Vec<Vec<u8>>, Vec<u16>) {
+    let mut signs = [Rashi::Mesha; 8];
+    signs[..7].copy_from_slice(&planet_signs);
+    signs[7] = lagna;
+    let av = jyotish_core::ashtakavarga(signs);
+    (av.bav.iter().map(|r| r.to_vec()).collect(), av.sav.to_vec())
 }
 
 /// A graha's sign-dignity plus combustion, shown as a small symbol beside its
@@ -734,6 +749,10 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                     combust: jyotish_core::is_combust(Graha::ALL[i], alongs[i], sun_lon),
                 })
                 .collect();
+            let (bav, sav) = ashtakavarga_tables(
+                std::array::from_fn(|i| Rashi::ALL[asigns[i]]),
+                vlagna.rashi,
+            );
             VargaChartDto {
                 code: v.code().to_string(),
                 name: v.name().to_string(),
@@ -752,6 +771,8 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                 aspects,
                 aspect_rel,
                 dignities,
+                bav,
+                sav,
             }
         })
         .collect();
@@ -2532,8 +2553,12 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
 
     let mut planets = BTreeMap::new();
     let mut grahas = Vec::with_capacity(chart.grahas.len());
+    let mut psigns = [Rashi::Mesha; 7];
     for p in &chart.grahas {
         let vp = map(p.longitude);
+        if (p.graha as usize) < 7 {
+            psigns[p.graha as usize] = vp.rashi;
+        }
         let nak = NakshatraPosition::from_longitude(vp.longitude());
         let name = p.graha.to_string();
         planets.insert(
@@ -2555,6 +2580,7 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
     }
     let vlagna = map(chart.lagna.longitude);
     let vlagna_nak = NakshatraPosition::from_longitude(vlagna.longitude());
+    let (bav, sav) = ashtakavarga_tables(psigns, vlagna.rashi);
     Ok(VargaChartDto {
         code: format!("{sub} of {base}"),
         name: format!("{} of {}", sub_v.name(), base_v.name()),
@@ -2574,6 +2600,8 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
         aspects: Vec::new(),
         aspect_rel: Vec::new(),
         dignities: Vec::new(),
+        bav,
+        sav,
     })
 }
 

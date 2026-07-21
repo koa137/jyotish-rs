@@ -59,6 +59,10 @@ export type VargaChart = {
   aspectRel: number[][];
   /** Each graha's dignity in this varga (Su..Ke), for the aspect-table labels. */
   dignities: Dignity[];
+  /** Ashtakavarga: 8 BAV rows (Sun..Saturn, Lagna) × 12 signs, Aries-first. */
+  bav: number[][];
+  /** Sarvashtakavarga per sign — the 7 planet rows summed (grand total 337). */
+  sav: number[];
 };
 
 /** A graha's sign-dignity (state) plus combustion, shown beside its name. */

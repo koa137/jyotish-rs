@@ -15,6 +15,7 @@
 //! are planned — see the repository roadmap.
 
 pub mod angle;
+pub mod ashtakavarga;
 pub mod aspect;
 pub mod arudha;
 pub mod chara_karaka;
@@ -32,6 +33,7 @@ pub mod rasi_dasha;
 pub mod varga;
 
 pub use angle::normalize_degrees;
+pub use ashtakavarga::{ashtakavarga, Ashtakavarga};
 pub use aspect::{drishti_percent, drishti_virupas};
 pub use chara_karaka::{chara_karakas, karaka_full_name, KarakaScheme};
 pub use compare::{

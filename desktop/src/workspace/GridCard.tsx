@@ -5,6 +5,7 @@ import { DashaCard, type DashaCardConfig } from "../cards/DashaCard";
 import { PositionsCard, type PositionsCardConfig } from "../cards/PositionsCard";
 import { AspectsCard, type AspectsCardConfig } from "../cards/AspectsCard";
 import { DeitiesCard, type DeitiesCardConfig } from "../cards/DeitiesCard";
+import { AshtakavargaCard, type AshtakavargaCardConfig } from "../cards/AshtakavargaCard";
 import { BirthCard } from "../cards/BirthCard";
 import { PANEL } from "../lib/ui";
 
@@ -28,6 +29,7 @@ export function GridCard(p: {
       birth: "Birth",
       aspects: "Aspects",
       deities: "Deities",
+      ashtakavarga: "Ashtakavarga",
     })[c().type];
   const resizing = () => p.live?.mode === "resize";
   const width = () => {
@@ -78,6 +80,9 @@ export function GridCard(p: {
         </Show>
         <Show when={c().type === "deities"}>
           <DeitiesCard config={c().config as DeitiesCardConfig} onConfig={p.onConfig} />
+        </Show>
+        <Show when={c().type === "ashtakavarga"}>
+          <AshtakavargaCard config={c().config as AshtakavargaCardConfig} onConfig={p.onConfig} />
         </Show>
         <Show when={c().type === "birth"}>
           <BirthCard config={{}} />
