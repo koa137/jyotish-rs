@@ -1,10 +1,10 @@
-import { createSignal, createEffect, on, onMount, onCleanup, Show, For } from "solid-js";
+import { createSignal, createEffect, createResource, on, onMount, onCleanup, Show, For } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
 import "vedic-astrology-chart-solid/styles";
 import "./App.css";
-import type { VargaChart, DashaSpan, BirthPayload, ChartResponse, City, Style, DashaScheme, DashaOpts, MixedSpec, TithiPravesha, ArudhaMode } from "./lib/types";
+import type { VargaChart, DashaSpan, BirthPayload, ChartResponse, City, Style, DashaScheme, DashaOpts, MixedSpec, TithiPravesha, ArudhaMode, DstWarning } from "./lib/types";
 import { dms } from "./lib/format";
 import { installSmoothWheel } from "./lib/smoothWheel";
 import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, PANEL } from "./lib/ui";
@@ -572,6 +572,19 @@ function App() {
   const [sheetOpen, setSheetOpen] = createSignal(false);
   // Whether the birth sheet is editing the current chart (vs. creating a new one).
   const [sheetEditing, setSheetEditing] = createSignal(false);
+  // Live DST-ambiguity check for the birth sheet: re-runs as the date/time/zone
+  // fields change. Null for reliable zones/eras and unparsable partial input.
+  const [dstWarning] = createResource(
+    () => (sheetOpen() ? { tz: timezone(), d: date(), t: time() } : null),
+    async ({ tz, d, t }) => {
+      const [year, month, day] = d.split("-").map(Number);
+      const [hour, minute, second = 0] = t.split(":").map(Number);
+      if (![year, month, day, hour, minute].every(Number.isFinite)) return null;
+      return await invoke<DstWarning | null>("check_dst_warning", {
+        timezone: tz, year, month, day, hour, minute, second: second || 0,
+      });
+    },
+  );
   function editBirth() {
     setSheetEditing(true);
     setSheetOpen(true);
@@ -1080,6 +1093,7 @@ function App() {
           setTime={setTime}
           timezone={timezone}
           setTimezone={setTimezone}
+          dstWarning={() => dstWarning() ?? null}
           latitude={latitude}
           setLatitude={setLatitude}
           longitude={longitude}

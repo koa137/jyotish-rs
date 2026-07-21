@@ -1,5 +1,5 @@
 import { Show, For, type JSX } from "solid-js";
-import type { City } from "../lib/types";
+import type { City, DstWarning } from "../lib/types";
 import { INPUT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL } from "../lib/ui";
 import { DmsInput } from "./DmsInput";
 
@@ -26,6 +26,9 @@ export interface BirthSheetProps {
   setTime: (v: string) => void;
   timezone: () => string;
   setTimezone: (v: string) => void;
+  /** Set when IANA guesses DST for this date/zone (pre-standardization era) —
+   * rendered as a warning with a one-click switch to the standard offset. */
+  dstWarning: () => DstWarning | null;
   latitude: () => number;
   setLatitude: (v: number) => void;
   longitude: () => number;
@@ -140,6 +143,25 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
             An IANA name, or a fixed UTC offset (e.g. <code>-06:00</code>) for historical dates.
           </span>
         </label>
+        {/* DST was a local patchwork before standardization — IANA's offset is a
+            guess here. Offer standard time; the user verifies against JHora. */}
+        <Show when={props.dstWarning()} keyed>
+          {(w) => (
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-line bg-panel-2 px-2.5 py-1.5 text-[0.76rem] text-muted">
+              <span>
+                ⚠️ DST uncertain: IANA assumes {w.ianaOffset}, but observance was local
+                before standardization. Verify against a historical source.
+              </span>
+              <button
+                type="button"
+                class="rounded border border-line px-1.5 py-0.5 text-fg hover:border-accent hover:text-accent"
+                onClick={() => props.setTimezone(w.standardOffset)}
+              >
+                Use {w.standardOffset}
+              </button>
+            </div>
+          )}
+        </Show>
 
         <div class="flex flex-col gap-[0.6rem]">
           <label class="block">
