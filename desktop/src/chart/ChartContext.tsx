@@ -4,6 +4,8 @@ import type { ChartResponse, BirthPayload, Style, DashaScheme, VargaChart, Arudh
 export type ChartCtx = {
   chart: () => ChartResponse | null;
   castBirth: () => BirthPayload | null;
+  /** The natal chart's place label, for defaulting location-aware cards. */
+  place: () => string;
   style: () => Style;
   arudhaMode: () => ArudhaMode;
   setArudhaMode: (m: ArudhaMode) => void;

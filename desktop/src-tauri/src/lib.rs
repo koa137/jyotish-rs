@@ -561,7 +561,9 @@ fn cast_chart(birth: BirthInput) -> Result<ChartResponse, String> {
     build_chart_response(&chart, &birth)
 }
 
-/// The civil moment (in `timezone`) to compute transits for.
+/// The civil moment (in `timezone`) and place to compute transits for. The
+/// coordinates only affect the transit ascendant; planet signs depend on the
+/// instant alone.
 #[derive(Debug, Deserialize)]
 struct TransitAt {
     year: i32,
@@ -572,6 +574,8 @@ struct TransitAt {
     #[serde(default)]
     second: u32,
     timezone: String,
+    latitude: f64,
+    longitude: f64,
 }
 
 /// One graha's transit, related to the natal chart.
@@ -626,12 +630,15 @@ fn transit_chart(natal: BirthInput, at: TransitAt) -> Result<TransitResponse, St
         minute: at.minute,
         second: at.second,
         zone: parse_zone(&at.timezone)?,
-        latitude: natal.latitude,
-        longitude: natal.longitude,
+        latitude: at.latitude,
+        longitude: at.longitude,
     };
     let transit_jd = transit_bd.julian_day_ut().map_err(|e| e.to_string())?;
     check_jd_range(transit_jd)?;
     let transit = compute_grahas(transit_jd, settings).map_err(|e| e.to_string())?;
+    // The ascendant rising at the transit place and moment.
+    let transit_lagna = compute_lagna(transit_jd, at.latitude, at.longitude, settings)
+        .map_err(|e| e.to_string())?;
     let mut transit_signs = [Rashi::Mesha; 9];
     for p in &transit {
         transit_signs[p.graha as usize] = p.rashi;
@@ -666,6 +673,8 @@ fn transit_chart(natal: BirthInput, at: TransitAt) -> Result<TransitResponse, St
         jd_ut: transit_jd,
         natal_moon_rashi: moon_rashi.to_string(),
         natal_lagna_rashi: lagna_rashi.to_string(),
+        transit_lagna_rashi: transit_lagna.rashi.to_string(),
+        transit_lagna_degree: transit_lagna.longitude.rem_euclid(30.0),
         rows,
     })
 }
@@ -686,6 +695,10 @@ struct TransitResponse {
     natal_moon_rashi: String,
     /// The natal lagna sign.
     natal_lagna_rashi: String,
+    /// The ascendant rising at the transit place and moment.
+    transit_lagna_rashi: String,
+    /// Degrees into the transit lagna's sign.
+    transit_lagna_degree: f64,
     rows: Vec<TransitRow>,
 }
 
@@ -2241,9 +2254,13 @@ mod tests {
             minute: 0,
             second: 0,
             timezone: "Asia/Kolkata".into(),
+            latitude: 13.0827,
+            longitude: 80.2707,
         };
         let r = transit_chart(natal, at).unwrap();
         assert_eq!(r.rows.len(), 9);
+        assert!(!r.transit_lagna_rashi.is_empty());
+        assert!((0.0..30.0).contains(&r.transit_lagna_degree));
         for row in &r.rows {
             assert!((1..=12).contains(&row.house_from_moon));
             assert!((1..=12).contains(&row.house_from_lagna));

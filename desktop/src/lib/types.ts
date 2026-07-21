@@ -257,6 +257,9 @@ export type TransitResponse = {
   jdUt: number;
   natalMoonRashi: string;
   natalLagnaRashi: string;
+  /** The ascendant rising at the transit place and moment. */
+  transitLagnaRashi: string;
+  transitLagnaDegree: number;
   rows: TransitRow[];
 };
 

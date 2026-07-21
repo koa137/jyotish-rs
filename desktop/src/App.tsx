@@ -622,7 +622,7 @@ function App() {
     saveSettings();
   };
   const chartCtx: ChartCtx = {
-    chart, castBirth, style, arudhaMode, setArudhaMode: changeArudhaMode,
+    chart, castBirth, place, style, arudhaMode, setArudhaMode: changeArudhaMode,
     vargaMethods, nakshatras, dashaList,
     vargaByCode, vargaMethodCustom, vargaMethodLabel, vargaMethodAbbr, setError, editBirth,
     birthSummary: () => birthSummary(),

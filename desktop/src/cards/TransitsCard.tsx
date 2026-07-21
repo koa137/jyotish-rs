@@ -2,22 +2,39 @@ import { For, Show, createResource, createSignal, type JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { INPUT } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
-import type { TransitResponse } from "../lib/types";
+import type { TransitResponse, City } from "../lib/types";
 
-/** Local civil "now" as `{ date, time, offset }`, the offset as a fixed
- * ±HH:MM string the backend's `parse_zone` accepts — so the transit moment is
- * an unambiguous universal instant regardless of the natal chart's zone. */
-function localNow(): { date: string; time: string; offset: string } {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  const mins = -d.getTimezoneOffset(); // minutes east of UTC
-  const sign = mins < 0 ? "-" : "+";
-  const a = Math.abs(mins);
-  return {
-    date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`,
-    time: `${p(d.getHours())}:${p(d.getMinutes())}`,
-    offset: `${sign}${p(Math.floor(a / 60))}:${p(a % 60)}`,
-  };
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** The current instant expressed as civil `{ date, time }` in `zone` — an IANA
+ * name (via Intl) or a fixed ±HH:MM offset. Falls back to the browser's local
+ * wall clock for anything unrecognised. Keeps "Now" honest when the transit
+ * location's zone differs from the machine's. */
+function nowInZone(zone: string): { date: string; time: string } {
+  const fixed = /^([+-])(\d{1,2}):(\d{2})$/.exec(zone.trim());
+  if (fixed) {
+    const mins = (fixed[1] === "-" ? -1 : 1) * (Number(fixed[2]) * 60 + Number(fixed[3]));
+    const shifted = new Date(Date.now() + mins * 60_000);
+    return {
+      date: `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}`,
+      time: `${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}`,
+    };
+  }
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: zone,
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hour12: false,
+    }).formatToParts(new Date());
+    const get = (t: string) => parts.find((p) => p.type === t)!.value;
+    return { date: `${get("year")}-${get("month")}-${get("day")}`, time: `${get("hour")}:${get("minute")}` };
+  } catch {
+    const d = new Date();
+    return {
+      date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+      time: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
+    };
+  }
 }
 
 const ORDINAL = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th", "11th", "12th"];
@@ -28,36 +45,83 @@ const fmtDeg = (d: number) => `${Math.floor(d)}°${String(Math.floor((d % 1) * 6
  * verdict, and the natal ashtakavarga support of the transited sign. */
 export function TransitsCard(): JSX.Element {
   const ctx = useChart();
-  const init = localNow();
+  // Location for the transit: defaults to the natal chart's place/coords/zone.
+  // The zone reads the entered date/time; the coords give the transit ascendant.
+  const b0 = ctx.castBirth();
+  const [placeLabel, setPlaceLabel] = createSignal(ctx.place());
+  const [lat, setLat] = createSignal(b0?.latitude ?? 0);
+  const [lon, setLon] = createSignal(b0?.longitude ?? 0);
+  const [zone, setZone] = createSignal(b0?.timezone ?? "+00:00");
+  const init = nowInZone(zone());
   const [date, setDate] = createSignal(init.date);
   const [time, setTime] = createSignal(init.time);
-  const [offset, setOffset] = createSignal(init.offset);
+  const [suggestions, setSuggestions] = createSignal<City[]>([]);
+
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  const onPlaceInput = (v: string) => {
+    setPlaceLabel(v);
+    clearTimeout(searchTimer);
+    if (v.trim().length < 2) return setSuggestions([]);
+    searchTimer = setTimeout(async () => {
+      setSuggestions(await invoke<City[]>("search_cities", { query: v, limit: 8 }));
+    }, 180);
+  };
+  const selectCity = (c: City) => {
+    setPlaceLabel(c.label);
+    setLat(c.latitude);
+    setLon(c.longitude);
+    setZone(c.timezone);
+    setSuggestions([]);
+  };
 
   const now = () => {
-    const n = localNow();
+    const n = nowInZone(zone());
     setDate(n.date);
     setTime(n.time);
-    setOffset(n.offset);
   };
 
   const [data] = createResource(
     () => {
       const b = ctx.castBirth();
-      return b ? { b, date: date(), time: time(), offset: offset() } : null;
+      return b ? { b, date: date(), time: time(), zone: zone(), lat: lat(), lon: lon() } : null;
     },
-    async ({ b, date, time, offset }) => {
+    async ({ b, date, time, zone, lat, lon }) => {
       const [year, month, day] = date.split("-").map(Number);
       const [hour, minute] = time.split(":").map(Number);
       if (![year, month, day, hour, minute].every(Number.isFinite)) return null;
       return await invoke<TransitResponse>("transit_chart", {
         natal: b,
-        at: { year, month, day, hour, minute, second: 0, timezone: offset },
+        at: { year, month, day, hour, minute, second: 0, timezone: zone, latitude: lat, longitude: lon },
       });
     },
   );
 
   return (
     <div class="flex h-full w-full flex-col overflow-auto">
+      <div class="relative mb-2">
+        <input
+          class={`${INPUT} w-full`}
+          type="text"
+          value={placeLabel()}
+          placeholder="Transit location (city)"
+          onInput={(e) => onPlaceInput(e.currentTarget.value)}
+        />
+        <Show when={suggestions().length}>
+          <div class="absolute z-10 mt-1 max-h-48 w-full overflow-auto rounded-md border border-line-strong bg-panel shadow-[var(--shadow)]">
+            <For each={suggestions()}>
+              {(c) => (
+                <button
+                  class="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-[0.78rem] hover:bg-panel-2"
+                  onClick={() => selectCity(c)}
+                >
+                  <span class="truncate">{c.label}</span>
+                  <span class="whitespace-nowrap text-[0.68rem] text-faint">{c.timezone}</span>
+                </button>
+              )}
+            </For>
+          </div>
+        </Show>
+      </div>
       <div class="mb-2 flex flex-wrap items-center gap-2">
         <input class={`${INPUT} w-[9rem]`} type="date" value={date()} onInput={(e) => setDate(e.currentTarget.value)} />
         <input class={`${INPUT} w-[6rem]`} type="time" value={time()} onInput={(e) => setTime(e.currentTarget.value)} />
@@ -70,7 +134,8 @@ export function TransitsCard(): JSX.Element {
         <Show when={data()}>
           {(d) => (
             <span class="text-[0.66rem] text-faint">
-              from natal Moon in {d().natalMoonRashi} · Asc {d().natalLagnaRashi}
+              Transit Asc {d().transitLagnaRashi} {fmtDeg(d().transitLagnaDegree)} · from natal Moon in{" "}
+              {d().natalMoonRashi}
             </span>
           )}
         </Show>
