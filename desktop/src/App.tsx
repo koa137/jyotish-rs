@@ -998,13 +998,22 @@ function App() {
                 )}
               </For>
               <Show when={tab() === "chart"}>
-                <select
-                  class={`ml-3 self-center ${SELECT}`}
-                  value={dashboard().active}
-                  onChange={(e) => setDashboard({ ...dashboard(), active: e.currentTarget.value })}
-                >
-                  <For each={dashboard().workspaces}>{(w) => <option value={w.id}>{w.name}</option>}</For>
-                </select>
+                <div class="ml-3 flex items-center gap-0.5 self-center rounded-lg bg-panel-2 p-0.5">
+                  <For each={dashboard().workspaces}>
+                    {(w) => (
+                      <button
+                        class="rounded-md px-2.5 py-1 text-[0.8rem] font-medium transition-colors"
+                        classList={{
+                          "bg-accent text-white shadow-[var(--shadow)]": dashboard().active === w.id,
+                          "text-muted hover:text-fg": dashboard().active !== w.id,
+                        }}
+                        onClick={() => setDashboard({ ...dashboard(), active: w.id })}
+                      >
+                        {w.name}
+                      </button>
+                    )}
+                  </For>
+                </div>
               </Show>
               <div class="ml-auto flex items-center gap-1">
                 <Show when={tab() === "chart"}>
