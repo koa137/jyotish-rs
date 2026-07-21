@@ -67,12 +67,13 @@ export function TransitsCard(): JSX.Element {
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
   const [ref, setRef] = createSignal<Ref>("moon");
 
-  // Size the (square) wheel to the card width, capped so the table stays visible.
+  // Size the (square) wheel to the card width, lightly capped so the table
+  // still fits below (the card scrolls if not).
   let wheelWrap!: HTMLDivElement;
-  const [wheelSize, setWheelSize] = createSignal(280);
+  const [wheelSize, setWheelSize] = createSignal(360);
   onMount(() => {
     const ro = new ResizeObserver(() => {
-      setWheelSize(Math.round(Math.max(200, Math.min(wheelWrap.clientWidth, 360))));
+      setWheelSize(Math.round(Math.max(240, Math.min(wheelWrap.clientWidth, 620))));
     });
     ro.observe(wheelWrap);
     onCleanup(() => ro.disconnect());
