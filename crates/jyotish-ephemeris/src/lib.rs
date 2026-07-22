@@ -127,34 +127,30 @@ pub struct Lagna {
 
 // --- internal mapping helpers ------------------------------------------------
 
-/// Swiss Ephemeris sidereal-mode ids for the true-star ayanamsas the safe
-/// `sweph` enum omits; we set these through raw FFI.
-const SE_SIDM_TRUE_CITRA: std::os::raw::c_int = 27;
-const SE_SIDM_TRUE_PUSHYA: std::os::raw::c_int = 29;
-
-/// The raw Swiss Ephemeris sidereal-mode id for ayanamsas the `sweph` wrapper
-/// doesn't expose, or `None` if it does (use [`to_sweph_ayanamsha`] then).
-fn raw_sid_mode(a: Ayanamsa) -> Option<std::os::raw::c_int> {
+/// The Swiss Ephemeris sidereal-mode id (`SE_SIDM_*`) for each ayanamsa. The
+/// safe `sweph` enum exposes only a handful, so we set every mode through raw
+/// FFI (`swe_set_sid_mode`) for one uniform path. Ids verified against
+/// pyswisseph's `SIDM_*` constants.
+fn raw_sid_mode(a: Ayanamsa) -> std::os::raw::c_int {
     match a {
-        Ayanamsa::TrueChitraPaksha => Some(SE_SIDM_TRUE_CITRA),
-        Ayanamsa::PushyaPaksha => Some(SE_SIDM_TRUE_PUSHYA),
-        _ => None,
+        Ayanamsa::FaganBradley => 0,
+        Ayanamsa::Lahiri => 1,
+        Ayanamsa::Raman => 3,
+        Ayanamsa::UshaShashi => 4,
+        Ayanamsa::Krishnamurti => 5,
+        Ayanamsa::Yukteshwar => 7,
+        Ayanamsa::SuryaSiddhanta => 21,
+        Ayanamsa::SuryaSiddhantaMeanSun => 22,
+        Ayanamsa::Aryabhata => 23,
+        Ayanamsa::AryabhataMeanSun => 24,
+        Ayanamsa::SsRevati => 25,
+        Ayanamsa::SsCitra => 26,
+        Ayanamsa::TrueChitraPaksha => 27,
+        Ayanamsa::TrueRevati => 28,
+        Ayanamsa::PushyaPaksha => 29,
+        Ayanamsa::TrueMula => 35,
+        Ayanamsa::KrishnamurtiSenthil => 45,
     }
-}
-
-/// Map to the `sweph` wrapper's enum. Ayanamsas the wrapper doesn't expose
-/// (True Chitra, Pushya-Paksha) are handled separately via raw FFI, not here.
-fn to_sweph_ayanamsha(a: Ayanamsa) -> Result<sweph::Ayanamsha> {
-    Ok(match a {
-        Ayanamsa::Lahiri => sweph::Ayanamsha::Lahiri,
-        Ayanamsa::Raman => sweph::Ayanamsha::Raman,
-        Ayanamsa::Krishnamurti => sweph::Ayanamsha::Krishnamurti,
-        Ayanamsa::FaganBradley => sweph::Ayanamsha::FaganBradley,
-        // Not selectable through the safe wrapper.
-        Ayanamsa::PushyaPaksha | Ayanamsa::TrueChitraPaksha => {
-            return Err(EphemerisError::UnsupportedAyanamsa(a))
-        }
-    })
 }
 
 fn node_body(node: NodeModel) -> sweph::Body {
@@ -217,13 +213,10 @@ fn flags_for(source: Source) -> sweph::Flags {
 /// Like all sidereal mode state, this is process-global; the crate docs note
 /// that concurrent charts with *different* ayanamsas must be serialized.
 fn apply_sidereal_mode(ayanamsa: Ayanamsa) -> Result<()> {
-    match raw_sid_mode(ayanamsa) {
-        // Reach true-star ayanamsas through raw FFI (the safe enum omits them).
-        // Our calc path (`sweph::calc_with` with SIDEREAL) reads this global mode.
-        Some(mode) => unsafe {
-            sweph_sys::swe_set_sid_mode(mode, 0.0, 0.0);
-        },
-        None => sweph::set_sidereal_mode(to_sweph_ayanamsha(ayanamsa)?),
+    // Raw FFI for every mode; our calc path (`sweph::calc_with` with SIDEREAL)
+    // reads this process-global sidereal mode.
+    unsafe {
+        sweph_sys::swe_set_sid_mode(raw_sid_mode(ayanamsa), 0.0, 0.0);
     }
     Ok(())
 }
@@ -404,29 +397,24 @@ pub fn sun_rise_set(
 /// The ayanamsa value (tropical minus sidereal longitude, in degrees) at a
 /// Julian Day (UT).
 pub fn ayanamsa_value(jd_ut: f64, ayanamsa: Ayanamsa) -> Result<f64> {
-    match raw_sid_mode(ayanamsa) {
-        Some(mode) => {
-            let mut daya = 0.0f64;
-            let mut serr = [0 as std::os::raw::c_char; 256];
-            // set mode + query under one call sequence (single-threaded cast).
-            let ret = unsafe {
-                sweph_sys::swe_set_sid_mode(mode, 0.0, 0.0);
-                sweph_sys::swe_get_ayanamsa_ex_ut(
-                    jd_ut,
-                    sweph_sys::SEFLG_SWIEPH,
-                    &mut daya,
-                    serr.as_mut_ptr(),
-                )
-            };
-            if ret < 0 {
-                return Err(EphemerisError::Backend(format!(
-                    "failed to compute {ayanamsa} ayanamsa"
-                )));
-            }
-            Ok(daya)
-        }
-        None => Ok(sweph::ayanamsha(jd_ut, to_sweph_ayanamsha(ayanamsa)?)?),
+    let mut daya = 0.0f64;
+    let mut serr = [0 as std::os::raw::c_char; 256];
+    // set mode + query under one call sequence (single-threaded cast).
+    let ret = unsafe {
+        sweph_sys::swe_set_sid_mode(raw_sid_mode(ayanamsa), 0.0, 0.0);
+        sweph_sys::swe_get_ayanamsa_ex_ut(
+            jd_ut,
+            sweph_sys::SEFLG_SWIEPH,
+            &mut daya,
+            serr.as_mut_ptr(),
+        )
+    };
+    if ret < 0 {
+        return Err(EphemerisError::Backend(format!(
+            "failed to compute {ayanamsa} ayanamsa"
+        )));
     }
+    Ok(daya)
 }
 
 /// Build a [`TrueDasha`] context for a birth: the Sun's **actual** sidereal
@@ -631,6 +619,28 @@ mod tests {
         };
         let sun = graha_position(jd, Graha::Sun, s).unwrap();
         assert!((0.0..360.0).contains(&sun.longitude));
+    }
+
+    #[test]
+    fn every_ayanamsa_computes_a_plausible_value() {
+        let _g = serial();
+        // Every selectable ayanamsa must resolve to a finite value and yield a
+        // valid sidereal Sun. All the ayanamsas we expose sit in the ~19–25°
+        // band at J2000 (they only differ by a couple of degrees).
+        let jd = j2000_ut();
+        for a in Ayanamsa::ALL {
+            let v = ayanamsa_value(jd, a).unwrap();
+            assert!(v.is_finite() && (19.0..26.0).contains(&v), "{a} at J2000 = {v}");
+            let s = Settings { ayanamsa: a, ..Settings::default() };
+            let sun = graha_position(jd, Graha::Sun, s).unwrap();
+            assert!((0.0..360.0).contains(&sun.longitude));
+        }
+        // The new schemes are genuinely distinct modes, not silent aliases of
+        // Lahiri (which would mean a wrong sidereal-mode id).
+        let lahiri = ayanamsa_value(jd, Ayanamsa::Lahiri).unwrap();
+        for a in [Ayanamsa::TrueRevati, Ayanamsa::TrueMula, Ayanamsa::Yukteshwar, Ayanamsa::SuryaSiddhanta] {
+            assert!((ayanamsa_value(jd, a).unwrap() - lahiri).abs() > 0.1, "{a} aliases Lahiri");
+        }
     }
 
     #[test]
