@@ -13,7 +13,7 @@ macOS desktop app — built on a rigorously tested calculation engine.
 including verification suites against the VAIA handbook and Jagannatha Hora /
 PyJHora reference tables. It covers:
 
-- Grahas, rashis (with lords), nakshatras and padas, and six ayanamsas.
+- Grahas, rashis (with lords), nakshatras and padas, and seventeen ayanamsas.
 - The full Shodasavarga (D1–D60) with JHora-style per-varga method variants and
   sub-divisional ("mixed", e.g. D10-of-D9) charts.
 - Eleven nakshatra dashas (Vimshottari plus conditional schemes) with unlimited
@@ -120,8 +120,10 @@ toggle for the house metric.
 ### Engine notes
 
 - **Engine (`jyotish-core`)** — pure Rust with no I/O: sidereal zodiac math,
-  six ayanamsas (Lahiri/Chitrapaksha, Raman, Krishnamurti/KP, Fagan–Bradley,
-  True Chitra Paksha, Pushya-Paksha), nakshatras/padas, the full Shodasavarga
+  seventeen ayanamsas (Lahiri, True Chitra, Pushya-Paksha/True Pushya, True
+  Revati, True Mula, Raman, KP and KP-Senthil, Fagan–Bradley, Usha–Shashi,
+  Yukteshwar, Surya Siddhanta and Aryabhata with mean-Sun variants, SS Citra
+  and SS Revati), nakshatras/padas, the full Shodasavarga
   (D1–D60) with JHora-style per-varga method variants, eleven nakshatra dashas
   (with the actual-solar-motion method matching Jagannatha Hora), degree-based
   Parasari graha drishti, dignity, compound friendship, bhava arudhas, the
@@ -131,7 +133,7 @@ toggle for the house metric.
   (whole-sign houses), Rahu/Ketu (mean node by default, matching JHora; true
   node optional), sunrise/sunset, and ayanamsa values from the
   [Swiss Ephemeris](https://www.astro.com/swisseph/) via the `sweph` crate (with
-  raw `sweph-sys` FFI for the true-star ayanamsas). A transparent built-in
+  raw `sweph-sys` FFI for the sidereal-mode selection). A transparent built-in
   Moshier fallback is used until Swiss Ephemeris `.se1` data files are provided;
   the desktop app bundles the full data set.
 - **Chart (`jyotish-chart`)** — turns birth data (local civil time + IANA/fixed

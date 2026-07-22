@@ -33,9 +33,31 @@ pub enum Ayanamsa {
     FaganBradley,
     /// True Chitra Paksha (Chitra star fixed at exactly 180°).
     TrueChitraPaksha,
-    /// Pushya-Paksha (P. V. R. Narasimha Rao, 2013): Delta Cancri (Asellus
-    /// Australis) fixed at 16° Cancer (106°).
+    /// Pushya-Paksha / True Pushya (P. V. R. Narasimha Rao, 2013): Delta Cancri
+    /// (Asellus Australis) fixed at 16° Cancer (106°).
     PushyaPaksha,
+    /// True Revati (ζ Piscium fixed at 359°50′).
+    TrueRevati,
+    /// True Mula (λ Scorpii / Mula fixed at 0° Sagittarius).
+    TrueMula,
+    /// Krishnamurti–Senthil (KP variant; Swiss `KRISHNAMURTI_VP291`).
+    KrishnamurtiSenthil,
+    /// Usha–Shashi.
+    UshaShashi,
+    /// Sri Yukteshwar (from *The Holy Science*).
+    Yukteshwar,
+    /// Surya Siddhanta.
+    SuryaSiddhanta,
+    /// Surya Siddhanta with the mean Sun.
+    SuryaSiddhantaMeanSun,
+    /// Aryabhata.
+    Aryabhata,
+    /// Aryabhata with the mean Sun.
+    AryabhataMeanSun,
+    /// Surya Siddhanta, Citra-based.
+    SsCitra,
+    /// Surya Siddhanta, Revati-based.
+    SsRevati,
 }
 
 impl Ayanamsa {
@@ -47,9 +69,41 @@ impl Ayanamsa {
             Ayanamsa::Krishnamurti => "Krishnamurti (KP)",
             Ayanamsa::FaganBradley => "Fagan–Bradley",
             Ayanamsa::TrueChitraPaksha => "True Chitra Paksha",
-            Ayanamsa::PushyaPaksha => "Pushya-Paksha",
+            Ayanamsa::PushyaPaksha => "Pushya-Paksha (True Pushya)",
+            Ayanamsa::TrueRevati => "True Revati",
+            Ayanamsa::TrueMula => "True Mula",
+            Ayanamsa::KrishnamurtiSenthil => "Krishnamurti (KP-Senthil)",
+            Ayanamsa::UshaShashi => "Usha–Shashi",
+            Ayanamsa::Yukteshwar => "Sri Yukteshwar",
+            Ayanamsa::SuryaSiddhanta => "Surya Siddhanta",
+            Ayanamsa::SuryaSiddhantaMeanSun => "Surya Siddhanta (mean Sun)",
+            Ayanamsa::Aryabhata => "Aryabhata",
+            Ayanamsa::AryabhataMeanSun => "Aryabhata (mean Sun)",
+            Ayanamsa::SsCitra => "SS Citra",
+            Ayanamsa::SsRevati => "SS Revati",
         }
     }
+
+    /// All selectable ayanamsas, in menu order (Lahiri first).
+    pub const ALL: [Ayanamsa; 17] = [
+        Ayanamsa::Lahiri,
+        Ayanamsa::TrueChitraPaksha,
+        Ayanamsa::PushyaPaksha,
+        Ayanamsa::TrueRevati,
+        Ayanamsa::TrueMula,
+        Ayanamsa::Raman,
+        Ayanamsa::Krishnamurti,
+        Ayanamsa::KrishnamurtiSenthil,
+        Ayanamsa::FaganBradley,
+        Ayanamsa::UshaShashi,
+        Ayanamsa::Yukteshwar,
+        Ayanamsa::SuryaSiddhanta,
+        Ayanamsa::SuryaSiddhantaMeanSun,
+        Ayanamsa::Aryabhata,
+        Ayanamsa::AryabhataMeanSun,
+        Ayanamsa::SsCitra,
+        Ayanamsa::SsRevati,
+    ];
 
     /// Convert a tropical longitude to sidereal by subtracting `ayanamsa_deg`
     /// (the ayanamsa value in degrees for the relevant instant), normalizing

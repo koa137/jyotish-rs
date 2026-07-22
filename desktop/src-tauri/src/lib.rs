@@ -164,9 +164,20 @@ fn ayanamsa_from_name(name: &str) -> Ayanamsa {
     match name {
         "Raman" => Ayanamsa::Raman,
         "Krishnamurti" => Ayanamsa::Krishnamurti,
+        "KrishnamurtiSenthil" => Ayanamsa::KrishnamurtiSenthil,
         "FaganBradley" => Ayanamsa::FaganBradley,
         "TrueChitraPaksha" => Ayanamsa::TrueChitraPaksha,
         "PushyaPaksha" => Ayanamsa::PushyaPaksha,
+        "TrueRevati" => Ayanamsa::TrueRevati,
+        "TrueMula" => Ayanamsa::TrueMula,
+        "UshaShashi" => Ayanamsa::UshaShashi,
+        "Yukteshwar" => Ayanamsa::Yukteshwar,
+        "SuryaSiddhanta" => Ayanamsa::SuryaSiddhanta,
+        "SuryaSiddhantaMeanSun" => Ayanamsa::SuryaSiddhantaMeanSun,
+        "Aryabhata" => Ayanamsa::Aryabhata,
+        "AryabhataMeanSun" => Ayanamsa::AryabhataMeanSun,
+        "SsCitra" => Ayanamsa::SsCitra,
+        "SsRevati" => Ayanamsa::SsRevati,
         _ => Ayanamsa::Lahiri,
     }
 }
@@ -2893,11 +2904,22 @@ pub fn run() {
             // View → Ayanamsa (checkable radio group; emits to the frontend).
             let ayan_defs = [
                 ("Lahiri", "Lahiri"),
+                ("TrueChitraPaksha", "True Chitra Paksha"),
+                ("PushyaPaksha", "Pushya-Paksha (True Pushya)"),
+                ("TrueRevati", "True Revati"),
+                ("TrueMula", "True Mula"),
                 ("Raman", "Raman"),
                 ("Krishnamurti", "Krishnamurti (KP)"),
+                ("KrishnamurtiSenthil", "Krishnamurti (KP-Senthil)"),
                 ("FaganBradley", "Fagan–Bradley"),
-                ("TrueChitraPaksha", "True Chitra Paksha"),
-                ("PushyaPaksha", "Pushya-Paksha"),
+                ("UshaShashi", "Usha–Shashi"),
+                ("Yukteshwar", "Sri Yukteshwar"),
+                ("SuryaSiddhanta", "Surya Siddhanta"),
+                ("SuryaSiddhantaMeanSun", "Surya Siddhanta (mean Sun)"),
+                ("Aryabhata", "Aryabhata"),
+                ("AryabhataMeanSun", "Aryabhata (mean Sun)"),
+                ("SsCitra", "SS Citra"),
+                ("SsRevati", "SS Revati"),
             ];
             let mut ayan_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             let mut ayan_builder = SubmenuBuilder::new(handle, "Ayanamsa");
