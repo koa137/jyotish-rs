@@ -1047,25 +1047,27 @@ function App() {
                   </button>
                 )}
               </For>
-              <Show when={tab() === "chart"}>
-                <div class="ml-3 flex items-center gap-0.5 self-center rounded-lg bg-panel-2 p-0.5">
-                  <For each={dashboard().workspaces}>
-                    {(w) => (
-                      <button
-                        class="rounded-md px-2.5 py-1 text-[0.8rem] font-medium transition-colors"
-                        classList={{
-                          "bg-accent text-white shadow-[var(--shadow)]": dashboard().active === w.id,
-                          "text-muted hover:text-fg": dashboard().active !== w.id,
-                        }}
-                        onClick={() => setDashboard({ ...dashboard(), active: w.id })}
-                      >
-                        {w.name}
-                      </button>
-                    )}
-                  </For>
-                </div>
-              </Show>
               <div class="ml-auto flex items-center gap-1">
+                {/* Workspace (layout) switcher — sub-navigation of the Chart tab,
+                    grouped with the actions that operate on the current layout. */}
+                <Show when={tab() === "chart"}>
+                  <div class="mr-1 flex items-center gap-0.5 self-center rounded-lg bg-panel-2 p-0.5">
+                    <For each={dashboard().workspaces}>
+                      {(w) => (
+                        <button
+                          class="rounded-md px-2.5 py-1 text-[0.8rem] font-medium transition-colors"
+                          classList={{
+                            "bg-accent text-white shadow-[var(--shadow)]": dashboard().active === w.id,
+                            "text-muted hover:text-fg": dashboard().active !== w.id,
+                          }}
+                          onClick={() => setDashboard({ ...dashboard(), active: w.id })}
+                        >
+                          {w.name}
+                        </button>
+                      )}
+                    </For>
+                  </div>
+                </Show>
                 <Show when={tab() === "chart"}>
                   <button
                     class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
