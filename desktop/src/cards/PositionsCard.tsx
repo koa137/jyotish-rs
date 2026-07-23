@@ -86,6 +86,28 @@ export function PositionsCard(p: {
                     </tr>
                   )}
                 </For>
+                <Show when={v().badhaka}>
+                  {(b) => (
+                    <>
+                      <tr>
+                        <td
+                          colspan="7"
+                          class="border-b border-line px-[0.8rem] pt-4 pb-2 text-[0.7rem] font-semibold uppercase tracking-[0.04em] text-faint"
+                        >
+                          Badhaka
+                        </td>
+                      </tr>
+                      <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
+                        <td class="font-semibold text-muted">Sthana</td>
+                        <td>{b().rashi}</td>
+                        <td class="text-left tabular-nums">{b().house}th house</td>
+                        <td colspan="4">
+                          Badhakesh: <span class="font-semibold text-accent">{b().badhakesh}</span>
+                        </td>
+                      </tr>
+                    </>
+                  )}
+                </Show>
                 <Show when={v().specialPoints?.length}>
                   <tr>
                     <td

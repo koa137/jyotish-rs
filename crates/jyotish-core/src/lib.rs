@@ -21,6 +21,7 @@ pub mod arudha;
 pub mod chara_karaka;
 pub mod compare;
 pub mod ayanamsa;
+pub mod badhaka;
 pub mod dasha;
 pub mod dignity;
 pub mod friendship;
@@ -43,6 +44,7 @@ pub use compare::{
 };
 pub use arudha::{bhava_arudha_longitudes, bhava_arudhas};
 pub use ayanamsa::Ayanamsa;
+pub use badhaka::{badhaka, Badhaka};
 pub use dasha::{
     scheme_by_name, vimshottari, vimshottari_with, DashaPeriod, DashaScheme, DashaSpan, MahaDasha,
     TrueDasha, SCHEMES,
