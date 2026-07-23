@@ -42,6 +42,14 @@ export type Arudha = {
 
 export type ArudhaMode = "sign" | "degree";
 
+/** Badhaka sthana + badhakesh, from the chart lagna's modality
+ * (movable → 11th, fixed → 9th, dual → 7th; whole-sign). */
+export type Badhaka = {
+  house: number;
+  rashi: string;
+  badhakesh: string;
+};
+
 export type VargaChart = {
   code: string;
   name: string;
@@ -52,6 +60,8 @@ export type VargaChart = {
   lagna: VargaLagna;
   specialPoints: SpecialPoint[];
   arudhas: Arudha[];
+  /** Badhaka sthana + badhakesh from this chart's lagna. */
+  badhaka: Badhaka;
   /** Graha drishti %: 9 rows (aspecting Su..Ke) × 21 cols (Su..Ke, 1st..12th). */
   aspects: number[][];
   /** Friendship colour code per cell (same shape): 0 worst-enemy · 1 enemy ·

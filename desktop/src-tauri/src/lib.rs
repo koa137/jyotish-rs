@@ -442,6 +442,29 @@ struct ArudhaRow {
     longitude: f64,
 }
 
+/// The badhaka sthana and its lord for a chart, from its lagna's modality
+/// (movable → 11th, fixed → 9th, dual → 7th; whole-sign).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BadhakaDto {
+    /// House number of the sthana counted from the lagna: 11, 9 or 7.
+    house: u8,
+    /// The sign occupying that house.
+    rashi: String,
+    /// The sthana's lord.
+    badhakesh: String,
+}
+
+impl From<jyotish_core::Badhaka> for BadhakaDto {
+    fn from(b: jyotish_core::Badhaka) -> Self {
+        BadhakaDto {
+            house: b.house,
+            rashi: b.sthana.to_string(),
+            badhakesh: b.badhakesh.to_string(),
+        }
+    }
+}
+
 /// One divisional chart. `planets`/`ascendant` (synthetic longitudes, sign * 30
 /// + amsa degree) feed the whole-sign wheel; `grahas`/`lagna` feed the details
 /// table; `special_points` are the upagrahas and special lagnas; `arudhas` are
@@ -458,6 +481,8 @@ struct VargaChartDto {
     lagna: VargaLagnaDto,
     special_points: Vec<SpecialPointRow>,
     arudhas: Vec<ArudhaRow>,
+    /// Badhaka sthana + badhakesh from this chart's lagna.
+    badhaka: BadhakaDto,
     /// Graha drishti (aspect) strengths as %: 9 rows (aspecting Sun..Ketu) ×
     /// 21 cols (aspected Sun..Ketu, then the 1st..12th house cusps).
     aspects: Vec<Vec<u8>>,
@@ -942,6 +967,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                 },
                 special_points,
                 arudhas,
+                badhaka: jyotish_core::badhaka(vlagna.rashi).into(),
                 aspects,
                 aspect_rel,
                 dignities,
@@ -2003,6 +2029,29 @@ mod tests {
     }
 
     #[test]
+    fn cast_chart_populates_badhaka_per_varga() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let res = cast_chart(delhi_1990()).unwrap();
+        for v in &res.vargas {
+            // The sthana's house follows the varga lagna's modality, and its
+            // sign sits that many signs from the lagna (whole-sign).
+            let lagna = Rashi::ALL
+                .iter()
+                .position(|r| r.to_string() == v.lagna.rashi)
+                .unwrap();
+            let want_house = match lagna % 3 {
+                0 => 11,
+                1 => 9,
+                _ => 7,
+            };
+            assert_eq!(v.badhaka.house, want_house, "{}", v.code);
+            let sthana = Rashi::ALL[(lagna + want_house as usize - 1) % 12];
+            assert_eq!(v.badhaka.rashi, sthana.to_string(), "{}", v.code);
+            assert_eq!(v.badhaka.badhakesh, sthana.lord().to_string(), "{}", v.code);
+        }
+    }
+
+    #[test]
     fn chart_placements_has_16_vargas_with_full_bodies() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let birth = delhi_1990();
@@ -2820,6 +2869,8 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
         // Sub-divisional ("mixed") charts don't surface special points/arudhas.
         special_points: Vec::new(),
         arudhas: Vec::new(),
+        // Badhaka only needs the lagna sign, so it holds in mixed charts too.
+        badhaka: jyotish_core::badhaka(vlagna.rashi).into(),
         aspects: Vec::new(),
         aspect_rel: Vec::new(),
         dignities: Vec::new(),
