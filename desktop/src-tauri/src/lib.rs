@@ -136,6 +136,13 @@ const VARGA_METHODS: &[(&str, &[(u8, &str, &str)])] = &[
         ],
     ),
     ("D27", OJHA),
+    (
+        "D30",
+        &[
+            (1, "Traditional Parasara (unequal bands)", ""),
+            (2, "Cyclical (Varanasi)", "Cy"),
+        ],
+    ),
     ("D40", OJHA),
     ("D45", OJHA),
     (
