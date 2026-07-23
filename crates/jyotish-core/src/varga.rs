@@ -426,7 +426,17 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> Varg
             (sign, amsa_deg(total_min, width, div, reversed))
         }
         Varga::D27 => cyclic(total_min, 27, [0, 3, 6, 9][z % 4], z, method),
-        Varga::D30 => trimsamsa(z, rem),
+        Varga::D30 => match method {
+            // Cyclical (Varanasi) Trimshamsha: thirty equal 1° parts, counted
+            // zodiacally from Aries for odd rasis and from Libra for even ones.
+            2 => {
+                let width = 60.0; // 1°
+                let div = ((total_min / width).floor() as usize).min(29);
+                let start = if z % 2 == 0 { 0 } else { 6 };
+                ((start + div) % 12, amsa_deg(total_min, width, div, false))
+            }
+            _ => trimsamsa(z, rem),
+        },
         Varga::D40 => cyclic(total_min, 40, odd_even_start(z, 0, 6), z, method),
         Varga::D45 => cyclic(total_min, 45, element_start(z, 0, 4, 8), z, method),
         Varga::D60 => {
@@ -747,6 +757,32 @@ mod tests {
         assert_eq!(sign(at(Rashi::Vrishabha, 15.0), Varga::D30), Rashi::Meena);
         assert_eq!(sign(at(Rashi::Vrishabha, 22.0), Varga::D30), Rashi::Makara);
         assert_eq!(sign(at(Rashi::Vrishabha, 27.0), Varga::D30), Rashi::Vrishchika);
+    }
+
+    // Cyclical (Varanasi) Trimshamsha (D30 method 2): 1° parts, odd rasis
+    // count from Aries, even from Libra (Ranjan's part table).
+    #[test]
+    fn d30_cyclical_varanasi() {
+        // Odd rasi (Aries): part 1 → Ari, part 7 → Lib, part 13 → Ari again
+        // (wrapped), part 30 → Vir.
+        assert_eq!(sign_m(at(Rashi::Mesha, 0.5), Varga::D30, 2), Rashi::Mesha);
+        assert_eq!(sign_m(at(Rashi::Mesha, 6.5), Varga::D30, 2), Rashi::Tula);
+        assert_eq!(sign_m(at(Rashi::Mesha, 12.5), Varga::D30, 2), Rashi::Mesha);
+        assert_eq!(sign_m(at(Rashi::Mesha, 29.5), Varga::D30, 2), Rashi::Kanya);
+        // Any odd rasi maps the same: Leo part 30 → Vir.
+        assert_eq!(sign_m(at(Rashi::Simha, 29.5), Varga::D30, 2), Rashi::Kanya);
+        // Even rasi (Taurus): part 1 → Lib, part 7 → Ari, part 24 → Vir,
+        // part 30 → Pis.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 0.5), Varga::D30, 2), Rashi::Tula);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 6.5), Varga::D30, 2), Rashi::Mesha);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 23.5), Varga::D30, 2), Rashi::Kanya);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 29.5), Varga::D30, 2), Rashi::Meena);
+        // Degree within the amsa scales the 1° part to a full sign: 0°30' into
+        // a part lands at 15° of the varga sign.
+        let vp = varga_position(at(Rashi::Mesha, 6.5), Varga::D30, 2);
+        assert!((vp.degree_in_sign - 15.0).abs() < 1e-9);
+        // Method 1 (default) still uses the unequal Parasara bands.
+        assert_eq!(sign_m(at(Rashi::Mesha, 6.5), Varga::D30, 1), Rashi::Kumbha);
     }
 
     // VAIA Example 24 (D40): Gemini 11°→Gemini, Scorpio 19°→Scorpio.
