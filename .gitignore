@@ -31,3 +31,7 @@ dist-ssr
 .vscode/*
 !.vscode/extensions.json
 *.swp
+
+# Scraper page cache (tools/devaguru_scrape.py)
+tools/.devaguru-cache/
+tools/*.json

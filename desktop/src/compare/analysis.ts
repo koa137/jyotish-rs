@@ -1,4 +1,11 @@
-import type { AnalysisCell, SortMode } from "../lib/types";
+import type {
+  AnalysisBodyCells,
+  AnalysisCell,
+  AnalysisResponse,
+  ChartRef,
+  SortMode,
+} from "../lib/types";
+import { deityFor } from "../lib/deities";
 
 /** Sort a copy of the cells for display; never mutates the input. */
 export function sortCells<T extends AnalysisCell>(cells: T[], mode: SortMode): T[] {
@@ -44,4 +51,48 @@ export function computeCell(
     lowConfidence: catCount < minSupport,
     onlyInGroup: baseCount === 0 && catCount > 0,
   };
+}
+
+/** The 10 analyzed bodies, in the order their D1 longitude is sent (grahas 0–8,
+ * then the Lagna at index 9). */
+export const BODY_NAMES = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu", "Lagna"];
+
+/** Key for the members map: one body's charts under one deity. The body names
+ * are a fixed list with no punctuation, so `|` cannot be ambiguous. */
+export const memberKey = (body: string, deity: string) => `${body}|${deity}`;
+
+/** Per-body presiding-deity distribution for `varga`, computed client-side from
+ * the sent D1 longitudes; also collects each deity's description for tooltips,
+ * and which category charts sit under each deity so a bucket can name them. */
+export function deityBodyCells(res: AnalysisResponse, varga: string): {
+  bodies: AnalysisBodyCells[];
+  desc: Record<string, string>;
+  members: Record<string, ChartRef[]>;
+} {
+  const desc: Record<string, string> = {};
+  const members: Record<string, ChartRef[]> = {};
+  const bodies = BODY_NAMES.map((body, i) => {
+    const cat = new Map<string, number>();
+    const base = new Map<string, number>();
+    // `charts` is index-aligned with `rows` for the category, and absent for
+    // the baseline — only the category's members are listed.
+    const tally = (rows: number[][], into: Map<string, number>, charts?: ChartRef[]) => {
+      rows.forEach((lons, row) => {
+        const d = deityFor(varga, lons[i]);
+        if (!d) return;
+        into.set(d.name, (into.get(d.name) ?? 0) + 1);
+        if (!(d.name in desc)) desc[d.name] = d.description;
+        const chart = charts?.[row];
+        if (chart) (members[memberKey(body, d.name)] ??= []).push(chart);
+      });
+    };
+    tally(res.catLongitudes, cat, res.catCharts);
+    tally(res.baseLongitudes, base);
+    const names = new Set([...cat.keys(), ...base.keys()]);
+    const cells = [...names].map((name) =>
+      computeCell(name, cat.get(name) ?? 0, res.nCategory, base.get(name) ?? 0, res.nBaseline, res.minSupport),
+    );
+    return { body, cells };
+  });
+  return { bodies, desc, members };
 }
