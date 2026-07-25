@@ -244,7 +244,7 @@ export type AnalysisResponse = {
 };
 
 /** Just enough of a saved chart to identify it in a drill-down list. */
-export type ChartRef = { name: string; date: string; place: string };
+export type ChartRef = { name: string; date: string; time: string; place: string };
 
 export type SortMode = "over" | "under" | "raw";
 export type AnalysisMetric =

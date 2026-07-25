@@ -106,7 +106,9 @@ function CellList(props: {
                     {(chart) => (
                       <li class="flex flex-wrap items-baseline gap-x-2 py-0.5 text-[0.72rem] leading-snug">
                         <span class="font-medium text-fg">{chart.name}</span>
-                        <span class="tabular-nums text-muted">{chart.date}</span>
+                        <span class="tabular-nums text-muted">
+                          {chart.date} {chart.time}
+                        </span>
                         <span class="min-w-0 truncate text-faint">{chart.place}</span>
                       </li>
                     )}

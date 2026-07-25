@@ -1718,6 +1718,7 @@ struct VargaAnalysisDto {
 struct ChartRefDto {
     name: String,
     date: String,
+    time: String,
     place: String,
 }
 
@@ -1942,6 +1943,7 @@ fn run_analysis(
             .map(|c| ChartRefDto {
                 name: c.name.clone(),
                 date: c.date.clone(),
+                time: c.time.clone(),
                 place: c.place.clone(),
             })
             .collect(),
@@ -2043,6 +2045,7 @@ mod tests {
         assert_eq!(res.cat_charts[0].name, "A");
         assert_eq!(res.cat_charts[1].name, "B");
         assert_eq!(res.cat_charts[0].date, "1990-03-15");
+        assert_eq!(res.cat_charts[0].time, "14:30:00");
         assert_eq!(res.cat_charts[0].place, "New Delhi");
         // The two identical category charts place each graha's sign in exactly
         // one bucket with count 2.

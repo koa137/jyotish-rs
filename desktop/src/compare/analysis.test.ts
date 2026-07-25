@@ -61,7 +61,7 @@ describe("deityBodyCells", () => {
 
   // A chart whose bodies all sit at `lon`, so every body shares one deity.
   const lons = (lon: number) => Array(BODY_NAMES.length).fill(lon);
-  const ref = (name: string): ChartRef => ({ name, date: "1990-03-15", place: "Delhi" });
+  const ref = (name: string): ChartRef => ({ name, date: "1990-03-15", time: "14:30:00", place: "Delhi" });
 
   const response = (over: Partial<AnalysisResponse>): AnalysisResponse => ({
     category: "Cat",
@@ -94,7 +94,7 @@ describe("deityBodyCells", () => {
     // The crux: row i's deity must carry row i's chart, not its neighbour's.
     expect(members[memberKey("Venus", deityA)].map((c) => c.name)).toEqual(["Chart A"]);
     expect(members[memberKey("Venus", deityB)].map((c) => c.name)).toEqual(["Chart B"]);
-    // The full record travels, so the list can show date and place.
+    // The full record travels, so the list can show date, time and place.
     expect(members[memberKey("Venus", deityA)][0]).toEqual(ref("Chart A"));
   });
 
