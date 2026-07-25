@@ -1707,6 +1707,7 @@ struct VargaAnalysisDto {
     house_chalit: Vec<BodyCellsDto>,
     nakshatra: Vec<BodyCellsDto>,
     shift: Vec<BodyCellsDto>,
+    vargottama_signs: Vec<BodyCellsDto>,
     conjunctions: Vec<ConjCellDto>,
 }
 
@@ -1884,6 +1885,11 @@ fn run_analysis(
                 house_chalit: tables.house_chalit.iter().map(|bc| body_cells_dto(bc, house_label)).collect(),
                 nakshatra: tables.nakshatra.iter().map(|bc| body_cells_dto(bc, nak_label)).collect(),
                 shift: tables.shift.iter().map(|bc| body_cells_dto(bc, shift_label)).collect(),
+                vargottama_signs: tables
+                    .vargottama_signs
+                    .iter()
+                    .map(|bc| body_cells_dto(bc, sign_label))
+                    .collect(),
                 conjunctions: tables
                     .conjunctions
                     .iter()
@@ -2014,6 +2020,19 @@ mod tests {
         for bc in &d9.shift {
             assert_eq!(bc.cells.iter().map(|c| c.cat_count).sum::<u32>(), 2, "{}", bc.body);
         }
+        // The vargottama sign breakdown accounts for exactly the charts in the
+        // vargottama bucket, and is labelled by sign.
+        assert_eq!(d9.vargottama_signs.len(), 10);
+        for (shift, signs) in d9.shift.iter().zip(&d9.vargottama_signs) {
+            assert_eq!(shift.body, signs.body);
+            assert_eq!(
+                signs.cells.iter().map(|c| c.cat_count).sum::<u32>(),
+                shift.cells[0].cat_count,
+                "{}",
+                signs.body
+            );
+        }
+        assert_eq!(d9.vargottama_signs[0].cells[0].bucket, Rashi::ALL[0].to_string());
     }
 
     #[test]

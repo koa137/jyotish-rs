@@ -213,6 +213,9 @@ export type AnalysisVarga = {
   /** How far each body moved from its D1 sign to this varga's, counted
    * inclusively from the D1 sign (so the 1st is the same sign — vargottama). */
   shift: AnalysisBodyCells[];
+  /** Which sign each body is vargottama in, over just its vargottama charts —
+   * the breakdown behind the shift metric's vargottama bucket. */
+  vargottamaSigns: AnalysisBodyCells[];
   conjunctions: AnalysisConjCell[];
 };
 

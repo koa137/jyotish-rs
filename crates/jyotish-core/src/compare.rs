@@ -137,6 +137,11 @@ pub struct MetricTables {
     /// How far each body moved from its D1 sign to this varga's — see
     /// [`shift_of`]. Bucket 0 is the same sign (vargottama).
     pub shift: Vec<BodyCells>,
+    /// Which sign each body is vargottama *in*, counted only over the charts
+    /// where it is vargottama at all — the breakdown behind `shift`'s bucket 0.
+    /// Both group sizes are those restricted counts, so the percentages are
+    /// shares of a body's vargottama placements and sum to 1.
+    pub vargottama_signs: Vec<BodyCells>,
     pub conjunctions: Vec<ConjCell>,
 }
 
@@ -271,6 +276,35 @@ pub fn analyze_varga(
         })
         .collect();
 
+    // The signs behind each body's vargottama placements. Restricted to the
+    // charts where the body is vargottama, so a sign's share is read against
+    // that body's vargottama count rather than the whole group.
+    let vargottama_signs = ANALYZED_BODIES
+        .iter()
+        .map(|&body| {
+            let signs = |group: &[VargaPlacements], d1: &[VargaPlacements]| -> Vec<usize> {
+                group
+                    .iter()
+                    .zip(d1)
+                    .map(|(vp, d1)| (placement(vp, body).sign, placement(d1, body).sign))
+                    .filter(|(varga_sign, d1_sign)| varga_sign == d1_sign)
+                    .map(|(varga_sign, _)| varga_sign.index())
+                    .collect()
+            };
+            let cat_signs = signs(category, category_d1);
+            let base_signs = signs(baseline, baseline_d1);
+            counts_to_cells(
+                body,
+                12,
+                cat_signs.iter().copied(),
+                cat_signs.len() as u32,
+                base_signs.iter().copied(),
+                base_signs.len() as u32,
+                min_support,
+            )
+        })
+        .collect();
+
     let mut conjunctions = Vec::with_capacity(36);
     for i in 0..9 {
         for j in (i + 1)..9 {
@@ -287,7 +321,7 @@ pub fn analyze_varga(
         }
     }
 
-    MetricTables { sign, house, house_chalit, nakshatra, shift, conjunctions }
+    MetricTables { sign, house, house_chalit, nakshatra, shift, vargottama_signs, conjunctions }
 }
 
 /// The grahas that can be retrograde. Sun and Moon never are; Rahu and Ketu are
@@ -496,6 +530,44 @@ mod tests {
         assert_eq!(tables.shift[1].cells[0].cat_count, 1);
         assert_eq!(tables.shift[9].body, Body::Lagna);
         assert_eq!(tables.shift[9].cells[0].cat_count, 1);
+    }
+
+    #[test]
+    fn vargottama_signs_break_down_only_the_vargottama_charts() {
+        // Three charts. In two the Sun is vargottama — once in Simha, once in
+        // Karka; in the third it moved Mesha → Vrishabha and must not count.
+        let vargottama = |sign: Rashi| (all_in(sign), all_in(sign));
+        let moved = (all_in(Rashi::Vrishabha), all_in(Rashi::Mesha));
+        let charts = [vargottama(Rashi::Simha), vargottama(Rashi::Karka), moved];
+        let varga: Vec<VargaPlacements> = charts.iter().map(|(v, _)| *v).collect();
+        let d1: Vec<VargaPlacements> = charts.iter().map(|(_, d)| *d).collect();
+
+        let tables = analyze_varga(&varga, &varga, &d1, &d1, 1);
+        let sun = &tables.vargottama_signs[0];
+        assert_eq!(sun.body, Body::Graha(Graha::Sun));
+        // One vargottama each in Simha and Karka, and none in the sign the Sun
+        // merely moved into.
+        assert_eq!(sun.cells[Rashi::Simha.index()].cat_count, 1);
+        assert_eq!(sun.cells[Rashi::Karka.index()].cat_count, 1);
+        assert_eq!(sun.cells[Rashi::Vrishabha.index()].cat_count, 0);
+        assert_eq!(sun.cells[Rashi::Mesha.index()].cat_count, 0);
+        // Shares are of the two vargottama charts, not of all three, so they
+        // sum to 1 and agree with shift's own vargottama count.
+        assert!((sun.cells.iter().map(|c| c.cat_pct).sum::<f64>() - 1.0).abs() < 1e-9);
+        assert!((sun.cells[Rashi::Simha.index()].cat_pct - 0.5).abs() < 1e-9);
+        assert_eq!(tables.shift[0].cells[0].cat_count, 2);
+    }
+
+    #[test]
+    fn vargottama_signs_are_empty_when_nothing_is_vargottama() {
+        // Everything moved Mesha → Vrishabha: no vargottama charts at all, so
+        // every sign share is zero rather than a division by zero.
+        let varga = vec![all_in(Rashi::Vrishabha)];
+        let d1 = vec![all_in(Rashi::Mesha)];
+        let tables = analyze_varga(&varga, &varga, &d1, &d1, 1);
+        for bc in &tables.vargottama_signs {
+            assert!(bc.cells.iter().all(|c| c.cat_count == 0 && c.cat_pct == 0.0), "{:?}", bc.body);
+        }
     }
 
     #[test]

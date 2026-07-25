@@ -117,7 +117,8 @@ under-represented versus a chosen baseline (all other charts, the whole library,
 or another category), per divisional chart — with a whole-sign / bhava-chalit
 toggle for the house metric. **Shift** counts how far each body moved from its
 rasi (D1) sign into the divisional chart, reckoned classically from the D1 sign,
-so the 1st is the same sign (vargottama) and the 7th is the opposite one.
+so the 1st is the same sign (vargottama) and the 7th is the opposite one —
+hovering a vargottama row breaks it down by the signs it happened in.
 
 ### Engine notes
 

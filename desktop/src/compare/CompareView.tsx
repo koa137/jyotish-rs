@@ -58,6 +58,9 @@ const METRICS: [AnalysisMetric, string][] = [
 /** Metrics with no divisional chart to pick from the main varga selector
  * (retrograde is chart-level; deity has its own deity-varga selector). */
 const CHART_LEVEL: AnalysisMetric[] = ["retrograde", "deity"];
+/** The Shift metric's vargottama bucket — matches `shift_label` in the backend.
+ * It's the one bucket that carries a sign breakdown on hover. */
+const VARGOTTAMA_BUCKET = "1st (vargottama)";
 const SORTS: [SortMode, string][] = [
   ["over", "Over-represented"],
   ["under", "Under-represented"],
@@ -159,6 +162,18 @@ export function CompareView(props: {
     if (metric() === "nakshatra") return v.nakshatra;
     if (metric() === "shift") return v.shift;
     return v.sign;
+  };
+
+  // The vargottama bucket explains itself on hover: which signs a body's
+  // vargottama placements actually fell in, commonest first. Only that bucket,
+  // and only under the Shift metric — every other bucket has nothing to break
+  // down.
+  const vargottamaSigns = (v: AnalysisVarga, body: string) => (bucket: string) => {
+    if (metric() !== "shift" || bucket !== VARGOTTAMA_BUCKET) return undefined;
+    const cells = v.vargottamaSigns.find((b) => b.body === body)?.cells ?? [];
+    const present = cells.filter((c) => c.catCount > 0).sort((a, b) => b.catCount - a.catCount);
+    if (!present.length) return undefined;
+    return present.map((c) => `${c.bucket} ${c.catCount}`).join(" · ");
   };
 
   const activeVarga = () => result()?.vargas.find((v) => v.code === varga());
@@ -355,6 +370,7 @@ export function CompareView(props: {
                           {" "}D1 is its own reference, so every body is vargottama here — pick
                           another divisional chart.
                         </Show>
+                        {" "}Hover a vargottama row for the signs it happened in.
                       </p>
                     </Show>
                     <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
@@ -362,7 +378,12 @@ export function CompareView(props: {
                         {(bc) => (
                           <section class={`p-[0.9rem] ${PANEL}`}>
                             <h3 class="mb-2 text-[0.88rem] font-semibold">{bc.body}</h3>
-                            <CellList cells={bc.cells} sort={sort()} total={res().nCategory} />
+                            <CellList
+                              cells={bc.cells}
+                              sort={sort()}
+                              total={res().nCategory}
+                              describe={vargottamaSigns(v(), bc.body)}
+                            />
                           </section>
                         )}
                       </For>
