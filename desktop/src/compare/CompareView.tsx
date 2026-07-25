@@ -6,45 +6,13 @@ import type {
   AnalysisCell,
   AnalysisMetric,
   AnalysisVarga,
+  ChartRef,
   HouseSystem,
   SortMode,
 } from "../lib/types";
-import { sortCells, ratioLabel, pct, computeCell } from "./analysis";
-import { deityFor, DEITY_VARGAS } from "../lib/deities";
+import { sortCells, ratioLabel, pct, deityBodyCells, memberKey } from "./analysis";
+import { DEITY_VARGAS } from "../lib/deities";
 import { INPUT, SELECT, BTN_PRIMARY, FIELD_LABEL, PANEL } from "../lib/ui";
-
-/** The 10 analyzed bodies, in the order their D1 longitude is sent (grahas 0–8,
- * then the Lagna at index 9). */
-const BODY_NAMES = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu", "Lagna"];
-
-/** Per-body presiding-deity distribution for `varga`, computed client-side from
- * the sent D1 longitudes; also collects each deity's description for tooltips. */
-function deityBodyCells(res: AnalysisResponse, varga: string): {
-  bodies: AnalysisBodyCells[];
-  desc: Record<string, string>;
-} {
-  const desc: Record<string, string> = {};
-  const bodies = BODY_NAMES.map((body, i) => {
-    const cat = new Map<string, number>();
-    const base = new Map<string, number>();
-    const tally = (rows: number[][], into: Map<string, number>) => {
-      for (const lons of rows) {
-        const d = deityFor(varga, lons[i]);
-        if (!d) continue;
-        into.set(d.name, (into.get(d.name) ?? 0) + 1);
-        if (!(d.name in desc)) desc[d.name] = d.description;
-      }
-    };
-    tally(res.catLongitudes, cat);
-    tally(res.baseLongitudes, base);
-    const names = new Set([...cat.keys(), ...base.keys()]);
-    const cells = [...names].map((name) =>
-      computeCell(name, cat.get(name) ?? 0, res.nCategory, base.get(name) ?? 0, res.nBaseline, res.minSupport),
-    );
-    return { body, cells };
-  });
-  return { bodies, desc };
-}
 
 const METRICS: [AnalysisMetric, string][] = [
   ["sign", "Sign"],
@@ -75,18 +43,29 @@ function CellList(props: {
   total: number;
   /** Optional hover text for a bucket label (e.g. a deity's meaning). */
   describe?: (bucket: string) => string | undefined;
+  /** Optional category charts behind a bucket; when a bucket has any, its row
+   * opens to list them. */
+  members?: (bucket: string) => ChartRef[] | undefined;
 }) {
   const [expanded, setExpanded] = createSignal(false);
+  const [openBucket, setOpenBucket] = createSignal<string | null>(null);
   const ranked = () => sortCells(props.cells, props.sort);
   const shown = () => (expanded() ? ranked() : ranked().slice(0, 5));
+  const membersOf = (bucket: string) => {
+    const m = props.members?.(bucket);
+    return m && m.length ? m : undefined;
+  };
+  const toggle = (bucket: string) => setOpenBucket(openBucket() === bucket ? null : bucket);
   return (
     <>
       <ul class="flex flex-col gap-1">
         <For each={shown()}>
           {(c) => (
-            <li
+            <li classList={{ "opacity-40": c.lowConfidence }}>
+            <div
               class="grid grid-cols-[1fr_auto_auto] items-center gap-2 text-[0.8rem]"
-              classList={{ "opacity-40": c.lowConfidence }}
+              classList={{ "cursor-pointer": !!membersOf(c.bucket) }}
+              onClick={() => membersOf(c.bucket) && toggle(c.bucket)}
             >
               <div class="flex items-center gap-2 min-w-0">
                 {/* A real hover tooltip — WKWebView doesn't render `title`. The
@@ -119,6 +98,22 @@ function CellList(props: {
               >
                 {ratioLabel(c)} · {c.catCount}/{props.total}
               </span>
+            </div>
+            <Show when={openBucket() === c.bucket && membersOf(c.bucket)}>
+              {(charts) => (
+                <ul class="mt-1 mb-2 max-h-56 overflow-y-auto rounded-md border border-line bg-panel-2 px-2 py-1.5">
+                  <For each={charts()}>
+                    {(chart) => (
+                      <li class="flex flex-wrap items-baseline gap-x-2 py-0.5 text-[0.72rem] leading-snug">
+                        <span class="font-medium text-fg">{chart.name}</span>
+                        <span class="tabular-nums text-muted">{chart.date}</span>
+                        <span class="min-w-0 truncate text-faint">{chart.place}</span>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              )}
+            </Show>
             </li>
           )}
         </For>
@@ -153,7 +148,9 @@ export function CompareView(props: {
   // the sent longitudes when the result or the varga changes).
   const deityData = createMemo(() => {
     const r = result();
-    return r ? deityBodyCells(r, deityVarga()) : { bodies: [], desc: {} };
+    return r
+      ? deityBodyCells(r, deityVarga())
+      : { bodies: [] as AnalysisBodyCells[], desc: {} as Record<string, string>, members: {} as Record<string, ChartRef[]> };
   });
 
   // The per-body tables for the active body-metric (House honours the chalit
@@ -344,7 +341,8 @@ export function CompareView(props: {
                   <Match when={metric() === "deity"}>
                     <p class="mb-3 text-[0.72rem] text-faint">
                       Presiding deity per body for the selected divisional chart. Hover a deity for
-                      its meaning.
+                      its meaning, or click a row to list the {res().category} charts with that
+                      placement.
                     </p>
                     <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
                       <For each={deityData().bodies}>
@@ -356,6 +354,7 @@ export function CompareView(props: {
                               sort={sort()}
                               total={res().nCategory}
                               describe={(name) => deityData().desc[name]}
+                              members={(name) => deityData().members[memberKey(bc.body, name)]}
                             />
                           </section>
                         )}

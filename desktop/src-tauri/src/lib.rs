@@ -1712,6 +1712,15 @@ struct VargaAnalysisDto {
     conjunctions: Vec<ConjCellDto>,
 }
 
+/// Just enough of a saved chart to identify it in a drill-down list.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ChartRefDto {
+    name: String,
+    date: String,
+    place: String,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AnalysisResponse {
@@ -1729,6 +1738,9 @@ struct AnalysisResponse {
     /// for any deity-carrying varga from these.
     cat_longitudes: Vec<[f64; 10]>,
     base_longitudes: Vec<[f64; 10]>,
+    /// The category charts behind `cat_longitudes`, index-aligned — enough to
+    /// name the charts sitting in a bucket without sending whole records.
+    cat_charts: Vec<ChartRefDto>,
 }
 
 fn body_label(body: jyotish_core::Body) -> String {
@@ -1923,6 +1935,16 @@ fn run_analysis(
         retrograde,
         cat_longitudes,
         base_longitudes,
+        // Same order as `category_charts`, so it stays aligned with the
+        // longitudes and placements derived from it above.
+        cat_charts: category_charts
+            .iter()
+            .map(|c| ChartRefDto {
+                name: c.name.clone(),
+                date: c.date.clone(),
+                place: c.place.clone(),
+            })
+            .collect(),
     })
 }
 
@@ -2015,6 +2037,13 @@ mod tests {
         // (one array of 10 bodies per category chart).
         assert_eq!(res.cat_longitudes.len(), 2);
         assert!(res.cat_longitudes.iter().all(|l| l.iter().all(|&x| (0.0..360.0).contains(&x))));
+        // Chart identities ride alongside, index-aligned, so the frontend can
+        // name the charts behind a deity bucket.
+        assert_eq!(res.cat_charts.len(), res.cat_longitudes.len());
+        assert_eq!(res.cat_charts[0].name, "A");
+        assert_eq!(res.cat_charts[1].name, "B");
+        assert_eq!(res.cat_charts[0].date, "1990-03-15");
+        assert_eq!(res.cat_charts[0].place, "New Delhi");
         // The two identical category charts place each graha's sign in exactly
         // one bucket with count 2.
         let sun = &res.vargas[0].sign[0];

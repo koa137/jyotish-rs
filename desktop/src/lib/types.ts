@@ -238,7 +238,13 @@ export type AnalysisResponse = {
    * for computing presiding deities of any deity-carrying varga client-side. */
   catLongitudes: number[][];
   baseLongitudes: number[][];
+  /** The category charts behind `catLongitudes`, index-aligned — used to name
+   * the charts sitting in a bucket. */
+  catCharts: ChartRef[];
 };
+
+/** Just enough of a saved chart to identify it in a drill-down list. */
+export type ChartRef = { name: string; date: string; place: string };
 
 export type SortMode = "over" | "under" | "raw";
 export type AnalysisMetric =
