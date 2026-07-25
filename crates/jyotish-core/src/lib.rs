@@ -39,8 +39,8 @@ pub use ashtakavarga::{ashtakavarga, Ashtakavarga};
 pub use aspect::{drishti_percent, drishti_virupas};
 pub use chara_karaka::{chara_karakas, karaka_full_name, KarakaScheme};
 pub use compare::{
-    analyze_retrograde, analyze_varga, bhava_chalit, cell, house_of, Body, BodyCells, BodyPlacement,
-    Cell, ConjCell, MetricTables, VargaPlacements, ANALYZED_BODIES, RETRO_GRAHAS,
+    analyze_retrograde, analyze_varga, bhava_chalit, cell, house_of, shift_of, Body, BodyCells,
+    BodyPlacement, Cell, ConjCell, MetricTables, VargaPlacements, ANALYZED_BODIES, RETRO_GRAHAS,
 };
 pub use arudha::{bhava_arudha_longitudes, bhava_arudhas};
 pub use ayanamsa::Ayanamsa;
@@ -55,6 +55,6 @@ pub use gochara::{gochara_from_moon, GocharaResult};
 pub use graha::Graha;
 pub use nakshatra::{Nakshatra, NakshatraPosition};
 pub use panchanga::{karana, tithi, yoga, Karana, Paksha, Tithi, Vara, Yoga};
-pub use rashi::Rashi;
+pub use rashi::{Element, Rashi};
 pub use rasi_dasha::{chara, narayana, RasiAntar, RasiMaha};
 pub use varga::{varga_position, Varga, VargaPosition};

@@ -112,10 +112,14 @@ recurs), with divisional panels, sub-divisional (mixed) charts, a positions
 table, and the Vimshottari dasha computed from the annual moment.
 
 The **Compare** tab scans every saved chart in a category and surfaces the sign,
-house, nakshatra, and conjunction placements that are over- and
+element, house, nakshatra, sign-shift, and conjunction placements that are over- and
 under-represented versus a chosen baseline (all other charts, the whole library,
 or another category), per divisional chart — with a whole-sign / bhava-chalit
-toggle for the house metric.
+toggle for the house metric. **Element** regroups the same placements into the
+four tattvas (fire / earth / air / water). **Shift** counts how far each body moved from its
+rasi (D1) sign into the divisional chart, reckoned classically from the D1 sign,
+so the 1st is the same sign (vargottama) and the 7th is the opposite one —
+hovering a vargottama row breaks it down by the signs it happened in.
 
 ### Engine notes
 
@@ -166,8 +170,8 @@ toggle for the house metric.
 - [x] Tithi Pravesha annual charts and divisional-lagna transit windows
 - [x] Customizable workspace dashboard (draggable/resizable cards) with
       persisted settings and saved charts (categories + search)
-- [x] Comparative analysis — category-vs-baseline enrichment of sign / house /
-      nakshatra / conjunction placements across all vargas
+- [x] Comparative analysis — category-vs-baseline enrichment of sign / element /
+      house / nakshatra / sign-shift / conjunction placements across all vargas
 - [x] Jaimini chara karakas (7 & 8 schemes) and rasi dashas (Narayana, Chara),
       built on a Jaimini sign-strength primitive
 - [x] Ashtakavarga — BAV (7 grahas + lagna) and SAV per varga, on a dashboard

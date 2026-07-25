@@ -48,8 +48,10 @@ function deityBodyCells(res: AnalysisResponse, varga: string): {
 
 const METRICS: [AnalysisMetric, string][] = [
   ["sign", "Sign"],
+  ["element", "Element"],
   ["house", "House"],
   ["nakshatra", "Nakshatra"],
+  ["shift", "Shift"],
   ["conjunctions", "Conjunctions"],
   ["retrograde", "Retrograde"],
   ["deity", "Deity"],
@@ -57,6 +59,9 @@ const METRICS: [AnalysisMetric, string][] = [
 /** Metrics with no divisional chart to pick from the main varga selector
  * (retrograde is chart-level; deity has its own deity-varga selector). */
 const CHART_LEVEL: AnalysisMetric[] = ["retrograde", "deity"];
+/** The Shift metric's vargottama bucket — matches `shift_label` in the backend.
+ * It's the one bucket that carries a sign breakdown on hover. */
+const VARGOTTAMA_BUCKET = "1st (vargottama)";
 const SORTS: [SortMode, string][] = [
   ["over", "Over-represented"],
   ["under", "Under-represented"],
@@ -152,11 +157,25 @@ export function CompareView(props: {
   });
 
   // The per-body tables for the active body-metric (House honours the chalit
-  // toggle). Only called for sign/house/nakshatra.
+  // toggle). Only called for sign/element/house/nakshatra/shift.
   const bodyTables = (v: AnalysisVarga): AnalysisBodyCells[] => {
     if (metric() === "house") return houseSystem() === "chalit" ? v.houseChalit : v.house;
     if (metric() === "nakshatra") return v.nakshatra;
+    if (metric() === "shift") return v.shift;
+    if (metric() === "element") return v.element;
     return v.sign;
+  };
+
+  // The vargottama bucket explains itself on hover: which signs a body's
+  // vargottama placements actually fell in, commonest first. Only that bucket,
+  // and only under the Shift metric — every other bucket has nothing to break
+  // down.
+  const vargottamaSigns = (v: AnalysisVarga, body: string) => (bucket: string) => {
+    if (metric() !== "shift" || bucket !== VARGOTTAMA_BUCKET) return undefined;
+    const cells = v.vargottamaSigns.find((b) => b.body === body)?.cells ?? [];
+    const present = cells.filter((c) => c.catCount > 0).sort((a, b) => b.catCount - a.catCount);
+    if (!present.length) return undefined;
+    return present.map((c) => `${c.bucket} ${c.catCount}`).join(" · ");
   };
 
   const activeVarga = () => result()?.vargas.find((v) => v.code === varga());
@@ -344,12 +363,29 @@ export function CompareView(props: {
                     </div>
                   </Match>
                   <Match when={true}>
+                    <Show when={metric() === "shift"}>
+                      <p class="mb-3 text-[0.72rem] text-faint">
+                        How far each body moved from its rasi (D1) sign into the selected divisional
+                        chart, counted classically from the D1 sign — the 1st is the same sign
+                        (vargottama), the 7th is the opposite one.
+                        <Show when={varga() === "D1"}>
+                          {" "}D1 is its own reference, so every body is vargottama here — pick
+                          another divisional chart.
+                        </Show>
+                        {" "}Hover a vargottama row for the signs it happened in.
+                      </p>
+                    </Show>
                     <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
                       <For each={bodyTables(v())}>
                         {(bc) => (
                           <section class={`p-[0.9rem] ${PANEL}`}>
                             <h3 class="mb-2 text-[0.88rem] font-semibold">{bc.body}</h3>
-                            <CellList cells={bc.cells} sort={sort()} total={res().nCategory} />
+                            <CellList
+                              cells={bc.cells}
+                              sort={sort()}
+                              total={res().nCategory}
+                              describe={vargottamaSigns(v(), bc.body)}
+                            />
                           </section>
                         )}
                       </For>

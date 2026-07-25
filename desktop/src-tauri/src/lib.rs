@@ -1703,9 +1703,12 @@ struct VargaAnalysisDto {
     code: String,
     name: String,
     sign: Vec<BodyCellsDto>,
+    element: Vec<BodyCellsDto>,
     house: Vec<BodyCellsDto>,
     house_chalit: Vec<BodyCellsDto>,
     nakshatra: Vec<BodyCellsDto>,
+    shift: Vec<BodyCellsDto>,
+    vargottama_signs: Vec<BodyCellsDto>,
     conjunctions: Vec<ConjCellDto>,
 }
 
@@ -1763,11 +1766,24 @@ fn sign_label(i: usize) -> String {
 fn house_label(i: usize) -> String {
     format!("{}", i + 1)
 }
+fn element_label(i: usize) -> String {
+    jyotish_core::Element::ALL[i].to_string()
+}
 fn nak_label(i: usize) -> String {
     Nakshatra::ALL[i].name().to_string()
 }
 fn retro_label(i: usize) -> String {
     if i == 1 { "Retrograde".into() } else { "Direct".into() }
+}
+/// Shift buckets are counted like houses — the body's own D1 sign is the 1st —
+/// so label them as ordinals, naming the 1st for what it is.
+fn shift_label(i: usize) -> String {
+    match i + 1 {
+        1 => "1st (vargottama)".into(),
+        2 => "2nd".into(),
+        3 => "3rd".into(),
+        n => format!("{n}th"),
+    }
 }
 
 /// Combine a saved chart's date/time/place with the app's analysis settings into
@@ -1852,20 +1868,33 @@ fn run_analysis(
     let cat_longitudes: Vec<[f64; 10]> = cat_cast.iter().map(|(_, _, l)| *l).collect();
     let base_longitudes: Vec<[f64; 10]> = base_cast.iter().map(|(_, _, l)| *l).collect();
 
+    // The rasi (D1) placements each varga's shift metric is measured against.
+    // D1 is the first of the Shodasavarga, so it is index 0 of every chart's
+    // placement list — and its own shift is trivially vargottama throughout.
+    let cat_d1: Vec<VargaPlacements> = cat_placements.iter().map(|p| p[0]).collect();
+    let base_d1: Vec<VargaPlacements> = base_placements.iter().map(|p| p[0]).collect();
+
     let vargas = Varga::SHODASAVARGA
         .iter()
         .enumerate()
         .map(|(vi, v)| {
             let cat: Vec<VargaPlacements> = cat_placements.iter().map(|p| p[vi]).collect();
             let base: Vec<VargaPlacements> = base_placements.iter().map(|p| p[vi]).collect();
-            let tables = jyotish_core::analyze_varga(&cat, &base, min_support);
+            let tables = jyotish_core::analyze_varga(&cat, &base, &cat_d1, &base_d1, min_support);
             VargaAnalysisDto {
                 code: v.code().to_string(),
                 name: v.name().to_string(),
                 sign: tables.sign.iter().map(|bc| body_cells_dto(bc, sign_label)).collect(),
+                element: tables.element.iter().map(|bc| body_cells_dto(bc, element_label)).collect(),
                 house: tables.house.iter().map(|bc| body_cells_dto(bc, house_label)).collect(),
                 house_chalit: tables.house_chalit.iter().map(|bc| body_cells_dto(bc, house_label)).collect(),
                 nakshatra: tables.nakshatra.iter().map(|bc| body_cells_dto(bc, nak_label)).collect(),
+                shift: tables.shift.iter().map(|bc| body_cells_dto(bc, shift_label)).collect(),
+                vargottama_signs: tables
+                    .vargottama_signs
+                    .iter()
+                    .map(|bc| body_cells_dto(bc, sign_label))
+                    .collect(),
                 conjunctions: tables
                     .conjunctions
                     .iter()
@@ -1967,8 +1996,16 @@ mod tests {
         assert_eq!(res.n_baseline, 1);
         assert_eq!(res.vargas.len(), 16);
         assert_eq!(res.vargas[0].code, "D1");
-        // Sign table has 10 bodies (9 grahas + Lagna); house has 9.
+        // Sign and element tables have 10 bodies (9 grahas + Lagna); house 9.
         assert_eq!(res.vargas[0].sign.len(), 10);
+        assert_eq!(res.vargas[0].element.len(), 10);
+        // The element table groups the same placements into four buckets, so
+        // each body's counts still total the category size.
+        for bc in &res.vargas[0].element {
+            assert_eq!(bc.cells.len(), 4);
+            assert_eq!(bc.cells.iter().map(|c| c.cat_count).sum::<u32>(), 2, "{}", bc.body);
+        }
+        assert_eq!(res.vargas[0].element[0].cells[0].bucket, "Fire");
         assert_eq!(res.vargas[0].house.len(), 9);
         assert_eq!(res.vargas[0].house_chalit.len(), 9);
         assert_eq!(res.vargas[0].conjunctions.len(), 36);
@@ -1983,6 +2020,32 @@ mod tests {
         let sun = &res.vargas[0].sign[0];
         assert_eq!(sun.body, "Sun");
         assert_eq!(sun.cells.iter().map(|c| c.cat_count).sum::<u32>(), 2);
+
+        // Shift is measured per varga against D1, over the same ten bodies. In
+        // D1 itself every body is trivially vargottama.
+        assert_eq!(res.vargas[0].shift.len(), 10);
+        for bc in &res.vargas[0].shift {
+            assert_eq!(bc.cells[0].bucket, "1st (vargottama)");
+            assert_eq!(bc.cells[0].cat_count, 2, "{} in D1", bc.body);
+        }
+        // In a real varga each body still falls in exactly one bucket per chart.
+        let d9 = res.vargas.iter().find(|v| v.code == "D9").unwrap();
+        for bc in &d9.shift {
+            assert_eq!(bc.cells.iter().map(|c| c.cat_count).sum::<u32>(), 2, "{}", bc.body);
+        }
+        // The vargottama sign breakdown accounts for exactly the charts in the
+        // vargottama bucket, and is labelled by sign.
+        assert_eq!(d9.vargottama_signs.len(), 10);
+        for (shift, signs) in d9.shift.iter().zip(&d9.vargottama_signs) {
+            assert_eq!(shift.body, signs.body);
+            assert_eq!(
+                signs.cells.iter().map(|c| c.cat_count).sum::<u32>(),
+                shift.cells[0].cat_count,
+                "{}",
+                signs.body
+            );
+        }
+        assert_eq!(d9.vargottama_signs[0].cells[0].bucket, Rashi::ALL[0].to_string());
     }
 
     #[test]
