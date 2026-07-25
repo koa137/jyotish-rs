@@ -205,6 +205,8 @@ export type AnalysisVarga = {
   code: string;
   name: string;
   sign: AnalysisBodyCells[];
+  /** The same placements grouped by the sign's element: Fire, Earth, Air, Water. */
+  element: AnalysisBodyCells[];
   /** Whole-sign houses (body's sign counted from the lagna sign). */
   house: AnalysisBodyCells[];
   /** Equal-chalit bhavas (degree-based, ascendant at the midpoint of house 1). */
@@ -241,6 +243,7 @@ export type AnalysisResponse = {
 export type SortMode = "over" | "under" | "raw";
 export type AnalysisMetric =
   | "sign"
+  | "element"
   | "house"
   | "nakshatra"
   | "shift"

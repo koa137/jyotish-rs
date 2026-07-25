@@ -1703,6 +1703,7 @@ struct VargaAnalysisDto {
     code: String,
     name: String,
     sign: Vec<BodyCellsDto>,
+    element: Vec<BodyCellsDto>,
     house: Vec<BodyCellsDto>,
     house_chalit: Vec<BodyCellsDto>,
     nakshatra: Vec<BodyCellsDto>,
@@ -1764,6 +1765,9 @@ fn sign_label(i: usize) -> String {
 }
 fn house_label(i: usize) -> String {
     format!("{}", i + 1)
+}
+fn element_label(i: usize) -> String {
+    jyotish_core::Element::ALL[i].to_string()
 }
 fn nak_label(i: usize) -> String {
     Nakshatra::ALL[i].name().to_string()
@@ -1881,6 +1885,7 @@ fn run_analysis(
                 code: v.code().to_string(),
                 name: v.name().to_string(),
                 sign: tables.sign.iter().map(|bc| body_cells_dto(bc, sign_label)).collect(),
+                element: tables.element.iter().map(|bc| body_cells_dto(bc, element_label)).collect(),
                 house: tables.house.iter().map(|bc| body_cells_dto(bc, house_label)).collect(),
                 house_chalit: tables.house_chalit.iter().map(|bc| body_cells_dto(bc, house_label)).collect(),
                 nakshatra: tables.nakshatra.iter().map(|bc| body_cells_dto(bc, nak_label)).collect(),
@@ -1991,8 +1996,16 @@ mod tests {
         assert_eq!(res.n_baseline, 1);
         assert_eq!(res.vargas.len(), 16);
         assert_eq!(res.vargas[0].code, "D1");
-        // Sign table has 10 bodies (9 grahas + Lagna); house has 9.
+        // Sign and element tables have 10 bodies (9 grahas + Lagna); house 9.
         assert_eq!(res.vargas[0].sign.len(), 10);
+        assert_eq!(res.vargas[0].element.len(), 10);
+        // The element table groups the same placements into four buckets, so
+        // each body's counts still total the category size.
+        for bc in &res.vargas[0].element {
+            assert_eq!(bc.cells.len(), 4);
+            assert_eq!(bc.cells.iter().map(|c| c.cat_count).sum::<u32>(), 2, "{}", bc.body);
+        }
+        assert_eq!(res.vargas[0].element[0].cells[0].bucket, "Fire");
         assert_eq!(res.vargas[0].house.len(), 9);
         assert_eq!(res.vargas[0].house_chalit.len(), 9);
         assert_eq!(res.vargas[0].conjunctions.len(), 36);

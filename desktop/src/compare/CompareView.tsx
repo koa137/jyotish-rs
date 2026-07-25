@@ -48,6 +48,7 @@ function deityBodyCells(res: AnalysisResponse, varga: string): {
 
 const METRICS: [AnalysisMetric, string][] = [
   ["sign", "Sign"],
+  ["element", "Element"],
   ["house", "House"],
   ["nakshatra", "Nakshatra"],
   ["shift", "Shift"],
@@ -156,11 +157,12 @@ export function CompareView(props: {
   });
 
   // The per-body tables for the active body-metric (House honours the chalit
-  // toggle). Only called for sign/house/nakshatra/shift.
+  // toggle). Only called for sign/element/house/nakshatra/shift.
   const bodyTables = (v: AnalysisVarga): AnalysisBodyCells[] => {
     if (metric() === "house") return houseSystem() === "chalit" ? v.houseChalit : v.house;
     if (metric() === "nakshatra") return v.nakshatra;
     if (metric() === "shift") return v.shift;
+    if (metric() === "element") return v.element;
     return v.sign;
   };
 

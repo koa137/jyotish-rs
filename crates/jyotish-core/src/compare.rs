@@ -131,6 +131,9 @@ pub struct ConjCell {
 #[derive(Debug, Clone, PartialEq)]
 pub struct MetricTables {
     pub sign: Vec<BodyCells>,
+    /// Each body's sign grouped into its element — four buckets in
+    /// [`crate::rashi::Element::ALL`] order.
+    pub element: Vec<BodyCells>,
     pub house: Vec<BodyCells>,
     pub house_chalit: Vec<BodyCells>,
     pub nakshatra: Vec<BodyCells>,
@@ -232,6 +235,13 @@ pub fn analyze_varga(
         })
         .collect();
 
+    let element = ANALYZED_BODIES
+        .iter()
+        .map(|&body| {
+            body_cells(body, 4, category, baseline, |vp| placement(vp, body).sign.element().index(), min_support)
+        })
+        .collect();
+
     let house = Graha::ALL
         .iter()
         .map(|&g| {
@@ -321,7 +331,16 @@ pub fn analyze_varga(
         }
     }
 
-    MetricTables { sign, house, house_chalit, nakshatra, shift, vargottama_signs, conjunctions }
+    MetricTables {
+        sign,
+        element,
+        house,
+        house_chalit,
+        nakshatra,
+        shift,
+        vargottama_signs,
+        conjunctions,
+    }
 }
 
 /// The grahas that can be retrograde. Sun and Moon never are; Rahu and Ketu are
@@ -364,6 +383,7 @@ pub fn analyze_retrograde(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rashi::Element;
 
     #[test]
     fn house_counts_whole_sign_from_lagna() {
@@ -530,6 +550,32 @@ mod tests {
         assert_eq!(tables.shift[1].cells[0].cat_count, 1);
         assert_eq!(tables.shift[9].body, Body::Lagna);
         assert_eq!(tables.shift[9].cells[0].cat_count, 1);
+    }
+
+    #[test]
+    fn analyze_groups_signs_into_their_elements() {
+        // Two category charts in Dhanu (fire) and one in Kanya (earth); the
+        // baseline chart is in Karka (water).
+        let cat = vec![all_in(Rashi::Dhanu), all_in(Rashi::Dhanu), all_in(Rashi::Kanya)];
+        let base = vec![all_in(Rashi::Karka)];
+        let tables = analyze_varga(&cat, &base, &cat, &base, 1);
+
+        assert_eq!(tables.element.len(), 10); // nine grahas + the Lagna
+        let sun = &tables.element[0];
+        assert_eq!(sun.body, Body::Graha(Graha::Sun));
+        assert_eq!(sun.cells.len(), 4);
+        assert_eq!(sun.cells[Element::Fire.index()].cat_count, 2);
+        assert_eq!(sun.cells[Element::Earth.index()].cat_count, 1);
+        assert_eq!(sun.cells[Element::Water.index()].cat_count, 0);
+        assert_eq!(sun.cells[Element::Air.index()].cat_count, 0);
+        // Only the baseline chart is water, and it is entirely water.
+        assert_eq!(sun.cells[Element::Water.index()].base_count, 1);
+        assert!(sun.cells[Element::Water.index()].cat_pct == 0.0);
+        // Every chart lands in exactly one element, so the shares sum to 1.
+        assert!((sun.cells.iter().map(|c| c.cat_pct).sum::<f64>() - 1.0).abs() < 1e-9);
+        // The Lagna is grouped the same way.
+        assert_eq!(tables.element[9].body, Body::Lagna);
+        assert_eq!(tables.element[9].cells[Element::Fire.index()].cat_count, 2);
     }
 
     #[test]
