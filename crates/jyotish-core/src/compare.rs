@@ -50,6 +50,18 @@ pub fn bhava_chalit(body_lon: f64, lagna_lon: f64) -> usize {
     ((body_lon - lagna_lon + 15.0).rem_euclid(360.0) / 30.0).floor() as usize % 12
 }
 
+/// Zero-based "sign shift" bucket: how far a body's sign in some varga is from
+/// the sign it holds in the rasi (D1), counted inclusively in the classical way
+/// — the D1 sign itself is the 1st. Bucket 0 is therefore the same sign
+/// (vargottama) and bucket 11 the 12th.
+///
+/// This is the same forward count as [`house_of`], reckoned from the body's own
+/// D1 sign instead of the lagna: Mercury in Kanya falling in Mesha in D9 has
+/// moved to the 8th sign from where it started — bucket 7.
+pub fn shift_of(d1_sign: Rashi, varga_sign: Rashi) -> usize {
+    house_of(varga_sign, d1_sign)
+}
+
 /// One bucket's frequency in the category and baseline, with enrichment.
 ///
 /// `ratio` is `cat_pct / base_pct`, or `None` when the baseline never shows this
@@ -122,6 +134,9 @@ pub struct MetricTables {
     pub house: Vec<BodyCells>,
     pub house_chalit: Vec<BodyCells>,
     pub nakshatra: Vec<BodyCells>,
+    /// How far each body moved from its D1 sign to this varga's — see
+    /// [`shift_of`]. Bucket 0 is the same sign (vargottama).
+    pub shift: Vec<BodyCells>,
     pub conjunctions: Vec<ConjCell>,
 }
 
@@ -146,6 +161,31 @@ fn placement(vp: &VargaPlacements, body: Body) -> BodyPlacement {
     }
 }
 
+/// Tally one body's already-bucketed values from both groups into a
+/// [`BodyCells`]. Each iterator yields one bucket index per chart in its group.
+fn counts_to_cells(
+    body: Body,
+    n_buckets: usize,
+    cat_buckets: impl Iterator<Item = usize>,
+    cat_n: u32,
+    base_buckets: impl Iterator<Item = usize>,
+    base_n: u32,
+    min_support: u32,
+) -> BodyCells {
+    let mut cat_counts = vec![0u32; n_buckets];
+    let mut base_counts = vec![0u32; n_buckets];
+    for b in cat_buckets {
+        cat_counts[b] += 1;
+    }
+    for b in base_buckets {
+        base_counts[b] += 1;
+    }
+    let cells = (0..n_buckets)
+        .map(|b| cell(b, cat_counts[b], cat_n, base_counts[b], base_n, min_support))
+        .collect();
+    BodyCells { body, cells }
+}
+
 /// Count one bucketed metric for a body across both groups into a [`BodyCells`].
 fn body_cells(
     body: Body,
@@ -155,26 +195,29 @@ fn body_cells(
     bucket_of: impl Fn(&VargaPlacements) -> usize,
     min_support: u32,
 ) -> BodyCells {
-    let cat_n = category.len() as u32;
-    let base_n = baseline.len() as u32;
-    let mut cat_counts = vec![0u32; n_buckets];
-    let mut base_counts = vec![0u32; n_buckets];
-    for vp in category {
-        cat_counts[bucket_of(vp)] += 1;
-    }
-    for vp in baseline {
-        base_counts[bucket_of(vp)] += 1;
-    }
-    let cells = (0..n_buckets)
-        .map(|b| cell(b, cat_counts[b], cat_n, base_counts[b], base_n, min_support))
-        .collect();
-    BodyCells { body, cells }
+    counts_to_cells(
+        body,
+        n_buckets,
+        category.iter().map(&bucket_of),
+        category.len() as u32,
+        baseline.iter().map(&bucket_of),
+        baseline.len() as u32,
+        min_support,
+    )
 }
 
-/// Aggregate the sign, house, nakshatra, and conjunction tables for one varga.
+/// Aggregate the sign, house, nakshatra, shift, and conjunction tables for one
+/// varga.
+///
+/// `category_d1` / `baseline_d1` are the same charts' **rasi (D1)** placements,
+/// index-aligned with `category` / `baseline` — the shift metric needs each
+/// chart's D1 signs to measure against. Analyzing D1 itself means passing the
+/// same slices twice, which puts every body in shift bucket 0 by definition.
 pub fn analyze_varga(
     category: &[VargaPlacements],
     baseline: &[VargaPlacements],
+    category_d1: &[VargaPlacements],
+    baseline_d1: &[VargaPlacements],
     min_support: u32,
 ) -> MetricTables {
     let sign = ANALYZED_BODIES
@@ -209,6 +252,25 @@ pub fn analyze_varga(
 
     let cat_n = category.len() as u32;
     let base_n = baseline.len() as u32;
+
+    let shift = ANALYZED_BODIES
+        .iter()
+        .map(|&body| {
+            let bucket = |(vp, d1): (&VargaPlacements, &VargaPlacements)| {
+                shift_of(placement(d1, body).sign, placement(vp, body).sign)
+            };
+            counts_to_cells(
+                body,
+                12,
+                category.iter().zip(category_d1).map(&bucket),
+                cat_n,
+                baseline.iter().zip(baseline_d1).map(&bucket),
+                base_n,
+                min_support,
+            )
+        })
+        .collect();
+
     let mut conjunctions = Vec::with_capacity(36);
     for i in 0..9 {
         for j in (i + 1)..9 {
@@ -225,7 +287,7 @@ pub fn analyze_varga(
         }
     }
 
-    MetricTables { sign, house, house_chalit, nakshatra, conjunctions }
+    MetricTables { sign, house, house_chalit, nakshatra, shift, conjunctions }
 }
 
 /// The grahas that can be retrograde. Sun and Moon never are; Rahu and Ketu are
@@ -320,7 +382,7 @@ mod tests {
         // Three category charts, everyone in Simha; one baseline chart in Mesha.
         let cat = vec![all_in(Rashi::Simha), all_in(Rashi::Simha), all_in(Rashi::Simha)];
         let base = vec![all_in(Rashi::Mesha)];
-        let tables = analyze_varga(&cat, &base, 3);
+        let tables = analyze_varga(&cat, &base, &cat, &base, 3);
 
         // Sun is body 0 in ANALYZED_BODIES.
         let sun = &tables.sign[0];
@@ -339,7 +401,7 @@ mod tests {
         // Everyone in one sign → every one of the 36 pairs is conjunct.
         let cat = vec![all_in(Rashi::Karka), all_in(Rashi::Karka)];
         let base = vec![all_in(Rashi::Mesha)];
-        let tables = analyze_varga(&cat, &base, 3);
+        let tables = analyze_varga(&cat, &base, &cat, &base, 3);
         assert_eq!(tables.conjunctions.len(), 36);
         for cc in &tables.conjunctions {
             assert_eq!(cc.cell.cat_count, 2);
@@ -372,7 +434,7 @@ mod tests {
     fn analyze_house_excludes_lagna_and_has_nine_bodies() {
         let cat = vec![all_in(Rashi::Mesha)];
         let base = vec![all_in(Rashi::Mesha)];
-        let tables = analyze_varga(&cat, &base, 3);
+        let tables = analyze_varga(&cat, &base, &cat, &base, 3);
         assert_eq!(tables.house.len(), 9);
         // All bodies share the lagna's sign → 1st house (bucket 0).
         assert_eq!(tables.house[0].cells[0].cat_count, 1);
@@ -394,6 +456,63 @@ mod tests {
     }
 
     #[test]
+    fn shift_counts_inclusively_from_the_d1_sign() {
+        // The classical count: the D1 sign itself is the 1st, so Mercury in
+        // Kanya landing in Mesha has moved to the 8th sign — bucket 7.
+        assert_eq!(shift_of(Rashi::Kanya, Rashi::Mesha), 7);
+        // Same sign is vargottama — the 1st, bucket 0.
+        assert_eq!(shift_of(Rashi::Kanya, Rashi::Kanya), 0);
+        // The next sign forward is the 2nd, and the previous one the 12th.
+        assert_eq!(shift_of(Rashi::Kanya, Rashi::Tula), 1);
+        assert_eq!(shift_of(Rashi::Kanya, Rashi::Simha), 11);
+        // Every shift is a valid bucket, whichever pair of signs it is.
+        for &d1 in Rashi::ALL.iter() {
+            for &v in Rashi::ALL.iter() {
+                assert!(shift_of(d1, v) < 12);
+            }
+        }
+    }
+
+    #[test]
+    fn analyze_counts_shift_per_body_against_d1() {
+        // D1: Sun in Kanya, everyone else in Mesha. Varga: everyone in Mesha.
+        // So the Sun moved to the 8th sign (bucket 7) and the rest are
+        // vargottama (bucket 0).
+        let mut d1 = all_in(Rashi::Mesha);
+        d1.bodies[Graha::Sun.index()] = BodyPlacement {
+            sign: Rashi::Kanya,
+            nakshatra: Nakshatra::Ashwini,
+            longitude: 5.0 * 30.0,
+        };
+        let varga = all_in(Rashi::Mesha);
+        let tables = analyze_varga(&[varga], &[varga], &[d1], &[d1], 1);
+
+        assert_eq!(tables.shift.len(), 10); // nine grahas + the Lagna
+        let sun = &tables.shift[0];
+        assert_eq!(sun.body, Body::Graha(Graha::Sun));
+        assert_eq!(sun.cells[7].cat_count, 1);
+        assert_eq!(sun.cells[0].cat_count, 0);
+        // The Moon (body 1) and the Lagna (body 9) never left their sign.
+        assert_eq!(tables.shift[1].cells[0].cat_count, 1);
+        assert_eq!(tables.shift[9].body, Body::Lagna);
+        assert_eq!(tables.shift[9].cells[0].cat_count, 1);
+    }
+
+    #[test]
+    fn shift_against_d1_itself_is_always_vargottama() {
+        // Analyzing D1 passes the same placements as its own reference, so
+        // every body sits in bucket 0 by definition.
+        let cat = vec![all_in(Rashi::Simha), all_in(Rashi::Dhanu)];
+        let base = vec![all_in(Rashi::Mesha)];
+        let tables = analyze_varga(&cat, &base, &cat, &base, 1);
+        for bc in &tables.shift {
+            assert_eq!(bc.cells[0].cat_count, 2, "{:?}", bc.body);
+            assert_eq!(bc.cells[0].base_count, 1, "{:?}", bc.body);
+            assert!(bc.cells[1..].iter().all(|c| c.cat_count == 0));
+        }
+    }
+
+    #[test]
     fn analyze_produces_both_house_systems() {
         // Lagna at 25° Aries; a body at 5° Taurus. Whole-sign → 2nd house;
         // chalit → 1st bhava. Everything else at 0° Aries (1st in both).
@@ -405,7 +524,7 @@ mod tests {
             bodies: [BodyPlacement { sign: Rashi::Mesha, nakshatra: Nakshatra::Ashwini, longitude: 0.0 }; 9],
         };
         vp.bodies[Graha::Sun.index()] = taurus_body;
-        let tables = analyze_varga(&[vp], &[vp], 1);
+        let tables = analyze_varga(&[vp], &[vp], &[vp], &[vp], 1);
 
         assert_eq!(tables.house_chalit.len(), 9);
         // Sun (body 0): whole-sign 2nd house (bucket 1), chalit 1st (bucket 0).

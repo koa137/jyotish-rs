@@ -50,6 +50,7 @@ const METRICS: [AnalysisMetric, string][] = [
   ["sign", "Sign"],
   ["house", "House"],
   ["nakshatra", "Nakshatra"],
+  ["shift", "Shift"],
   ["conjunctions", "Conjunctions"],
   ["retrograde", "Retrograde"],
   ["deity", "Deity"],
@@ -152,10 +153,11 @@ export function CompareView(props: {
   });
 
   // The per-body tables for the active body-metric (House honours the chalit
-  // toggle). Only called for sign/house/nakshatra.
+  // toggle). Only called for sign/house/nakshatra/shift.
   const bodyTables = (v: AnalysisVarga): AnalysisBodyCells[] => {
     if (metric() === "house") return houseSystem() === "chalit" ? v.houseChalit : v.house;
     if (metric() === "nakshatra") return v.nakshatra;
+    if (metric() === "shift") return v.shift;
     return v.sign;
   };
 
@@ -344,6 +346,17 @@ export function CompareView(props: {
                     </div>
                   </Match>
                   <Match when={true}>
+                    <Show when={metric() === "shift"}>
+                      <p class="mb-3 text-[0.72rem] text-faint">
+                        How far each body moved from its rasi (D1) sign into the selected divisional
+                        chart, counted classically from the D1 sign — the 1st is the same sign
+                        (vargottama), the 7th is the opposite one.
+                        <Show when={varga() === "D1"}>
+                          {" "}D1 is its own reference, so every body is vargottama here — pick
+                          another divisional chart.
+                        </Show>
+                      </p>
+                    </Show>
                     <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
                       <For each={bodyTables(v())}>
                         {(bc) => (

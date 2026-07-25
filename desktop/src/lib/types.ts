@@ -210,6 +210,9 @@ export type AnalysisVarga = {
   /** Equal-chalit bhavas (degree-based, ascendant at the midpoint of house 1). */
   houseChalit: AnalysisBodyCells[];
   nakshatra: AnalysisBodyCells[];
+  /** How far each body moved from its D1 sign to this varga's, counted
+   * inclusively from the D1 sign (so the 1st is the same sign — vargottama). */
+  shift: AnalysisBodyCells[];
   conjunctions: AnalysisConjCell[];
 };
 
@@ -237,6 +240,7 @@ export type AnalysisMetric =
   | "sign"
   | "house"
   | "nakshatra"
+  | "shift"
   | "conjunctions"
   | "retrograde"
   | "deity";
