@@ -1516,6 +1516,11 @@ struct SavedChart {
     /// The user-defined category this chart belongs to; `None` = Uncategorized.
     #[serde(default)]
     category: Option<String>,
+    /// Rodden rating of the birth-time source (AA/A/B/C/DD/X/XX); `None` =
+    /// unrated. Stored as a plain string so an unrecognized code from an
+    /// imported `charts.json` round-trips instead of failing to deserialize.
+    #[serde(default)]
+    rodden_rating: Option<String>,
 }
 
 /// The app's config directory, created if missing.

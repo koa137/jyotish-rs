@@ -9,6 +9,7 @@ import type { VargaChart, DashaSpan, BirthPayload, ChartResponse, City, Style, D
 import { dms } from "./lib/format";
 import { installSmoothWheel } from "./lib/smoothWheel";
 import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, PANEL } from "./lib/ui";
+import { parseRoddenRating, roddenLabel, type RoddenRating } from "./lib/rodden";
 import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
 import { DashaNode } from "./components/DashaNode";
 import { BirthSheet } from "./components/BirthSheet";
@@ -28,6 +29,8 @@ type SavedChart = {
   longitude: number;
   /** User-defined category; null/undefined = Uncategorized. */
   category?: string | null;
+  /** Rodden rating of the birth-time source; null/undefined = unrated. */
+  roddenRating?: string | null;
 };
 
 const UNCATEGORIZED = "Uncategorized";
@@ -594,6 +597,7 @@ function App() {
   const [savedCharts, setSavedCharts] = createSignal<SavedChart[]>([]);
   const [categories, setCategories] = createSignal<string[]>([]);
   const [category, setCategory] = createSignal<string | null>(null);
+  const [roddenRating, setRoddenRating] = createSignal<RoddenRating | null>(null);
   const [chartSearch, setChartSearch] = createSignal("");
   const [newCategory, setNewCategory] = createSignal("");
   // The category being renamed inline (and its draft name).
@@ -780,6 +784,7 @@ function App() {
     setCurrentChartId(null);
     setName("");
     setCategory(null);
+    setRoddenRating(null);
     setSheetEditing(false);
     setSheetOpen(true);
   }
@@ -804,6 +809,7 @@ function App() {
       latitude: latitude(),
       longitude: longitude(),
       category: cat,
+      roddenRating: roddenRating(),
     };
     try {
       // Register a brand-new category (e.g. typed on the birth sheet) so it
@@ -903,6 +909,7 @@ function App() {
     setLatitude(c.latitude);
     setLongitude(c.longitude);
     setCategory(c.category ?? null);
+    setRoddenRating(parseRoddenRating(c.roddenRating));
     setCurrentChartId(c.id);
     setPickerOpen(false);
     castChart();
@@ -1144,6 +1151,8 @@ function App() {
           category={category}
           setCategory={setCategory}
           categories={categories}
+          roddenRating={roddenRating}
+          setRoddenRating={setRoddenRating}
           place={place}
           onPlaceInput={onPlaceInput}
           suggestions={suggestions}
@@ -1290,7 +1299,19 @@ function App() {
                                   class="flex min-w-0 flex-1 cursor-pointer flex-col gap-[0.1rem] rounded-lg border border-transparent px-[0.6rem] py-1.5 text-left text-fg hover:border-line hover:bg-panel"
                                   onClick={() => openSavedChart(c)}
                                 >
-                                  <span class="w-full truncate text-[0.88rem] font-semibold">{c.name}</span>
+                                  <span class="flex w-full items-baseline gap-[0.35rem]">
+                                    <span class="min-w-0 truncate text-[0.88rem] font-semibold">{c.name}</span>
+                                    <Show when={parseRoddenRating(c.roddenRating)}>
+                                      {(r) => (
+                                        <span
+                                          class="shrink-0 rounded border border-line px-[0.25rem] text-[0.64rem] font-semibold text-faint"
+                                          title={`Rodden ${r()} — ${roddenLabel(r())}`}
+                                        >
+                                          {r()}
+                                        </span>
+                                      )}
+                                    </Show>
+                                  </span>
                                   <span class="w-full truncate text-[0.76rem] text-muted tabular-nums">
                                     {c.place} · {c.date} {c.time}
                                   </span>
