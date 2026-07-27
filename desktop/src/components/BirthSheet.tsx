@@ -1,6 +1,7 @@
 import { Show, For, type JSX } from "solid-js";
 import type { City, DstWarning } from "../lib/types";
 import { INPUT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL } from "../lib/ui";
+import { RODDEN_RATINGS, parseRoddenRating, type RoddenRating } from "../lib/rodden";
 import { DmsInput } from "./DmsInput";
 
 /** The birth-data modal's signals/handlers, lifted from `App` so this
@@ -15,6 +16,9 @@ export interface BirthSheetProps {
   setCategory: (v: string | null) => void;
   /** Existing categories, offered as autocomplete suggestions. */
   categories: () => string[];
+  /** Rodden rating of the birth-time source (null = unrated). */
+  roddenRating: () => RoddenRating | null;
+  setRoddenRating: (v: RoddenRating | null) => void;
   place: () => string;
   /** Debounced city search, mirrors the place input's value. */
   onPlaceInput: (v: string) => void;
@@ -85,6 +89,26 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
             </datalist>
           </label>
         </div>
+
+        {/* Optional — how well the birth time is sourced (Astro-Databank's
+            convention). Left unrated for hand-entered charts. */}
+        <label class="block">
+          <span class={FIELD_LABEL}>Rodden rating</span>
+          <select
+            class={`${INPUT} cursor-pointer`}
+            value={props.roddenRating() ?? ""}
+            onChange={(e) => props.setRoddenRating(parseRoddenRating(e.currentTarget.value))}
+          >
+            <option value="">Unrated</option>
+            <For each={RODDEN_RATINGS}>
+              {(r) => (
+                <option value={r.code}>
+                  {r.code} — {r.label}
+                </option>
+              )}
+            </For>
+          </select>
+        </label>
 
         <label class="relative block">
           <span class={FIELD_LABEL}>Place</span>
