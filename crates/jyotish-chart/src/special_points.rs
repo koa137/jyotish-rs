@@ -20,7 +20,7 @@ pub struct SpecialPoint {
 }
 
 #[inline]
-fn norm(x: f64) -> f64 {
+pub(crate) fn norm(x: f64) -> f64 {
     x.rem_euclid(360.0)
 }
 
@@ -37,7 +37,7 @@ fn deg_in_sign(long: f64) -> f64 {
 }
 
 /// The birth longitude of a graha in the cast chart.
-fn graha_long(chart: &Chart, g: Graha) -> f64 {
+pub(crate) fn graha_long(chart: &Chart, g: Graha) -> f64 {
     chart
         .grahas
         .iter()

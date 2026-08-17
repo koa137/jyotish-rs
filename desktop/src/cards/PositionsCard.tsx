@@ -114,7 +114,7 @@ export function PositionsCard(p: {
                       colspan="7"
                       class="border-b border-line px-[0.8rem] pt-4 pb-2 text-[0.7rem] font-semibold uppercase tracking-[0.04em] text-faint"
                     >
-                      Upagrahas & Special Lagnas
+                      Upagrahas, Special Lagnas & Sahamas
                     </td>
                   </tr>
                   <For each={v().specialPoints}>

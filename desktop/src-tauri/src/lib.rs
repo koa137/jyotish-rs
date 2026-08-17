@@ -816,9 +816,15 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
     // The birth zone, reused for the special points and the panchanga.
     let zone = parse_zone(&birth.timezone)?;
     // Upagrahas and special lagnas (D1 longitudes); mapped into each varga below.
-    let specials =
+    let mut specials =
         jyotish_chart::special_points(chart, birth.latitude, birth.longitude, zone)
             .map_err(|e| e.to_string())?;
+    // Tajika sahamas share the special-point shape, so they ride the same path
+    // into every varga and onto the wheel.
+    specials.extend(
+        jyotish_chart::sahamas(chart, birth.latitude, birth.longitude)
+            .map_err(|e| e.to_string())?,
+    );
 
     // Degree-method bhava arudhas are found from the RASI (D1) longitudes and
     // then mapped into each divisional chart — JHora's default (the "use
