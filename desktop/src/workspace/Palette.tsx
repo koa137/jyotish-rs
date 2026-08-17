@@ -13,10 +13,11 @@ const ITEMS: { type: CardType; label: string }[] = [
   { type: "birth", label: "Birth details" },
 ];
 
-export function Palette(p: { open: boolean; existing: Card[]; onAdd: (c: Card) => void }) {
+export function Palette(p: { open: boolean; existing: Card[]; cols: number; onAdd: (c: Card) => void }) {
   const add = (type: CardType) => {
     const size = DEFAULT_SIZE[type];
-    const slot = nextFreeSlot(p.existing, size.w, size.h);
+    // Place into the canvas's live column count, not the 12-column base.
+    const slot = nextFreeSlot(p.existing, size.w, size.h, p.cols);
     const config =
       type === "chart"
         ? { varga: "D1", chalit: false }

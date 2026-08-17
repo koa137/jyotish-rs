@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { snap, overlaps, clampCard, applyDrag, nextFreeSlot, defaultDashboard, parseDashboard, COLS, type Card } from "./layout";
+import { snap, overlaps, clampCard, applyDrag, nextFreeSlot, defaultDashboard, parseDashboard, colsFor, reflow, TARGET_CELL, MAX_COLS, COLS, type Card } from "./layout";
 
 const card = (x: number, y: number, w: number, h: number): Card =>
   ({ id: "t", type: "chart", x, y, w, h, config: {} });
+const idCard = (id: string, x: number, y: number, w: number, h: number): Card =>
+  ({ id, type: "chart", x, y, w, h, config: {} });
 
 describe("snap", () => {
   it("rounds pixels to the nearest cell, never negative", () => {
@@ -72,6 +74,79 @@ describe("nextFreeSlot", () => {
   });
 });
 
+describe("colsFor", () => {
+  it("keeps the 12-column base on laptop-width canvases", () => {
+    // The card sizes were designed at this width — it must not change.
+    expect(colsFor(1472)).toBe(COLS); // MacBook Pro 14", minus p-5 page padding
+  });
+
+  it("adds columns on wider screens instead of widening cells", () => {
+    // A 21:9 3440px monitor: more columns, each still ~TARGET_CELL wide.
+    const cols = colsFor(3400);
+    expect(cols).toBeGreaterThan(COLS);
+    expect(3400 / cols).toBeGreaterThan(TARGET_CELL * 0.85);
+    expect(3400 / cols).toBeLessThan(TARGET_CELL * 1.15);
+  });
+
+  it("never drops below the base or past the ceiling", () => {
+    expect(colsFor(600)).toBe(COLS);
+    expect(colsFor(100000)).toBe(MAX_COLS);
+  });
+});
+
+describe("reflow", () => {
+  it("is a no-op for a layout that already fits", () => {
+    const cards = [idCard("a", 0, 0, 4, 6), idCard("b", 4, 0, 4, 6)];
+    expect(reflow(cards, 12)).toEqual(cards);
+  });
+
+  it("packs a 12-column row into one row when given more columns", () => {
+    // Three charts across at 12 cols, then a positions card wrapped below.
+    const cards = [
+      idCard("d1", 0, 0, 4, 6),
+      idCard("d9", 4, 0, 4, 6),
+      idCard("d10", 8, 0, 4, 6),
+      idCard("pos", 0, 6, 6, 6),
+    ];
+    const out = reflow(cards, 27);
+    // Same sizes — cards must not stretch to fill the extra width.
+    expect(out.map((c) => c.w)).toEqual([4, 4, 4, 6]);
+    // The wrapped card now fits on the first row.
+    expect(out.find((c) => c.id === "pos")).toMatchObject({ x: 12, y: 0 });
+  });
+
+  it("wraps cards that no longer fit when columns shrink", () => {
+    const cards = [idCard("a", 0, 0, 6, 4), idCard("b", 12, 0, 6, 4), idCard("c", 18, 0, 6, 4)];
+    const out = reflow(cards, 12);
+    expect(out.every((c) => c.x + c.w <= 12)).toBe(true);
+    expect(out.some((c) => c.y > 0)).toBe(true);
+  });
+
+  it("clamps a card wider than the grid", () => {
+    expect(reflow([idCard("wide", 0, 0, 20, 4)], 12)[0]).toMatchObject({ x: 0, w: 12 });
+  });
+
+  it("preserves reading order, so switching monitors round-trips stably", () => {
+    const cards = [
+      idCard("a", 0, 0, 4, 6),
+      idCard("b", 4, 0, 4, 6),
+      idCard("c", 8, 0, 4, 6),
+      idCard("d", 0, 6, 6, 6),
+      idCard("e", 6, 6, 4, 8),
+    ];
+    const wide = reflow(cards, 27);
+    const backAgain = reflow(wide, 12);
+    expect(backAgain.map((c) => c.id)).toEqual(cards.map((c) => c.id));
+    expect(reflow(backAgain, 12)).toEqual(backAgain); // idempotent
+  });
+
+  it("never overlaps cards", () => {
+    const out = reflow(defaultDashboard().workspaces[0].cards, 27);
+    for (let i = 0; i < out.length; i++)
+      for (let j = i + 1; j < out.length; j++) expect(overlaps(out[i], out[j])).toBe(false);
+  });
+});
+
 describe("defaultDashboard / parseDashboard", () => {
   it("has three workspaces with chart1 active", () => {
     const d = defaultDashboard();
@@ -86,6 +161,18 @@ describe("defaultDashboard / parseDashboard", () => {
     expect(parseDashboard(null)).toEqual(defaultDashboard());
     expect(parseDashboard({ workspaces: "nope" })).toEqual(defaultDashboard());
   });
+  it("preserves the column count a workspace was arranged at", () => {
+    const d = defaultDashboard();
+    d.workspaces[0].cols = 27;
+    expect(parseDashboard(JSON.parse(JSON.stringify(d))).workspaces[0].cols).toBe(27);
+  });
+
+  it("treats a workspace with no stored cols as the 12-column base", () => {
+    // Layouts saved before responsive columns existed.
+    const legacy = { active: "a", workspaces: [{ id: "a", name: "A", cards: [] }] };
+    expect(parseDashboard(legacy).workspaces[0].cols).toBe(COLS);
+  });
+
   it("drops unknown card types", () => {
     const dash = defaultDashboard();
     dash.workspaces[0].cards.push({ id: "x", type: "bogus" as never, x: 0, y: 0, w: 2, h: 2, config: {} });

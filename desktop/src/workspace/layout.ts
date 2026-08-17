@@ -1,11 +1,28 @@
+/** The base grid the default layouts and card sizes are authored in. */
 export const COLS = 12;
 export const ROW_H = 80;
 export const GAP = 12;
+/** The cell width the UI was designed at (COLS across a laptop canvas). Row
+ * height is a fixed ROW_H, so holding cell width near this keeps every card's
+ * aspect ratio the same on every monitor. */
+export const TARGET_CELL = 123;
+/** Ceiling on the column count, so an enormous canvas doesn't shred the grid
+ * into cells too fine to aim at while dragging. */
+export const MAX_COLS = 32;
 
 export type CardType = "chart" | "dasha" | "positions" | "birth" | "aspects" | "deities" | "ashtakavarga" | "transits" | "transitChart";
 export type Card = { id: string; type: CardType; x: number; y: number; w: number; h: number; config: Record<string, unknown> };
-export type Workspace = { id: string; name: string; cards: Card[] };
+/** `cols` is the column count this arrangement was last laid out at. A canvas
+ * of a different width re-packs the cards (see [`reflow`]) rather than
+ * stretching them, so a layout moves between monitors without distorting. */
+export type Workspace = { id: string; name: string; cards: Card[]; cols: number };
 export type Dashboard = { workspaces: Workspace[]; active: string };
+
+/** Columns for a canvas `width` px wide. Cells stay ~TARGET_CELL, so a wider
+ * screen fits MORE cards at their designed size instead of stretching the same
+ * cards — the whole point on an ultrawide. */
+export const colsFor = (width: number): number =>
+  Math.min(MAX_COLS, Math.max(COLS, Math.round(width / TARGET_CELL)));
 
 const TYPES: CardType[] = ["chart", "dasha", "positions", "birth", "aspects", "deities", "ashtakavarga", "transits", "transitChart"];
 
@@ -55,10 +72,11 @@ export const applyDrag = (
   mode: "move" | "resize",
   dCols: number,
   dRows: number,
+  cols = COLS,
 ): Card => {
-  if (mode === "move") return clampCard({ ...orig, x: orig.x + dCols, y: orig.y + dRows });
+  if (mode === "move") return clampCard({ ...orig, x: orig.x + dCols, y: orig.y + dRows }, cols);
   const min = MIN_SIZE[orig.type];
-  return clampCard({ ...orig, w: Math.max(min.w, orig.w + dCols), h: Math.max(min.h, orig.h + dRows) });
+  return clampCard({ ...orig, w: Math.max(min.w, orig.w + dCols), h: Math.max(min.h, orig.h + dRows) }, cols);
 };
 
 export const nextFreeSlot = (cards: Card[], w: number, h: number, cols = COLS): { x: number; y: number } => {
@@ -69,6 +87,23 @@ export const nextFreeSlot = (cards: Card[], w: number, h: number, cols = COLS): 
     }
   }
   return { x: 0, y: 0 };
+};
+
+// Re-pack cards into a `cols`-wide grid, keeping every card's SIZE and the
+// reading order (top-left to bottom-right) but choosing fresh positions. Used
+// when a layout arranged at one column count is opened at another — i.e. on a
+// different monitor. Widening the grid pulls wrapped cards up onto earlier
+// rows; narrowing it pushes them down. Order-preserving, so moving a layout to
+// a wide screen and back leaves the cards in the sequence they started in.
+export const reflow = (cards: Card[], cols: number): Card[] => {
+  const placed: Card[] = [];
+  for (const c of [...cards].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const w = Math.min(cols, Math.max(1, c.w));
+    const h = Math.max(1, c.h);
+    placed.push({ ...c, ...nextFreeSlot(placed, w, h, cols), w, h });
+  }
+  // Restore the caller's array order; only the geometry changes.
+  return cards.map((c) => placed.find((p) => p.id === c.id)!);
 };
 
 // Default cards use STABLE ids (not uid()) so defaultDashboard() is
@@ -83,6 +118,7 @@ export const defaultDashboard = (): Dashboard => ({
     {
       id: "chart1",
       name: "Chart 1",
+      cols: COLS,
       cards: [
         chart("w1-d1", 0, 0, "D1"),
         chart("w1-d9", 4, 0, "D9"),
@@ -94,6 +130,7 @@ export const defaultDashboard = (): Dashboard => ({
     {
       id: "chart2",
       name: "Chart 2",
+      cols: COLS,
       cards: [
         { id: "w2-dasha", type: "dasha", x: 0, y: 0, ...DEFAULT_SIZE.dasha, config: {} },
         chart("w2-d1", 4, 0, "D1"),
@@ -103,6 +140,7 @@ export const defaultDashboard = (): Dashboard => ({
     {
       id: "chart3",
       name: "Chart 3",
+      cols: COLS,
       cards: [
         { id: "w3-birth", type: "birth", x: 0, y: 0, ...DEFAULT_SIZE.birth, config: {} },
         chart("w3-d1", 0, 4, "D1"),
@@ -123,6 +161,9 @@ export const parseDashboard = (raw: unknown): Dashboard => {
     const workspaces: Workspace[] = d.workspaces.map((w: any) => ({
       id: String(w.id),
       name: String(w.name),
+      // Layouts saved before responsive columns have no `cols`; they were all
+      // arranged in the 12-column base, so that's the honest default.
+      cols: typeof w.cols === "number" && w.cols >= COLS ? Math.min(MAX_COLS, Math.round(w.cols)) : COLS,
       cards: (Array.isArray(w.cards) ? w.cards : []).filter(isCard).map((c: Card) => ({
         id: c.id, type: c.type, x: c.x, y: c.y, w: c.w, h: c.h, config: c.config ?? {},
       })),

@@ -1,6 +1,6 @@
-import { Index, Show, createSignal, onCleanup, onMount } from "solid-js";
+import { Index, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { GridCard } from "./GridCard";
-import { type Workspace as WS, type Card, COLS, ROW_H, GAP, clampCard, applyDrag } from "./layout";
+import { type Workspace as WS, type Card, ROW_H, GAP, clampCard, applyDrag, colsFor, reflow } from "./layout";
 import { Palette } from "./Palette";
 
 // In-flight drag/resize state, tracked in raw pixels so the card follows the
@@ -9,20 +9,48 @@ import { Palette } from "./Palette";
 type Live = { id: string; mode: "move" | "resize"; dx: number; dy: number; ghost: Card };
 
 export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; paletteOpen: boolean }) {
+  let outer!: HTMLDivElement;
   let host!: HTMLDivElement;
-  const [width, setWidth] = createSignal(1200);
-  const cell = () => width() / COLS; // pixel width of one grid column
+  // Both 0 until measured; the reflow effect waits for a real width.
+  // `width` is the card canvas (shrinks when the palette opens); `frame` is the
+  // whole component and does NOT, which is what the column count keys off.
+  const [width, setWidth] = createSignal(0);
+  const [frame, setFrame] = createSignal(0);
+  // Columns follow the frame width so a cell stays ~TARGET_CELL px on every
+  // monitor. Cards then keep their designed size and a wide screen fits more
+  // of them, instead of stretching three cards across 3440px. Deriving this
+  // from `frame` rather than `width` means opening the palette only narrows the
+  // cells slightly — it must never re-pack the user's layout.
+  const cols = () => colsFor(frame() || 1472);
+  const cell = () => (width() || 1472) / cols(); // pixel width of one grid column
   const [live, setLive] = createSignal<Live | null>(null);
 
   onMount(() => {
-    const ro = new ResizeObserver(() => setWidth(host.clientWidth));
+    const ro = new ResizeObserver(() => {
+      setWidth(host.clientWidth);
+      setFrame(outer.clientWidth);
+    });
     ro.observe(host);
+    ro.observe(outer);
     setWidth(host.clientWidth);
+    setFrame(outer.clientWidth);
     onCleanup(() => ro.disconnect());
   });
 
+  // A layout arranged at a different column count — another monitor, or a
+  // resized window — is re-packed to this one. Sizes and reading order are
+  // kept; only positions move. Skipped until the canvas has been measured.
+  createEffect(() => {
+    const c = cols();
+    if (!frame() || p.workspace.cols === c) return;
+    p.onChange({ ...p.workspace, cols: c, cards: reflow(p.workspace.cards, c) });
+  });
+
   const update = (id: string, fn: (c: Card) => Card) =>
-    p.onChange({ ...p.workspace, cards: p.workspace.cards.map((c) => (c.id === id ? clampCard(fn(c)) : c)) });
+    p.onChange({
+      ...p.workspace,
+      cards: p.workspace.cards.map((c) => (c.id === id ? clampCard(fn(c), cols()) : c)),
+    });
 
   const start = (id: string, mode: "move" | "resize") => (e: PointerEvent) => {
     e.preventDefault();
@@ -37,7 +65,7 @@ export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; palett
       const dx = ev.clientX - sx;
       const dy = ev.clientY - sy;
       // Follow the cursor in pixels; snap only the ghost target to the grid.
-      const ghost = applyDrag(orig, mode, Math.round(dx / cell()), Math.round(dy / ROW_H));
+      const ghost = applyDrag(orig, mode, Math.round(dx / cell()), Math.round(dy / ROW_H), cols());
       setLive({ id, mode, dx, dy, ghost });
     };
     const up = () => {
@@ -57,7 +85,7 @@ export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; palett
   const removeCard = (id: string) => p.onChange({ ...p.workspace, cards: p.workspace.cards.filter((c) => c.id !== id) });
 
   return (
-    <div class="relative flex">
+    <div ref={outer} class="relative flex">
       <div ref={host} class="relative flex-1" style={{ height: `${rows() * ROW_H}px` }}>
         <Show when={live()}>
           {(l) => (
@@ -88,7 +116,7 @@ export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; palett
           )}
         </Index>
       </div>
-      <Palette open={p.paletteOpen} onAdd={addCard} existing={p.workspace.cards} />
+      <Palette open={p.paletteOpen} onAdd={addCard} existing={p.workspace.cards} cols={cols()} />
     </div>
   );
 }
