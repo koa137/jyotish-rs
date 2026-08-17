@@ -2012,6 +2012,7 @@ mod tests {
             latitude: 28.6139,
             longitude: 77.209,
             category: category.map(|c| c.into()),
+            rodden_rating: None,
         }
     }
 
@@ -2570,6 +2571,7 @@ mod tests {
             latitude: 28.6139,
             longitude: 77.209,
             category: Some("Engineers".into()),
+            rodden_rating: Some("AA".into()),
         }];
         write_json(&path, &charts).unwrap();
         let back: Vec<SavedChart> = read_json(&path).unwrap();
@@ -2577,6 +2579,7 @@ mod tests {
         assert_eq!(back[0].name, "Test");
         assert_eq!(back[0].timezone, "Asia/Kolkata");
         assert_eq!(back[0].category.as_deref(), Some("Engineers"));
+        assert_eq!(back[0].rodden_rating.as_deref(), Some("AA"));
         let _ = std::fs::remove_file(&path);
     }
 }
