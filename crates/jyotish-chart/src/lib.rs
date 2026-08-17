@@ -21,11 +21,13 @@
 mod arudha;
 mod birth;
 mod panchanga;
+mod sahama;
 mod special_points;
 
 pub use arudha::bhava_arudhas;
 pub use birth::{BirthData, BirthError, Zone};
 pub use panchanga::{panchanga, Panchanga};
+pub use sahama::sahamas;
 pub use special_points::{special_points, SpecialPoint};
 
 /// The Swiss Ephemeris sidereal mode is process-global, so tests across this
