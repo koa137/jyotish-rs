@@ -111,7 +111,7 @@ function DashaPanel(props: {
 
   return (
     <section
-      class={`min-w-[320px] flex-[1_1_340px] max-h-[620px] overflow-y-auto px-[1.1rem] pt-[1.1rem] pb-5 ${PANEL}`}
+      class={`min-w-0 max-h-[620px] overflow-y-auto px-[1.1rem] pt-[1.1rem] pb-5 ${PANEL}`}
     >
       <div class="mb-3 flex flex-wrap items-center gap-2">
         <select class={`font-semibold ${SELECT}`} onChange={(e) => selectDasha(e.currentTarget.value)}>
@@ -302,7 +302,11 @@ function TithiPraveshaView(props: {
       >
         {(t) => (
           <>
-            <div class="flex flex-wrap gap-5">
+            {/* One flowing grid for every panel, sized in ~460px tracks. A
+                laptop gets 3 across (charts) then the table + dasha below; a
+                21:9 monitor fits the whole set on one row instead of
+                stretching three charts across 3400px. */}
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(440px,1fr))] items-start gap-5">
               <For each={panelVargas()}>
                 {(code, i) => {
                   const mixed = () => panelMixed()[i()];
@@ -311,7 +315,7 @@ function TithiPraveshaView(props: {
                   return (
                     <Show when={v()}>
                       {(vc) => (
-                        <div class={`flex flex-1 min-w-[420px] flex-col items-center p-[0.9rem] ${PANEL}`}>
+                        <div class={`flex min-w-0 flex-col items-center p-[0.9rem] ${PANEL}`}>
                           <div class="mb-3 flex w-full items-center justify-center gap-2">
                             <select
                               class={SELECT}
@@ -383,10 +387,9 @@ function TithiPraveshaView(props: {
                   );
                 }}
               </For>
-            </div>
-
-            <div class="flex flex-wrap gap-5">
-              <section class={`min-w-[360px] flex-1 p-[1.1rem] ${PANEL}`}>
+              {/* The positions table needs room for six columns, so it takes
+                  two tracks once the window is wide enough to have two. */}
+              <section class={`min-w-0 overflow-x-auto p-[1.1rem] lg:[grid-column:span_2] ${PANEL}`}>
                 <Show when={vargaByCode(infoVarga())}>
                   {(v) => (
                     <>

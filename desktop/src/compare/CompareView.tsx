@@ -314,7 +314,10 @@ export function CompareView(props: {
               {(v) => (
                 <Switch>
                   <Match when={metric() === "conjunctions"}>
-                    <section class={`p-[1.1rem] ${PANEL}`}>
+                    {/* A single ranked list, unlike the per-body grids below —
+                        cap it at a readable width instead of letting the bars
+                        stretch the full canvas. */}
+                    <section class={`max-w-[640px] p-[1.1rem] ${PANEL}`}>
                       <h3 class="mb-2 text-[0.9rem] font-semibold">Conjunctions</h3>
                       <CellList
                         cells={v().conjunctions.map((c) => ({ ...c, bucket: `${c.a} + ${c.b}` }))}
