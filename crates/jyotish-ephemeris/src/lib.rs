@@ -41,8 +41,10 @@ pub type Result<T> = std::result::Result<T, EphemerisError>;
 
 /// Which lunar-node model to use for Rahu and Ketu.
 ///
-/// Jyotish traditionally uses the **mean** node, which is also the default in
-/// popular software such as Jagannatha Hora.
+/// Jyotish traditionally uses the **mean** node, which is why it is the default
+/// here. Note that Jagannatha Hora reports the *true* node — charts compared
+/// against it need [`NodeModel::True`], or Rahu and Ketu disagree by up to
+/// ~1.8°, enough to cross a sign boundary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeModel {
     /// Mean lunar node (smoothed) — the jyotish default.
@@ -197,7 +199,18 @@ pub fn ephemeris_available() -> bool {
 }
 
 fn flags_for(source: Source) -> sweph::Flags {
-    let base = sweph::Flags::SIDEREAL;
+    // TRUE_POSITIONS gives the geometric position — where the body actually is
+    // — rather than the apparent position the Swiss Ephemeris returns by
+    // default, which adds light-time, aberration and gravitational deflection
+    // to show where it is *seen* from Earth. Jyotish reckons from the former,
+    // and Jagannatha Hora agrees: see `tests/jhora_reference.rs` in
+    // `jyotish-chart`, where two charts fourteen years apart match JHora to
+    // under an arcsecond this way and are wrong by 5–50" without it.
+    //
+    // The ascendant is unaffected — it is a direction, not a body, so no
+    // light-time or aberration applies to it (and the C houses path ignores
+    // this flag regardless).
+    let base = sweph::Flags::SIDEREAL | sweph::Flags::TRUE_POSITIONS;
     let use_swiss = matches!(source, Source::SwissWithFallback)
         && EPHE_AVAILABLE.load(std::sync::atomic::Ordering::Relaxed);
     if use_swiss {
