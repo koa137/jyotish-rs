@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::Datelike;
+use chrono::{Datelike, Timelike};
 use jyotish_chart::{
     cast_chart as engine_cast, panchanga as compute_panchanga, BirthData, Chart, Panchanga, Tz, Zone,
 };
@@ -1151,15 +1151,19 @@ struct EphemerisMatch {
     end_jd: f64,
 }
 
+fn validate_placement(kind: &str, target: &str) -> Result<(), String> {
+    match kind {
+        "sign" if Rashi::ALL.iter().any(|r| r.to_string() == target) => Ok(()),
+        "nakshatra" if nakshatra_from_name(target).is_some() => Ok(()),
+        "sign" | "nakshatra" => Err(format!("Unknown {kind}: {target}")),
+        _ => Err("Placement must be sign or nakshatra".into()),
+    }
+}
+
 fn search_ephemeris_inner(input: EphemerisSearchInput) -> Result<Vec<EphemerisMatch>, String> {
     let body =
         graha_from_name(&input.body).ok_or_else(|| format!("Unknown planet: {}", input.body))?;
-    match input.kind.as_str() {
-        "sign" if Rashi::ALL.iter().any(|r| r.to_string() == input.target) => {}
-        "nakshatra" if nakshatra_from_name(&input.target).is_some() => {}
-        "sign" | "nakshatra" => return Err(format!("Unknown {}: {}", input.kind, input.target)),
-        _ => return Err("Placement must be sign or nakshatra".into()),
-    }
+    validate_placement(&input.kind, &input.target)?;
 
     let start = chrono::NaiveDate::parse_from_str(&input.start_date, "%Y-%m-%d")
         .map_err(|_| "Invalid start date".to_string())?;
@@ -1239,6 +1243,130 @@ fn search_ephemeris_inner(input: EphemerisSearchInput) -> Result<Vec<EphemerisMa
 #[tauri::command]
 async fn search_ephemeris(input: EphemerisSearchInput) -> Result<Vec<EphemerisMatch>, String> {
     tauri::async_runtime::spawn_blocking(move || search_ephemeris_inner(input))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ChartDateSearchInput {
+    body: String,
+    kind: String,
+    target: String,
+    varga: String,
+    varga_method: u8,
+    start_date: String,
+    end_date: String,
+    time: String,
+    timezone: String,
+    latitude: f64,
+    longitude: f64,
+    ayanamsa: String,
+    node: String,
+}
+
+fn search_chart_dates_inner(input: ChartDateSearchInput) -> Result<Vec<f64>, String> {
+    validate_placement(&input.kind, &input.target)?;
+    let varga = varga_from_code(&input.varga)
+        .ok_or_else(|| format!("Unknown chart: {}", input.varga))?;
+    let method_is_valid = input.varga_method == 1
+        || VARGA_METHODS.iter().any(|(code, methods)| {
+            *code == input.varga
+                && methods
+                    .iter()
+                    .any(|(number, _, _)| *number == input.varga_method)
+        });
+    if !method_is_valid {
+        return Err(format!(
+            "Unknown method {} for {}",
+            input.varga_method, input.varga
+        ));
+    }
+    let body = if input.body.eq_ignore_ascii_case("Lagna") {
+        None
+    } else {
+        Some(graha_from_name(&input.body).ok_or_else(|| format!("Unknown body: {}", input.body))?)
+    };
+    if !(-90.0..=90.0).contains(&input.latitude)
+        || !(-180.0..=180.0).contains(&input.longitude)
+    {
+        return Err("Latitude or longitude is outside its valid range".into());
+    }
+
+    let start = chrono::NaiveDate::parse_from_str(&input.start_date, "%Y-%m-%d")
+        .map_err(|_| "Invalid start date".to_string())?;
+    let end = chrono::NaiveDate::parse_from_str(&input.end_date, "%Y-%m-%d")
+        .map_err(|_| "Invalid end date".to_string())?;
+    let days = end.signed_duration_since(start).num_days();
+    if days < 0 {
+        return Err("End date must not be before start date".into());
+    }
+    if days >= 36_600 {
+        return Err("Date range cannot exceed 100 years".into());
+    }
+    let time = chrono::NaiveTime::parse_from_str(&input.time, "%H:%M:%S")
+        .or_else(|_| chrono::NaiveTime::parse_from_str(&input.time, "%H:%M"))
+        .map_err(|_| "Invalid local time".to_string())?;
+    let timezone: Tz = input
+        .timezone
+        .parse()
+        .map_err(|_| format!("Unknown time zone: {}", input.timezone))?;
+    let settings = Settings {
+        ayanamsa: ayanamsa_from_name(&input.ayanamsa),
+        node: node_from_name(&input.node),
+        ..Settings::default()
+    };
+
+    let mut date = start;
+    let mut results = Vec::new();
+    loop {
+        let birth = BirthData {
+            year: date.year(),
+            month: date.month(),
+            day: date.day(),
+            hour: time.hour(),
+            minute: time.minute(),
+            second: time.second(),
+            zone: Zone::Iana(timezone),
+            latitude: input.latitude,
+            longitude: input.longitude,
+        };
+        let jd = birth
+            .julian_day_ut()
+            .map_err(|e| format!("{}: {e}", date.format("%Y-%m-%d")))?;
+        check_jd_range(jd)?;
+        let d1_longitude = match body {
+            Some(graha) => graha_position(jd, graha, settings)
+                .map_err(|e| e.to_string())?
+                .longitude,
+            None => compute_lagna(jd, input.latitude, input.longitude, settings)
+                .map_err(|e| e.to_string())?
+                .longitude,
+        };
+        let position = varga_position(d1_longitude, varga, input.varga_method);
+        let matched = match input.kind.as_str() {
+            "sign" => position.rashi.to_string() == input.target,
+            _ => NakshatraPosition::from_longitude(position.longitude())
+                .nakshatra
+                .to_string()
+                == input.target,
+        };
+        if matched {
+            results.push(jd);
+        }
+        if date == end {
+            break;
+        }
+        date = date
+            .succ_opt()
+            .ok_or_else(|| "Invalid end date".to_string())?;
+    }
+    Ok(results)
+}
+
+#[tauri::command]
+async fn search_chart_dates(input: ChartDateSearchInput) -> Result<Vec<f64>, String> {
+    tauri::async_runtime::spawn_blocking(move || search_chart_dates_inner(input))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -2548,6 +2676,49 @@ mod tests {
     }
 
     #[test]
+    fn chart_date_search_supports_divisional_lagna() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let timezone: Tz = "Asia/Kolkata".parse().unwrap();
+        let birth = BirthData {
+            year: 2024,
+            month: 1,
+            day: 1,
+            hour: 12,
+            minute: 0,
+            second: 0,
+            zone: Zone::Iana(timezone),
+            latitude: 28.6139,
+            longitude: 77.209,
+        };
+        let jd = birth.julian_day_ut().unwrap();
+        let lagna =
+            compute_lagna(jd, birth.latitude, birth.longitude, Settings::default()).unwrap();
+        let target = varga_position(lagna.longitude, Varga::D9, 1)
+            .rashi
+            .to_string();
+
+        let results = search_chart_dates_inner(ChartDateSearchInput {
+            body: "Lagna".into(),
+            kind: "sign".into(),
+            target,
+            varga: "D9".into(),
+            varga_method: 1,
+            start_date: "2024-01-01".into(),
+            end_date: "2024-01-01".into(),
+            time: "12:00".into(),
+            timezone: "Asia/Kolkata".into(),
+            latitude: birth.latitude,
+            longitude: birth.longitude,
+            ayanamsa: "Lahiri".into(),
+            node: "Mean".into(),
+        })
+        .unwrap();
+
+        assert_eq!(results.len(), 1);
+        assert!((results[0] - jd).abs() < 1e-9);
+    }
+
+    #[test]
     fn persistence_json_roundtrip_and_missing_defaults() {
         let dir = std::env::temp_dir().join(format!("jyotish-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -3267,6 +3438,7 @@ pub fn run() {
             check_dst_warning,
             search_cities,
             search_ephemeris,
+            search_chart_dates,
             list_dashas,
             list_nakshatras,
             list_varga_methods,
