@@ -1,6 +1,6 @@
 import { Show, type JSX } from "solid-js";
 import { useChart } from "../chart/ChartContext";
-import { dms, dmsParts } from "../lib/format";
+import { dms, dmsParts, zodiacLine } from "../lib/format";
 
 /** A labeled key/value cell in the details grid. */
 function Field(p: { label: string; value: JSX.Element }): JSX.Element {
@@ -73,7 +73,7 @@ export function BirthCard(p: { config: Record<string, never> }): JSX.Element {
           </div>
 
           <p class="mt-auto pt-[0.7rem] text-[0.72rem] text-faint tabular-nums">
-            Sidereal · {c().ayanamsaName} {c().ayanamsa.toFixed(4)}° · {c().ephemeris}
+            {zodiacLine(c())} · {c().ephemeris}
           </p>
         </div>
       )}

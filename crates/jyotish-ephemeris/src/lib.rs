@@ -5,6 +5,16 @@
 //! chosen ayanamsa internally, so this layer hands back sidereal longitudes
 //! ready to be resolved into rashis, nakshatras, and padas by `jyotish-core`.
 //!
+//! # Two frames
+//!
+//! Signs and nakshatras are normally read off the same longitude. Choosing
+//! [`Ayanamsa::Tropical`] with a [`Settings::nakshatra_ayanamsa`] decouples
+//! them: signs (and everything built on signs) are tropical, while nakshatras
+//! stay anchored to the stars. Every position therefore carries a
+//! `nakshatra_longitude` beside its `longitude`, and anything reckoned by
+//! nakshatra — the nakshatra and pada, the nakshatra dashas, the panchanga's
+//! nakshatra and yoga — must read that one. See [`nakshatra_offset`].
+//!
 //! # Units and time
 //!
 //! All positions are ecliptic longitudes in degrees within `[0, 360)`. All
@@ -71,8 +81,13 @@ pub enum Source {
 /// Configuration for a set of computations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
-    /// Ayanamsa used to obtain sidereal longitudes.
+    /// The zodiac signs are reckoned in: a sidereal ayanamsa, or
+    /// [`Ayanamsa::Tropical`].
     pub ayanamsa: Ayanamsa,
+    /// The zodiac nakshatras are reckoned in, when it differs from the signs'
+    /// — e.g. tropical signs with nakshatras anchored to Spica
+    /// ([`Ayanamsa::TrueChitraPaksha`]). `None` reads both off one longitude.
+    pub nakshatra_ayanamsa: Option<Ayanamsa>,
     /// Node model for Rahu/Ketu.
     pub node: NodeModel,
     /// Ephemeris source.
@@ -86,9 +101,28 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             ayanamsa: Ayanamsa::Lahiri,
+            nakshatra_ayanamsa: None,
             node: NodeModel::Mean,
             source: Source::SwissWithFallback,
         }
+    }
+}
+
+impl Settings {
+    /// The same settings with the signs reckoned in the nakshatra frame, so
+    /// that a position's `longitude` *is* its nakshatra longitude. Identity
+    /// when the two frames coincide.
+    pub fn nakshatra_frame(self) -> Settings {
+        Settings {
+            ayanamsa: self.nakshatra_ayanamsa.unwrap_or(self.ayanamsa),
+            nakshatra_ayanamsa: None,
+            ..self
+        }
+    }
+
+    /// Whether nakshatras are reckoned in a different zodiac from the signs.
+    fn split_frames(self) -> bool {
+        self.nakshatra_ayanamsa.is_some_and(|n| n != self.ayanamsa)
     }
 }
 
@@ -105,7 +139,10 @@ pub struct GrahaPosition {
     pub retrograde: bool,
     /// The rashi (sign) containing the longitude.
     pub rashi: Rashi,
-    /// The nakshatra and pada containing the longitude.
+    /// Longitude in the nakshatra frame ([`Settings::nakshatra_ayanamsa`]);
+    /// equal to `longitude` unless the two frames are split.
+    pub nakshatra_longitude: f64,
+    /// The nakshatra and pada containing `nakshatra_longitude`.
     pub nakshatra: NakshatraPosition,
 }
 
@@ -123,7 +160,10 @@ pub struct Lagna {
     pub longitude: f64,
     /// The rashi containing the ascendant — the lagna sign.
     pub rashi: Rashi,
-    /// The nakshatra and pada containing the ascendant.
+    /// The ascendant in the nakshatra frame; equal to `longitude` unless the
+    /// frames are split (see [`Settings::nakshatra_ayanamsa`]).
+    pub nakshatra_longitude: f64,
+    /// The nakshatra and pada containing `nakshatra_longitude`.
     pub nakshatra: NakshatraPosition,
 }
 
@@ -133,8 +173,9 @@ pub struct Lagna {
 /// safe `sweph` enum exposes only a handful, so we set every mode through raw
 /// FFI (`swe_set_sid_mode`) for one uniform path. Ids verified against
 /// pyswisseph's `SIDM_*` constants.
-fn raw_sid_mode(a: Ayanamsa) -> std::os::raw::c_int {
-    match a {
+/// `None` for [`Ayanamsa::Tropical`], which has no sidereal mode.
+fn raw_sid_mode(a: Ayanamsa) -> Option<std::os::raw::c_int> {
+    Some(match a {
         Ayanamsa::FaganBradley => 0,
         Ayanamsa::Lahiri => 1,
         Ayanamsa::Raman => 3,
@@ -152,7 +193,8 @@ fn raw_sid_mode(a: Ayanamsa) -> std::os::raw::c_int {
         Ayanamsa::PushyaPaksha => 29,
         Ayanamsa::TrueMula => 35,
         Ayanamsa::KrishnamurtiSenthil => 45,
-    }
+        Ayanamsa::Tropical => return None,
+    })
 }
 
 fn node_body(node: NodeModel) -> sweph::Body {
@@ -198,7 +240,7 @@ pub fn ephemeris_available() -> bool {
     EPHE_AVAILABLE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-fn flags_for(source: Source) -> sweph::Flags {
+fn flags_for(settings: Settings) -> sweph::Flags {
     // TRUE_POSITIONS gives the geometric position — where the body actually is
     // — rather than the apparent position the Swiss Ephemeris returns by
     // default, which adds light-time, aberration and gravitational deflection
@@ -210,8 +252,8 @@ fn flags_for(source: Source) -> sweph::Flags {
     // The ascendant is unaffected — it is a direction, not a body, so no
     // light-time or aberration applies to it (and the C houses path ignores
     // this flag regardless).
-    let base = sweph::Flags::SIDEREAL | sweph::Flags::TRUE_POSITIONS;
-    let use_swiss = matches!(source, Source::SwissWithFallback)
+    let base = zodiac_flag(settings.ayanamsa) | sweph::Flags::TRUE_POSITIONS;
+    let use_swiss = matches!(settings.source, Source::SwissWithFallback)
         && EPHE_AVAILABLE.load(std::sync::atomic::Ordering::Relaxed);
     if use_swiss {
         base | sweph::Flags::SWISS
@@ -220,63 +262,113 @@ fn flags_for(source: Source) -> sweph::Flags {
     }
 }
 
+/// `SIDEREAL` for a sidereal ayanamsa; no flag for the tropical zodiac.
+fn zodiac_flag(ayanamsa: Ayanamsa) -> sweph::Flags {
+    if ayanamsa.is_tropical() {
+        sweph::Flags::NONE
+    } else {
+        sweph::Flags::SIDEREAL
+    }
+}
+
 /// Set the process-global sidereal mode from settings. Must be called before
-/// any sidereal calc/houses call.
+/// any sidereal calc/houses call. A no-op for the tropical zodiac.
 ///
 /// Like all sidereal mode state, this is process-global; the crate docs note
 /// that concurrent charts with *different* ayanamsas must be serialized.
 fn apply_sidereal_mode(ayanamsa: Ayanamsa) -> Result<()> {
     // Raw FFI for every mode; our calc path (`sweph::calc_with` with SIDEREAL)
     // reads this process-global sidereal mode.
-    unsafe {
-        sweph_sys::swe_set_sid_mode(raw_sid_mode(ayanamsa), 0.0, 0.0);
+    if let Some(mode) = raw_sid_mode(ayanamsa) {
+        unsafe {
+            sweph_sys::swe_set_sid_mode(mode, 0.0, 0.0);
+        }
     }
     Ok(())
 }
 
-fn make_position(graha: Graha, longitude: f64, speed: f64) -> GrahaPosition {
+/// A position whose nakshatra frame sits `offset` degrees behind its sign
+/// frame (see [`nakshatra_offset`]).
+fn make_position(graha: Graha, longitude: f64, speed: f64, offset: f64) -> GrahaPosition {
     let longitude = normalize_degrees(longitude);
+    let nakshatra_longitude = normalize_degrees(longitude - offset);
     GrahaPosition {
         graha,
         longitude,
         speed,
         retrograde: speed < 0.0,
         rashi: Rashi::from_longitude(longitude),
-        nakshatra: NakshatraPosition::from_longitude(longitude),
+        nakshatra_longitude,
+        nakshatra: NakshatraPosition::from_longitude(nakshatra_longitude),
     }
 }
 
 /// Compute one graha, assuming the sidereal mode has already been set.
-fn calc_graha(jd_ut: f64, graha: Graha, node: NodeModel, flags: sweph::Flags) -> Result<GrahaPosition> {
+fn calc_graha(
+    jd_ut: f64,
+    graha: Graha,
+    node: NodeModel,
+    flags: sweph::Flags,
+    offset: f64,
+) -> Result<GrahaPosition> {
     match graha_body(graha, node) {
         Some(body) => {
             let pos = sweph::calc_with(jd_ut, body, flags)?;
-            Ok(make_position(graha, pos.longitude, pos.speed_longitude))
+            Ok(make_position(graha, pos.longitude, pos.speed_longitude, offset))
         }
         None => {
             // Ketu: opposite Rahu. Shares Rahu's speed (they move together).
             let rahu = sweph::calc_with(jd_ut, node_body(node), flags)?;
-            Ok(make_position(Graha::Ketu, rahu.longitude + 180.0, rahu.speed_longitude))
+            Ok(make_position(Graha::Ketu, rahu.longitude + 180.0, rahu.speed_longitude, offset))
         }
     }
+}
+
+/// The Sun's longitude in the zodiac `settings.ayanamsa` names. Sets the
+/// global sidereal mode, so callers must re-apply theirs afterwards.
+fn sun_longitude_in(jd_ut: f64, settings: Settings) -> Result<f64> {
+    apply_sidereal_mode(settings.ayanamsa)?;
+    Ok(sweph::calc_with(jd_ut, sweph::Body::Sun, flags_for(settings))?.longitude)
 }
 
 // --- public API --------------------------------------------------------------
 
 /// Compute a single graha's sidereal position at a Julian Day (UT).
 pub fn graha_position(jd_ut: f64, graha: Graha, settings: Settings) -> Result<GrahaPosition> {
+    let offset = nakshatra_offset(jd_ut, settings)?;
     apply_sidereal_mode(settings.ayanamsa)?;
-    calc_graha(jd_ut, graha, settings.node, flags_for(settings.source))
+    calc_graha(jd_ut, graha, settings.node, flags_for(settings), offset)
+}
+
+/// How far the nakshatra frame sits behind the sign frame at a moment, in
+/// degrees: subtract it from any sign-frame longitude (a graha, the lagna, or
+/// a divisional-chart position) to reckon its nakshatra. Zero unless
+/// [`Settings::nakshatra_ayanamsa`] names a different zodiac.
+///
+/// Measured on the Sun rather than taken from [`ayanamsa_value`], so that it
+/// carries exactly the frame difference the Swiss Ephemeris applies to every
+/// body (nutation included) — a graha's nakshatra longitude found this way
+/// equals the longitude a cast in the nakshatra zodiac would give. The lagna
+/// uses the same offset, so one anchor fixes every point; a sidereal cast's
+/// ascendant instead omits nutation and so sits up to ~17" from it.
+pub fn nakshatra_offset(jd_ut: f64, settings: Settings) -> Result<f64> {
+    if !settings.split_frames() {
+        return Ok(0.0);
+    }
+    let sign_frame = sun_longitude_in(jd_ut, settings)?;
+    let nakshatra_frame = sun_longitude_in(jd_ut, settings.nakshatra_frame())?;
+    Ok(normalize_degrees(sign_frame - nakshatra_frame + 180.0) - 180.0)
 }
 
 /// Compute all nine grahas at a Julian Day (UT), in the conventional order
 /// ([`Graha::ALL`]).
 pub fn compute_grahas(jd_ut: f64, settings: Settings) -> Result<Vec<GrahaPosition>> {
+    let offset = nakshatra_offset(jd_ut, settings)?;
     apply_sidereal_mode(settings.ayanamsa)?;
-    let flags = flags_for(settings.source);
+    let flags = flags_for(settings);
     Graha::ALL
         .iter()
-        .map(|&g| calc_graha(jd_ut, g, settings.node, flags))
+        .map(|&g| calc_graha(jd_ut, g, settings.node, flags, offset))
         .collect()
 }
 
@@ -286,19 +378,22 @@ pub fn compute_grahas(jd_ut: f64, settings: Settings) -> Result<Vec<GrahaPositio
 /// The ascendant longitude is independent of house system; whole-sign houses
 /// (the jyotish norm) are used internally.
 pub fn lagna(jd_ut: f64, latitude: f64, longitude: f64, settings: Settings) -> Result<Lagna> {
+    let offset = nakshatra_offset(jd_ut, settings)?;
     apply_sidereal_mode(settings.ayanamsa)?;
     let houses = sweph::houses_with(
         jd_ut,
         latitude,
         longitude,
         sweph::HouseSystem::WholeSign,
-        sweph::Flags::SIDEREAL,
+        zodiac_flag(settings.ayanamsa),
     )?;
     let asc = normalize_degrees(houses.ascendant);
+    let nakshatra_longitude = normalize_degrees(asc - offset);
     Ok(Lagna {
         longitude: asc,
         rashi: Rashi::from_longitude(asc),
-        nakshatra: NakshatraPosition::from_longitude(asc),
+        nakshatra_longitude,
+        nakshatra: NakshatraPosition::from_longitude(nakshatra_longitude),
     })
 }
 
@@ -410,11 +505,14 @@ pub fn sun_rise_set(
 /// The ayanamsa value (tropical minus sidereal longitude, in degrees) at a
 /// Julian Day (UT).
 pub fn ayanamsa_value(jd_ut: f64, ayanamsa: Ayanamsa) -> Result<f64> {
+    let Some(mode) = raw_sid_mode(ayanamsa) else {
+        return Ok(0.0); // Tropical
+    };
     let mut daya = 0.0f64;
     let mut serr = [0 as std::os::raw::c_char; 256];
     // set mode + query under one call sequence (single-threaded cast).
     let ret = unsafe {
-        sweph_sys::swe_set_sid_mode(raw_sid_mode(ayanamsa), 0.0, 0.0);
+        sweph_sys::swe_set_sid_mode(mode, 0.0, 0.0);
         sweph_sys::swe_get_ayanamsa_ex_ut(
             jd_ut,
             sweph_sys::SEFLG_SWIEPH,
@@ -434,8 +532,10 @@ pub fn ayanamsa_value(jd_ut: f64, ayanamsa: Ayanamsa) -> Result<f64> {
 /// motion drives period lengths (the Jagannatha Hora default). Validates the
 /// ayanamsa up front so the Sun closure cannot fail during root-finding.
 ///
-/// `moon_longitude` is the natal sidereal Moon longitude (from
-/// [`graha_position`]); the Sun is computed internally at the same `settings`.
+/// `moon_longitude` is the natal Moon's **nakshatra-frame** longitude
+/// ([`GrahaPosition::nakshatra_longitude`]). The Sun is computed internally in
+/// that same frame, so with tropical signs and sidereal nakshatras the period
+/// lengths still follow the sidereal year.
 fn true_dasha(
     scheme: &'static DashaScheme,
     jd_ut: f64,
@@ -445,6 +545,7 @@ fn true_dasha(
     backward: bool,
     annual_days: Option<f64>,
 ) -> Result<TrueDasha<impl Fn(f64) -> f64>> {
+    let settings = settings.nakshatra_frame();
     let _ = graha_position(jd_ut, Graha::Sun, settings)?;
     let sun_at = move |jd: f64| {
         graha_position(jd, Graha::Sun, settings)
@@ -461,7 +562,8 @@ fn true_dasha(
 }
 
 /// The mahadashas of `scheme` for a birth (actual solar motion). `moon_longitude`
-/// is the seed-point longitude (any body in any divisional chart); `seed` /
+/// is the seed-point longitude in the nakshatra frame (any body in any
+/// divisional chart; see [`nakshatra_offset`]); `seed` /
 /// `backward` override the scheme's default nakshatra ownership and direction.
 pub fn dasha_mahadashas(
     scheme: &'static DashaScheme,
@@ -641,7 +743,7 @@ mod tests {
         // valid sidereal Sun. All the ayanamsas we expose sit in the ~19–25°
         // band at J2000 (they only differ by a couple of degrees).
         let jd = j2000_ut();
-        for a in Ayanamsa::ALL {
+        for a in Ayanamsa::SIDEREAL {
             let v = ayanamsa_value(jd, a).unwrap();
             assert!(v.is_finite() && (19.0..26.0).contains(&v), "{a} at J2000 = {v}");
             let s = Settings { ayanamsa: a, ..Settings::default() };
@@ -744,6 +846,112 @@ mod tests {
         for (got, &want) in all.iter().zip(Graha::ALL.iter()) {
             assert_eq!(got.graha, want);
             assert!((0.0..360.0).contains(&got.longitude));
+        }
+    }
+
+    /// Tropical with nakshatras reckoned from Spica (True Chitra Paksha).
+    fn tropical_spica() -> Settings {
+        Settings {
+            ayanamsa: Ayanamsa::Tropical,
+            nakshatra_ayanamsa: Some(Ayanamsa::TrueChitraPaksha),
+            ..Settings::default()
+        }
+    }
+
+    #[test]
+    fn tropical_ayanamsa_is_zero() {
+        let _g = serial();
+        assert_eq!(ayanamsa_value(j2000_ut(), Ayanamsa::Tropical).unwrap(), 0.0);
+    }
+
+    #[test]
+    fn tropical_positions_are_sidereal_plus_the_ayanamsa() {
+        let _g = serial();
+        // Tropical and sidereal differ by exactly the ayanamsa, for every body
+        // and for the ascendant.
+        let jd = julian_day_ut(2000, 9, 10, 14, 25, 30.0);
+        let trop = Settings { ayanamsa: Ayanamsa::Tropical, ..Settings::default() };
+        let sid = Settings { ayanamsa: Ayanamsa::TrueChitraPaksha, ..Settings::default() };
+        let offset = compute_grahas(jd, trop).unwrap()[0].longitude
+            - compute_grahas(jd, sid).unwrap()[0].longitude;
+        assert!((23.0..25.0).contains(&offset), "offset {offset}");
+        for (t, s) in compute_grahas(jd, trop).unwrap().iter().zip(compute_grahas(jd, sid).unwrap()) {
+            let d = normalize_degrees(t.longitude - s.longitude - offset + 180.0) - 180.0;
+            assert!(d.abs() < 0.1 / 3600.0, "{:?}: off by {}\"", t.graha, d * 3600.0);
+        }
+        // The Swiss Ephemeris' sidereal ascendant is the tropical one less the
+        // ayanamsa *without* nutation, whereas its sidereal planets take
+        // nutation out too — so the ascendant's frame difference is the bare
+        // ayanamsa, ~17" (nutation in longitude) short of the planets'.
+        let tl = lagna(jd, 51.56, -1.78, trop).unwrap().longitude;
+        let sl = lagna(jd, 51.56, -1.78, sid).unwrap().longitude;
+        let ay = ayanamsa_value(jd, Ayanamsa::TrueChitraPaksha).unwrap();
+        let d = normalize_degrees(tl - sl - ay + 180.0) - 180.0;
+        assert!(d.abs() < 0.1 / 3600.0, "lagna off by {}\"", d * 3600.0);
+    }
+
+    #[test]
+    fn plain_tropical_reckons_nakshatras_from_the_equinox() {
+        let _g = serial();
+        let s = Settings { ayanamsa: Ayanamsa::Tropical, ..Settings::default() };
+        for p in compute_grahas(j2000_ut(), s).unwrap() {
+            assert_eq!(p.nakshatra_longitude, p.longitude);
+        }
+        assert_eq!(nakshatra_offset(j2000_ut(), s).unwrap(), 0.0);
+    }
+
+    #[test]
+    fn tropical_spica_takes_signs_tropically_and_nakshatras_from_spica() {
+        let _g = serial();
+        let jd = julian_day_ut(2000, 9, 10, 14, 25, 30.0);
+        let (lat, lon) = (51.56, -1.78);
+        let trop = Settings { ayanamsa: Ayanamsa::Tropical, ..Settings::default() };
+        let tc = Settings { ayanamsa: Ayanamsa::TrueChitraPaksha, ..Settings::default() };
+        let hybrid = compute_grahas(jd, tropical_spica()).unwrap();
+        let tropical = compute_grahas(jd, trop).unwrap();
+        let sidereal = compute_grahas(jd, tc).unwrap();
+        for ((h, t), s) in hybrid.iter().zip(&tropical).zip(&sidereal) {
+            assert_eq!(h.longitude, t.longitude, "{:?} sign frame", h.graha);
+            assert_eq!(h.rashi, t.rashi);
+            let d = normalize_degrees(h.nakshatra_longitude - s.longitude + 180.0) - 180.0;
+            assert!(d.abs() < 0.1 / 3600.0, "{:?}: nakshatra off by {}\"", h.graha, d * 3600.0);
+            assert_eq!(
+                (h.nakshatra.nakshatra, h.nakshatra.pada),
+                (s.nakshatra.nakshatra, s.nakshatra.pada)
+            );
+        }
+        // The lagna is anchored by the same offset as the grahas, so Spica
+        // fixes every point alike. That leaves it within nutation (~17") of a
+        // True Chitra cast's ascendant, whose frame omits nutation (see
+        // `tropical_positions_are_sidereal_plus_the_ayanamsa`).
+        let hl = lagna(jd, lat, lon, tropical_spica()).unwrap();
+        assert_eq!(hl.longitude, lagna(jd, lat, lon, trop).unwrap().longitude);
+        let offset = nakshatra_offset(jd, tropical_spica()).unwrap();
+        assert_eq!(hl.nakshatra_longitude, normalize_degrees(hl.longitude - offset));
+        let sl = lagna(jd, lat, lon, tc).unwrap();
+        let d = normalize_degrees(hl.nakshatra_longitude - sl.longitude + 180.0) - 180.0;
+        assert!(d.abs() < 20.0 / 3600.0, "lagna nakshatra off by {}\"", d * 3600.0);
+        // The single-graha path agrees with the batch path.
+        let moon = graha_position(jd, Graha::Moon, tropical_spica()).unwrap();
+        assert_eq!(moon, hybrid[Graha::Moon.index()]);
+    }
+
+    #[test]
+    fn tropical_spica_dashas_run_on_sidereal_years() {
+        let _g = serial();
+        // Seeded from the Spica-frame Moon, the dasha must equal the True Chitra
+        // dasha exactly: period lengths follow the sidereal Sun, not the
+        // tropical one (whose year is ~20 minutes shorter).
+        let jd = julian_day_ut(2000, 9, 10, 14, 25, 30.0);
+        let tc = Settings { ayanamsa: Ayanamsa::TrueChitraPaksha, ..Settings::default() };
+        let vim = &jyotish_core::dasha::VIMSHOTTARI;
+        let hybrid_moon = graha_position(jd, Graha::Moon, tropical_spica()).unwrap().nakshatra_longitude;
+        let tc_moon = graha_position(jd, Graha::Moon, tc).unwrap().longitude;
+        let h = dasha_mahadashas(vim, jd, hybrid_moon, tropical_spica(), vim.seed, vim.backward, None).unwrap();
+        let s = dasha_mahadashas(vim, jd, tc_moon, tc, vim.seed, vim.backward, None).unwrap();
+        for (a, b) in h.iter().zip(&s) {
+            assert_eq!(a.lord, b.lord);
+            assert!((a.start_jd - b.start_jd).abs() < 1e-3, "{:?} {} vs {}", a.lord, a.start_jd, b.start_jd);
         }
     }
 }

@@ -58,6 +58,9 @@ pub enum Ayanamsa {
     SsCitra,
     /// Surya Siddhanta, Revati-based.
     SsRevati,
+    /// No ayanamsa: the tropical zodiac, reckoned from the vernal equinox.
+    /// Its value is zero at every instant.
+    Tropical,
 }
 
 impl Ayanamsa {
@@ -81,11 +84,18 @@ impl Ayanamsa {
             Ayanamsa::AryabhataMeanSun => "Aryabhata (mean Sun)",
             Ayanamsa::SsCitra => "SS Citra",
             Ayanamsa::SsRevati => "SS Revati",
+            Ayanamsa::Tropical => "Tropical",
         }
     }
 
-    /// All selectable ayanamsas, in menu order (Lahiri first).
-    pub const ALL: [Ayanamsa; 17] = [
+    /// Whether this is the tropical zodiac rather than a sidereal one.
+    pub fn is_tropical(self) -> bool {
+        self == Ayanamsa::Tropical
+    }
+
+    /// Every sidereal ayanamsa, in menu order (Lahiri first). [`Ayanamsa::Tropical`]
+    /// is not among them: it is the absence of an ayanamsa.
+    pub const SIDEREAL: [Ayanamsa; 17] = [
         Ayanamsa::Lahiri,
         Ayanamsa::TrueChitraPaksha,
         Ayanamsa::PushyaPaksha,

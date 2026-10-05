@@ -130,6 +130,7 @@ mod tests {
     fn jhora_settings() -> Settings {
         Settings {
             ayanamsa: Ayanamsa::PushyaPaksha,
+            nakshatra_ayanamsa: None,
             node: NodeModel::True,
             source: Source::Moshier,
         }

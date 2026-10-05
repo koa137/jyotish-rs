@@ -34,6 +34,7 @@ mod tests {
         };
         let settings = Settings {
             ayanamsa: Ayanamsa::PushyaPaksha,
+            nakshatra_ayanamsa: None,
             node: NodeModel::Mean,
             source: Source::Moshier,
         };

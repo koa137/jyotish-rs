@@ -133,6 +133,10 @@ export type DstWarning = {
 export type ChartResponse = {
   ayanamsa: number;
   ayanamsaName: string;
+  /** The nakshatras' zodiac, when it differs from the signs' (tropical signs
+   * with sidereal nakshatras); null otherwise. */
+  nakshatraAyanamsaName: string | null;
+  nakshatraAyanamsa: number | null;
   ephemeris: string;
   vargas: VargaChart[];
   dashas: DashaSpan[];

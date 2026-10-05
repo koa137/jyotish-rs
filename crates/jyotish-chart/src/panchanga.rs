@@ -67,8 +67,10 @@ pub(crate) fn governing_sunrise(
     Ok(gov)
 }
 
-/// Assemble the Panchanga. Sun/Moon are sidereal longitudes (from a cast
-/// chart); `zone` and place drive the sunrise-based Vara.
+/// Assemble the Panchanga. Sun/Moon are **nakshatra-frame** longitudes
+/// (`GrahaPosition::nakshatra_longitude`), which the nakshatra and yoga are
+/// reckoned from; tithi and karana depend only on their difference, so are the
+/// same in any frame. `zone` and place drive the sunrise-based Vara.
 pub fn panchanga(
     jd_ut: f64,
     latitude: f64,
