@@ -43,3 +43,24 @@ export function fromDms(deg: number, min: number, sec: number, hemi: string): nu
   const v = Math.abs(deg) + min / 60 + sec / 3600;
   return hemi === "S" || hemi === "W" ? -v : v;
 }
+
+/** The zodiac a chart was cast in, for the footer: the sidereal ayanamsa and
+ * its value, or "Tropical" — plus the nakshatras' own zodiac when they are
+ * reckoned apart from the signs (tropical signs, sidereal nakshatras). */
+export function zodiacLine(c: {
+  ayanamsaName: string;
+  ayanamsa: number;
+  nakshatraAyanamsaName?: string | null;
+  nakshatraAyanamsa?: number | null;
+}): string {
+  if (c.ayanamsaName !== "Tropical") return `Sidereal · ${c.ayanamsaName} ${c.ayanamsa.toFixed(4)}°`;
+  if (!c.nakshatraAyanamsaName) return "Tropical";
+  return `Tropical · nakshatras: ${c.nakshatraAyanamsaName} ${(c.nakshatraAyanamsa ?? 0).toFixed(4)}°`;
+}
+
+/** A readable label for the View → Ayanamsa setting (its menu id). */
+export function zodiacSettingLabel(setting: string): string {
+  if (setting === "Tropical") return "Tropical zodiac";
+  if (setting === "TropicalSpica") return "Tropical zodiac, Spica nakshatras";
+  return `${setting} ayanamsa`;
+}

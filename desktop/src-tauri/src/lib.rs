@@ -8,7 +8,7 @@ use jyotish_chart::{
 };
 use jyotish_core::{
     chara_karakas, varga_position, Ayanamsa, BodyPlacement, Graha, KarakaScheme, Nakshatra,
-    NakshatraPosition, Rashi, Varga, VargaPlacements,
+    Rashi, Varga, VargaPlacements,
 };
 use jyotish_ephemeris::{
     ayanamsa_value, compute_grahas, dasha_mahadashas, dasha_subdivide, graha_position,
@@ -165,10 +165,21 @@ fn varga_method(birth: &BirthInput, varga: Varga) -> u8 {
         .unwrap_or(1)
 }
 
+/// Map an ayanamsa menu name to the zodiac signs are reckoned in and, when it
+/// differs, the zodiac nakshatras are reckoned in. "TropicalSpica" is tropical
+/// signs with nakshatras anchored to Spica (True Chitra Paksha).
+fn zodiac_from_name(name: &str) -> (Ayanamsa, Option<Ayanamsa>) {
+    match name {
+        "TropicalSpica" => (Ayanamsa::Tropical, Some(Ayanamsa::TrueChitraPaksha)),
+        _ => (ayanamsa_from_name(name), None),
+    }
+}
+
 /// Map an ayanamsa scheme name (as sent from the menu) to the engine enum,
 /// defaulting to Lahiri for anything unknown or absent.
 fn ayanamsa_from_name(name: &str) -> Ayanamsa {
     match name {
+        "Tropical" => Ayanamsa::Tropical,
         "Raman" => Ayanamsa::Raman,
         "Krishnamurti" => Ayanamsa::Krishnamurti,
         "KrishnamurtiSenthil" => Ayanamsa::KrishnamurtiSenthil,
@@ -209,12 +220,11 @@ fn check_jd_range(jd: f64) -> Result<(), String> {
 
 /// Calculation settings for a birth, honoring its selected ayanamsa and node.
 fn settings_for(birth: &BirthInput) -> Settings {
+    let (ayanamsa, nakshatra_ayanamsa) =
+        zodiac_from_name(birth.ayanamsa.as_deref().unwrap_or("Lahiri"));
     Settings {
-        ayanamsa: birth
-            .ayanamsa
-            .as_deref()
-            .map(ayanamsa_from_name)
-            .unwrap_or(Ayanamsa::Lahiri),
+        ayanamsa,
+        nakshatra_ayanamsa,
         node: birth
             .node
             .as_deref()
@@ -578,8 +588,13 @@ struct ChartResponse {
     planets: BTreeMap<String, PlanetDto>,
     ascendant: f64,
     ayanamsa: f64,
-    /// Display name of the ayanamsa in effect, e.g. "Lahiri (Chitrapaksha)".
+    /// Display name of the ayanamsa in effect, e.g. "Lahiri (Chitrapaksha)",
+    /// or "Tropical".
     ayanamsa_name: String,
+    /// The zodiac nakshatras are reckoned in, when it differs from the signs'
+    /// (tropical signs with sidereal nakshatras): its name and value.
+    nakshatra_ayanamsa_name: Option<String>,
+    nakshatra_ayanamsa: Option<f64>,
     /// Active ephemeris: "Swiss Ephemeris" or "Moshier (built-in)".
     ephemeris: String,
     grahas: Vec<GrahaRow>,
@@ -772,6 +787,12 @@ struct TransitResponse {
 fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartResponse, String> {
     let ayanamsa = ayanamsa_value(chart.jd_ut, chart.settings.ayanamsa).map_err(|e| e.to_string())?;
     let ayanamsa_name = chart.settings.ayanamsa.to_string();
+    let nakshatra_ayanamsa = chart
+        .settings
+        .nakshatra_ayanamsa
+        .map(|a| ayanamsa_value(chart.jd_ut, a).map(|v| (a.to_string(), v)))
+        .transpose()
+        .map_err(|e| e.to_string())?;
 
     // Jaimini chara karakas from the D1 longitudes — a fixed per-graha label
     // that repeats across every divisional chart.
@@ -842,7 +863,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
             let method = varga_method(birth, v);
             for p in &chart.grahas {
                 let vp = varga_position(p.longitude, v, method);
-                let nak = NakshatraPosition::from_longitude(vp.longitude());
+                let nak = chart.nakshatra_of(vp.longitude());
                 let name = p.graha.to_string();
                 alongs[p.graha as usize] = vp.longitude();
                 planets.insert(
@@ -865,13 +886,13 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                 });
             }
             let vlagna = varga_position(chart.lagna.longitude, v, method);
-            let vlagna_nak = NakshatraPosition::from_longitude(vlagna.longitude());
+            let vlagna_nak = chart.nakshatra_of(vlagna.longitude());
             // Map each special point into this divisional chart, like the grahas.
             let special_points = specials
                 .iter()
                 .map(|sp| {
                     let vp = varga_position(sp.longitude, v, method);
-                    let nak = NakshatraPosition::from_longitude(vp.longitude());
+                    let nak = chart.nakshatra_of(vp.longitude());
                     SpecialPointRow {
                         name: sp.name.to_string(),
                         rashi: vp.rashi.to_string(),
@@ -895,7 +916,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
             let arudhas = (0..12)
                 .map(|i| {
                     let lon = varga_position(d1_arudha_lons[i], v, method).longitude();
-                    let nak = NakshatraPosition::from_longitude(lon);
+                    let nak = chart.nakshatra_of(lon);
                     let sr = sign_arudhas[i];
                     ArudhaRow {
                         name: format!("A{}", i + 1),
@@ -995,7 +1016,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
         .grahas
         .iter()
         .find(|p| p.graha == Graha::Moon)
-        .map(|p| p.longitude)
+        .map(|p| p.nakshatra_longitude)
         .expect("chart always contains the Moon");
     // Default dasha view is Vimshottari (SCHEMES[0]) seeded from the natal Moon;
     // the UI can switch dasha, starting point, divisional chart, and seed.
@@ -1014,18 +1035,19 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
         .map(DashaSpanDto::from)
         .collect();
 
-    // Panchanga (five limbs) for the chart moment (`tz` parsed above).
+    // Panchanga (five limbs) for the chart moment (`tz` parsed above), from
+    // the nakshatra-frame longitudes its nakshatra and yoga are reckoned in.
     let sun_lon = chart
         .grahas
         .iter()
         .find(|p| p.graha == Graha::Sun)
-        .map(|p| p.longitude)
+        .map(|p| p.nakshatra_longitude)
         .expect("chart always contains the Sun");
     let moon_lon = chart
         .grahas
         .iter()
         .find(|p| p.graha == Graha::Moon)
-        .map(|p| p.longitude)
+        .map(|p| p.nakshatra_longitude)
         .expect("chart always contains the Moon");
     let pan: Panchanga = compute_panchanga(
         chart.jd_ut,
@@ -1054,6 +1076,8 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
         ascendant: chart.lagna.longitude,
         ayanamsa,
         ayanamsa_name,
+        nakshatra_ayanamsa_name: nakshatra_ayanamsa.as_ref().map(|(n, _)| n.clone()),
+        nakshatra_ayanamsa: nakshatra_ayanamsa.map(|(_, v)| v),
         ephemeris: if jyotish_ephemeris::ephemeris_available() {
             "Swiss Ephemeris".into()
         } else {
@@ -1079,7 +1103,7 @@ fn chart_placements_for(chart: &Chart, birth: &BirthInput) -> Vec<VargaPlacement
             let mut bodies: [Option<BodyPlacement>; 9] = [None; 9];
             for p in &chart.grahas {
                 let vp = varga_position(p.longitude, v, method);
-                let nak = NakshatraPosition::from_longitude(vp.longitude());
+                let nak = chart.nakshatra_of(vp.longitude());
                 bodies[p.graha as usize] = Some(BodyPlacement {
                     sign: vp.rashi,
                     nakshatra: nak.nakshatra,
@@ -1087,7 +1111,7 @@ fn chart_placements_for(chart: &Chart, birth: &BirthInput) -> Vec<VargaPlacement
                 });
             }
             let vl = varga_position(chart.lagna.longitude, v, method);
-            let vl_nak = NakshatraPosition::from_longitude(vl.longitude());
+            let vl_nak = chart.nakshatra_of(vl.longitude());
             VargaPlacements {
                 lagna: BodyPlacement { sign: vl.rashi, nakshatra: vl_nak.nakshatra, longitude: vl.longitude() },
                 bodies: std::array::from_fn(|i| bodies[i].expect("all nine grahas are present")),
@@ -1183,8 +1207,10 @@ fn search_ephemeris_inner(input: EphemerisSearchInput) -> Result<Vec<EphemerisMa
     check_jd_range(start_jd)?;
     check_jd_range(end_jd)?;
 
+    let (ayanamsa, nakshatra_ayanamsa) = zodiac_from_name(&input.ayanamsa);
     let settings = Settings {
-        ayanamsa: ayanamsa_from_name(&input.ayanamsa),
+        ayanamsa,
+        nakshatra_ayanamsa,
         node: node_from_name(&input.node),
         ..Settings::default()
     };
@@ -1306,7 +1332,10 @@ fn seed_context(birth: &BirthInput, opts: &DashaOpts) -> Result<(f64, f64, Naksh
     // …mapped into the chosen divisional chart (D1 is the identity).
     let varga =
         varga_from_code(&opts.varga).ok_or_else(|| format!("Unknown chart: {}", opts.varga))?;
-    let longitude = varga_position(d1, varga, varga_method(birth, varga)).longitude();
+    // Nakshatra dashas are reckoned in the nakshatra frame, which sits apart
+    // from the signs' when they are tropical.
+    let longitude =
+        chart.nakshatra_longitude(varga_position(d1, varga, varga_method(birth, varga)).longitude());
     let seed =
         nakshatra_from_name(&opts.seed).ok_or_else(|| format!("Unknown nakshatra: {}", opts.seed))?;
     Ok((jd, longitude, seed))
@@ -2212,6 +2241,67 @@ mod tests {
         assert_ne!(lahiri.planets["Sun"].position, raman.planets["Sun"].position);
     }
 
+    fn with_ayanamsa(name: &str) -> BirthInput {
+        BirthInput { ayanamsa: Some(name.into()), ..delhi_1990() }
+    }
+
+    #[test]
+    fn tropical_reckons_signs_and_nakshatras_from_the_equinox() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let r = cast_chart(with_ayanamsa("Tropical")).unwrap();
+        assert_eq!(r.ayanamsa_name, "Tropical");
+        assert_eq!(r.ayanamsa, 0.0);
+        assert_eq!(r.nakshatra_ayanamsa_name, None);
+        // 1990-03-15: the tropical Sun is in Pisces near its end, ~24° on.
+        let sun = r.grahas.iter().find(|g| g.graha == "Sun").unwrap();
+        assert_eq!(sun.rashi, "Pisces");
+        assert!(sun.degrees_in_rashi > 20.0);
+        // Ashwini starts at 0° tropical Aries, so 354° is Revati.
+        assert_eq!(sun.nakshatra, "Revati");
+    }
+
+    #[test]
+    fn tropical_spica_takes_signs_tropically_and_nakshatras_from_spica() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let hybrid = cast_chart(with_ayanamsa("TropicalSpica")).unwrap();
+        let tropical = cast_chart(with_ayanamsa("Tropical")).unwrap();
+        let spica = cast_chart(with_ayanamsa("TrueChitraPaksha")).unwrap();
+        assert_eq!(hybrid.ayanamsa_name, "Tropical");
+        assert_eq!(hybrid.nakshatra_ayanamsa_name.as_deref(), Some("True Chitra Paksha"));
+        assert!((hybrid.nakshatra_ayanamsa.unwrap() - spica.ayanamsa).abs() < 0.01);
+        // Signs, the wheel and every varga follow the tropical zodiac…
+        for ((h, t), s) in hybrid.grahas.iter().zip(&tropical.grahas).zip(&spica.grahas) {
+            assert_eq!(h.rashi, t.rashi, "{}", h.graha);
+            assert_eq!(h.longitude, t.longitude, "{}", h.graha);
+            // …while nakshatras follow Spica.
+            assert_eq!((&h.nakshatra, h.pada), (&s.nakshatra, s.pada), "{}", h.graha);
+        }
+        assert_eq!(hybrid.lagna.rashi, tropical.lagna.rashi);
+        let d9 = |r: &ChartResponse| r.vargas.iter().find(|v| v.code == "D9").unwrap().planets["Moon"].position;
+        assert_eq!(d9(&hybrid), d9(&tropical));
+        // The dashas and the panchanga's nakshatra and yoga follow Spica too.
+        assert_eq!(hybrid.panchanga.nakshatra, spica.panchanga.nakshatra);
+        assert_eq!(hybrid.panchanga.yoga, spica.panchanga.yoga);
+        assert_eq!(hybrid.panchanga.tithi, tropical.panchanga.tithi);
+        for (h, s) in hybrid.dashas.iter().zip(&spica.dashas) {
+            assert_eq!(h.lord, s.lord);
+            assert!((h.start_jd - s.start_jd).abs() < 1e-3, "{}: {} vs {}", h.lord, h.start_jd, s.start_jd);
+        }
+        // A dasha seeded in a varga maps the tropical varga position into the
+        // Spica frame by the chart's offset.
+        let opts = DashaOpts {
+            starting_point: "Moon".into(),
+            varga: "D9".into(),
+            seed: "Ashwini".into(),
+            backward: false,
+            annual_days: None,
+        };
+        let (_, seed_lon, _) = seed_context(&with_ayanamsa("TropicalSpica"), &opts).unwrap();
+        let offset = hybrid.ayanamsa - hybrid.nakshatra_ayanamsa.unwrap();
+        let expected = (d9(&hybrid) + offset).rem_euclid(360.0);
+        assert!((seed_lon - expected).abs() < 0.01, "seed {seed_lon} vs {expected}");
+    }
+
     #[test]
     fn cast_chart_maps_engine_output() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
@@ -2947,7 +3037,7 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
         if (p.graha as usize) < 7 {
             psigns[p.graha as usize] = vp.rashi;
         }
-        let nak = NakshatraPosition::from_longitude(vp.longitude());
+        let nak = chart.nakshatra_of(vp.longitude());
         let name = p.graha.to_string();
         planets.insert(
             name.clone(),
@@ -2967,7 +3057,7 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
         });
     }
     let vlagna = map(chart.lagna.longitude);
-    let vlagna_nak = NakshatraPosition::from_longitude(vlagna.longitude());
+    let vlagna_nak = chart.nakshatra_of(vlagna.longitude());
     let (bav, sav) = ashtakavarga_tables(psigns, vlagna.rashi);
     Ok(VargaChartDto {
         code: format!("{sub} of {base}"),
@@ -3095,6 +3185,19 @@ pub fn run() {
                 let item = CheckMenuItemBuilder::with_id(&id, label)
                     .checked(scheme == "Lahiri")
                     .build(handle)?;
+                ayan_builder = ayan_builder.item(&item);
+                ayan_items.push((id, item));
+            }
+            // The tropical zodiac, below the sidereal schemes: plain, or with
+            // nakshatras kept sidereal (anchored to Spica) so they don't follow
+            // the tropical signs.
+            ayan_builder = ayan_builder.separator();
+            for (scheme, label) in [
+                ("Tropical", "Tropical"),
+                ("TropicalSpica", "Tropical + Spica nakshatras"),
+            ] {
+                let id = format!("ayan:{scheme}");
+                let item = CheckMenuItemBuilder::with_id(&id, label).checked(false).build(handle)?;
                 ayan_builder = ayan_builder.item(&item);
                 ayan_items.push((id, item));
             }

@@ -5,7 +5,7 @@
 //! Hindu-rising sunrise (disc-centre, no refraction) from `jyotish-ephemeris`,
 //! matching JHora.
 
-use jyotish_core::{Graha, NakshatraPosition};
+use jyotish_core::Graha;
 use jyotish_ephemeris::{lagna, sun_rise_set};
 
 use crate::panchanga::{governing_sunrise, local_weekday};
@@ -181,7 +181,9 @@ pub fn special_points(
     let bhrigu = norm(0.5 * (rahu + moon + moon_add));
 
     // --- Sree Lagna (ascendant + Moon's nakshatra fraction × 360°) ------------
-    let moon_fraction = NakshatraPosition::from_longitude(moon).fraction;
+    // The fraction is reckoned in the nakshatra frame, which differs from the
+    // signs' when they are tropical.
+    let moon_fraction = chart.nakshatra_of(moon).fraction;
     let sree = norm(asc + moon_fraction * 360.0);
 
     // --- Varnada Lagna (BV Raman: JHora's default) ----------------------------
@@ -240,6 +242,7 @@ mod tests {
     fn jhora_settings() -> Settings {
         Settings {
             ayanamsa: Ayanamsa::PushyaPaksha,
+            nakshatra_ayanamsa: None,
             node: NodeModel::True,
             source: Source::Moshier,
         }

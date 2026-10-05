@@ -13,7 +13,9 @@ macOS desktop app — built on a rigorously tested calculation engine.
 including verification suites against the VAIA handbook and Jagannatha Hora /
 PyJHora reference tables. It covers:
 
-- Grahas, rashis (with lords), nakshatras and padas, and seventeen ayanamsas.
+- Grahas, rashis (with lords), nakshatras and padas, and seventeen ayanamsas —
+  plus the **tropical** zodiac, optionally with nakshatras kept sidereal
+  (anchored to Spica, True Chitra Paksha) so they don't follow the tropical signs.
 - The full Shodasavarga (D1–D60) with JHora-style per-varga method variants and
   sub-divisional ("mixed", e.g. D10-of-D9) charts.
 - Eleven nakshatra dashas (Vimshottari plus conditional schemes) with unlimited

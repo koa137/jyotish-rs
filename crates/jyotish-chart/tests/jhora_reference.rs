@@ -55,6 +55,7 @@ fn init_ephemeris() {
 fn settings() -> Settings {
     Settings {
         ayanamsa: Ayanamsa::PushyaPaksha,
+        nakshatra_ayanamsa: None,
         // JHora reports the true (osculating) node.
         node: NodeModel::True,
         // The configuration the app ships: full Swiss Ephemeris data files.

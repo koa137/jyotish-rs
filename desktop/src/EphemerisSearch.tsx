@@ -1,6 +1,7 @@
 import { For, Show, createSignal } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { BTN_PRIMARY, FIELD_LABEL, INPUT, PANEL, SELECT } from "./lib/ui";
+import { zodiacSettingLabel } from "./lib/format";
 
 type PlacementKind = "sign" | "nakshatra";
 type EphemerisMatch = { startJd: number; endJd: number };
@@ -101,7 +102,7 @@ export function EphemerisSearch(props: { ayanamsa: string; node: string; nakshat
       </form>
 
       <div class="flex items-center justify-between gap-3 text-[0.78rem] text-faint">
-        <span>{props.ayanamsa} ayanamsa / {props.node} node / UTC</span>
+        <span>{zodiacSettingLabel(props.ayanamsa)} / {props.node} node / UTC</span>
         <Show when={results()}>{(matches) => <span>{matches().length} intervals</span>}</Show>
       </div>
       <Show when={error()}>{(message) => <p class="text-[0.88rem] text-error">{message()}</p>}</Show>
