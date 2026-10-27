@@ -75,6 +75,9 @@ export function BirthCard(p: { config: Record<string, never> }): JSX.Element {
           <p class="mt-auto pt-[0.7rem] text-[0.72rem] text-faint tabular-nums">
             {zodiacLine(c())} · {c().ephemeris}
           </p>
+          <Show when={d1() && ["Maandi", "Bhava Lagna", "Punya Sahama"].some(name => !d1()!.specialPoints.some(p => p.name === name)) || !c().panchanga.sunrise || !c().panchanga.sunset}>
+            <p class="pt-2 text-[0.72rem] text-error">Some sunrise-dependent points or sahamas are unavailable at this location and date. If sunrise is unavailable, the displayed weekday uses the civil date.</p>
+          </Show>
         </div>
       )}
     </Show>

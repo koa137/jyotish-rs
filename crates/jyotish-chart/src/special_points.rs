@@ -141,7 +141,21 @@ pub fn special_points(
     // --- Progressed special lagnas: JHora advances from the *birth* Sun by a
     // fixed rate per minute since the governing sunrise (the previous day's for
     // a pre-dawn birth — PVR Rao §5, Exercise 8). ----------------------------
-    let sunrise = governing_sunrise(jd, latitude, longitude, s)?.unwrap_or(jd);
+    // Keep sunrise-dependent results out of the returned list when the
+    // necessary horizon events do not exist. A fabricated birth-time sunrise
+    // would otherwise produce plausible-looking but meaningless longitudes.
+    let actual_sunrise = governing_sunrise(jd, latitude, longitude, s)?;
+    let sunset = match actual_sunrise {
+        Some(sr) => sun_rise_set(sr, latitude, longitude, s)?.sunset.filter(|&ss| ss - sr <= 1.5),
+        None => None,
+    };
+    let kaala_available = match (actual_sunrise, sunset) {
+        (Some(_), Some(ss)) if jd <= ss => true,
+        (Some(_), Some(ss)) => sun_rise_set(ss, latitude, longitude, s)?.sunrise
+            .is_some_and(|sr| sr > ss && sr - ss <= 1.5),
+        _ => false,
+    };
+    let sunrise = actual_sunrise.unwrap_or(jd);
     let minutes = (jd - sunrise) * 1440.0;
 
     // Bhava / Hora / Ghati lagnas. (Vighati Lagna is omitted: JHora's value is
@@ -204,12 +218,14 @@ pub fn special_points(
     let varnada = varnada_rasi as f64 * 30.0 + deg_in_sign(asc);
 
     // --- Kaala-vela upagrahas -------------------------------------------------
-    let gulika = kaala_vela(chart, latitude, longitude, zone, 6, false)?; // Saturn part, begin
-    let maandi = kaala_vela(chart, latitude, longitude, zone, 6, true)?; // Saturn part, middle
-    let kaala = kaala_vela(chart, latitude, longitude, zone, 0, true)?; // Sun part, middle
-    let mrityu = kaala_vela(chart, latitude, longitude, zone, 2, true)?; // Mars part, middle
+    let (gulika, maandi, kaala, mrityu) = if kaala_available {
+        (kaala_vela(chart, latitude, longitude, zone, 6, false)?,
+         kaala_vela(chart, latitude, longitude, zone, 6, true)?,
+         kaala_vela(chart, latitude, longitude, zone, 0, true)?,
+         kaala_vela(chart, latitude, longitude, zone, 2, true)?)
+    } else { (0.0, 0.0, 0.0, 0.0) };
 
-    Ok(vec![
+    let mut points = vec![
         SpecialPoint { name: "Maandi", longitude: maandi },
         SpecialPoint { name: "Gulika", longitude: gulika },
         SpecialPoint { name: "Bhava Lagna", longitude: bhava },
@@ -227,7 +243,14 @@ pub fn special_points(
         SpecialPoint { name: "Upaketu", longitude: upaketu },
         SpecialPoint { name: "Kaala", longitude: kaala },
         SpecialPoint { name: "Mrityu", longitude: mrityu },
-    ])
+    ];
+    if actual_sunrise.is_none() {
+        points.retain(|p| !matches!(p.name, "Bhava Lagna" | "Hora Lagna" | "Ghati Lagna" | "Varnada Lagna" | "Pranapada Lagna"));
+    }
+    if !kaala_available {
+        points.retain(|p| !matches!(p.name, "Gulika" | "Maandi" | "Kaala" | "Mrityu"));
+    }
+    Ok(points)
 }
 
 #[cfg(test)]
@@ -246,6 +269,22 @@ mod tests {
             node: NodeModel::True,
             source: Source::Moshier,
         }
+    }
+
+    #[test]
+    fn polar_night_omits_horizon_dependent_points() {
+        let _g = SIDEREAL_TEST_LOCK.lock().unwrap();
+        let bd = BirthData { year: 2024, month: 12, day: 21, hour: 12, minute: 0, second: 0,
+            zone: Zone::FixedMinutes(60), latitude: 69.65, longitude: 18.96 };
+        let chart = cast_chart(&bd, jhora_settings()).unwrap();
+        let points = special_points(&chart, bd.latitude, bd.longitude, bd.zone).unwrap();
+        for missing in ["Bhava Lagna", "Hora Lagna", "Ghati Lagna", "Varnada Lagna", "Pranapada Lagna", "Gulika", "Maandi", "Kaala", "Mrityu"] {
+            assert!(!points.iter().any(|p| p.name == missing), "{missing}");
+        }
+        for present in ["Sree Lagna", "Indu Lagna", "Bhrigu Bindu", "Dhooma"] {
+            assert!(points.iter().any(|p| p.name == present), "{present}");
+        }
+        assert!(crate::sahamas(&chart, bd.latitude, bd.longitude).unwrap().is_empty());
     }
 
     fn dms(long: f64) -> String {

@@ -9,10 +9,9 @@
 //!
 //! ## Status
 //!
-//! Early scaffolding. The domain primitives below (grahas, rashis,
-//! nakshatras, ayanamsa) are in place and tested. Ephemeris integration
-//! (Swiss Ephemeris) and derived calculations (vargas, dashas, ashtakavarga)
-//! are planned — see the repository roadmap.
+//! Domain primitives and derived calculations include vargas, dashas,
+//! ashtakavarga, aspects, and comparative analysis. Swiss Ephemeris access
+//! is provided by the separate `jyotish-ephemeris` crate.
 
 pub mod angle;
 pub mod ashtakavarga;

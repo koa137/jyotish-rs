@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+mod ephemeris_search;
+
 use chrono::Datelike;
 use jyotish_chart::{
     cast_chart as engine_cast, panchanga as compute_panchanga, BirthData, Chart, Panchanga, Tz, Zone,
@@ -353,6 +355,10 @@ fn check_dst_warning(
 
 /// Build engine [`BirthData`] from a UI [`BirthInput`], resolving its time zone.
 fn birthdata_from(birth: &BirthInput) -> Result<BirthData, String> {
+    let zone = parse_zone(&birth.timezone)?;
+    if birth.year <= 0 && !matches!(zone, Zone::FixedMinutes(_)) {
+        return Err("BCE dates require an explicit fixed UTC offset".into());
+    }
     Ok(BirthData {
         year: birth.year,
         month: birth.month,
@@ -360,7 +366,7 @@ fn birthdata_from(birth: &BirthInput) -> Result<BirthData, String> {
         hour: birth.hour,
         minute: birth.minute,
         second: birth.second,
-        zone: parse_zone(&birth.timezone)?,
+        zone,
         latitude: birth.latitude,
         longitude: birth.longitude,
     })
@@ -515,6 +521,33 @@ struct VargaChartDto {
     /// Sarvashtakavarga per sign — the seven planet rows summed (total 337);
     /// the lagna row is excluded, per the classical definition.
     sav: Vec<u16>,
+    reductions: ReductionDto,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReductionDto {
+    trikona: [[u8; 12]; 7],
+    ekadhipatya: [[u8; 12]; 7],
+    rasi_pinda: [u16; 7],
+    rasi_pinda_pvr: [u16; 7],
+    graha_pinda: [u16; 7],
+    sodhya_pinda: [u16; 7],
+    sodhya_pinda_pvr: [u16; 7],
+}
+
+fn reduction_tables(longitudes: &[f64; 9], lagna: Rashi) -> ReductionDto {
+    let mut positions = [Rashi::Mesha; 10];
+    for i in 0..9 { positions[i] = Rashi::from_longitude(longitudes[i]); }
+    positions[9] = lagna;
+    let signs = std::array::from_fn(|i| if i == 7 { lagna } else { positions[i] });
+    let av = jyotish_core::ashtakavarga(signs);
+    let a = jyotish_core::ashtakavarga::ashtakavarga_reductions(&av, positions, 5);
+    let b = jyotish_core::ashtakavarga::ashtakavarga_reductions(&av, positions, 6);
+    ReductionDto { trikona: a.trikona, ekadhipatya: a.ekadhipatya,
+        rasi_pinda: a.rasi_pinda, rasi_pinda_pvr: b.rasi_pinda,
+        graha_pinda: a.graha_pinda, sodhya_pinda: a.sodhya_pinda,
+        sodhya_pinda_pvr: b.sodhya_pinda }
 }
 
 /// Ashtakavarga tables for a varga chart, from its seven planet signs + lagna.
@@ -1007,6 +1040,7 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
                 dignities,
                 bav,
                 sav,
+                reductions: reduction_tables(&alongs, vlagna.rashi),
             }
         })
         .collect();
@@ -1156,34 +1190,108 @@ fn list_nakshatras() -> Vec<String> {
     Nakshatra::ALL.iter().map(|n| n.to_string()).collect()
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct EphemerisSearchInput {
+struct EphemerisCondition {
     body: String,
     kind: String,
     target: String,
+    #[serde(default = "default_search_varga")]
+    varga: String,
+    #[serde(default)]
+    method: Option<u8>,
+    #[serde(default)]
+    pada: Option<u8>,
+    #[serde(default)]
+    degree_from: Option<f64>,
+    #[serde(default)]
+    degree_to: Option<f64>,
+}
+
+fn default_search_varga() -> String { "D1".into() }
+
+/// Whether search results must satisfy every condition ("and") or any of them
+/// ("or").
+#[derive(Clone, Copy)]
+enum Combine { All, Any }
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EphemerisSearchInput {
+    /// "and" (default) or "or", combining `conditions`.
+    #[serde(default = "default_search_mode")]
+    mode: String,
+    conditions: Vec<EphemerisCondition>,
     start_date: String,
     end_date: String,
     ayanamsa: String,
     node: String,
 }
 
-#[derive(Debug, Serialize)]
+fn default_search_mode() -> String { "and".into() }
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct EphemerisMatch {
     start_jd: f64,
     end_jd: f64,
 }
 
-fn search_ephemeris_inner(input: EphemerisSearchInput) -> Result<Vec<EphemerisMatch>, String> {
+/// Run one placement condition over the prepared date window.
+fn search_ephemeris_condition(condition: &EphemerisCondition, settings: &Settings, start_jd: f64, end_jd: f64)
+    -> Result<Vec<(f64, f64)>, String> {
     let body =
-        graha_from_name(&input.body).ok_or_else(|| format!("Unknown planet: {}", input.body))?;
-    match input.kind.as_str() {
-        "sign" if Rashi::ALL.iter().any(|r| r.to_string() == input.target) => {}
-        "nakshatra" if nakshatra_from_name(&input.target).is_some() => {}
-        "sign" | "nakshatra" => return Err(format!("Unknown {}: {}", input.kind, input.target)),
-        _ => return Err("Placement must be sign or nakshatra".into()),
+        graha_from_name(&condition.body).ok_or_else(|| format!("Unknown planet: {}", condition.body))?;
+    use ephemeris_search::{Criterion, Sample};
+    let varga = varga_from_code(&condition.varga).ok_or_else(|| format!("Unknown divisional chart: {}", condition.varga))?;
+    let method = condition.method.unwrap_or(1);
+    let valid_method = VARGA_METHODS.iter().find(|(code, _)| *code == condition.varga)
+        .map_or(method == 1, |(_, methods)| methods.iter().any(|(id, _, _)| *id == method));
+    if !valid_method { return Err(format!("Unknown method {method} for {}", condition.varga)); }
+    let sign = || Rashi::ALL.iter().copied().find(|r| r.to_string() == condition.target);
+    let criterion = match condition.kind.as_str() {
+        "sign" => Criterion::Sign(sign().ok_or_else(|| format!("Unknown sign: {}", condition.target))?),
+        "nakshatra" => Criterion::Nakshatra { nakshatra: nakshatra_from_name(&condition.target).ok_or_else(|| format!("Unknown nakshatra: {}", condition.target))?, pada: None },
+        "pada" => {
+            let nakshatra = nakshatra_from_name(&condition.target)
+                .ok_or_else(|| format!("Unknown nakshatra: {}", condition.target))?;
+            let pada = condition.pada.ok_or("Select a nakshatra pada")?;
+            if !(1..=4).contains(&pada) {
+                return Err("Nakshatra pada must be 1–4".into());
+            }
+            Criterion::Nakshatra { nakshatra, pada: Some(pada) }
+        }
+        "degree" => {
+            let from = condition.degree_from.ok_or("Enter the starting degree")?;
+            let to = condition.degree_to.ok_or("Enter the ending degree")?;
+            if !from.is_finite() || !to.is_finite() || from < 0.0 || to > 30.0 || to - from < 0.009_999_999 {
+                return Err("Degree range must be within 0–30°, increasing, and at least 0.01° wide".into());
+            }
+            let selected = if condition.target == "*" { None } else { Some(sign().ok_or_else(|| format!("Unknown sign: {}", condition.target))?) };
+            Criterion::Degree { sign: selected, from, to }
+        }
+        _ => return Err("Placement must be sign, degree, nakshatra, or nakshatra pada".into()),
+    };
+
+    let sample = |jd: f64| -> Result<Sample, String> {
+        let p = graha_position(jd, body, *settings).map_err(|e| e.to_string())?;
+        let vp = varga_position(p.longitude, varga, method);
+        let offset = (p.longitude - p.nakshatra_longitude + 180.0).rem_euclid(360.0) - 180.0;
+        Ok(Sample { source: p.longitude, speed: p.speed, sign: vp.rashi,
+            degree: vp.degree_in_sign, nak_longitude: vp.longitude() - offset })
+    };
+    ephemeris_search::search(start_jd, end_jd, varga, method, criterion, sample)
+}
+
+fn search_ephemeris_inner(input: EphemerisSearchInput) -> Result<Vec<EphemerisMatch>, String> {
+    if input.conditions.is_empty() {
+        return Err("Add at least one placement to search for".into());
     }
+    let combine = match input.mode.as_str() {
+        "and" => Combine::All,
+        "or" => Combine::Any,
+        _ => return Err("Mode must be \"and\" or \"or\"".into()),
+    };
 
     let start = chrono::NaiveDate::parse_from_str(&input.start_date, "%Y-%m-%d")
         .map_err(|_| "Invalid start date".to_string())?;
@@ -1214,52 +1322,21 @@ fn search_ephemeris_inner(input: EphemerisSearchInput) -> Result<Vec<EphemerisMa
         node: node_from_name(&input.node),
         ..Settings::default()
     };
-    let matches = |jd: f64| -> Result<bool, String> {
-        let p = graha_position(jd, body, settings).map_err(|e| e.to_string())?;
-        Ok(match input.kind.as_str() {
-            "sign" => p.rashi.to_string() == input.target,
-            _ => p.nakshatra.nakshatra.to_string() == input.target,
-        })
-    };
 
-    // ponytail: six-hour samples are safe for sign/nakshatra stays; use an
-    // adaptive scan if predicates shorter than six hours are added later.
-    const STEP_DAYS: f64 = 0.25;
-    let mut results = Vec::new();
-    let mut jd = start_jd;
-    let mut inside = matches(jd)?;
-    let mut interval_start = inside.then_some(jd);
-
-    while jd < end_jd {
-        let next = (jd + STEP_DAYS).min(end_jd);
-        let next_inside = matches(next)?;
-        if next_inside != inside {
-            let mut lo = jd;
-            let mut hi = next;
-            for _ in 0..20 {
-                let mid = (lo + hi) / 2.0;
-                if matches(mid)? == inside {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
-            }
-            let boundary = (lo + hi) / 2.0;
-            if next_inside {
-                interval_start = Some(boundary);
-            } else if let Some(start_jd) = interval_start.take() {
-                results.push(EphemerisMatch { start_jd, end_jd: boundary });
-            }
-        }
-        jd = next;
-        inside = next_inside;
+    let mut found: Option<Vec<(f64, f64)>> = None;
+    for (index, condition) in input.conditions.iter().enumerate() {
+        let intervals = search_ephemeris_condition(condition, &settings, start_jd, end_jd)
+            .map_err(|error| format!("Condition {}: {error}", index + 1))?;
+        found = Some(match found {
+            None => intervals,
+            Some(current) => match combine {
+                Combine::All => ephemeris_search::intersect(&current, &intervals),
+                Combine::Any => ephemeris_search::union(&current, &intervals),
+            },
+        });
     }
-    if let Some(start_jd) = interval_start {
-        if start_jd < end_jd {
-            results.push(EphemerisMatch { start_jd, end_jd });
-        }
-    }
-    Ok(results)
+    Ok(found.unwrap_or_default().into_iter()
+        .map(|(start_jd, end_jd)| EphemerisMatch { start_jd, end_jd }).collect())
 }
 
 #[tauri::command]
@@ -1267,6 +1344,44 @@ async fn search_ephemeris(input: EphemerisSearchInput) -> Result<Vec<EphemerisMa
     tauri::async_runtime::spawn_blocking(move || search_ephemeris_inner(input))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Export an ephemeris-search result table as CSV: one `#` summary line, then
+/// per-interval UTC wall times, span length in seconds, and raw Julian Days.
+fn ephemeris_csv(summary: &str, matches: &[EphemerisMatch]) -> Result<String, String> {
+    let timestamp = |jd: f64| -> Result<String, String> {
+        let seconds = (jd - 2440587.5) * 86400.0;
+        if !seconds.is_finite() { return Err("Interval times are not finite".into()); }
+        let date = chrono::DateTime::from_timestamp(seconds.round() as i64, 0)
+            .ok_or("Interval times are out of range")?;
+        Ok(date.format("%Y-%m-%d %H:%M:%S UTC").to_string())
+    };
+    let mut csv = format!(
+        "# jyotish-rs ephemeris search: {}\nStartUTC,EndUTC,DurationSeconds,StartJD,EndJD\n",
+        summary.replace([',', '\n', '\r'], "; ")
+    );
+    for m in matches {
+        if !(m.start_jd < m.end_jd) {
+            return Err("Intervals must be ordered start before end".into());
+        }
+        csv.push_str(&format!("{},{},{:.3},{:.9},{:.9}\n",
+            timestamp(m.start_jd)?, timestamp(m.end_jd)?,
+            (m.end_jd - m.start_jd) * 86400.0, m.start_jd, m.end_jd));
+    }
+    Ok(csv)
+}
+
+/// Save the current search results as a CSV next to the app's other files,
+/// and reveal it in the platform file manager.
+#[tauri::command]
+fn export_ephemeris_csv(app: AppHandle, summary: String, matches: Vec<EphemerisMatch>) -> Result<String, String> {
+    if matches.is_empty() { return Err("Search first — there are no results to export".into()); }
+    let csv = ephemeris_csv(&summary, &matches)?;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let path = config_dir(&app)?.join(format!("ephemeris-{stamp}.csv"));
+    std::fs::write(&path, csv).map_err(|e| format!("Could not write the CSV: {e}"))?;
+    let _ = tauri_plugin_opener::reveal_item_in_dir(&path);
+    Ok(path.to_string_lossy().into_owned())
 }
 
 /// Nakshatra-dasha options mirroring JHora's dialog: which body seeds the dasha,
@@ -1516,6 +1631,8 @@ struct AppSettings {
     ayanamsa: Option<String>,
     #[serde(default)]
     node: Option<String>,
+    #[serde(default)]
+    house_system: Option<String>,
     /// Per-varga method (varga code → method number).
     #[serde(default)]
     varga_methods: Option<BTreeMap<String, u8>>,
@@ -1684,7 +1801,7 @@ fn save_categories(app: AppHandle, categories: Vec<String>) -> Result<Vec<String
 }
 
 /// Calculation settings for the analysis (same knobs as a birth cast).
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 struct AnalysisSettings {
     #[serde(default)]
     ayanamsa: Option<String>,
@@ -1692,6 +1809,8 @@ struct AnalysisSettings {
     node: Option<String>,
     #[serde(default)]
     varga_methods: Option<BTreeMap<String, u8>>,
+    #[serde(default)]
+    house_system: Option<String>,
 }
 
 /// Which charts form the comparison baseline.
@@ -1705,7 +1824,7 @@ struct BaselineSpec {
     category: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CellDto {
     bucket: String,
@@ -1720,7 +1839,7 @@ struct CellDto {
     only_in_group: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct BodyCellsDto {
     body: String,
@@ -1746,6 +1865,7 @@ struct VargaAnalysisDto {
     element: Vec<BodyCellsDto>,
     house: Vec<BodyCellsDto>,
     house_chalit: Vec<BodyCellsDto>,
+    house_selected: Option<Vec<BodyCellsDto>>,
     nakshatra: Vec<BodyCellsDto>,
     shift: Vec<BodyCellsDto>,
     vargottama_signs: Vec<BodyCellsDto>,
@@ -1841,14 +1961,17 @@ fn shift_label(i: usize) -> String {
 
 /// Combine a saved chart's date/time/place with the app's analysis settings into
 /// a `BirthInput` for casting.
-fn saved_to_birth_input(c: &SavedChart, settings: &AnalysisSettings) -> BirthInput {
+fn saved_to_birth_input(c: &SavedChart, settings: &AnalysisSettings) -> Result<BirthInput, String> {
     // date "YYYY-MM-DD", time "HH:MM[:SS]".
-    let d: Vec<i64> = c.date.split('-').filter_map(|x| x.parse().ok()).collect();
+    let mut d = c.date.rsplitn(3, '-');
+    let day: u32 = d.next().and_then(|x| x.parse().ok()).ok_or_else(|| format!("Invalid saved date for {}", c.name))?;
+    let month: u32 = d.next().and_then(|x| x.parse().ok()).ok_or_else(|| format!("Invalid saved date for {}", c.name))?;
+    let year: i32 = d.next().and_then(|x| x.parse().ok()).ok_or_else(|| format!("Invalid saved date for {}", c.name))?;
     let t: Vec<u32> = c.time.split(':').filter_map(|x| x.parse().ok()).collect();
-    BirthInput {
-        year: *d.first().unwrap_or(&2000) as i32,
-        month: *d.get(1).unwrap_or(&1) as u32,
-        day: *d.get(2).unwrap_or(&1) as u32,
+    Ok(BirthInput {
+        year,
+        month,
+        day,
         hour: *t.first().unwrap_or(&0),
         minute: *t.get(1).unwrap_or(&0),
         second: *t.get(2).unwrap_or(&0),
@@ -1859,7 +1982,7 @@ fn saved_to_birth_input(c: &SavedChart, settings: &AnalysisSettings) -> BirthInp
         node: settings.node.clone(),
         varga_methods: settings.varga_methods.clone(),
         karaka_scheme: None, // karakas aren't used in comparative analysis
-    }
+    })
 }
 
 /// Run the comparative analysis over an in-memory chart list. Split out from the
@@ -1897,7 +2020,7 @@ fn run_analysis(
     // D1 longitudes (grahas 0–8, Lagna 9) — the latter lets the frontend derive
     // presiding deities for any deity-carrying varga via `deities.ts`.
     let cast = |c: &SavedChart| -> Result<(Vec<VargaPlacements>, [bool; 9], [f64; 10]), String> {
-        let birth = saved_to_birth_input(c, settings);
+        let birth = saved_to_birth_input(c, settings)?;
         let bd = birthdata_from(&birth)?;
         check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
         let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
@@ -1921,6 +2044,32 @@ fn run_analysis(
     let cat_longitudes: Vec<[f64; 10]> = cat_cast.iter().map(|(_, _, l)| *l).collect();
     let base_longitudes: Vec<[f64; 10]> = base_cast.iter().map(|(_, _, l)| *l).collect();
 
+    // Actual geographic cusps are meaningful for D1. Do not project them into
+    // divisional charts: their synthetic longitudes are not sky coordinates.
+    let selected_houses = if let Some(system) = settings.house_system.as_deref().filter(|s| *s != "whole") {
+        let gather = |charts: &[&SavedChart], longitudes: &[[f64; 10]]| -> Result<Vec<[usize; 9]>, String> {
+            charts.iter().zip(longitudes).map(|(c, lon)| {
+                let h = natal_house_cusps(saved_to_birth_input(c, settings)?, system.to_string())?;
+                let mut houses = [0usize; 9];
+                for i in 0..9 {
+                    houses[i] = jyotish_core::compare::house_from_cusps(lon[i], &h.cusps)
+                        .ok_or_else(|| "Invalid house cusps".to_string())?;
+                }
+                Ok(houses)
+            }).collect()
+        };
+        let cat = gather(&category_charts, &cat_longitudes)?;
+        let base = gather(&baseline_charts, &base_longitudes)?;
+        Some((0..9).map(|i| BodyCellsDto {
+            body: Graha::ALL[i].to_string(),
+            cells: (0..12).map(|house| {
+                let a = cat.iter().filter(|x| x[i] == house).count() as u32;
+                let b = base.iter().filter(|x| x[i] == house).count() as u32;
+                cell_dto(&jyotish_core::cell(house, a, cat.len() as u32, b, base.len() as u32, min_support), house_label(house))
+            }).collect(),
+        }).collect::<Vec<_>>())
+    } else { None };
+
     // The rasi (D1) placements each varga's shift metric is measured against.
     // D1 is the first of the Shodasavarga, so it is index 0 of every chart's
     // placement list — and its own shift is trivially vargottama throughout.
@@ -1941,6 +2090,7 @@ fn run_analysis(
                 element: tables.element.iter().map(|bc| body_cells_dto(bc, element_label)).collect(),
                 house: tables.house.iter().map(|bc| body_cells_dto(bc, house_label)).collect(),
                 house_chalit: tables.house_chalit.iter().map(|bc| body_cells_dto(bc, house_label)).collect(),
+                house_selected: if vi == 0 { selected_houses.clone() } else { None },
                 nakshatra: tables.nakshatra.iter().map(|bc| body_cells_dto(bc, nak_label)).collect(),
                 shift: tables.shift.iter().map(|bc| body_cells_dto(bc, shift_label)).collect(),
                 vargottama_signs: tables
@@ -2053,7 +2203,7 @@ mod tests {
             saved("2", "B", Some("Cat")),
             saved("3", "C", None), // baseline (outside the category)
         ];
-        let settings = AnalysisSettings { ayanamsa: None, node: None, varga_methods: None };
+        let settings = AnalysisSettings::default();
         let baseline = BaselineSpec { mode: "allOthers".into(), category: None };
         let res = run_analysis(&charts, "Cat", &baseline, &settings, 3).unwrap();
 
@@ -2119,6 +2269,72 @@ mod tests {
             );
         }
         assert_eq!(d9.vargottama_signs[0].cells[0].bucket, Rashi::ALL[0].to_string());
+    }
+
+    #[test]
+    fn saved_bce_dates_round_trip_for_comparison() {
+        let mut c = saved("bce", "BCE", Some("Cat"));
+        c.date = "-0043-03-15".into();
+        c.timezone = "+00:00".into();
+        let settings = AnalysisSettings::default();
+        let birth = saved_to_birth_input(&c, &settings).unwrap();
+        assert_eq!((birth.year, birth.month, birth.day), (-43, 3, 15));
+        assert!(birthdata_from(&birth).is_ok());
+        c.date = "bad-date".into();
+        assert!(saved_to_birth_input(&c, &settings).is_err());
+    }
+
+    #[test]
+    fn bce_chart_casts_and_uses_explicit_offset() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let mut birth = delhi_1990();
+        birth.year = -43;
+        birth.month = 3;
+        birth.day = 15;
+        birth.timezone = "+00:00".into();
+        let result = cast_chart(birth).unwrap();
+        assert!(result.jd_ut.is_finite());
+        assert_eq!(result.vargas.len(), 16);
+        let mut ambiguous = delhi_1990();
+        ambiguous.year = -43;
+        assert!(birthdata_from(&ambiguous).unwrap_err().contains("fixed UTC offset"));
+    }
+
+    #[test]
+    fn bce_saved_chart_participates_in_comparison() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let mut bce = saved("1", "BCE chart", Some("Cat"));
+        bce.date = "-0043-03-15".into();
+        bce.timezone = "+00:00".into();
+        let charts = vec![bce, saved("2", "Modern", None)];
+        let baseline = BaselineSpec { mode: "allOthers".into(), category: None };
+        let result = run_analysis(&charts, "Cat", &baseline, &AnalysisSettings::default(), 1).unwrap();
+        assert_eq!(result.n_category, 1);
+        assert_eq!(result.cat_charts[0].date, "-0043-03-15");
+        assert_eq!(result.vargas[0].sign[0].cells.iter().map(|c| c.cat_count).sum::<u32>(), 1);
+    }
+
+    #[test]
+    fn comparison_uses_each_charts_selected_geographic_cusps() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let charts = vec![saved("1", "A", Some("Cat")), saved("2", "B", None)];
+        let settings = AnalysisSettings { house_system: Some("placidus".into()), ..AnalysisSettings::default() };
+        let baseline = BaselineSpec { mode: "allOthers".into(), category: None };
+        let result = run_analysis(&charts, "Cat", &baseline, &settings, 1).unwrap();
+        let selected = result.vargas[0].house_selected.as_ref().unwrap();
+        assert!(result.vargas.iter().skip(1).all(|v| v.house_selected.is_none()));
+        let cusps = natal_house_cusps(saved_to_birth_input(&charts[0], &settings).unwrap(), "placidus".into()).unwrap().cusps;
+        for (i, row) in selected.iter().enumerate() {
+            let longitude = result.cat_longitudes[0][i];
+            let house = (0..12).find(|&h| {
+                let width = (cusps[(h + 1) % 12] - cusps[h]).rem_euclid(360.0);
+                (longitude - cusps[h]).rem_euclid(360.0) < width
+            }).unwrap();
+            assert_eq!(row.cells[house].cat_count, 1, "{}", row.body);
+            assert_eq!(row.cells.iter().map(|c| c.cat_count).sum::<u32>(), 1);
+        }
+        assert!(selected.iter().zip(&result.vargas[0].house).any(|(actual, whole)|
+            actual.cells.iter().zip(&whole.cells).any(|(a, b)| a.cat_count != b.cat_count)));
     }
 
     #[test]
@@ -2494,6 +2710,29 @@ mod tests {
         let sd = d10.grahas.iter().find(|g| g.graha == "Sun").unwrap();
         assert_eq!(sm.rashi, sd.rashi);
         assert!((sm.degree_in_sign - sd.degree_in_sign).abs() < 1e-9);
+        assert_eq!(m.arudhas.len(), 12);
+        assert_eq!(m.special_points.len(), d10.special_points.len());
+        for (actual, expected) in mixed_d1.special_points.iter().zip(&d10.special_points) {
+            assert_eq!(actual.name, expected.name);
+            assert_eq!(actual.rashi, expected.rashi);
+            assert!((actual.degree_in_sign - expected.degree_in_sign).abs() < 1e-9);
+        }
+        for (actual, expected) in mixed_d1.arudhas.iter().zip(&d10.arudhas) {
+            assert_eq!(actual.sign_rashi, expected.sign_rashi);
+            assert!((actual.longitude - expected.longitude).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn house_cusps_follow_selected_system_and_chart_ascendant() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let chart = cast_chart(delhi_1990()).unwrap();
+        let whole = natal_house_cusps(delhi_1990(), "whole".into()).unwrap();
+        let equal = natal_house_cusps(delhi_1990(), "equal".into()).unwrap();
+        assert!((whole.ascendant - chart.vargas[0].ascendant).abs() < 1e-8);
+        assert!((equal.cusps[0] - equal.ascendant).abs() < 1e-8);
+        assert!(whole.cusps.iter().all(|x| x.rem_euclid(30.0) < 1e-8));
+        assert!(natal_house_cusps(delhi_1990(), "unknown".into()).is_err());
     }
 
     #[test]
@@ -2613,9 +2852,13 @@ mod tests {
             .rashi
             .to_string();
         let results = search_ephemeris_inner(EphemerisSearchInput {
-            body: "Moon".into(),
-            kind: "sign".into(),
-            target: target.clone(),
+            mode: "and".into(),
+            conditions: vec![EphemerisCondition {
+                body: "Moon".into(),
+                kind: "sign".into(),
+                target: target.clone(),
+                varga: "D1".into(), method: None, pada: None, degree_from: None, degree_to: None,
+            }],
             start_date: "2024-01-01".into(),
             end_date: "2024-01-07".into(),
             ayanamsa: "Lahiri".into(),
@@ -2635,6 +2878,200 @@ mod tests {
             .unwrap();
             assert_eq!(p.rashi.to_string(), target);
         }
+    }
+
+    #[test]
+    fn divisional_search_agrees_with_sampled_planetary_positions() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let start = julian_day_ut(2024, 1, 1, 0, 0, 0.0);
+        let cases = [
+            ("D9", Varga::D9, 1, "sign", "Aries", "Lahiri", None, None),
+            ("D12", Varga::D12, 2, "nakshatra", "Ashwini", "TropicalSpica", None, None),
+            ("D60", Varga::D60, 1, "degree", "*", "Lahiri", Some(10.0), Some(10.1)),
+            ("D30", Varga::D30, 1, "degree", "Taurus", "Lahiri", Some(5.0), Some(25.0)),
+        ];
+        for (code, varga, method, kind, target, zodiac, from, to) in cases {
+            let results = search_ephemeris_inner(EphemerisSearchInput {
+                mode: "and".into(),
+                conditions: vec![EphemerisCondition {
+                    body: "Moon".into(), kind: kind.into(), target: target.into(),
+                    varga: code.into(), method: Some(method), pada: None, degree_from: from, degree_to: to,
+                }],
+                start_date: "2024-01-01".into(), end_date: "2024-01-03".into(),
+                ayanamsa: zodiac.into(), node: "Mean".into(),
+            }).unwrap();
+            assert!(!results.is_empty(), "{code} {kind} produced no results");
+            let (ayanamsa, nakshatra_ayanamsa) = zodiac_from_name(zodiac);
+            let settings = Settings { ayanamsa, nakshatra_ayanamsa, ..Settings::default() };
+            let matches = |jd: f64| {
+                let p = graha_position(jd, Graha::Moon, settings).unwrap();
+                let v = varga_position(p.longitude, varga, method);
+                match kind {
+                    "sign" => v.rashi.to_string() == target,
+                    "degree" => (target == "*" || v.rashi.to_string() == target)
+                        && v.degree_in_sign >= from.unwrap() && v.degree_in_sign < to.unwrap(),
+                    "nakshatra" => {
+                        let offset = (p.longitude - p.nakshatra_longitude + 180.0).rem_euclid(360.0) - 180.0;
+                        jyotish_core::NakshatraPosition::from_longitude(v.longitude() - offset).nakshatra.to_string() == target
+                    }
+                    _ => unreachable!(),
+                }
+            };
+            for interval in &results {
+                assert!(interval.start_jd < interval.end_jd);
+                assert!(matches((interval.start_jd + interval.end_jd) / 2.0), "{code} {kind} midpoint");
+            }
+            // Check the independently sampled truth on a one-minute grid.
+            // Ignore samples extremely close to calculated crossing times.
+            for minute in 0..(3 * 24 * 60) {
+                let jd = start + (minute as f64 + 0.5) / 1440.0;
+                if results.iter().any(|x| (x.start_jd-jd).abs()*86400.0 < 1.0 || (x.end_jd-jd).abs()*86400.0 < 1.0) { continue; }
+                let listed = results.iter().any(|x| jd >= x.start_jd && jd < x.end_jd);
+                assert_eq!(listed, matches(jd), "{code} {kind} minute {minute}");
+            }
+        }
+    }
+
+    #[test]
+    fn divisional_search_rejects_invalid_options() {
+        let input = || EphemerisSearchInput {
+            mode: "and".into(),
+            conditions: vec![EphemerisCondition {
+                body: "Moon".into(), kind: "degree".into(), target: "*".into(),
+                varga: "D9".into(), method: Some(1), pada: None, degree_from: Some(1.0), degree_to: Some(2.0),
+            }],
+            start_date: "2024-01-01".into(), end_date: "2024-01-01".into(),
+            ayanamsa: "Lahiri".into(), node: "Mean".into(),
+        };
+        let mut bad = input(); bad.conditions[0].varga = "D8".into();
+        assert!(search_ephemeris_inner(bad).unwrap_err().contains("Unknown divisional"));
+        let mut bad = input(); bad.conditions[0].method = Some(255);
+        assert!(search_ephemeris_inner(bad).unwrap_err().contains("Unknown method"));
+        let mut bad = input(); bad.conditions[0].degree_to = Some(1.001);
+        assert!(search_ephemeris_inner(bad).unwrap_err().contains("0.01"));
+        let mut bad = input(); bad.conditions[0].body = "Xyz".into();
+        assert!(search_ephemeris_inner(bad).unwrap_err().contains("Unknown planet"));
+        let mut empty = input(); empty.conditions.clear();
+        assert!(search_ephemeris_inner(empty).unwrap_err().contains("at least one"));
+        let mut bad_mode = input(); bad_mode.mode = "maybe".into();
+        assert!(search_ephemeris_inner(bad_mode).unwrap_err().contains("\"and\" or \"or\""));
+        let mut bad = input(); bad.conditions[0].kind = "pada".into();
+        bad.conditions[0].target = "Ashwini".into(); bad.conditions[0].pada = Some(5);
+        assert!(search_ephemeris_inner(bad).unwrap_err().contains("1–4"));
+        let mut bad = input(); bad.conditions[0].kind = "pada".into();
+        bad.conditions[0].target = "Ashwini".into(); bad.conditions[0].pada = None;
+        assert!(search_ephemeris_inner(bad).unwrap_err().contains("Select a nakshatra pada"));
+        let mut bad = input(); bad.end_date = "2023-12-31".into();
+        assert!(search_ephemeris_inner(bad).unwrap_err().contains("End date"));
+    }
+
+    #[test]
+    fn ephemeris_search_combines_conditions_with_and_and_or() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let start_jd = julian_day_ut(2024, 1, 1, 0, 0, 0.0);
+        let at_start = graha_position(start_jd, Graha::Moon, Settings::default()).unwrap();
+        let sign_a = at_start.rashi.to_string();
+        let nakshatra_b = jyotish_core::NakshatraPosition::from_longitude(at_start.longitude).nakshatra.to_string();
+        let condition = |kind: String, target: String| EphemerisCondition {
+            body: "Moon".into(), kind, target, varga: "D1".into(), method: None, pada: None,
+            degree_from: None, degree_to: None,
+        };
+        let input = |mode: String, conditions: Vec<EphemerisCondition>| EphemerisSearchInput {
+            mode, conditions, start_date: "2024-01-01".into(), end_date: "2024-01-21".into(),
+            ayanamsa: "Lahiri".into(), node: "Mean".into(),
+        };
+        let (a, b) = (condition("sign".into(), sign_a), condition("nakshatra".into(), nakshatra_b));
+        let single = |c: EphemerisCondition| input("and".into(), vec![c]);
+        let r_a = search_ephemeris_inner(single(a.clone())).unwrap();
+        let r_b = search_ephemeris_inner(single(b.clone())).unwrap();
+        let r_and = search_ephemeris_inner(input("and".into(), vec![a.clone(), b.clone()])).unwrap();
+        let r_or = search_ephemeris_inner(input("or".into(), vec![a, b])).unwrap();
+
+        assert!(r_and.is_empty() == (r_a.is_empty() || r_b.is_empty()), "AND emptiness follows the parts");
+        assert!(r_and.len() <= r_a.len().min(r_b.len()), "AND cannot outgrow its parts");
+        let within = |spans: &[EphemerisMatch], start: f64, end: f64| spans.iter().any(|m| {
+            m.start_jd <= start + 1e-12 && end <= m.end_jd + 1e-12
+        });
+        for m in &r_and {
+            assert!(within(&r_a, m.start_jd, m.end_jd) && within(&r_b, m.start_jd, m.end_jd),
+                "AND interval not shared by both conditions");
+        }
+        assert!(r_or.len() >= r_a.len().max(r_b.len()), "OR covers each part's spans");
+        for (source, list) in [(&r_a, &r_or), (&r_b, &r_or)] {
+            for m in source {
+                assert!(within(list, m.start_jd, m.end_jd), "OR drops a condition's span");
+            }
+        }
+    }
+
+    #[test]
+    fn pada_search_agrees_with_sampled_positions() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        // Moon in D9, through the placement's nakshatra-pada at 2024-01-01 00:00 UTC.
+        let frame = |jd: f64| {
+            let p = graha_position(jd, Graha::Moon, Settings::default()).unwrap();
+            let v = varga_position(p.longitude, Varga::D9, 1);
+            let offset = (p.longitude - p.nakshatra_longitude + 180.0).rem_euclid(360.0) - 180.0;
+            jyotish_core::NakshatraPosition::from_longitude(v.longitude() - offset)
+        };
+        let start_jd = julian_day_ut(2024, 1, 1, 0, 0, 0.0);
+        let at_start = frame(start_jd);
+        let results = search_ephemeris_inner(EphemerisSearchInput {
+            mode: "and".into(),
+            conditions: vec![EphemerisCondition {
+                body: "Moon".into(), kind: "pada".into(), target: at_start.nakshatra.to_string(),
+                varga: "D9".into(), method: Some(1), pada: Some(at_start.pada),
+                degree_from: None, degree_to: None,
+            }],
+            start_date: "2024-01-01".into(), end_date: "2024-01-03".into(),
+            ayanamsa: "Lahiri".into(), node: "Mean".into(),
+        }).unwrap();
+        assert!(!results.is_empty());
+        let matches = |jd: f64| {
+            let at = frame(jd);
+            at.nakshatra == at_start.nakshatra && at.pada == at_start.pada
+        };
+        for interval in &results {
+            assert!(interval.start_jd < interval.end_jd);
+            assert!(matches((interval.start_jd + interval.end_jd) / 2.0), "midpoint");
+        }
+        // Check the independently sampled truth on a one-minute grid.
+        for minute in 0..(3 * 24 * 60) {
+            let jd = start_jd + (minute as f64 + 0.5) / 1440.0;
+            if results.iter().any(|x| (x.start_jd-jd).abs()*86400.0 < 1.0 || (x.end_jd-jd).abs()*86400.0 < 1.0) { continue; }
+            let listed = results.iter().any(|x| jd >= x.start_jd && jd < x.end_jd);
+            assert_eq!(listed, matches(jd), "minute {minute}");
+        }
+    }
+
+    #[test]
+    fn ephemeris_search_errors_name_the_faulty_condition() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let condition = |body: String| EphemerisCondition {
+            body, kind: "sign".into(), target: "Aries".into(), varga: "D1".into(),
+            method: None, pada: None, degree_from: None, degree_to: None,
+        };
+        let input = |body: String| EphemerisSearchInput {
+            mode: "and".into(), conditions: vec![condition("Moon".into()), condition(body)],
+            start_date: "2024-01-01".into(), end_date: "2024-01-07".into(),
+            ayanamsa: "Lahiri".into(), node: "Mean".into(),
+        };
+        assert!(search_ephemeris_inner(input("Xyz".into())).unwrap_err().contains("Condition 2: Unknown planet"));
+        assert!(search_ephemeris_inner(input("Sun".into())).is_ok());
+    }
+
+    #[test]
+    fn ephemeris_csv_renders_utc_cells() {
+        let start = julian_day_ut(2024, 1, 1, 0, 0, 0.0);
+        let matches = vec![EphemerisMatch { start_jd: start, end_jd: start + 1.0 }];
+        let csv = ephemeris_csv("Moon in D1 Aries, AND test", &matches).unwrap();
+        let mut lines = csv.lines();
+        assert_eq!(lines.next().unwrap(), "# jyotish-rs ephemeris search: Moon in D1 Aries;  AND test");
+        assert_eq!(lines.next().unwrap(), "StartUTC,EndUTC,DurationSeconds,StartJD,EndJD");
+        assert!(csv.contains("StartUTC,EndUTC,DurationSeconds,StartJD,EndJD\n"));
+        assert!(csv.contains("2024-01-01 00:00:00 UTC,2024-01-02 00:00:00 UTC,86400.000"));
+        let reversed = vec![EphemerisMatch { start_jd: start + 1.0, end_jd: start }];
+        assert!(ephemeris_csv("x", &reversed).unwrap_err().contains("ordered"));
     }
 
     #[test]
@@ -3032,8 +3469,10 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
     let mut planets = BTreeMap::new();
     let mut grahas = Vec::with_capacity(chart.grahas.len());
     let mut psigns = [Rashi::Mesha; 7];
+    let mut alongs = [0.0; 9];
     for p in &chart.grahas {
         let vp = map(p.longitude);
+        alongs[p.graha as usize] = vp.longitude();
         if (p.graha as usize) < 7 {
             psigns[p.graha as usize] = vp.rashi;
         }
@@ -3059,6 +3498,27 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
     let vlagna = map(chart.lagna.longitude);
     let vlagna_nak = chart.nakshatra_of(vlagna.longitude());
     let (bav, sav) = ashtakavarga_tables(psigns, vlagna.rashi);
+    let mut specials = jyotish_chart::special_points(&chart, birth.latitude, birth.longitude, bd.zone)
+        .map_err(|e| e.to_string())?;
+    specials.extend(jyotish_chart::sahamas(&chart, birth.latitude, birth.longitude).map_err(|e| e.to_string())?);
+    let special_points = specials.iter().map(|sp| {
+        let vp = map(sp.longitude);
+        let nak = chart.nakshatra_of(vp.longitude());
+        SpecialPointRow { name: sp.name.to_string(), rashi: vp.rashi.to_string(), degree_in_sign: vp.degree_in_sign,
+            nakshatra: nak.nakshatra.to_string(), pada: nak.pada }
+    }).collect();
+    let asigns = std::array::from_fn(|i| Rashi::from_longitude(alongs[i]).index());
+    let adegs = std::array::from_fn(|i| alongs[i].rem_euclid(30.0));
+    let sign_arudhas = jyotish_core::bhava_arudhas(vlagna.rashi, &asigns, &adegs);
+    let d1_arudhas = jyotish_core::bhava_arudha_longitudes(chart.lagna.longitude, &d1_lons);
+    let arudhas = (0..12).map(|i| {
+        let lon = map(d1_arudhas[i]).longitude();
+        let nak = chart.nakshatra_of(lon);
+        ArudhaRow { name: format!("A{}", i + 1), sign_rashi: sign_arudhas[i].to_string(),
+            sign_longitude: sign_arudhas[i].index() as f64 * 30.0,
+            rashi: Rashi::from_longitude(lon).to_string(), degree_in_sign: lon.rem_euclid(30.0),
+            nakshatra: nak.nakshatra.to_string(), pada: nak.pada, longitude: lon }
+    }).collect();
     Ok(VargaChartDto {
         code: format!("{sub} of {base}"),
         name: format!("{} of {}", sub_v.name(), base_v.name()),
@@ -3072,9 +3532,8 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
             nakshatra: vlagna_nak.nakshatra.to_string(),
             pada: vlagna_nak.pada,
         },
-        // Sub-divisional ("mixed") charts don't surface special points/arudhas.
-        special_points: Vec::new(),
-        arudhas: Vec::new(),
+        special_points,
+        arudhas,
         // Badhaka only needs the lagna sign, so it holds in mixed charts too.
         badhaka: jyotish_core::badhaka(vlagna.rashi).into(),
         aspects: Vec::new(),
@@ -3082,7 +3541,33 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
         dignities: Vec::new(),
         bav,
         sav,
+        reductions: reduction_tables(&alongs, vlagna.rashi),
     })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HouseCuspsDto { cusps: [f64; 12], ascendant: f64, midheaven: f64, armc: f64, vertex: f64 }
+
+#[tauri::command]
+fn natal_house_cusps(birth: BirthInput, system: String) -> Result<HouseCuspsDto, String> {
+    use jyotish_ephemeris::HouseSystem as H;
+    let system = match system.as_str() {
+        "whole" => H::WholeSign, "equal" => H::Equal, "placidus" => H::Placidus,
+        "koch" => H::Koch, "porphyry" => H::Porphyry, "regiomontanus" => H::Regiomontanus,
+        "campanus" => H::Campanus, "alcabitius" => H::Alcabitius, "morinus" => H::Morinus,
+        "topocentric" => H::Topocentric, "vehlow" => H::Vehlow,
+        _ => return Err("Unknown house system".into()),
+    };
+    let bd = birthdata_from(&birth)?;
+    let jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
+    check_jd_range(jd)?;
+    let h = jyotish_ephemeris::house_cusps(jd, birth.latitude, birth.longitude, settings_for(&birth), system)
+        .map_err(|e| e.to_string())?;
+    if jyotish_core::compare::house_from_cusps(h.ascendant, &h.cusps).is_none() {
+        return Err("This location and house system produce non-zodiacal cusp order, which is not supported for house placement.".into());
+    }
+    Ok(HouseCuspsDto { cusps: h.cusps, ascendant: h.ascendant, midheaven: h.midheaven, armc: h.armc, vertex: h.vertex })
 }
 
 /// The per-varga method table (mirrors the native menu) for the frontend.
@@ -3370,10 +3855,12 @@ pub fn run() {
             check_dst_warning,
             search_cities,
             search_ephemeris,
+            export_ephemeris_csv,
             list_dashas,
             list_nakshatras,
             list_varga_methods,
             mixed_chart,
+            natal_house_cusps,
             lagna_transit,
             tithi_pravesha,
             get_dasha,

@@ -7,8 +7,11 @@
 //! upagrahas get in [`crate::special_points`], and they share its
 //! [`SpecialPoint`] shape so they ride the same path to the UI.
 //!
-//! Only Punya and Vidya are implemented; the classical set runs to ~36, and
-//! [`Sahama`] is shaped to take the rest without changing the machinery.
+//! The 36 PyJHora/JHora-style sahamas are calculated using the classical
+//! sign lords and the correction convention identified for each formula.
+//! Reference: <https://github.com/naturalstupid/PyJHora/blob/main/src/jhora/horoscope/transit/saham.py>.
+//! Variants exist; the Chennai JHora comparison below tests one convention and
+//! is not a universal validation of every day/night rule.
 
 use jyotish_core::Graha;
 use jyotish_ephemeris::sun_rise_set;
@@ -28,28 +31,21 @@ struct Sahama {
     /// Swap `a` and `b` for a night birth. True for most sahamas, but a few
     /// classical ones are reckoned the same way around the clock.
     reverse_at_night: bool,
-    /// Apply the Tajika correction: if the result falls short of the lagna,
-    /// add one rasi. Punya is the standard exception — see [`sahamas`].
-    correct_below_lagna: bool,
 }
 
-/// The two implemented sahamas. Punya and Vidya are exact mirrors, so Punya by
-/// day equals Vidya by night and vice versa.
+/// Punya and Vidya use reversed operand order, including at night.
 const SAHAMAS: [Sahama; 2] = [
     Sahama {
         name: "Punya Sahama",
         a: Graha::Moon,
         b: Graha::Sun,
         reverse_at_night: true,
-        // The classical exemption from the "add a rasi" rule.
-        correct_below_lagna: false,
     },
     Sahama {
         name: "Vidya Sahama",
         a: Graha::Sun,
         b: Graha::Moon,
         reverse_at_night: true,
-        correct_below_lagna: true,
     },
 ];
 
@@ -58,28 +54,35 @@ const SAHAMAS: [Sahama; 2] = [
 ///
 /// Uses the same convention as the kaala-vela upagrahas: the governing sunrise
 /// (the previous day's for a pre-dawn birth) and the sunset that follows it. A
-/// circumpolar day with no sunrise or sunset falls back to day reckoning, which
-/// keeps the function total at the cost of being arbitrary above the Arctic
-/// circle — the same trade the upagrahas already make.
-fn is_day_birth(chart: &Chart, latitude: f64, longitude: f64) -> Result<bool, ChartError> {
+/// Return `None` when the horizon events needed for the convention are absent.
+fn is_day_birth(chart: &Chart, latitude: f64, longitude: f64) -> Result<Option<bool>, ChartError> {
     let s = chart.settings;
     let jd = chart.jd_ut;
     let Some(sunrise) = governing_sunrise(jd, latitude, longitude, s)? else {
-        return Ok(true);
+        return Ok(None);
     };
     Ok(match sun_rise_set(sunrise, latitude, longitude, s)?.sunset {
-        Some(sunset) => jd <= sunset,
-        None => true,
+        Some(sunset) if sunset - sunrise <= 1.5 => Some(jd <= sunset),
+        _ => None,
     })
 }
 
 /// Resolve one sahama to a longitude.
 fn compute(def: &Sahama, a: f64, b: f64, lagna: f64, day: bool) -> f64 {
-    let (a, b) = if day || !def.reverse_at_night { (a, b) } else { (b, a) };
-    let raw = norm(a - b + lagna);
-    // The Tajika correction is a comparison of raw longitudes, so both sides
-    // must be normalized the same way before it is applied.
-    if def.correct_below_lagna && raw < norm(lagna) {
+    corrected(a, b, lagna, day || !def.reverse_at_night)
+}
+
+fn corrected(a: f64, b: f64, anchor: f64, forward: bool) -> f64 {
+    corrected_with_reference(a, b, anchor, anchor, forward)
+}
+
+fn corrected_with_reference(a: f64, b: f64, anchor: f64, reference: f64, forward: bool) -> f64 {
+    let (a, b) = if forward { (a, b) } else { (b, a) };
+    let raw = norm(a - b + anchor);
+    // PyJHora/JHora convention: add 30 degrees unless lagna lies on the
+    // zodiacal arc from B to A. Compare wrapped distances so the rule works
+    // across Aries; a comparison of result and lagna is not equivalent.
+    if norm(reference - b) > norm(a - b) {
         norm(raw + 30.0)
     } else {
         raw
@@ -89,22 +92,16 @@ fn compute(def: &Sahama, a: f64, b: f64, lagna: f64, day: bool) -> f64 {
 /// Compute the sahamas for a cast chart, as D1 sidereal longitudes.
 ///
 /// Punya (merit, fortune) is `Moon - Sun + Lagna` by day and the reverse by
-/// night; Vidya (learning) is the mirror of it. Vidya takes the Tajika
-/// correction — add one rasi when the result falls short of the lagna — and
-/// Punya, by the classical exemption, does not.
-///
-/// The correction and its exemption are the part of this worth checking against
-/// a reference: sources state the rule inconsistently, and JHora/PyJHora are
-/// the arbiter this codebase uses elsewhere. The formulas themselves are not in
-/// doubt — they agree with the Hellenistic Lots of Fortune and Spirit.
+/// night; Vidya (learning) is the mirror of it. Both use the PyJHora/JHora
+/// arc-based Tajika correction; other conventions may differ.
 pub fn sahamas(
     chart: &Chart,
     latitude: f64,
     longitude: f64,
 ) -> Result<Vec<SpecialPoint>, ChartError> {
-    let day = is_day_birth(chart, latitude, longitude)?;
+    let Some(day) = is_day_birth(chart, latitude, longitude)? else { return Ok(Vec::new()); };
     let lagna = chart.lagna.longitude;
-    Ok(SAHAMAS
+    let mut points: Vec<SpecialPoint> = SAHAMAS
         .iter()
         .map(|def| SpecialPoint {
             name: def.name,
@@ -116,7 +113,67 @@ pub fn sahamas(
                 day,
             ),
         })
-        .collect())
+        .collect();
+    let punya = points[0].longitude;
+    let sun = graha_long(chart, Graha::Sun);
+    let moon = graha_long(chart, Graha::Moon);
+    let mars = graha_long(chart, Graha::Mars);
+    let mercury = graha_long(chart, Graha::Mercury);
+    let jupiter = graha_long(chart, Graha::Jupiter);
+    let venus = graha_long(chart, Graha::Venus);
+    let saturn = graha_long(chart, Graha::Saturn);
+    // PyJHora's Mitra formula uses Venus as both the third operand and
+    // correction reference. The others below use the ascendant.
+    let others = [
+        ("Yasas Sahama", jupiter, punya, lagna, day),
+        ("Mitra Sahama", jupiter, punya, venus, day),
+        ("Mahatmaya Sahama", punya, mars, lagna, day),
+        ("Asha Sahama", saturn, mars, lagna, day),
+        ("Bhratri Sahama", jupiter, saturn, lagna, true),
+        ("Matri Sahama", moon, venus, lagna, day),
+        ("Putra Sahama", jupiter, moon, lagna, day),
+        ("Jiva Sahama", saturn, jupiter, lagna, day),
+        ("Karma Sahama", mars, mercury, lagna, day),
+    ];
+    points.extend(others.into_iter().map(|(name, a, b, anchor, forward)| SpecialPoint {
+        name, longitude: corrected(a, b, anchor, forward),
+    }));
+    let lord_of = |longitude: f64| graha_long(chart, jyotish_core::Rashi::from_longitude(longitude).lord());
+    let asc_lord = chart.lagna.rashi.lord();
+    let (sam_a, sam_b, sam_forward) = if asc_lord == Graha::Mars {
+        (mars, jupiter, !day)
+    } else { (mars, graha_long(chart, asc_lord), day) };
+    let sastra = corrected_with_reference(jupiter, saturn, mercury, lagna, day);
+    let luminary = if day { sun } else { moon };
+    let extras = [
+        ("Samartha Sahama", corrected(sam_a, sam_b, lagna, sam_forward)),
+        ("Gaurava Sahama", corrected(sun, moon, jupiter, day)),
+        ("Pitri Sahama", corrected(saturn, sun, lagna, day)),
+        ("Rajya Sahama", corrected(saturn, sun, lagna, day)),
+        ("Roga Sahama", norm(2.0 * lagna - moon)),
+        ("Kali Sahama", corrected(jupiter, mars, lagna, day)),
+        ("Sastra Sahama", sastra),
+        ("Bandhu Sahama", corrected(mercury, moon, lagna, day)),
+        ("Mrityu Sahama", corrected(lagna + 210.0, moon, lagna, true)),
+        ("Paradesa Sahama", corrected(lagna + 240.0, lord_of(lagna + 240.0), lagna, true)),
+        ("Artha Sahama", corrected(lagna + 30.0, lord_of(lagna + 30.0), lagna, true)),
+        ("Paradara Sahama", corrected(venus, sun, lagna, day)),
+        ("Vanika Sahama", corrected(moon, mercury, lagna, day)),
+        ("Karyasiddhi Sahama", corrected_with_reference(saturn, luminary, lord_of(luminary), lagna, true)),
+        ("Vivaha Sahama", corrected(venus, saturn, lagna, day)),
+        ("Santapa Sahama", corrected_with_reference(saturn, moon, lagna + 150.0, lagna, day)),
+        ("Sraddha Sahama", corrected(venus, mars, lagna, day)),
+        ("Preethi Sahama", corrected(sastra, punya, lagna, day)),
+        ("Jadya Sahama", corrected(mars, saturn, mercury, day)),
+        ("Vyapara Sahama", corrected(mars, saturn, lagna, true)),
+        ("Satru Sahama", corrected(mars, saturn, lagna, day)),
+        ("Jalapatana Sahama", corrected(105.0, saturn, lagna, day)),
+        ("Bandhana Sahama", corrected(punya, saturn, lagna, day)),
+        ("Apamrityu Sahama", corrected(lagna + 210.0, mars, lagna, day)),
+        ("Labha Sahama", corrected(lagna + 300.0, lord_of(lagna + 300.0), lagna, true)),
+    ];
+    points.extend(extras.into_iter().map(|(name, longitude)| SpecialPoint { name, longitude }));
+    Ok(points)
 }
 
 #[cfg(test)]
@@ -144,12 +201,108 @@ mod tests {
         &SAHAMAS[1]
     }
 
-    /// The worked example: Sun 95°30′, Moon 145°12′, Lagna 15°30′ (Aries), by
-    /// day. Punya lands in Gemini, Vidya in Aquarius.
+    #[test]
+    fn matches_jhora_chennai_sahamas() {
+        let _g = SIDEREAL_TEST_LOCK.lock().unwrap();
+        let bd = BirthData { year: 1996, month: 12, day: 7, hour: 10, minute: 34, second: 0,
+            zone: Zone::FixedMinutes(330), latitude: 13.03862, longitude: 80.261818 };
+        let chart = cast_chart(&bd, jhora_settings()).unwrap();
+        let points = sahamas(&chart, bd.latitude, bd.longitude).unwrap();
+        // JHora values transcribed in PyJHora pvr_tests.saham_new_tests:
+        // Punya 8°58'23.54" Sagittarius, Vidya 8°11'05.24" Aries.
+        let deg = |sign: f64, d: f64, m: f64, s: f64| sign * 30.0 + d + m / 60.0 + s / 3600.0;
+        let expected = [
+            ("Punya Sahama", deg(8., 8., 58., 23.54)), ("Vidya Sahama", deg(0., 8., 11., 5.24)),
+            ("Yasas Sahama", deg(11., 11., 34., 8.31)), ("Mitra Sahama", deg(8., 12., 50., 32.07)),
+            ("Mahatmaya Sahama", deg(2., 5., 52., 38.36)), ("Asha Sahama", deg(4., 4., 50., 47.49)),
+            ("Bhratri Sahama", deg(8., 12., 35., 59.18)), ("Matri Sahama", deg(9., 6., 49., 16.87)),
+            ("Putra Sahama", deg(1., 12., 26., 51.21)), ("Jiva Sahama", deg(0., 4., 33., 29.60)),
+            ("Karma Sahama", deg(6., 9., 10., 56.26)),
+            ("Samartha Sahama", deg(4., 12., 18., 41.28)), ("Gaurava Sahama", deg(11., 11., 34., 8.31)),
+            ("Pitri Sahama", deg(1., 8., 49., 15.57)), ("Rajya Sahama", deg(1., 8., 49., 15.57)),
+            ("Roga Sahama", deg(1., 9., 3., 48.14)), ("Kali Sahama", deg(2., 23., 52., 2.28)),
+            ("Sastra Sahama", deg(7., 0., 5., 32.48)), ("Bandhu Sahama", deg(0., 26., 33., 21.44)),
+            ("Mrityu Sahama", deg(8., 9., 3., 48.14)), ("Paradesa Sahama", deg(7., 6., 5., 11.09)),
+            ("Artha Sahama", deg(9., 9., 12., 56.11)), ("Paradara Sahama", deg(8., 25., 43., 51.05)),
+            ("Vanika Sahama", deg(7., 20., 36., 7.33)), ("Karyasiddhi Sahama", deg(8., 11., 55., 0.74)),
+            ("Vivaha Sahama", deg(6., 10., 29., 19.87)), ("Santapa Sahama", deg(7., 23., 25., 36.42)),
+            ("Sraddha Sahama", deg(0., 21., 45., 22.98)), ("Preethi Sahama", deg(8., 14., 41., 53.33)),
+            ("Jadya Sahama", deg(2., 29., 48., 14.58)), ("Vyapara Sahama", deg(4., 12., 18., 41.28)),
+            ("Satru Sahama", deg(4., 12., 18., 41.28)), ("Jalapatana Sahama", deg(3., 0., 38., 11.72)),
+            ("Bandhana Sahama", deg(7., 24., 36., 35.26)), ("Apamrityu Sahama", deg(9., 20., 28., 59.21)),
+            ("Labha Sahama", deg(1., 20., 28., 59.21)),
+        ];
+        for (name, want) in expected {
+            let point = points.iter().find(|p| p.name == name).unwrap();
+            let delta = (point.longitude - want + 180.0).rem_euclid(360.0) - 180.0;
+            assert!(delta.abs() < 0.02, "{}: got {}, expected {}", point.name, point.longitude, want);
+        }
+    }
+
+    #[test]
+    fn matches_jhora_chennai_sahamas_with_lahiri() {
+        // Separate JHora Lahiri reference from PyJHora pvr_tests.saham_new_tests;
+        // this exercises the zodiac convention independently of the Pushya set.
+        let _g = SIDEREAL_TEST_LOCK.lock().unwrap();
+        let bd = BirthData { year: 1996, month: 12, day: 7, hour: 10, minute: 34, second: 0,
+            zone: Zone::FixedMinutes(330), latitude: 13.03862, longitude: 80.261818 };
+        let mut settings = jhora_settings();
+        settings.ayanamsa = Ayanamsa::Lahiri;
+        let chart = cast_chart(&bd, settings).unwrap();
+        let points = sahamas(&chart, bd.latitude, bd.longitude).unwrap();
+        let deg = |sign: f64, d: f64, m: f64, s: f64| sign * 30.0 + d + m / 60.0 + s / 3600.0;
+        let expected = [
+            ("Punya Sahama", deg(8., 7., 50., 17.20)), ("Vidya Sahama", deg(0., 7., 2., 58.91)),
+            ("Yasas Sahama", deg(11., 10., 26., 1.98)), ("Mitra Sahama", deg(8., 11., 42., 25.74)),
+            ("Mahatmaya Sahama", deg(2., 4., 44., 32.03)), ("Asha Sahama", deg(4., 3., 42., 41.16)),
+            ("Samartha Sahama", deg(4., 11., 10., 34.95)), ("Bhratri Sahama", deg(8., 11., 27., 52.85)),
+            ("Gaurava Sahama", deg(11., 10., 26., 1.98)), ("Pitri Sahama", deg(1., 7., 41., 9.23)),
+            ("Rajya Sahama", deg(1., 7., 41., 9.23)), ("Matri Sahama", deg(9., 5., 41., 10.54)),
+            ("Putra Sahama", deg(1., 11., 18., 44.88)), ("Jiva Sahama", deg(0., 3., 25., 23.26)),
+            ("Karma Sahama", deg(6., 8., 2., 49.93)), ("Roga Sahama", deg(1., 7., 55., 41.81)),
+            ("Kali Sahama", deg(2., 22., 43., 55.95)), ("Sastra Sahama", deg(6., 28., 57., 26.15)),
+            ("Bandhu Sahama", deg(0., 25., 25., 15.11)), ("Mrityu Sahama", deg(8., 7., 55., 41.81)),
+            ("Paradesa Sahama", deg(7., 4., 57., 4.75)), ("Artha Sahama", deg(9., 8., 4., 49.78)),
+            ("Paradara Sahama", deg(8., 24., 35., 44.72)), ("Vanika Sahama", deg(7., 19., 28., 1.00)),
+            ("Karyasiddhi Sahama", deg(8., 10., 46., 54.41)), ("Vivaha Sahama", deg(6., 9., 21., 13.54)),
+            ("Santapa Sahama", deg(7., 22., 17., 30.09)), ("Sraddha Sahama", deg(0., 20., 37., 16.64)),
+            ("Preethi Sahama", deg(8., 13., 33., 47.00)), ("Jadya Sahama", deg(2., 28., 40., 8.25)),
+            ("Vyapara Sahama", deg(4., 11., 10., 34.95)), ("Satru Sahama", deg(4., 11., 10., 34.95)),
+            ("Jalapatana Sahama", deg(3., 0., 38., 11.72)), ("Bandhana Sahama", deg(7., 23., 28., 28.92)),
+            ("Apamrityu Sahama", deg(9., 19., 20., 52.88)), ("Labha Sahama", deg(1., 19., 20., 52.88)),
+        ];
+        assert_eq!(points.len(), expected.len());
+        for (name, want) in expected {
+            let point = points.iter().find(|p| p.name == name).unwrap();
+            let delta = (point.longitude - want + 180.0).rem_euclid(360.0) - 180.0;
+            assert!(delta.abs() < 0.02, "{}: got {}, expected {}", point.name, point.longitude, want);
+        }
+    }
+
+    #[test]
+    fn matches_pvr_chart_66_night_birth_examples() {
+        // The first three worked results in PyJHora pvr_tests.saham_tests,
+        // Exercise 121 / Chart 66; expected values are rounded to degrees.
+        let _g = SIDEREAL_TEST_LOCK.lock().unwrap();
+        let bd = BirthData { year: 2000, month: 3, day: 8, hour: 4, minute: 41, second: 0,
+            zone: Zone::FixedMinutes(330), latitude: 26.3, longitude: 73.0 + 4.0/60.0 };
+        let mut settings = jhora_settings();
+        settings.ayanamsa = Ayanamsa::Lahiri;
+        let chart = cast_chart(&bd, settings).unwrap();
+        assert_eq!(is_day_birth(&chart, bd.latitude, bd.longitude).unwrap(), Some(false));
+        let points = sahamas(&chart, bd.latitude, bd.longitude).unwrap();
+        for (name, expected) in [("Artha Sahama", 212.0), ("Samartha Sahama", 335.0), ("Vanika Sahama", 247.0)] {
+            let actual = points.iter().find(|p| p.name == name).unwrap().longitude;
+            let delta = (actual - expected + 180.0).rem_euclid(360.0) - 180.0;
+            assert!(delta.abs() < 1.5, "{name}: got {actual}, expected about {expected}");
+        }
+    }
+
+    /// Test an arc crossing with Sun 95°30′, Moon 145°12′ and Lagna 15°30′.
     #[test]
     fn worked_example_by_day() {
         let (sun, moon, asc) = (95.5, 145.2, 15.5);
-        assert!((compute(punya(), moon, sun, asc, true) - 65.2).abs() < 1e-9);
+        assert!((compute(punya(), moon, sun, asc, true) - 95.2).abs() < 1e-9);
         assert!((compute(vidya(), sun, moon, asc, true) - 325.8).abs() < 1e-9);
     }
 
@@ -159,34 +312,28 @@ mod tests {
     fn night_mirrors_day() {
         let (sun, moon, asc) = (95.5, 145.2, 15.5);
         assert!((compute(punya(), moon, sun, asc, false) - 325.8).abs() < 1e-9);
-        // Vidya by night computes Punya's 65.2°, but 65.2 > 15.5 so the
-        // correction leaves it alone.
-        assert!((compute(vidya(), sun, moon, asc, false) - 65.2).abs() < 1e-9);
+        // Vidya by night uses the same operands and correction as Punya by day.
+        assert!((compute(vidya(), sun, moon, asc, false) - 95.2).abs() < 1e-9);
     }
 
     /// Punya + Vidya == 2 x Lagna (mod 360) whenever the correction does not
     /// fire — a property that catches a flipped subtraction or a swapped
     /// day/night branch.
     #[test]
-    fn uncorrected_pair_sums_to_twice_the_lagna() {
-        let (sun, moon, asc) = (95.5, 145.2, 15.5);
-        for day in [true, false] {
-            let p = compute(punya(), moon, sun, asc, day);
-            let v = compute(vidya(), sun, moon, asc, day);
-            assert!(((p + v).rem_euclid(360.0) - (2.0 * asc).rem_euclid(360.0)).abs() < 1e-9);
-        }
+    fn correction_respects_arc_wraparound() {
+        assert_eq!(compute(punya(), 10.0, 350.0, 0.0, true), 20.0);
+        assert_eq!(compute(punya(), 10.0, 350.0, 180.0, true), 230.0);
     }
 
-    /// The correction fires only for Vidya, and only below the lagna.
+    /// The correction applies to both sahamas when the ascendant is outside
+    /// the zodiacal arc between the two operands.
     #[test]
-    fn correction_applies_to_vidya_only() {
-        // Sun == Moon puts both sahamas exactly on the lagna; nudge the Moon
-        // ahead so Vidya lands just under it and Punya just over.
+    fn correction_applies_to_both_sahamas() {
+        // The ascendant is outside the short Sun-to-Moon arc, but inside
+        // the complementary Moon-to-Sun arc.
         let (sun, moon, asc) = (100.0, 101.0, 200.0);
-        assert!((compute(punya(), moon, sun, asc, true) - 201.0).abs() < 1e-9);
-        // Vidya's raw value is 199°, one degree short of the lagna, so it
-        // gains a rasi; Punya in the same position would not.
-        assert!((compute(vidya(), sun, moon, asc, true) - 229.0).abs() < 1e-9);
+        assert!((compute(punya(), moon, sun, asc, true) - 231.0).abs() < 1e-9);
+        assert!((compute(vidya(), sun, moon, asc, true) - 199.0).abs() < 1e-9);
         assert!((compute(punya(), sun, moon, asc, true) - 199.0).abs() < 1e-9);
     }
 
@@ -197,7 +344,7 @@ mod tests {
         let chart = cast_chart(bd, jhora_settings()).unwrap();
         assert_eq!(
             is_day_birth(&chart, lat, lon).unwrap(),
-            expect_day,
+            Some(expect_day),
             "day/night reckoning"
         );
 
@@ -205,22 +352,14 @@ mod tests {
         let moon = graha_long(&chart, Graha::Moon);
         let asc = chart.lagna.longitude;
         let pts = sahamas(&chart, lat, lon).unwrap();
-        assert_eq!(pts.len(), 2);
+        assert_eq!(pts.len(), 36);
 
         // By day Punya is Moon - Sun + Lagna; by night the bodies swap.
-        let want_punya = if expect_day {
-            norm(moon - sun + asc)
-        } else {
-            norm(sun - moon + asc)
-        };
+        let reference = |a: f64, b: f64| norm(a - b + asc + if norm(asc - b) > norm(a - b) { 30.0 } else { 0.0 });
+        let want_punya = if expect_day { reference(moon, sun) } else { reference(sun, moon) };
         assert!((pts[0].longitude - want_punya).abs() < 1e-9, "Punya Sahama");
 
-        let raw_vidya = if expect_day {
-            norm(sun - moon + asc)
-        } else {
-            norm(moon - sun + asc)
-        };
-        let want_vidya = if raw_vidya < norm(asc) { norm(raw_vidya + 30.0) } else { raw_vidya };
+        let want_vidya = if expect_day { reference(sun, moon) } else { reference(moon, sun) };
         assert!((pts[1].longitude - want_vidya).abs() < 1e-9, "Vidya Sahama");
     }
 

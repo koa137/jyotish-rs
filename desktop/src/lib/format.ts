@@ -5,10 +5,12 @@ function jdToDate(jd: number): Date {
 }
 
 export function fmtDate(jd: number): string {
-  return jdToDate(jd).toLocaleDateString(undefined, {
+  const date = jdToDate(jd);
+  return date.toLocaleDateString(undefined, {
     year: "numeric",
     month: "short",
     day: "numeric",
+    ...(date.getFullYear() <= 0 ? { era: "short" as const } : {}),
   });
 }
 

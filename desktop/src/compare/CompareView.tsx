@@ -131,7 +131,8 @@ function CellList(props: {
 
 export function CompareView(props: {
   categories: string[];
-  settings: () => { ayanamsa: string; node: string; varga_methods: Record<string, number> };
+  settings: () => { ayanamsa: string; node: string; varga_methods: Record<string, number>; house_system: string };
+  houseSystem: () => string;
 }) {
   const [category, setCategory] = createSignal("");
   const [baselineMode, setBaselineMode] = createSignal<"allOthers" | "whole" | "category">("allOthers");
@@ -140,6 +141,7 @@ export function CompareView(props: {
   const [varga, setVarga] = createSignal("D1");
   const [metric, setMetric] = createSignal<AnalysisMetric>("sign");
   const [houseSystem, setHouseSystem] = createSignal<HouseSystem>("whole");
+  const [resultHouseSystem, setResultHouseSystem] = createSignal("whole");
   const [deityVarga, setDeityVarga] = createSignal("D60");
   const [sort, setSort] = createSignal<SortMode>("over");
   const [result, setResult] = createSignal<AnalysisResponse | null>(null);
@@ -158,7 +160,10 @@ export function CompareView(props: {
   // The per-body tables for the active body-metric (House honours the chalit
   // toggle). Only called for sign/element/house/nakshatra/shift.
   const bodyTables = (v: AnalysisVarga): AnalysisBodyCells[] => {
-    if (metric() === "house") return houseSystem() === "chalit" ? v.houseChalit : v.house;
+    if (metric() === "house") {
+      if (houseSystem() === "selected") return v.code === "D1" && resultHouseSystem() === props.houseSystem() ? v.houseSelected ?? [] : [];
+      return houseSystem() === "chalit" ? v.houseChalit : v.house;
+    }
     if (metric() === "nakshatra") return v.nakshatra;
     if (metric() === "shift") return v.shift;
     if (metric() === "element") return v.element;
@@ -184,13 +189,16 @@ export function CompareView(props: {
     setLoading(true);
     setError(null);
     try {
+      const settings = props.settings();
       const res = await invoke<AnalysisResponse>("analyze_category", {
         category: category(),
         baseline: { mode: baselineMode(), category: baselineMode() === "category" ? baselineCategory() : null },
-        settings: props.settings(),
+        settings,
         minSupport: minSupport(),
       });
       setResult(res);
+      setResultHouseSystem(settings.house_system);
+      setHouseSystem(settings.house_system === "whole" ? "whole" : "selected");
     } catch (e) {
       setError(String(e));
       setResult(null);
@@ -291,7 +299,15 @@ export function CompareView(props: {
                       </button>
                     )}
                   </For>
+                  <Show when={props.houseSystem() !== "whole"}>
+                    <button class="rounded-md border border-line px-3 py-1 text-[0.8rem]"
+                      classList={{ "bg-accent text-white border-transparent": houseSystem() === "selected", "text-muted": houseSystem() !== "selected" }}
+                      onClick={() => setHouseSystem("selected")}>{props.houseSystem()} (D1)</button>
+                  </Show>
                 </div>
+                <Show when={houseSystem() === "selected" && (varga() !== "D1" || resultHouseSystem() !== props.houseSystem())}>
+                  <p class="text-[0.78rem] text-error">{varga() !== "D1" ? "Selected geographic house cusps apply to D1 only." : "House system changed; press Analyze again."}</p>
+                </Show>
               </Show>
               <Show when={metric() === "deity"}>
                 <select

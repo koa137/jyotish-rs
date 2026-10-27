@@ -397,6 +397,15 @@ pub fn lagna(jd_ut: f64, latitude: f64, longitude: f64, settings: Settings) -> R
     })
 }
 
+/// Natal house cusps and angles in the selected zodiac. Quadrant systems can
+/// fail at high latitudes; return the Swiss Ephemeris error to the caller.
+pub fn house_cusps(jd_ut: f64, latitude: f64, longitude: f64, settings: Settings, system: sweph::HouseSystem) -> Result<sweph::Houses> {
+    apply_sidereal_mode(settings.ayanamsa)?;
+    Ok(sweph::houses_with(jd_ut, latitude, longitude, system, zodiac_flag(settings.ayanamsa))?)
+}
+
+pub use sweph::HouseSystem;
+
 // `swe_rise_trans` and its `SE_CALC_*` flags are compiled into the linked Swiss
 // Ephemeris C library (swecl.c) but are not declared by the hand-written
 // `sweph-sys` bindings, so we declare the single entry point we need here.

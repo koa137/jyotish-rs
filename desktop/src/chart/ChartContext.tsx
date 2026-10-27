@@ -26,6 +26,10 @@ export type ChartCtx = {
   /** The natal chart's place label, for defaulting location-aware cards. */
   place: () => string;
   style: () => Style;
+  houseSystem: () => string;
+  setHouseSystem: (s: string) => void;
+  houseCusps: () => number[] | null;
+  houseError: () => string | null;
   arudhaMode: () => ArudhaMode;
   setArudhaMode: (m: ArudhaMode) => void;
   vargaMethods: () => Record<string, number>;

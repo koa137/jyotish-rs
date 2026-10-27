@@ -50,6 +50,17 @@ pub fn bhava_chalit(body_lon: f64, lagna_lon: f64) -> usize {
     ((body_lon - lagna_lon + 15.0).rem_euclid(360.0) / 30.0).floor() as usize % 12
 }
 
+/// Zero-based house for a longitude in zodiacally ordered cusp intervals.
+/// A longitude exactly at a cusp belongs to the house beginning there.
+pub fn house_from_cusps(longitude: f64, cusps: &[f64; 12]) -> Option<usize> {
+    if !longitude.is_finite() || cusps.iter().any(|x| !x.is_finite()) { return None; }
+    let widths: [f64; 12] = std::array::from_fn(|i| (cusps[(i + 1) % 12] - cusps[i]).rem_euclid(360.0));
+    if widths.iter().any(|&w| w <= 0.0) || (widths.iter().sum::<f64>() - 360.0).abs() > 1e-7 { return None; }
+    (0..12).find(|&i| {
+        (longitude - cusps[i]).rem_euclid(360.0) < widths[i]
+    })
+}
+
 /// Zero-based "sign shift" bucket: how far a body's sign in some varga is from
 /// the sign it holds in the rasi (D1), counted inclusively in the classical way
 /// — the D1 sign itself is the 1st. Bucket 0 is therefore the same sign
@@ -383,6 +394,17 @@ pub fn analyze_retrograde(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cusp_house_boundaries_wrap_at_aries() {
+        let cusps = [350., 18., 52., 81., 112., 141., 170., 198., 232., 261., 292., 321.];
+        assert_eq!(house_from_cusps(0., &cusps), Some(0));
+        assert_eq!(house_from_cusps(18., &cusps), Some(1));
+        assert_eq!(house_from_cusps(349.999, &cusps), Some(11));
+        assert_eq!(house_from_cusps(f64::NAN, &cusps), None);
+        let reversed = std::array::from_fn(|i| ((12 - i) % 12) as f64 * 30.0);
+        assert_eq!(house_from_cusps(45., &reversed), None);
+    }
     use crate::rashi::Element;
 
     #[test]

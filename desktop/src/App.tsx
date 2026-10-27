@@ -10,6 +10,8 @@ import { dms } from "./lib/format";
 import { installSmoothWheel } from "./lib/smoothWheel";
 import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, PANEL } from "./lib/ui";
 import { parseRoddenRating, roddenLabel, type RoddenRating } from "./lib/rodden";
+import { parseCivilDate } from "./lib/civilDate";
+import { HOUSE_SYSTEMS } from "./lib/houses";
 import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
 import { DashaNode } from "./components/DashaNode";
 import { BirthSheet } from "./components/BirthSheet";
@@ -517,6 +519,9 @@ function App() {
 
   // Display + navigation.
   const [style, setStyle] = createSignal<Style>("north");
+  const [houseSystem, setHouseSystem] = createSignal("whole");
+  const [houseCusps, setHouseCusps] = createSignal<number[] | null>(null);
+  const [houseError, setHouseError] = createSignal<string | null>(null);
   const [ayanamsa, setAyanamsa] = createSignal("Lahiri");
   const [node, setNode] = createSignal("Mean");
   // Jaimini chara-karaka scheme: 7 or 8 karakas (default 8).
@@ -570,7 +575,7 @@ function App() {
   let loaded = false;
   let saveTimer: number | undefined;
   createEffect(() => {
-    dashboard(); // track changes
+    dashboard(); houseSystem(); // track changes
     if (!loaded) return; // don't persist until the startup load has applied
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => saveSettings(), 400) as unknown as number;
@@ -584,7 +589,10 @@ function App() {
   const [dstWarning] = createResource(
     () => (sheetOpen() ? { tz: timezone(), d: date(), t: time() } : null),
     async ({ tz, d, t }) => {
-      const [year, month, day] = d.split("-").map(Number);
+      const parsed = parseCivilDate(d);
+      if (!parsed) return null;
+      const { year, month, day } = parsed;
+      if (year <= 0) return null;
       const [hour, minute, second = 0] = t.split(":").map(Number);
       if (![year, month, day, hour, minute].every(Number.isFinite)) return null;
       return await invoke<DstWarning | null>("check_dst_warning", {
@@ -669,8 +677,19 @@ function App() {
     },
   );
 
+  let houseRequest = 0;
+  createEffect(() => {
+    const birth = castBirth(), system = houseSystem();
+    const id = ++houseRequest;
+    setHouseCusps(null); setHouseError(null);
+    if (!birth || system === "whole") return;
+    invoke<{ cusps: number[] }>("natal_house_cusps", { birth, system }).then((h) => {
+      if (id === houseRequest) setHouseCusps(h.cusps);
+    }).catch((e) => { if (id === houseRequest) setHouseError(String(e)); });
+  });
+
   const chartCtx: ChartCtx = {
-    chart, castBirth, place, style, arudhaMode, setArudhaMode: changeArudhaMode,
+    chart, castBirth, place, style, houseSystem, setHouseSystem, houseCusps, houseError, arudhaMode, setArudhaMode: changeArudhaMode,
     vargaMethods, nakshatras, dashaList,
     vargaByCode, vargaMethodCustom, vargaMethodLabel, vargaMethodAbbr, setError, editBirth,
     birthSummary: () => birthSummary(),
@@ -711,18 +730,23 @@ function App() {
 
   async function castChart() {
     setError(null);
-    const [year, month, day] = date().split("-").map(Number);
+    const parsed = parseCivilDate(date());
+    if (!parsed) {
+      setError("Enter a valid proleptic Gregorian date as YYYY-MM-DD; 0000 is 1 BCE.");
+      return false;
+    }
+    const { year, month, day } = parsed;
     const [hour, minute, second = 0] = time().split(":").map(Number);
     // Validate before hitting the backend, so bad/partial input gives a clear
     // message instead of a cryptic ephemeris error.
     const fields = [year, month, day, hour, minute, second, latitude(), longitude()];
     if (!fields.every((n) => Number.isFinite(n))) {
       setError("Please enter a valid date, time, and coordinates.");
-      return;
+      return false;
     }
-    if (year < 1 || year > 3000) {
-      setError("Year must be between 1 and 3000.");
-      return;
+    if (year <= 0 && !/^[+-]\d{1,2}(?::\d{2})?$/.test(timezone().trim())) {
+      setError("For BCE dates, enter an explicit fixed UTC offset, such as +00:00 or +05:30.");
+      return false;
     }
     setLoading(true);
     try {
@@ -757,8 +781,10 @@ function App() {
         })),
       }));
       setSheetOpen(false);
+      return true;
     } catch (err) {
       setError(String(err));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -775,6 +801,7 @@ function App() {
           arudhaMode: arudhaMode(),
           fontScale: fontScale(),
           karakaScheme: karakaScheme(),
+          houseSystem: houseSystem(),
           workspaces: dashboard(),
         },
       });
@@ -1000,11 +1027,13 @@ function App() {
         arudhaMode?: string;
         fontScale?: number;
         karakaScheme?: number;
+        houseSystem?: string;
         workspaces?: unknown;
       }>("load_settings");
       if (s.style === "north" || s.style === "south") setStyle(s.style);
       if (s.ayanamsa) setAyanamsa(s.ayanamsa);
       if (s.node) setNode(s.node);
+      if (HOUSE_SYSTEMS.some(([id]) => id === s.houseSystem)) setHouseSystem(s.houseSystem!);
       if (s.vargaMethods) setVargaMethods(s.vargaMethods);
       if (s.arudhaMode === "sign" || s.arudhaMode === "degree") setArudhaMode(s.arudhaMode);
       if (typeof s.fontScale === "number" && s.fontScale > 0) setFontScale(s.fontScale);
@@ -1134,12 +1163,13 @@ function App() {
             <div classList={{ hidden: tab() !== "compare" }}>
               <CompareView
                 categories={categories()}
-                settings={() => ({ ayanamsa: ayanamsa(), node: node(), varga_methods: vargaMethods() })}
+                settings={() => ({ ayanamsa: ayanamsa(), node: node(), varga_methods: vargaMethods(), house_system: houseSystem() })}
+                houseSystem={houseSystem}
               />
             </div>
 
             <div classList={{ hidden: tab() !== "ephemeris" }}>
-              <EphemerisSearch ayanamsa={ayanamsa()} node={node()} nakshatras={nakshatras()} />
+              <EphemerisSearch ayanamsa={ayanamsa()} node={node()} nakshatras={nakshatras()} vargaMethods={vargaMethods()} vargaMethodLabel={vargaMethodLabel} />
             </div>
           </div>
         )}
@@ -1175,8 +1205,7 @@ function App() {
           error={error}
           onCast={castChart}
           onSaveAndCast={async () => {
-            await saveCurrentChart();
-            castChart();
+            if (await castChart()) await saveCurrentChart();
           }}
           onCancel={() => setSheetOpen(false)}
         />

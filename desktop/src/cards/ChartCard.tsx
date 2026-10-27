@@ -1,10 +1,12 @@
 import { createSignal, createEffect, createMemo, on, onMount, onCleanup, Show, For, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { invoke } from "@tauri-apps/api/core";
-import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
+import { type VedicChartProps } from "vedic-astrology-chart-solid";
+import { VedicChart } from "../vendor/vedic-chart.js";
 import type { VargaChart, LagnaTransit } from "../lib/types";
 import { SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
+import { dms } from "../lib/format";
 
 /** One divisional chart's persisted state. The resolved mixed `VargaChart` is
  * NOT part of this — it's derived from a backend call and kept in card-local
@@ -55,6 +57,7 @@ export function ChartCard(p: {
   const [mixedChart, setMixedChart] = createSignal<VargaChart | null>(null);
   // Overlay open state (card-local, not config).
   const [mixedOpen, setMixedOpen] = createSignal(false);
+  const [detailsOpen, setDetailsOpen] = createSignal(false);
   // Show the bhava arudhas (A1..A12) as markers on the wheel (card-local).
   const [showArudhas, setShowArudhas] = createSignal(false);
   const [mixedBase, setMixedBase] = createSignal(p.config.mixed?.base ?? "D9");
@@ -92,6 +95,7 @@ export function ChartCard(p: {
     ctx.vargaByCode(ctx.chart()!, p.config.varga);
 
   const selectValue = () => (p.config.mixed ? "__mixed__" : p.config.varga);
+  const usesSelectedCusps = () => !p.config.mixed && p.config.varga === "D1" && ctx.houseSystem() !== "whole";
 
   async function computeLagnaTransit() {
     const menu = lagnaMenu();
@@ -184,10 +188,11 @@ export function ChartCard(p: {
                   "bg-accent text-white border-transparent": p.config.chalit ?? false,
                   "text-muted": !(p.config.chalit ?? false),
                 }}
-                title="Toggle Bhava Chalit (house-cusp placement)"
+                title={usesSelectedCusps() ? "D1 uses the selected house system" : "Toggle Bhava Chalit (house-cusp placement)"}
+                disabled={usesSelectedCusps()}
                 onClick={() => p.onConfig({ ...p.config, chalit: !p.config.chalit })}
               >
-                {p.config.chalit ? "Chalit" : "Rasi"}
+                {usesSelectedCusps() ? ctx.houseSystem() : p.config.chalit ? "Chalit" : "Rasi"}
               </button>
               <button
                 class="rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold"
@@ -211,6 +216,12 @@ export function ChartCard(p: {
                   {ctx.arudhaMode() === "sign" ? "Sign" : "Deg"}
                 </button>
               </Show>
+              <Show when={p.config.mixed}>
+                <button class="rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold text-muted"
+                  title="Special points and arudhas for this mixed chart" onClick={() => setDetailsOpen(true)}>
+                  Details
+                </button>
+              </Show>
               {/* Flag when this varga uses a non-default method. */}
               <Show when={!p.config.mixed && ctx.vargaMethodCustom(p.config.varga)}>
                 <span
@@ -225,6 +236,7 @@ export function ChartCard(p: {
               ref={wheelWrap}
               class="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden"
             >
+            <Show when={!usesSelectedCusps() || ctx.houseCusps()} fallback={<p class="p-3 text-[0.8rem] text-error">{ctx.houseError() ?? "Computing house cusps…"}</p>}>
             <VedicChart
               planets={vcAcc().planets as unknown as VedicChartProps["planets"]}
               ascendant={p.config.lagna ?? vcAcc().ascendant}
@@ -243,6 +255,7 @@ export function ChartCard(p: {
               onSelectLagna={(lon) => p.onConfig({ ...p.config, lagna: lon })}
               // Bhava Chalit: place planets by house cusps instead of whole sign.
               bhavaChalit={p.config.chalit ?? false}
+              houseCusps={usesSelectedCusps() ? ctx.houseCusps() ?? undefined : undefined}
               // Bhava arudhas (A1..A12) as extra labelled markers on the wheel.
               customMarkers={
                 showArudhas()
@@ -255,7 +268,24 @@ export function ChartCard(p: {
               width={wheelSize()}
               height={wheelSize()}
             />
+            </Show>
             </div>
+
+            <Portal>
+              <Show when={detailsOpen()}>
+                <div class="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 pt-[8vh]">
+                  <div class="flex max-h-[84vh] w-[520px] max-w-[92vw] flex-col gap-3 rounded-2xl border border-line-strong bg-panel p-5 shadow-[var(--shadow)]">
+                    <div class="flex items-center justify-between"><h2 class="font-semibold">{vcAcc().code} details</h2><button class={BTN_SECONDARY} onClick={() => setDetailsOpen(false)}>Close</button></div>
+                    <div class="overflow-auto text-[0.8rem]">
+                      <p class="font-semibold text-muted">Special points and sahamas</p>
+                      <For each={vcAcc().specialPoints}>{(sp) => <div class="flex justify-between gap-3 border-b border-line py-1"><span>{sp.name}</span><span class="tabular-nums">{sp.rashi} {dms(sp.degreeInSign)} · {sp.nakshatra} {sp.pada}</span></div>}</For>
+                      <p class="mt-3 font-semibold text-muted">Arudha padas · {ctx.arudhaMode() === "sign" ? "sign method" : "degree method"}</p>
+                      <For each={vcAcc().arudhas}>{(a) => <div class="flex justify-between gap-3 border-b border-line py-1"><span>{a.name}</span><span>{ctx.arudhaMode() === "sign" ? a.signRashi : `${a.rashi} ${dms(a.degreeInSign)}`}</span></div>}</For>
+                    </div>
+                  </div>
+                </div>
+              </Show>
+            </Portal>
 
             {/* Right-click "when will lagna change sign" menu / result popover. */}
             <Portal>

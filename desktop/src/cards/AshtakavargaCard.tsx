@@ -1,4 +1,4 @@
-import { For, Show, type JSX } from "solid-js";
+import { For, Show, createSignal, type JSX } from "solid-js";
 import { SELECT } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 
@@ -19,6 +19,8 @@ export function AshtakavargaCard(p: {
   onConfig: (c: AshtakavargaCardConfig) => void;
 }): JSX.Element {
   const ctx = useChart();
+  const [stage, setStage] = createSignal<"raw" | "trikona" | "ekadhipatya" | "pinda">("raw");
+  const [pvr, setPvr] = createSignal(false);
   const varga = () => (ctx.chart() ? ctx.vargaByCode(ctx.chart()!, p.config.varga) : undefined);
 
   // The sign each row's body occupies in this varga, for the highlight.
@@ -53,8 +55,14 @@ export function AshtakavargaCard(p: {
                   )}
                 </For>
               </select>
-              <span class="text-[0.66rem] text-faint">bindus per sign · SAV totals 337</span>
+              <select class={SELECT} value={stage()} onChange={(e) => setStage(e.currentTarget.value as "raw" | "trikona" | "ekadhipatya" | "pinda")}>
+                <option value="raw">Original BAV and SAV</option>
+                <option value="trikona">Trikona reduction</option>
+                <option value="ekadhipatya">Ekadhipatya reduction</option>
+                <option value="pinda">Pindas</option>
+              </select>
             </div>
+            <Show when={stage() === "pinda"} fallback={
             <table class="w-full border-collapse text-center text-[0.74rem] tabular-nums">
               <thead>
                 <tr class="[&>th]:px-1 [&>th]:py-1 [&>th]:font-semibold [&>th]:text-faint">
@@ -63,7 +71,7 @@ export function AshtakavargaCard(p: {
                 </tr>
               </thead>
               <tbody>
-                <For each={v().bav}>
+                <For each={stage() === "raw" ? v().bav : stage() === "trikona" ? v().reductions.trikona : v().reductions.ekadhipatya}>
                   {(row, r) => (
                     <tr class="[&>td]:border-t [&>td]:border-line [&>td]:px-1 [&>td]:py-1 hover:bg-panel-2">
                       <td class="text-left font-semibold text-muted">{ROWS[r()]}</td>
@@ -80,12 +88,26 @@ export function AshtakavargaCard(p: {
                     </tr>
                   )}
                 </For>
-                <tr class="[&>td]:border-t [&>td]:border-line-strong [&>td]:px-1 [&>td]:py-1">
+                <Show when={stage() === "raw"}><tr class="[&>td]:border-t [&>td]:border-line-strong [&>td]:px-1 [&>td]:py-1">
                   <td class="text-left font-semibold">SAV</td>
                   <For each={v().sav}>{(s) => <td class={savClass(s)}>{s}</td>}</For>
-                </tr>
+                </tr></Show>
               </tbody>
             </table>
+            }>
+              <label class="mb-2 text-[0.72rem] text-muted">Rasi weight for Virgo: <select class={SELECT} value={pvr() ? "6" : "5"} onChange={(e) => setPvr(e.currentTarget.value === "6")}>
+                <option value="5">5 (alternate)</option><option value="6">6 (PVR)</option>
+              </select></label>
+              <table class="w-full border-collapse text-center text-[0.74rem] tabular-nums">
+                <thead><tr><th class="text-left">Body</th><th>Rasi pinda</th><th>Graha pinda</th><th>Shodhya pinda</th></tr></thead>
+                <tbody><For each={ROWS.slice(0, 7)}>{(body, i) => <tr class="[&>td]:border-t [&>td]:border-line [&>td]:p-1">
+                  <td class="text-left">{body}</td>
+                  <td>{(pvr() ? v().reductions.rasiPindaPvr : v().reductions.rasiPinda)[i()]}</td>
+                  <td>{v().reductions.grahaPinda[i()]}</td>
+                  <td>{(pvr() ? v().reductions.sodhyaPindaPvr : v().reductions.sodhyaPinda)[i()]}</td>
+                </tr>}</For></tbody>
+              </table>
+            </Show>
           </>
         )}
       </Show>

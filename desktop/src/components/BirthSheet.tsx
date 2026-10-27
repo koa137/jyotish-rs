@@ -140,7 +140,7 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
         <div class="flex gap-[0.7rem]">
           <label class="min-w-0 flex-1">
             <span class={FIELD_LABEL}>Date</span>
-            <input class={INPUT} type="date" value={props.date()} onInput={(e) => props.setDate(e.currentTarget.value)} />
+            <input class={INPUT} type="text" placeholder="YYYY-MM-DD" value={props.date()} onInput={(e) => props.setDate(e.currentTarget.value)} />
           </label>
           <label class="min-w-0 flex-1">
             <span class={FIELD_LABEL}>Time</span>
@@ -153,6 +153,7 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
             />
           </label>
         </div>
+        <p class="text-[0.72rem] text-muted">Proleptic Gregorian date. Years use astronomical numbering: 0000 is 1 BCE; -0043 is 44 BCE. For BCE use a fixed UTC offset.</p>
 
         <label class="block">
           <span class={FIELD_LABEL}>Time zone</span>

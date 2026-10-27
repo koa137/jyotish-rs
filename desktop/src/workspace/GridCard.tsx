@@ -9,6 +9,7 @@ import { AshtakavargaCard, type AshtakavargaCardConfig } from "../cards/Ashtakav
 import { TransitsCard } from "../cards/TransitsCard";
 import { TransitChartCard } from "../cards/TransitChartCard";
 import { BirthCard } from "../cards/BirthCard";
+import { HousesCard } from "../cards/HousesCard";
 import { PANEL } from "../lib/ui";
 
 export function GridCard(p: {
@@ -34,6 +35,7 @@ export function GridCard(p: {
       ashtakavarga: "Ashtakavarga",
       transits: "Transit table",
       transitChart: "Transit chart",
+      houses: "House cusps and angles",
     })[c().type];
   const resizing = () => p.live?.mode === "resize";
   const width = () => {
@@ -96,6 +98,9 @@ export function GridCard(p: {
         </Show>
         <Show when={c().type === "birth"}>
           <BirthCard config={{}} />
+        </Show>
+        <Show when={c().type === "houses"}>
+          <HousesCard config={c().config as { system?: string }} onConfig={p.onConfig} />
         </Show>
       </div>
       <div

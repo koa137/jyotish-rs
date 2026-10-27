@@ -73,6 +73,15 @@ export type VargaChart = {
   bav: number[][];
   /** Sarvashtakavarga per sign — the 7 planet rows summed (grand total 337). */
   sav: number[];
+  reductions: {
+    trikona: number[][];
+    ekadhipatya: number[][];
+    rasiPinda: number[];
+    rasiPindaPvr: number[];
+    grahaPinda: number[];
+    sodhyaPinda: number[];
+    sodhyaPindaPvr: number[];
+  };
 };
 
 /** A graha's sign-dignity (state) plus combustion, shown beside its name. */
@@ -215,6 +224,7 @@ export type AnalysisVarga = {
   house: AnalysisBodyCells[];
   /** Equal-chalit bhavas (degree-based, ascendant at the midpoint of house 1). */
   houseChalit: AnalysisBodyCells[];
+  houseSelected?: AnalysisBodyCells[] | null;
   nakshatra: AnalysisBodyCells[];
   /** How far each body moved from its D1 sign to this varga's, counted
    * inclusively from the D1 sign (so the 1st is the same sign — vargottama). */
@@ -226,7 +236,7 @@ export type AnalysisVarga = {
 };
 
 /** Which house system the House metric displays. */
-export type HouseSystem = "whole" | "chalit";
+export type HouseSystem = "whole" | "chalit" | "selected";
 
 export type AnalysisResponse = {
   category: string;

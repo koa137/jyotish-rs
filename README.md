@@ -38,10 +38,11 @@ PyJHora reference tables. It covers:
 
 A native macOS desktop app renders charts, positions (with chara karakas),
 nakshatra and Jaimini rasi dashas, aspects, varga presiding deities,
-ashtakavarga bindu tables, a gochara (transit) view, a category-vs-baseline
-comparative-analysis view, and a customizable workspace dashboard. Full house cusps / bhava angles (the
-engine is whole-sign today), ashtakavarga reductions (shodhana / pindas), and
-a broader reference-chart verification suite are the next milestones.
+ashtakavarga tables and reductions, a gochara (transit) view, an ephemeris
+search, a category-vs-baseline comparative-analysis view, and a customizable
+workspace dashboard. A natal house-cusps card offers several house systems;
+its selection also controls D1 chart and comparative house placement. A broader
+reference-chart verification suite remains a next milestone.
 
 ## Architecture
 
@@ -101,6 +102,16 @@ types:
 - **Deities** — BPHS presiding deities of a chosen divisional chart, per body.
 - **Birth** — the panchanga, janma essentials, coordinates, sunrise / sunset /
   Julian Day, and the ayanamsa line.
+- **House cusps and angles** — natal D1 cusps, ascendant, midheaven, vertex and
+  ARMC for a selected Swiss Ephemeris house system. The selection also changes
+  D1 chart placement and can be used in D1 comparisons after pressing Analyze.
+  Planets are assigned by ecliptic-longitude intervals between cusps; this is
+  not a three-dimensional mundane house position. Polar systems that fail or
+  return non-zodiacal cusp order are reported as unavailable.
+- **Transit table / transit chart** — the shared transit moment and location,
+  gochara verdicts, ashtakavarga support, and a transit chart.
+- **Ashtakavarga** — raw BAV/SAV, trikona and ekadhipatya reductions, and
+  rasi, graha and shodhya pindas. Both published Virgo rasi weights are offered.
 
 Saved charts can be organized into categories, searched, renamed, and moved.
 Chart style, ayanamsa, node model, per-varga calculation methods, the arudha
@@ -122,6 +133,24 @@ four tattvas (fire / earth / air / water). **Shift** counts how far each body mo
 rasi (D1) sign into the divisional chart, reckoned classically from the D1 sign,
 so the 1st is the same sign (vargottama) and the 7th is the opposite one —
 hovering a vargottama row breaks it down by the signs it happened in.
+
+Geographic cusps apply only to D1, not synthetic divisional charts. Divisional
+charts keep the whole-sign and equal-chalit choices. The **Ephemeris** tab searches
+UTC date ranges up to 100 years for planets in a sign, nakshatra, nakshatra
+pada (1–4), or degree range in any supported divisional chart (D1 through D60),
+using the selected zodiac, node and varga method. Up to six placements (any
+planet, any varga) form one search and are matched together (AND — e.g. Moon
+in D9 Taurus while Jupiter in D1 Meena) or joined (OR). Degree ranges apply
+within a chosen sign or any sign,
+include their starting degree, exclude their ending degree, and must be at least
+0.01° wide. Search results are clipped to the requested dates and can be
+exported as a CSV file that opens in the platform file manager.
+
+Positions include 36 Tajika sahamas using the PyJHora/JHora-style convention
+and classical sign lords. Their rules can vary across traditions. At polar
+locations, when a required sunrise or sunset cannot be determined, affected
+time-based points and sahamas are omitted instead of assigned a fabricated
+event; the birth card warns that the civil weekday is used if sunrise is absent.
 
 ### Engine notes
 
@@ -180,13 +209,18 @@ hovering a vargottama row breaks it down by the signs it happened in.
       card (verified against PyJHora)
 - [x] Gochara (transits) — classical favorable/vedha from the Moon, house from
       the lagna, and ashtakavarga transit support, on a dashboard card
-- [ ] Full house cusps + chart angles surfaced through the engine
-- [ ] Ashtakavarga reductions — trikona/ekadhipatya shodhana, shodya pindas
+- [x] Natal house cusps and chart angles in a separate selectable-system card
+- [x] Ashtakavarga reductions — trikona/ekadhipatya shodhana, shodhya pindas
+- [x] Apply selectable geographic cusp systems to D1 charts and comparisons
 - [ ] Broader verification suite against published reference charts
 
 ## Building
 
 Requires a recent stable Rust toolchain.
+
+Birth dates use the proleptic Gregorian calendar and astronomical year
+numbering: `0000` means 1 BCE, `-0043` means 44 BCE. BCE entries require a
+fixed UTC offset; historical Julian-calendar records must be converted first.
 
 ```sh
 cargo test        # run the engine's unit, doc, and integration tests

@@ -59,6 +59,20 @@ fn fixed_offset_equals_named_zone_for_ist() {
 }
 
 #[test]
+fn astronomical_year_zero_and_offset_crossing_are_proleptic_gregorian() {
+    let noon = birth(Zone::FixedMinutes(0), 0, 1, 1, 12, 0, 0);
+    assert!((noon.julian_day_ut().unwrap() - 1_721_060.0).abs() < 1e-9);
+    // Independent JDNs from the Fliegel-van Flandern Gregorian algorithm,
+    // published by the US Naval Observatory: astronomical years -43 and -1000.
+    for (year, month, day, jdn) in [(-43, 3, 15, 1_705_428.0), (-1000, 6, 15, 1_355_983.0)] {
+        let moment = birth(Zone::FixedMinutes(0), year, month, day, 12, 0, 0);
+        assert!((moment.julian_day_ut().unwrap() - jdn).abs() < 1e-9);
+    }
+    let crossing = birth(Zone::FixedMinutes(120), 1, 1, 1, 1, 0, 0).to_utc().unwrap();
+    assert_eq!((crossing.year(), crossing.month(), crossing.day(), crossing.hour()), (0, 12, 31, 23));
+}
+
+#[test]
 fn new_york_applies_daylight_saving() {
     // Summer: EDT = UTC-4, so 12:00 → 16:00 UTC same day.
     let summer = birth(Zone::Iana(New_York), 2000, 7, 4, 12, 0, 0)
