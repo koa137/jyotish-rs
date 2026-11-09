@@ -1,0 +1,923 @@
+//! Conditional nakshatra dasha applicability and strength — PVR Narasimha
+//! Rao's "Unified Nakshatra Dasa Approach" (2014), as a scoring heuristic.
+//!
+//! Parasara's condition for each of the nine conditional dashas is treated as
+//! *necessary but not sufficient*: a conditional dasha overrides Vimshottari
+//! only when its **controlling planet** is also strong. Each condition is
+//! tested on whichever chart is passed in (D1 or a varga treated as a rasi
+//! chart, with its own D9/D12 for the navamsa and dwadasamsa tests), and each
+//! controlling planet gets a strength score built from labelled factors so the
+//! reasoning stays visible. The scores are a judgement aid, not a verdict.
+//!
+//! The same module rates the three possible dasha seeds (Moon, lagna, Sun).
+
+use crate::angle::normalize_degrees;
+use crate::aspect::drishti_percent;
+use crate::compare::bhava_chalit;
+use crate::dasha::{
+    DashaScheme, ASHTOTTARI, CHATURASHITI_SAMA, DWADASOTTARI, DWISAPTATI_SAMA, PANCHOTTARI,
+    SHASHTIHAYANI, SHATABDIKA, SHATTRIMSA_SAMA, SHODASOTTARI, VIMSHOTTARI,
+};
+use crate::dignity::{dignity, is_combust, Dignity};
+use crate::friendship::{compound_relationship, Relationship};
+use crate::graha::Graha;
+use crate::rashi::Rashi;
+use crate::varga::{varga_position, Varga};
+
+/// A controlling planet scoring at least this much is "strong" enough for its
+/// dasha to override Vimshottari (a clean friend's sign scores exactly this).
+pub const STRONG_THRESHOLD: f64 = 2.0;
+
+/// How house-based conditions (lord in a house, Rahu from the lagna lord) are
+/// reckoned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HouseRule {
+    /// Met if it holds by whole-sign houses or by the equal bhava chalit.
+    Either,
+    /// Whole-sign houses only.
+    Sign,
+    /// Equal bhava chalit only (lagna at the middle of the 1st house).
+    Chalit,
+}
+
+/// The chart being assessed: the lagna and the nine grahas (in
+/// [`Graha::ALL`] order) as sign-frame longitudes of one chart — the rasi or
+/// a varga. `retrograde` comes from the rasi chart.
+#[derive(Debug, Clone, Copy)]
+pub struct ChartPoints {
+    pub lagna: f64,
+    pub grahas: [f64; 9],
+    pub retrograde: [bool; 9],
+}
+
+/// One labelled contribution to a strength score.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Factor {
+    pub label: String,
+    pub weight: f64,
+}
+
+/// The verdict for one conditional dasha.
+#[derive(Debug, Clone)]
+pub struct ConditionalCheck {
+    pub scheme: &'static DashaScheme,
+    /// Rao's controlling planet for this dasha.
+    pub controller: Graha,
+    /// Whether Parasara's condition is met.
+    pub applies: bool,
+    /// What the condition test found, in words.
+    pub reason: String,
+    /// Sum of `factors`.
+    pub strength: f64,
+    pub factors: Vec<Factor>,
+}
+
+/// A candidate dasha seed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeedPoint {
+    Moon,
+    Lagna,
+    Sun,
+}
+
+/// A seed candidate's rating.
+#[derive(Debug, Clone)]
+pub struct SeedCheck {
+    pub seed: SeedPoint,
+    pub score: f64,
+    pub factors: Vec<Factor>,
+}
+
+/// The full assessment for one chart.
+#[derive(Debug, Clone)]
+pub struct ConditionalAssessment {
+    /// The nine conditional dashas, in Rao's table order.
+    pub checks: Vec<ConditionalCheck>,
+    /// The applicable dasha with the strongest controller at or above
+    /// [`STRONG_THRESHOLD`], else Vimshottari.
+    pub recommended: &'static DashaScheme,
+    /// Moon, lagna and Sun, in that order.
+    pub seeds: Vec<SeedCheck>,
+    pub recommended_seed: SeedPoint,
+}
+
+/// Rao's dashas and controlling planets, in the order of his table.
+const CONTROLLERS: [(&DashaScheme, Graha); 9] = [
+    (&SHODASOTTARI, Graha::Jupiter),
+    (&DWADASOTTARI, Graha::Ketu),
+    (&ASHTOTTARI, Graha::Mars),
+    (&PANCHOTTARI, Graha::Venus),
+    (&SHATABDIKA, Graha::Sun),
+    (&CHATURASHITI_SAMA, Graha::Saturn),
+    (&DWISAPTATI_SAMA, Graha::Rahu),
+    (&SHASHTIHAYANI, Graha::Moon),
+    (&SHATTRIMSA_SAMA, Graha::Mercury),
+];
+
+/// Exaltation sign and deep-exaltation longitude for Sun..Saturn.
+const EXALTATION: [(usize, f64); 7] = [
+    (0, 10.0),
+    (1, 33.0),
+    (9, 298.0),
+    (5, 165.0),
+    (3, 95.0),
+    (11, 357.0),
+    (6, 200.0),
+];
+
+/// Marana karaka sthana houses (Mercury in both the 4th and the 7th).
+const MKS: [&[usize]; 9] = [&[12], &[8], &[7], &[4, 7], &[3], &[6], &[1], &[9], &[4]];
+
+const KENDRA_TRIKONA: [usize; 6] = [1, 4, 5, 7, 9, 10];
+
+fn sign_of(lon: f64) -> usize {
+    (normalize_degrees(lon) / 30.0) as usize % 12
+}
+
+/// House of `lon` counted whole-sign from `from` (1-based).
+fn sign_house(from: f64, lon: f64) -> usize {
+    (sign_of(lon) + 12 - sign_of(from)) % 12 + 1
+}
+
+/// Separation of two longitudes, `[0, 180]`.
+fn separation(a: f64, b: f64) -> f64 {
+    let d = normalize_degrees(a - b);
+    d.min(360.0 - d)
+}
+
+/// The Moon's distance from the Sun on the bright side: 0 at new, 180 at full.
+fn brightness(moon: f64, sun: f64) -> f64 {
+    separation(moon, sun)
+}
+
+/// In the gandanta zone: the last 3°20′ of a water sign or the first 3°20′ of
+/// a fire sign.
+fn in_gandanta(lon: f64) -> bool {
+    let s = sign_of(lon);
+    let d = normalize_degrees(lon) - 30.0 * s as f64;
+    (s % 4 == 3 && d > 30.0 - 10.0 / 3.0) || (s.is_multiple_of(4) && d < 10.0 / 3.0)
+}
+
+/// Within 1° of a water–fire junction.
+fn deep_gandanta(lon: f64) -> bool {
+    [0.0, 120.0, 240.0]
+        .iter()
+        .any(|&j| separation(lon, j) < 1.0)
+}
+
+struct Chart<'a> {
+    p: &'a ChartPoints,
+    signs: [usize; 9],
+    rule: HouseRule,
+}
+
+impl Chart<'_> {
+    fn lon(&self, g: Graha) -> f64 {
+        self.p.grahas[g.index()]
+    }
+
+    fn ws(&self, lon: f64) -> usize {
+        sign_house(self.p.lagna, lon)
+    }
+
+    fn chalit(&self, lon: f64) -> usize {
+        bhava_chalit(lon, self.p.lagna) + 1
+    }
+
+    /// Whether `test` holds for the graha's house under the house rule.
+    fn house_holds(&self, lon: f64, test: impl Fn(usize) -> bool) -> bool {
+        match self.rule {
+            HouseRule::Sign => test(self.ws(lon)),
+            HouseRule::Chalit => test(self.chalit(lon)),
+            HouseRule::Either => test(self.ws(lon)) || test(self.chalit(lon)),
+        }
+    }
+
+    /// "WS-H4 / ch-H5" style label for a graha's houses.
+    fn houses_label(&self, lon: f64) -> String {
+        let (w, c) = (self.ws(lon), self.chalit(lon));
+        if w == c {
+            format!("H{w}")
+        } else {
+            format!("H{w} by sign, H{c} by chalit")
+        }
+    }
+
+    /// The lords of house `h` (1-based), with the node co-lords of Scorpio
+    /// (Ketu) and Aquarius (Rahu).
+    fn lords_of(&self, h: usize) -> Vec<Graha> {
+        let sign = (sign_of(self.p.lagna) + h - 1) % 12;
+        let mut lords = vec![Rashi::ALL[sign].lord()];
+        match sign {
+            7 => lords.push(Graha::Ketu),
+            10 => lords.push(Graha::Rahu),
+            _ => {}
+        }
+        lords
+    }
+
+    /// Classical lord of the house a longitude falls in by chalit.
+    fn chalit_house_lord(&self, lon: f64) -> Graha {
+        Rashi::ALL[(sign_of(self.p.lagna) + self.chalit(lon) - 1) % 12].lord()
+    }
+
+    fn aspect(&self, from: Graha, to: Graha) -> u8 {
+        drishti_percent(normalize_degrees(self.lon(to) - self.lon(from)), from)
+    }
+
+    fn conjunct(&self, a: Graha, b: Graha) -> bool {
+        a != b && self.signs[a.index()] == self.signs[b.index()]
+    }
+
+    /// Dignity, with a graha in its exaltation sign counted as exalted (Rao
+    /// treats Mercury anywhere in Virgo as exalted).
+    fn dignity(&self, g: Graha) -> Dignity {
+        let i = g.index();
+        if i < 7 && self.signs[i] == EXALTATION[i].0 {
+            return Dignity::Exalted;
+        }
+        dignity(g, &self.signs, normalize_degrees(self.lon(g)) % 30.0)
+    }
+
+    /// A partner too weak to lend strength: debilitated, combust, or a dark Moon.
+    fn feeble(&self, g: Graha) -> bool {
+        self.dignity(g) == Dignity::Debilitated
+            || (g != Graha::Sun && is_combust(g, self.lon(g), self.lon(Graha::Sun)))
+            || (g == Graha::Moon && brightness(self.lon(Graha::Moon), self.lon(Graha::Sun)) <= 12.0)
+    }
+}
+
+fn base_factor(d: Dignity) -> Factor {
+    let (label, weight) = match d {
+        Dignity::Exalted => ("Exalted", 6.0),
+        Dignity::Moolatrikona => ("Moolatrikona", 5.0),
+        Dignity::Own => ("Own sign", 4.0),
+        Dignity::BestFriendSign => ("Great friend's sign", 3.0),
+        Dignity::FriendSign => ("Friend's sign", 2.0),
+        Dignity::NeutralSign => ("Neutral sign", 0.0),
+        Dignity::EnemySign => ("Enemy's sign", -1.0),
+        Dignity::WorstEnemySign => ("Great enemy's sign", -2.0),
+        Dignity::Debilitated => ("Debilitated", -3.0),
+    };
+    Factor {
+        label: label.into(),
+        weight,
+    }
+}
+
+fn factor(label: impl Into<String>, weight: f64) -> Factor {
+    Factor {
+        label: label.into(),
+        weight,
+    }
+}
+
+/// Strength factors for a controlling planet.
+fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
+    let i = g.index();
+    let lon = c.lon(g);
+    let node = matches!(g, Graha::Rahu | Graha::Ketu);
+    let dig = c.dignity(g);
+    let mut f = vec![base_factor(dig)];
+
+    if i < 7 {
+        let deep = EXALTATION[i].1;
+        if dig == Dignity::Exalted && separation(lon, deep) <= 2.0 {
+            f.push(factor("At deep exaltation", 1.0));
+        }
+        if dig == Dignity::Debilitated && separation(lon, deep + 180.0) <= 2.0 {
+            f.push(factor("At deep debilitation", -1.0));
+        }
+    }
+
+    let deg = normalize_degrees(lon) % 30.0;
+    if in_gandanta(lon) {
+        f.push(factor("In gandanta", -1.5));
+    } else if !(1.0..=29.0).contains(&deg) {
+        f.push(factor("At the very beginning or end of the sign", -1.0));
+    }
+
+    if let Some(h) = MKS[i].iter().find(|&&h| c.house_holds(lon, |x| x == h)) {
+        f.push(factor(format!("Marana karaka sthana (H{h})"), -3.0));
+    }
+
+    if !node && g != Graha::Sun && is_combust(g, lon, c.lon(Graha::Sun)) {
+        if separation(lon, c.lon(Graha::Sun)) < 1.0 {
+            f.push(factor("Deeply combust", -3.0));
+        } else {
+            f.push(factor("Combust", -1.5));
+        }
+    }
+    if !node && c.p.retrograde[i] {
+        f.push(factor("Retrograde", -1.0));
+    }
+
+    // Association with the 9th or 10th lord (Rao: "extra strong"). Counted once,
+    // at its strongest form; a feeble partner lends half.
+    let mut partners: Vec<Graha> = c.lords_of(9);
+    partners.extend(c.lords_of(10));
+    partners.retain(|&p| p != g);
+    partners.dedup();
+    let mut best: Option<Factor> = None;
+    for &p in &partners {
+        let which = if c.lords_of(9).contains(&p) {
+            "9th"
+        } else {
+            "10th"
+        };
+        let cand = if c.conjunct(g, p) {
+            Some((format!("Conjunct the {which} lord {p}"), 2.0))
+        } else if !node && c.chalit_house_lord(lon) == p && c.chalit_house_lord(c.lon(p)) == g {
+            Some((
+                format!("Chalit house exchange with the {which} lord {p}"),
+                2.0,
+            ))
+        } else if c.aspect(p, g) >= 75 {
+            Some((
+                format!("Aspected by the {which} lord {p} ({}%)", c.aspect(p, g)),
+                1.0,
+            ))
+        } else {
+            None
+        };
+        if let Some((label, mut w)) = cand {
+            if c.feeble(p) {
+                w /= 2.0;
+            }
+            if best.as_ref().is_none_or(|b| w > b.weight) {
+                best = Some(factor(label, w));
+            }
+        }
+    }
+    f.extend(best);
+
+    // Parivartana with any of the seven grahas: a chalit house exchange counts
+    // for more than a sign-only exchange, and a feeble partner lends half.
+    if !node {
+        for q in Graha::ALL.iter().copied().take(7).filter(|&q| q != g) {
+            let scale = if c.feeble(q) { 0.5 } else { 1.0 };
+            if c.chalit_house_lord(lon) == q && c.chalit_house_lord(c.lon(q)) == g {
+                f.push(factor(
+                    format!("Chalit house parivartana with {q}"),
+                    1.5 * scale,
+                ));
+            } else if Rashi::ALL[c.signs[i]].lord() == q
+                && Rashi::ALL[c.signs[q.index()]].lord() == g
+            {
+                f.push(factor(format!("Sign parivartana with {q}"), 0.75 * scale));
+            }
+        }
+    }
+
+    // Aspected by its own dispositor.
+    let dispositor = Rashi::ALL[c.signs[i]].lord();
+    if dispositor != g && c.aspect(dispositor, g) >= 50 {
+        f.push(factor(
+            format!(
+                "Aspected by its dispositor {dispositor} ({}%)",
+                c.aspect(dispositor, g)
+            ),
+            1.0,
+        ));
+    }
+
+    if node {
+        let company: Vec<Graha> = Graha::ALL
+            .iter()
+            .copied()
+            .take(7)
+            .filter(|&q| c.conjunct(g, q))
+            .collect();
+        if !company.is_empty() {
+            let names: Vec<String> = company.iter().map(|q| q.to_string()).collect();
+            f.push(factor(format!("Node with {}", names.join(", ")), 2.0));
+            if g == Graha::Rahu && matches!(c.signs[i], 3 | 4) {
+                f.push(factor("Rahu with company in a luminary's sign", 1.0));
+            }
+        } else {
+            let strong = Graha::ALL
+                .iter()
+                .take(7)
+                .filter(|&&q| c.aspect(q, g) >= 75)
+                .count();
+            if strong >= 2 {
+                f.push(factor(
+                    format!("Node aspected strongly by {strong} grahas"),
+                    1.0,
+                ));
+            } else {
+                f.push(factor("Node alone", -1.0));
+            }
+        }
+    } else {
+        // Afflictions: nodes in the same sign, the 6th/8th lords, strong enemies.
+        if [Graha::Rahu, Graha::Ketu].iter().any(|&n| c.conjunct(g, n)) {
+            f.push(factor("Afflicted by a node in the same sign", -1.0));
+        }
+        let mut dusthana: Vec<Graha> = c.lords_of(6);
+        dusthana.extend(c.lords_of(8));
+        if let Some(&d) = dusthana.iter().find(|&&d| d != g && c.conjunct(g, d)) {
+            f.push(factor(format!("Conjunct the 6th/8th lord {d}"), -1.0));
+        } else if let Some(&d) = dusthana.iter().find(|&&d| d != g && c.aspect(d, g) >= 75) {
+            f.push(factor(
+                format!("Aspected by the 6th/8th lord {d} ({}%)", c.aspect(d, g)),
+                -0.5,
+            ));
+        }
+        let enemies = Graha::ALL
+            .iter()
+            .copied()
+            .take(7)
+            .filter(|&q| q != g && c.aspect(q, g) >= 75)
+            .filter(|&q| {
+                matches!(
+                    compound_relationship(g, q, &c.signs),
+                    Relationship::Enemy | Relationship::WorstEnemy
+                )
+            })
+            .count();
+        if enemies > 0 {
+            f.push(factor(
+                format!("Strong aspects from {enemies} enemy graha(s)"),
+                -0.5 * enemies.min(2) as f64,
+            ));
+        }
+    }
+    f
+}
+
+/// Test Parasara's condition for one dasha; returns `(applies, reason)`.
+fn condition(c: &Chart, scheme: &DashaScheme) -> (bool, String) {
+    let lg = c.p.lagna;
+    let (sun, moon) = (c.lon(Graha::Sun), c.lon(Graha::Moon));
+    let lsign = sign_of(lg);
+    let odd = lsign.is_multiple_of(2);
+    let sun_hora = (normalize_degrees(lg) % 30.0 < 15.0) == odd;
+    let hora = if sun_hora {
+        "Sun's hora"
+    } else {
+        "Moon's hora"
+    };
+    let sukla = normalize_degrees(moon - sun) < 180.0;
+    let day = normalize_degrees(lg - sun) < 180.0;
+    let d9 = varga_position(lg, Varga::D9, 1).rashi;
+    let d12 = varga_position(lg, Varga::D12, 1).rashi;
+    let ll = Rashi::ALL[lsign].lord();
+
+    match scheme.name {
+        "Shodasottari" => (
+            sun_hora == sukla,
+            format!(
+                "Lagna in {hora}, {} paksha",
+                if sukla { "Sukla" } else { "Krishna" }
+            ),
+        ),
+        "Dwadasottari" => (matches!(d9.index(), 1 | 6), format!("Lagna navamsa {d9}")),
+        "Ashtottari" => {
+            let rahu = c.lon(Graha::Rahu);
+            let by_sign = (
+                KENDRA_TRIKONA.contains(&sign_house(c.lon(ll), rahu)),
+                c.ws(rahu) != 1,
+            );
+            let rel = (c.chalit(rahu) + 12 - c.chalit(c.lon(ll))) % 12 + 1;
+            let by_chalit = (KENDRA_TRIKONA.contains(&rel), c.chalit(rahu) != 1);
+            let ok = |(kt, out): (bool, bool)| kt && out;
+            let applies = match c.rule {
+                HouseRule::Sign => ok(by_sign),
+                HouseRule::Chalit => ok(by_chalit),
+                HouseRule::Either => ok(by_sign) || ok(by_chalit),
+            };
+            (
+                applies,
+                format!(
+                    "Rahu is H{} from lagna lord {ll} by sign, H{rel} by chalit; Rahu in {}",
+                    sign_house(c.lon(ll), rahu),
+                    c.houses_label(rahu)
+                ),
+            )
+        }
+        "Panchottari" => (d12.index() == 3, format!("Lagna dwadasamsa {d12}")),
+        "Shatabdika" => (
+            d9.index() == lsign,
+            format!("Lagna {} in rasi, {d9} in navamsa", Rashi::ALL[lsign]),
+        ),
+        "Chaturashiti Sama" => {
+            let lords = c.lords_of(10);
+            let hit = lords.iter().any(|&l| c.house_holds(c.lon(l), |h| h == 10));
+            let where_: Vec<String> = lords
+                .iter()
+                .map(|&l| format!("{l} in {}", c.houses_label(c.lon(l))))
+                .collect();
+            (hit, format!("10th lord {}", where_.join("; ")))
+        }
+        "Dwisaptati Sama" => {
+            let l7 = Rashi::ALL[(lsign + 6) % 12].lord();
+            let hit = c.house_holds(c.lon(ll), |h| h == 7) || c.house_holds(c.lon(l7), |h| h == 1);
+            (
+                hit,
+                format!(
+                    "Lagna lord {ll} in {}; 7th lord {l7} in {}",
+                    c.houses_label(c.lon(ll)),
+                    c.houses_label(c.lon(l7))
+                ),
+            )
+        }
+        "Shashtihayani" => (
+            c.house_holds(sun, |h| h == 1),
+            format!("Sun in {}", c.houses_label(sun)),
+        ),
+        "Shattrimsa Sama" => (
+            sun_hora == day,
+            format!(
+                "Lagna in {hora}, {} birth",
+                if day { "day" } else { "night" }
+            ),
+        ),
+        _ => (false, String::new()),
+    }
+}
+
+fn seed_factors(c: &Chart, seed: SeedPoint) -> Vec<Factor> {
+    let (sun, moon, lg) = (c.lon(Graha::Sun), c.lon(Graha::Moon), c.p.lagna);
+    let occupied = |from: f64, houses: &[usize]| -> Vec<Graha> {
+        Graha::ALL
+            .iter()
+            .copied()
+            .filter(|&g| {
+                let h = sign_house(from, c.lon(g));
+                houses.contains(&h) && !(h == 1 && Some(g) == seed_graha(seed))
+            })
+            .collect()
+    };
+    let names = |gs: &[Graha]| {
+        gs.iter()
+            .map(|g| g.to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let mut f = Vec::new();
+    match seed {
+        SeedPoint::Moon => {
+            let b = brightness(moon, sun);
+            if b <= 12.0 {
+                f.push(factor("Dark Moon, near the Sun", -3.0));
+            } else if b >= 120.0 {
+                f.push(factor(format!("Bright Moon ({b:.0}° from the Sun)"), 1.5));
+            }
+            match c.dignity(Graha::Moon) {
+                Dignity::Exalted | Dignity::Moolatrikona | Dignity::Own => {
+                    f.push(factor("Strong in sign", 1.0))
+                }
+                Dignity::Debilitated => {
+                    if separation(moon, 213.0) <= 5.0 {
+                        f.push(factor("Deep debilitation", -2.0));
+                    } else {
+                        f.push(factor("Debilitated", -1.0));
+                    }
+                    // Neecha bhanga: Mars (lord of Scorpio) or Venus (lord of
+                    // Taurus) in a kendra from the Moon or the lagna.
+                    if [Graha::Mars, Graha::Venus].iter().any(|&g| {
+                        [moon, lg]
+                            .iter()
+                            .any(|&from| [1, 4, 7, 10].contains(&sign_house(from, c.lon(g))))
+                    }) {
+                        f.push(factor("Neecha bhanga", 1.0));
+                    }
+                }
+                _ => {}
+            }
+            let kendras = occupied(moon, &[1, 4, 7, 10]);
+            if kendras.is_empty() {
+                f.push(factor("No grahas in kendras from the Moon", -1.0));
+            } else {
+                f.push(factor(
+                    format!("Kendras from the Moon occupied ({})", names(&kendras)),
+                    1.0,
+                ));
+            }
+            if c.house_holds(moon, |h| h == 8) {
+                f.push(factor("In the 8th (marana karaka sthana)", -2.0));
+            }
+            if [Graha::Rahu, Graha::Ketu]
+                .iter()
+                .any(|&n| separation(moon, c.lon(n)) < 12.0)
+            {
+                f.push(factor("Closely afflicted by a node", -1.5));
+            }
+            if in_gandanta(moon) {
+                f.push(factor("In gandanta", -2.0));
+            }
+            let jup = c.aspect(Graha::Jupiter, Graha::Moon);
+            if c.conjunct(Graha::Moon, Graha::Jupiter) || jup >= 75 {
+                f.push(factor("Supported by Jupiter", 1.0));
+            }
+        }
+        SeedPoint::Lagna => {
+            if deep_gandanta(lg) {
+                f.push(factor("Lagna in deep gandanta", -3.0));
+            } else if in_gandanta(lg) {
+                f.push(factor("Lagna in gandanta", -1.5));
+            }
+            let support = occupied(lg, &KENDRA_TRIKONA);
+            if !support.is_empty() {
+                let w = (0.5 * support.len() as f64).min(2.0);
+                f.push(factor(
+                    format!("Grahas in kendras/trikonas ({})", names(&support)),
+                    w,
+                ));
+            }
+            let ll = Rashi::ALL[sign_of(lg)].lord();
+            if matches!(
+                c.dignity(ll),
+                Dignity::Exalted | Dignity::Moolatrikona | Dignity::Own
+            ) {
+                f.push(factor(format!("Lagna lord {ll} strong in sign"), 1.0));
+            }
+            if [Graha::Rahu, Graha::Ketu]
+                .iter()
+                .any(|&n| c.ws(c.lon(n)) == 1)
+            {
+                f.push(factor("Node in the lagna", -1.0));
+            }
+        }
+        SeedPoint::Sun => {
+            f.push(base_factor(c.dignity(Graha::Sun)));
+            let deg = normalize_degrees(sun) % 30.0;
+            if in_gandanta(sun) {
+                f.push(factor("In gandanta", -1.5));
+            } else if !(1.0..=29.0).contains(&deg) {
+                f.push(factor("At the very beginning or end of the sign", -1.0));
+            }
+            let trines = occupied(sun, &[1, 5, 9]);
+            if !trines.is_empty() {
+                let w = (0.5 * trines.len() as f64).min(1.5);
+                f.push(factor(
+                    format!("Grahas in trines from the Sun ({})", names(&trines)),
+                    w,
+                ));
+            }
+            if [Graha::Rahu, Graha::Ketu]
+                .iter()
+                .any(|&n| c.conjunct(Graha::Sun, n))
+            {
+                f.push(factor("Afflicted by a node", -1.0));
+            }
+        }
+    }
+    f
+}
+
+fn seed_graha(seed: SeedPoint) -> Option<Graha> {
+    match seed {
+        SeedPoint::Moon => Some(Graha::Moon),
+        SeedPoint::Sun => Some(Graha::Sun),
+        SeedPoint::Lagna => None,
+    }
+}
+
+fn total(f: &[Factor]) -> f64 {
+    f.iter().map(|x| x.weight).sum()
+}
+
+/// Assess every conditional dasha and the three seeds for one chart.
+pub fn assess(points: &ChartPoints, rule: HouseRule) -> ConditionalAssessment {
+    let signs = std::array::from_fn(|i| sign_of(points.grahas[i]));
+    let c = Chart {
+        p: points,
+        signs,
+        rule,
+    };
+
+    let checks: Vec<ConditionalCheck> = CONTROLLERS
+        .iter()
+        .map(|&(scheme, controller)| {
+            let (applies, reason) = condition(&c, scheme);
+            let factors = strength_factors(&c, controller);
+            ConditionalCheck {
+                scheme,
+                controller,
+                applies,
+                reason,
+                strength: total(&factors),
+                factors,
+            }
+        })
+        .collect();
+
+    let recommended = checks
+        .iter()
+        .filter(|k| k.applies && k.strength >= STRONG_THRESHOLD)
+        .max_by(|a, b| a.strength.total_cmp(&b.strength))
+        .map_or(&VIMSHOTTARI, |k| k.scheme);
+
+    let seeds: Vec<SeedCheck> = [SeedPoint::Moon, SeedPoint::Lagna, SeedPoint::Sun]
+        .into_iter()
+        .map(|seed| {
+            let factors = seed_factors(&c, seed);
+            SeedCheck {
+                seed,
+                score: total(&factors),
+                factors,
+            }
+        })
+        .collect();
+    // Rao: the Moon unless it is weak and the lagna stronger; the Sun only when
+    // both are weak and it is stronger still.
+    let (m, l, s) = (seeds[0].score, seeds[1].score, seeds[2].score);
+    let recommended_seed = if m >= 0.0 {
+        SeedPoint::Moon
+    } else if l >= 0.0 {
+        SeedPoint::Lagna
+    } else if s >= 0.0 && s > m.max(l) {
+        SeedPoint::Sun
+    } else if l > m {
+        SeedPoint::Lagna
+    } else {
+        SeedPoint::Moon
+    };
+
+    ConditionalAssessment {
+        checks,
+        recommended,
+        seeds,
+        recommended_seed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// "18 Ta 49" style position → longitude.
+    fn at(s: &str) -> f64 {
+        let p: Vec<&str> = s.split_whitespace().collect();
+        let sign = [
+            "Ar", "Ta", "Ge", "Cn", "Le", "Vi", "Li", "Sc", "Sg", "Cp", "Aq", "Pi",
+        ]
+        .iter()
+        .position(|&x| x == p[1])
+        .unwrap();
+        sign as f64 * 30.0 + p[0].parse::<f64>().unwrap() + p[2].parse::<f64>().unwrap() / 60.0
+    }
+
+    /// Lagna then Su Mo Ma Me Ju Ve Sa Ra Ke, as printed in Rao's paper.
+    fn chart(lagna: &str, g: [&str; 9], retro: &[Graha]) -> ChartPoints {
+        let mut retrograde = [false; 9];
+        for r in retro {
+            retrograde[r.index()] = true;
+        }
+        ChartPoints {
+            lagna: at(lagna),
+            grahas: g.map(at),
+            retrograde,
+        }
+    }
+
+    fn applying(a: &ConditionalAssessment) -> Vec<&'static str> {
+        a.checks
+            .iter()
+            .filter(|k| k.applies)
+            .map(|k| k.scheme.name)
+            .collect()
+    }
+
+    #[test]
+    fn rao_example_1_strong_jupiter_selects_shodasottari() {
+        // D-7 of the 1995-96 Tithi Pravesha chart.
+        let p = chart(
+            "18 Ta 49",
+            [
+                "12 Ge 16", "11 Cn 44", "5 Vi 36", "29 Vi 54", "21 Sg 02", "29 Pi 46", "26 Cn 09",
+                "1 Cp 50", "1 Cn 50",
+            ],
+            &[],
+        );
+        let a = assess(&p, HouseRule::Sign);
+        assert_eq!(applying(&a), ["Shodasottari"]);
+        assert_eq!(a.recommended.name, "Shodasottari");
+    }
+
+    #[test]
+    fn rao_example_2_node_afflicted_jupiter_falls_back_and_dark_moon_yields_to_lagna() {
+        // D-7 of the 1998-99 Tithi Pravesha chart.
+        let p = chart(
+            "18 Li 34",
+            [
+                "29 Ge 02", "24 Ge 58", "11 Ar 06", "9 Pi 06", "14 Ge 46", "24 Cp 22", "11 Pi 10",
+                "4 Sg 09", "4 Ge 09",
+            ],
+            &[],
+        );
+        let a = assess(&p, HouseRule::Either);
+        assert_eq!(applying(&a), ["Shodasottari"]);
+        assert_eq!(a.recommended.name, "Vimshottari");
+        assert_eq!(a.recommended_seed, SeedPoint::Lagna);
+    }
+
+    #[test]
+    fn rao_example_3_own_sign_sun_selects_shatabdika() {
+        // D-24 of the 1987-88 Tithi Pravesha chart.
+        let p = chart(
+            "16 Ta 30",
+            [
+                "22 Le 59", "12 Cp 09", "24 Ge 28", "0 Vi 58", "6 Vi 31", "3 Cp 48", "3 Vi 20",
+                "24 Ar 52", "24 Ar 52",
+            ],
+            &[],
+        );
+        let a = assess(&p, HouseRule::Either);
+        assert_eq!(
+            applying(&a),
+            ["Shodasottari", "Dwadasottari", "Ashtottari", "Shatabdika"]
+        );
+        assert_eq!(a.recommended.name, "Shatabdika");
+    }
+
+    #[test]
+    fn rao_example_6_deeply_combust_mercury_loses_to_jupiter() {
+        // D-7 of the 2002-03 Tithi Pravesha chart.
+        let p = chart(
+            "4 Ta 51",
+            [
+                "9 Vi 10", "17 Cn 44", "26 Le 53", "9 Vi 17", "3 Sg 25", "23 Aq 16", "18 Ge 04",
+                "14 Ge 21", "14 Sg 21",
+            ],
+            &[],
+        );
+        let a = assess(&p, HouseRule::Sign);
+        assert_eq!(
+            applying(&a),
+            ["Shodasottari", "Ashtottari", "Shattrimsa Sama"]
+        );
+        assert_eq!(a.recommended.name, "Shodasottari");
+        assert_eq!(a.recommended_seed, SeedPoint::Moon);
+    }
+
+    #[test]
+    fn rao_example_21_exalted_saturn_beats_moolatrikona_mars() {
+        // Natal D-7.
+        let p = chart(
+            "22 Cn 38",
+            [
+                "28 Ta 57", "18 Le 32", "11 Ar 24", "12 Ta 20", "21 Aq 41", "5 Ar 23", "14 Li 33",
+                "1 Aq 17", "1 Le 17",
+            ],
+            &[Graha::Jupiter],
+        );
+        let a = assess(&p, HouseRule::Sign);
+        assert!(applying(&a).contains(&"Chaturashiti Sama"));
+        assert_eq!(a.recommended.name, "Chaturashiti Sama");
+    }
+
+    #[test]
+    fn house_rule_controls_chalit_conditions() {
+        // Rao's Example 12: Mercury (7th lord) at 25 Sg 31 is in the 7th by sign
+        // but the 8th by chalit from a 6 Ge 30 lagna.
+        let p = chart(
+            "6 Ge 30",
+            [
+                "29 Vi 54", "0 Vi 55", "4 Vi 05", "25 Sg 31", "18 Aq 53", "8 Ar 32", "14 Cp 12",
+                "18 Vi 16", "18 Pi 16",
+            ],
+            &[Graha::Venus],
+        );
+        let dwisaptati = |rule| {
+            assess(&p, rule)
+                .checks
+                .iter()
+                .find(|k| k.scheme.name == "Dwisaptati Sama")
+                .unwrap()
+                .applies
+        };
+        assert!(dwisaptati(HouseRule::Sign));
+        assert!(!dwisaptati(HouseRule::Chalit));
+        assert!(dwisaptati(HouseRule::Either));
+    }
+
+    #[test]
+    fn rao_example_9_sun_wins_and_seeds_when_moon_and_lagna_are_weak() {
+        // D-10 of the 2008-09 Tithi Pravesha chart: lagna in deep gandanta.
+        let p = chart(
+            "29 Pi 44",
+            [
+                "1 Le 38", "3 Vi 34", "17 Pi 09", "0 Vi 07", "13 Cn 54", "19 Pi 11", "23 Sg 40",
+                "12 Vi 16", "12 Pi 16",
+            ],
+            &[Graha::Jupiter],
+        );
+        let a = assess(&p, HouseRule::Either);
+        assert!(a.seeds[1]
+            .factors
+            .iter()
+            .any(|f| f.label == "Lagna in deep gandanta"));
+        // Mercury anywhere in Virgo counts as exalted, per Rao.
+        let mercury = a
+            .checks
+            .iter()
+            .find(|k| k.controller == Graha::Mercury)
+            .unwrap();
+        assert_eq!(mercury.factors[0].label, "Exalted");
+        assert_eq!(a.recommended.name, "Shatabdika");
+        assert_eq!(a.recommended_seed, SeedPoint::Sun);
+    }
+}

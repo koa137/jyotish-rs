@@ -20,6 +20,7 @@ pub mod aspect;
 pub mod arudha;
 pub mod chara_karaka;
 pub mod compare;
+pub mod conditional;
 pub mod ayanamsa;
 pub mod badhaka;
 pub mod dasha;

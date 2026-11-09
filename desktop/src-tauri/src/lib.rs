@@ -1395,6 +1395,113 @@ fn expand_dasha(
     Ok(subs.into_iter().map(DashaSpanDto::from).collect())
 }
 
+/// One labelled contribution to a strength score.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FactorDto {
+    label: String,
+    weight: f64,
+}
+
+impl From<&jyotish_core::conditional::Factor> for FactorDto {
+    fn from(f: &jyotish_core::conditional::Factor) -> Self {
+        FactorDto { label: f.label.clone(), weight: f.weight }
+    }
+}
+
+/// One conditional dasha's condition test and controlling-planet strength.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ConditionalCheckDto {
+    dasha: String,
+    controller: String,
+    applies: bool,
+    reason: String,
+    strength: f64,
+    factors: Vec<FactorDto>,
+}
+
+/// A candidate dasha seed ("Moon", "Lagna" or "Sun") and its rating.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SeedCheckDto {
+    seed: String,
+    score: f64,
+    factors: Vec<FactorDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ConditionalAssessmentDto {
+    checks: Vec<ConditionalCheckDto>,
+    /// The dasha to use: the strongest applicable one, else "Vimshottari".
+    recommended: String,
+    recommended_seed: String,
+    seeds: Vec<SeedCheckDto>,
+    /// Controller strength needed to override Vimshottari.
+    threshold: f64,
+}
+
+/// Which conditional nakshatra dashas apply in a chart and how strong their
+/// controlling planets are (PVR Rao's method), plus the best dasha seed. The
+/// chosen varga is treated as a rasi chart. `house_rule` is "either" (default),
+/// "sign" or "chalit".
+#[tauri::command]
+fn assess_conditional_dashas(
+    birth: BirthInput,
+    varga: String,
+    house_rule: Option<String>,
+) -> Result<ConditionalAssessmentDto, String> {
+    use jyotish_core::conditional::{assess, ChartPoints, HouseRule, SeedPoint};
+    let bd = birthdata_from(&birth)?;
+    let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
+    let v = varga_from_code(&varga).ok_or_else(|| format!("Unknown chart: {varga}"))?;
+    let method = varga_method(&birth, v);
+    let in_varga = |lon: f64| varga_position(lon, v, method).longitude();
+    let points = ChartPoints {
+        lagna: in_varga(chart.lagna.longitude),
+        grahas: std::array::from_fn(|i| in_varga(chart.grahas[i].longitude)),
+        retrograde: std::array::from_fn(|i| chart.grahas[i].retrograde),
+    };
+    let rule = match house_rule.as_deref() {
+        Some("sign") => HouseRule::Sign,
+        Some("chalit") => HouseRule::Chalit,
+        _ => HouseRule::Either,
+    };
+    let a = assess(&points, rule);
+    let seed_name = |s: SeedPoint| match s {
+        SeedPoint::Moon => "Moon",
+        SeedPoint::Lagna => "Lagna",
+        SeedPoint::Sun => "Sun",
+    };
+    Ok(ConditionalAssessmentDto {
+        checks: a
+            .checks
+            .iter()
+            .map(|k| ConditionalCheckDto {
+                dasha: k.scheme.name.to_string(),
+                controller: k.controller.to_string(),
+                applies: k.applies,
+                reason: k.reason.clone(),
+                strength: k.strength,
+                factors: k.factors.iter().map(FactorDto::from).collect(),
+            })
+            .collect(),
+        recommended: a.recommended.name.to_string(),
+        recommended_seed: seed_name(a.recommended_seed).to_string(),
+        seeds: a
+            .seeds
+            .iter()
+            .map(|s| SeedCheckDto {
+                seed: seed_name(s.seed).to_string(),
+                score: s.score,
+                factors: s.factors.iter().map(FactorDto::from).collect(),
+            })
+            .collect(),
+        threshold: jyotish_core::conditional::STRONG_THRESHOLD,
+    })
+}
+
 /// One rasi-dasha antardasha (sign lord + JD bounds).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -2411,6 +2518,25 @@ mod tests {
     }
 
     #[test]
+    fn conditional_assessment_covers_nine_dashas_in_any_varga() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        for varga in ["D1", "D24"] {
+            let a = assess_conditional_dashas(delhi_1990(), varga.into(), None).unwrap();
+            assert_eq!(a.checks.len(), 9);
+            assert_eq!(a.seeds.len(), 3);
+            // The recommendation is Vimshottari or an applicable, strong dasha.
+            if a.recommended != "Vimshottari" {
+                let k = a.checks.iter().find(|k| k.dasha == a.recommended).unwrap();
+                assert!(k.applies && k.strength >= a.threshold);
+            }
+            assert!(["Moon", "Lagna", "Sun"].contains(&a.recommended_seed.as_str()));
+            // Every recommended name is a dasha the UI can select.
+            assert!(list_dashas().iter().any(|d| d.name == a.recommended));
+        }
+        assert!(assess_conditional_dashas(delhi_1990(), "D99".into(), None).is_err());
+    }
+
+    #[test]
     fn dasha_from_divisional_chart_differs() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         // Seeding Vimshottari from the Moon in D9 generally gives a different
@@ -3378,6 +3504,7 @@ pub fn run() {
             tithi_pravesha,
             get_dasha,
             expand_dasha,
+            assess_conditional_dashas,
             list_rasi_dashas,
             get_rasi_dasha,
             load_settings,
