@@ -165,6 +165,26 @@ fn deep_gandanta(lon: f64) -> bool {
         .any(|&j| separation(lon, j) < 1.0)
 }
 
+/// The penalty for a graha near a sign boundary. Within 1° of either edge it
+/// is too weak to count; within 2° it is clearly weakened. Gandanta (scored at
+/// `gandanta`) stands in when it is the larger penalty, so the two never stack.
+fn edge_factor(lon: f64, gandanta: f64) -> Option<Factor> {
+    let deg = normalize_degrees(lon) % 30.0;
+    let edge = deg.min(30.0 - deg);
+    let band = if edge < 1.0 {
+        Some(factor("Within 1° of the sign's edge", -5.0))
+    } else if edge < 2.0 {
+        Some(factor("Within 2° of the sign's edge", -1.5))
+    } else {
+        None
+    };
+    let g = in_gandanta(lon).then(|| factor("In gandanta", gandanta));
+    match (band, g) {
+        (Some(b), Some(g)) => Some(if b.weight < g.weight { b } else { g }),
+        (b, g) => b.or(g),
+    }
+}
+
 struct Chart<'a> {
     p: &'a ChartPoints,
     signs: [usize; 9],
@@ -239,9 +259,12 @@ impl Chart<'_> {
         dignity(g, &self.signs, normalize_degrees(self.lon(g)) % 30.0)
     }
 
-    /// A partner too weak to lend strength: debilitated, combust, or a dark Moon.
+    /// A partner too weak to lend strength: debilitated, combust, within 1° of
+    /// its sign's edge, or a dark Moon.
     fn feeble(&self, g: Graha) -> bool {
+        let deg = normalize_degrees(self.lon(g)) % 30.0;
         self.dignity(g) == Dignity::Debilitated
+            || deg.min(30.0 - deg) < 1.0
             || (g != Graha::Sun && is_combust(g, self.lon(g), self.lon(Graha::Sun)))
             || (g == Graha::Moon && brightness(self.lon(Graha::Moon), self.lon(Graha::Sun)) <= 12.0)
     }
@@ -290,12 +313,7 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
         }
     }
 
-    let deg = normalize_degrees(lon) % 30.0;
-    if in_gandanta(lon) {
-        f.push(factor("In gandanta", -1.5));
-    } else if !(1.0..=29.0).contains(&deg) {
-        f.push(factor("At the very beginning or end of the sign", -1.0));
-    }
+    f.extend(edge_factor(lon, -1.5));
 
     if let Some(h) = MKS[i].iter().find(|&&h| c.house_holds(lon, |x| x == h)) {
         f.push(factor(format!("Marana karaka sthana (H{h})"), -3.0));
@@ -369,7 +387,7 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
         }
     }
 
-    // Aspected by its own dispositor.
+    // Aspected by its own dispositor; a feeble dispositor lends half.
     let dispositor = Rashi::ALL[c.signs[i]].lord();
     if dispositor != g && c.aspect(dispositor, g) >= 50 {
         f.push(factor(
@@ -377,7 +395,7 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
                 "Aspected by its dispositor {dispositor} ({}%)",
                 c.aspect(dispositor, g)
             ),
-            1.0,
+            if c.feeble(dispositor) { 0.5 } else { 1.0 },
         ));
     }
 
@@ -604,9 +622,7 @@ fn seed_factors(c: &Chart, seed: SeedPoint) -> Vec<Factor> {
             {
                 f.push(factor("Closely afflicted by a node", -1.5));
             }
-            if in_gandanta(moon) {
-                f.push(factor("In gandanta", -2.0));
-            }
+            f.extend(edge_factor(moon, -2.0));
             let jup = c.aspect(Graha::Jupiter, Graha::Moon);
             if c.conjunct(Graha::Moon, Graha::Jupiter) || jup >= 75 {
                 f.push(factor("Supported by Jupiter", 1.0));
@@ -642,12 +658,7 @@ fn seed_factors(c: &Chart, seed: SeedPoint) -> Vec<Factor> {
         }
         SeedPoint::Sun => {
             f.push(base_factor(c.dignity(Graha::Sun)));
-            let deg = normalize_degrees(sun) % 30.0;
-            if in_gandanta(sun) {
-                f.push(factor("In gandanta", -1.5));
-            } else if !(1.0..=29.0).contains(&deg) {
-                f.push(factor("At the very beginning or end of the sign", -1.0));
-            }
+            f.extend(edge_factor(sun, -1.5));
             let trines = occupied(sun, &[1, 5, 9]);
             if !trines.is_empty() {
                 let w = (0.5 * trines.len() as f64).min(1.5);
@@ -867,6 +878,32 @@ mod tests {
         let a = assess(&p, HouseRule::Sign);
         assert!(applying(&a).contains(&"Chaturashiti Sama"));
         assert_eq!(a.recommended.name, "Chaturashiti Sama");
+    }
+
+    #[test]
+    fn controller_within_a_degree_of_the_sign_edge_is_not_considered() {
+        // Rao's Example 21 picks exalted Saturn (14 Li 33). Moved to 29 Li 40,
+        // Saturn is too weak to count, and moolatrikona Mars takes over.
+        let p = chart(
+            "22 Cn 38",
+            [
+                "28 Ta 57", "18 Le 32", "11 Ar 24", "12 Ta 20", "21 Aq 41", "5 Ar 23", "29 Li 40",
+                "1 Aq 17", "1 Le 17",
+            ],
+            &[Graha::Jupiter],
+        );
+        let a = assess(&p, HouseRule::Sign);
+        let saturn = a
+            .checks
+            .iter()
+            .find(|k| k.controller == Graha::Saturn)
+            .unwrap();
+        assert!(saturn
+            .factors
+            .iter()
+            .any(|f| f.label == "Within 1° of the sign's edge"));
+        assert!(saturn.strength < STRONG_THRESHOLD);
+        assert_eq!(a.recommended.name, "Ashtottari");
     }
 
     #[test]
