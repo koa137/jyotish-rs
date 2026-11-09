@@ -1,10 +1,11 @@
 import { createSignal, createEffect, createMemo, on, Show, For, type JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import type { DashaSpan, DashaOpts, RasiMahaSpan } from "../lib/types";
+import type { DashaSpan, DashaOpts, RasiMahaSpan, HouseRule } from "../lib/types";
 import { SELECT, PANEL } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 import { DashaNode } from "../components/DashaNode";
 import { RasiDashaNode } from "../components/RasiDashaNode";
+import { ConditionalPanel } from "../components/ConditionalPanel";
 
 /** The Jaimini rasi (sign-based) dasha systems, shown when the card is in Rasi
  * mode. Mirrors the backend `list_rasi_dashas`. */
@@ -25,6 +26,8 @@ export type DashaCardConfig = {
   mode?: "nakshatra" | "rasi";
   /** Selected rasi dasha system (Narayana / Chara) when `mode` is "rasi". */
   rasiSystem?: string;
+  /** How the conditional-dasha assessment reckons house-based conditions. */
+  houseRule?: HouseRule;
 };
 
 const STARTING_POINTS = [
@@ -91,13 +94,14 @@ export function DashaCard(p: {
     }
   }
 
-  function selectDasha(name: string) {
+  function selectDasha(name: string, startingPoint?: string) {
     const d = forType(name);
     p.onConfig({
       ...p.config,
       system: name,
       seed: d?.seed ?? seed(),
       backward: d?.backward ?? backward(),
+      ...(startingPoint ? { startingPoint } : {}),
     });
   }
 
@@ -211,6 +215,13 @@ export function DashaCard(p: {
           <Show when={condition()}>
             <p class="mt-[-0.35rem] mb-[0.85rem] text-[0.78rem] leading-snug text-muted">{condition()}</p>
           </Show>
+          <ConditionalPanel
+            birth={birth()}
+            varga={varga()}
+            houseRule={p.config.houseRule ?? "either"}
+            onHouseRule={(houseRule) => p.onConfig({ ...p.config, houseRule })}
+            onUse={(dasha, seedPoint) => selectDasha(dasha, seedPoint)}
+          />
 
           <details class="mb-3">
             <summary class="cursor-pointer text-[0.72rem] font-semibold text-faint select-none">

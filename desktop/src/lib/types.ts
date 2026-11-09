@@ -183,6 +183,29 @@ export type DashaOpts = {
   annualDays: number | null;
 };
 
+/** One labelled contribution to a conditional-dasha strength score. */
+export type StrengthFactor = { label: string; weight: number };
+
+/** Mirrors the backend `assess_conditional_dashas`: Parasara's condition and
+ * Rao's controlling-planet strength for each conditional dasha in one chart. */
+export type ConditionalAssessment = {
+  checks: {
+    dasha: string;
+    controller: string;
+    applies: boolean;
+    reason: string;
+    strength: number;
+    factors: StrengthFactor[];
+  }[];
+  recommended: string;
+  recommendedSeed: string;
+  seeds: { seed: string; score: number; factors: StrengthFactor[] }[];
+  threshold: number;
+};
+
+/** How house-based conditions are reckoned: whole sign, equal chalit, or either. */
+export type HouseRule = "either" | "sign" | "chalit";
+
 /** A custom sub-divisional (mixed) chart: the `sub` varga of the `base` varga. */
 export type MixedSpec = { base: string; sub: string; chart: VargaChart };
 
