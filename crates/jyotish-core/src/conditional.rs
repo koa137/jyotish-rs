@@ -125,6 +125,10 @@ const EXALTATION: [(usize, f64); 7] = [
     (6, 200.0),
 ];
 
+/// Dig bala: the house where each of Sun..Saturn has full directional
+/// strength (it has none in the opposite house).
+const DIG_BALA: [usize; 7] = [10, 4, 10, 1, 1, 4, 7];
+
 /// Marana karaka sthana houses (Mercury in both the 4th and the 7th).
 const MKS: [&[usize]; 9] = [&[12], &[8], &[7], &[4, 7], &[3], &[6], &[1], &[9], &[4]];
 
@@ -315,6 +319,16 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
 
     f.extend(edge_factor(lon, -1.5));
 
+    if i < 7 {
+        let strong = DIG_BALA[i];
+        let weak = (strong + 5) % 12 + 1;
+        if c.house_holds(lon, |h| h == strong) {
+            f.push(factor(format!("Dig bala (H{strong})"), 1.0));
+        } else if c.house_holds(lon, |h| h == weak) {
+            f.push(factor(format!("No dig bala (H{weak})"), -0.5));
+        }
+    }
+
     if let Some(h) = MKS[i].iter().find(|&&h| c.house_holds(lon, |x| x == h)) {
         f.push(factor(format!("Marana karaka sthana (H{h})"), -3.0));
     }
@@ -334,7 +348,9 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
     // at its strongest form; a feeble partner lends half.
     let mut partners: Vec<Graha> = c.lords_of(9);
     partners.extend(c.lords_of(10));
-    partners.retain(|&p| p != g);
+    // The other node is never a partner: Rahu and Ketu share a sign in some
+    // vargas, which is not an association.
+    partners.retain(|&p| p != g && !(node && matches!(p, Graha::Rahu | Graha::Ketu)));
     partners.dedup();
     let mut best: Option<Factor> = None;
     for &p in &partners {
@@ -904,6 +920,57 @@ mod tests {
             .any(|f| f.label == "Within 1° of the sign's edge"));
         assert!(saturn.strength < STRONG_THRESHOLD);
         assert_eq!(a.recommended.name, "Ashtottari");
+    }
+
+    #[test]
+    fn dig_bala_rewards_the_directional_house() {
+        // Example 9's Sun (1 Le 38) sits in the 6th from a 29 Pi 44 lagna; moved
+        // to the 10th (Sagittarius) it gains dig bala, and in the 4th it loses it.
+        let base = [
+            "1 Le 38", "3 Vi 34", "17 Pi 09", "0 Vi 07", "13 Cn 54", "19 Pi 11", "23 Sg 40",
+            "12 Vi 16", "12 Pi 16",
+        ];
+        let sun_factors = |sun: &'static str| {
+            let mut g = base;
+            g[0] = sun;
+            let a = assess(&chart("29 Pi 44", g, &[]), HouseRule::Sign);
+            a.checks
+                .iter()
+                .find(|k| k.controller == Graha::Sun)
+                .unwrap()
+                .factors
+                .clone()
+        };
+        assert!(sun_factors("15 Sg 00")
+            .iter()
+            .any(|f| f.label == "Dig bala (H10)"));
+        assert!(sun_factors("15 Ge 00")
+            .iter()
+            .any(|f| f.label == "No dig bala (H4)"));
+        assert!(!sun_factors("15 Le 00")
+            .iter()
+            .any(|f| f.label.contains("ig bala")));
+    }
+
+    #[test]
+    fn a_node_is_not_associated_with_the_other_node() {
+        // Example 3's D-24 puts Rahu and Ketu together in Aries; Rahu co-lords the
+        // 10th (Aquarius) from a Taurus lagna, but that lends Ketu nothing.
+        let p = chart(
+            "16 Ta 30",
+            [
+                "22 Le 59", "12 Cp 09", "24 Ge 28", "0 Vi 58", "6 Vi 31", "3 Cp 48", "3 Vi 20",
+                "24 Ar 52", "24 Ar 52",
+            ],
+            &[],
+        );
+        let a = assess(&p, HouseRule::Either);
+        let ketu = a
+            .checks
+            .iter()
+            .find(|k| k.controller == Graha::Ketu)
+            .unwrap();
+        assert!(!ketu.factors.iter().any(|f| f.label.contains("lord Rahu")));
     }
 
     #[test]
