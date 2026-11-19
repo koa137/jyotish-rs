@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { snap, overlaps, clampCard, applyDrag, nextFreeSlot, defaultDashboard, parseDashboard, colsFor, reflow, TARGET_CELL, MAX_COLS, COLS, type Card } from "./layout";
+import { snap, overlaps, clampCard, applyDrag, nextFreeSlot, defaultDashboard, defaultTpDashboard, parseDashboard, colsFor, reflow, TARGET_CELL, MAX_COLS, COLS, type Card } from "./layout";
 
 const card = (x: number, y: number, w: number, h: number): Card =>
   ({ id: "t", type: "chart", x, y, w, h, config: {} });
@@ -177,5 +177,22 @@ describe("defaultDashboard / parseDashboard", () => {
     const dash = defaultDashboard();
     dash.workspaces[0].cards.push({ id: "x", type: "bogus" as never, x: 0, y: 0, w: 2, h: 2, config: {} });
     expect(parseDashboard(dash).workspaces[0].cards.every((c) => c.type !== ("bogus" as never))).toBe(true);
+  });
+});
+
+describe("defaultTpDashboard", () => {
+  it("is a single annual-chart workspace with charts, positions and a dasha", () => {
+    const d = defaultTpDashboard();
+    expect(d.workspaces).toHaveLength(1);
+    expect(d.active).toBe(d.workspaces[0].id);
+    const types = d.workspaces[0].cards.map((c) => c.type);
+    expect(types.filter((t) => t === "chart")).toHaveLength(3);
+    expect(types).toContain("positions");
+    expect(types).toContain("dasha");
+  });
+  it("is what parseDashboard falls back to when asked", () => {
+    expect(parseDashboard(undefined, defaultTpDashboard)).toEqual(defaultTpDashboard());
+    const d = defaultTpDashboard();
+    expect(parseDashboard(JSON.parse(JSON.stringify(d)), defaultTpDashboard)).toEqual(d);
   });
 });

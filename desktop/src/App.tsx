@@ -1,19 +1,16 @@
-import { createSignal, createEffect, createResource, on, onMount, onCleanup, Show, For } from "solid-js";
+import { createSignal, createEffect, createMemo, createResource, on, onMount, onCleanup, Show, For } from "solid-js";
 import { nowInZone } from "./lib/nowInZone";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
 import "vedic-astrology-chart-solid/styles";
 import "./App.css";
-import type { VargaChart, DashaSpan, BirthPayload, ChartResponse, City, Style, DashaScheme, DashaOpts, MixedSpec, TithiPravesha, ArudhaMode, DstWarning, TransitResponse } from "./lib/types";
-import { dms } from "./lib/format";
+import type { VargaChart, BirthPayload, ChartResponse, City, Style, DashaScheme, TithiPravesha, ArudhaMode, DstWarning, TransitResponse } from "./lib/types";
 import { installSmoothWheel } from "./lib/smoothWheel";
-import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, PANEL } from "./lib/ui";
+import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY } from "./lib/ui";
 import { parseRoddenRating, roddenLabel, type RoddenRating } from "./lib/rodden";
 import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
-import { DashaNode } from "./components/DashaNode";
 import { BirthSheet } from "./components/BirthSheet";
-import { defaultDashboard, parseDashboard, type Dashboard, type Workspace as WS } from "./workspace/layout";
+import { defaultDashboard, defaultTpDashboard, parseDashboard, type Dashboard, type Workspace as WS } from "./workspace/layout";
 import { Workspace } from "./workspace/Workspace";
 import { CompareView } from "./compare/CompareView";
 import { EphemerisSearch } from "./EphemerisSearch";
@@ -35,471 +32,114 @@ type SavedChart = {
 
 const UNCATEGORIZED = "Uncategorized";
 
-const STARTING_POINTS = [
-  "Moon", "Lagna", "Sun", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu",
-];
-
-/** The dasha panel: a dasha-type selector, JHora-style options (starting point,
- * divisional chart, seed, antizodiacal), and a drill-down tree — all computed
- * for `birth` (the natal chart or a Tithi Pravesha moment). */
-function DashaPanel(props: {
-  birth: BirthPayload;
-  vargas: VargaChart[];
-  dashaList: DashaScheme[];
-  nakshatras: string[];
-  /** For annual charts (TP): consolidate the whole cycle into this many days. */
-  annualDays?: number | null;
-}) {
-  const forType = (name: string) => props.dashaList.find((d) => d.name === name);
-  const initial = forType("Vimshottari");
-  const [dashaType, setDashaType] = createSignal("Vimshottari");
-  const [mahadashas, setMahadashas] = createSignal<DashaSpan[]>([]);
-  const [start, setStart] = createSignal("Moon");
-  const [varga, setVarga] = createSignal("D1");
-  const [seed, setSeed] = createSignal(initial?.seed ?? "Ashwini");
-  const [backward, setBackward] = createSignal(initial?.backward ?? false);
-  const opts = (): DashaOpts => ({
-    startingPoint: start(),
-    varga: varga(),
-    seed: seed(),
-    backward: backward(),
-    annualDays: props.annualDays ?? null,
-  });
-  const condition = () => forType(dashaType())?.condition ?? "";
-
-  async function load() {
-    try {
-      setMahadashas(
-        await invoke<DashaSpan[]>("get_dasha", {
-          birth: props.birth,
-          dasha: dashaType(),
-          opts: opts(),
-        }),
-      );
-    } catch {
-      setMahadashas([]);
-    }
-  }
-  function selectDasha(name: string) {
-    setDashaType(name);
-    const d = forType(name);
-    if (d) {
-      setSeed(d.seed);
-      setBackward(d.backward);
-    }
-    load();
-  }
-  // Recompute when the chart (birth/TP moment) changes; also the initial load.
-  createEffect(on(() => props.birth, () => load()));
-  // If the scheme list arrives after mount, sync the seed for the current type.
-  createEffect(
-    on(
-      () => props.dashaList.length,
-      (len) => {
-        if (len) {
-          const d = forType(dashaType());
-          if (d) {
-            setSeed(d.seed);
-            setBackward(d.backward);
-          }
-          load();
-        }
-      },
-      { defer: true },
-    ),
-  );
-
-  return (
-    <section
-      class={`min-w-0 max-h-[620px] overflow-y-auto px-[1.1rem] pt-[1.1rem] pb-5 ${PANEL}`}
-    >
-      <div class="mb-3 flex flex-wrap items-center gap-2">
-        <select class={`font-semibold ${SELECT}`} onChange={(e) => selectDasha(e.currentTarget.value)}>
-          <For each={props.dashaList}>
-            {(d) => (
-              <option value={d.name} selected={d.name === dashaType()}>
-                {d.name}
-              </option>
-            )}
-          </For>
-        </select>
-        <span
-          class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
-          title="Divisional chart used for this dasha (change in options below)"
-        >
-          {varga()}
-          {start() !== "Moon" ? ` · from ${start()}` : ""}
-        </span>
-        <span class="text-[0.7rem] text-faint">click to drill down</span>
-      </div>
-      <Show when={condition()}>
-        <p class="mt-[-0.35rem] mb-[0.85rem] text-[0.78rem] leading-snug text-muted">{condition()}</p>
-      </Show>
-
-      <details class="mb-3">
-        <summary class="cursor-pointer text-[0.72rem] font-semibold text-faint select-none">
-          ⚙ Nakshatra dasha options
-        </summary>
-        <div class="mt-2 grid grid-cols-2 gap-2 rounded-lg border border-line bg-panel-2 p-2">
-          <label class="flex flex-col gap-1">
-            <span class="text-[0.68rem] text-faint">Starting point</span>
-            <select class={`w-full ${SELECT}`} onChange={(e) => { setStart(e.currentTarget.value); load(); }}>
-              <For each={STARTING_POINTS}>
-                {(p) => (
-                  <option value={p} selected={p === start()}>
-                    {p === "Moon" ? "Moon (Janma)" : p}
-                  </option>
-                )}
-              </For>
-            </select>
-          </label>
-          <label class="flex flex-col gap-1">
-            <span class="text-[0.68rem] text-faint">Divisional chart</span>
-            <select class={`w-full ${SELECT}`} onChange={(e) => { setVarga(e.currentTarget.value); load(); }}>
-              <For each={props.vargas}>
-                {(o) => (
-                  <option value={o.code} selected={o.code === varga()}>
-                    {o.code} · {o.name}
-                  </option>
-                )}
-              </For>
-            </select>
-          </label>
-          <label class="flex flex-col gap-1">
-            <span class="text-[0.68rem] text-faint">Seed nakshatra</span>
-            <select class={`w-full ${SELECT}`} onChange={(e) => { setSeed(e.currentTarget.value); load(); }}>
-              <For each={props.nakshatras}>
-                {(n) => (
-                  <option value={n} selected={n === seed()}>
-                    {n}
-                  </option>
-                )}
-              </For>
-            </select>
-          </label>
-          <label class="flex items-center gap-2 self-end pb-1.5">
-            <input
-              type="checkbox"
-              checked={backward()}
-              onChange={(e) => { setBackward(e.currentTarget.checked); load(); }}
-            />
-            <span class="text-[0.72rem] text-muted">Antizodiacal</span>
-          </label>
-        </div>
-      </details>
-      <ul>
-        <For each={mahadashas()}>
-          {(m) => (
-            <DashaNode node={m} level={0} birth={props.birth} dasha={dashaType()} opts={opts()} />
-          )}
-        </For>
-      </ul>
-    </section>
-  );
-}
-
-/** Tithi Pravesha tab: a year form that casts the annual chart (the moment the
- * natal tithi recurs) and renders its divisional charts, positions, and the
- * Vimshottari dasha from that moment. Self-contained (its own panel state). */
+/** Tithi Pravesha tab: a year bar that casts the annual chart (the moment the
+ * natal tithi recurs), then the same card workspace as the Chart tab, fed by a
+ * chart context for the TP moment. Every card — wheels, positions, the dasha
+ * with its conditional-dasha checks, deities — reads the annual chart, and the
+ * dashas consolidate into the TP year. */
 function TithiPraveshaView(props: {
-  birth: BirthPayload | null;
-  style: Style;
-  dashaList: DashaScheme[];
-  nakshatras: string[];
-  vargaMethodCustom: (code: string) => boolean;
-  vargaMethodLabel: (code: string) => string;
-  vargaMethodAbbr: (code: string) => string;
-  onError: (e: string) => void;
+  natal: ChartCtx;
+  dashboard: Dashboard;
+  onDashboard: (d: Dashboard) => void;
+  paletteOpen: boolean;
 }) {
-  // A birth payload representing the TP instant (same place/settings, TP date).
-  const tpBirth = (t: TithiPravesha): BirthPayload => ({ ...props.birth!, ...t.parts });
   const [year, setYear] = createSignal(new Date().getFullYear());
   const [tp, setTp] = createSignal<TithiPravesha | null>(null);
   const [loading, setLoading] = createSignal(false);
-  const [panelVargas, setPanelVargas] = createSignal<string[]>(["D1", "D9", "D10"]);
-  const [panelChalit, setPanelChalit] = createSignal<boolean[]>([false, false, false]);
-  const [panelMixed, setPanelMixed] = createSignal<(MixedSpec | null)[]>([null, null, null]);
-  const [mixedPanel, setMixedPanel] = createSignal<number | null>(null);
-  const [mixedBase, setMixedBase] = createSignal("D9");
-  const [mixedSub, setMixedSub] = createSignal("D10");
-  const [infoVarga, setInfoVarga] = createSignal("D1");
 
-  const vargaByCode = (code: string) => tp()?.chart.vargas.find((v) => v.code === code);
-
-  // Sub-divisional (mixed) chart for a TP panel — computed from the TP instant.
-  async function generateMixed() {
-    const panel = mixedPanel();
+  const natalBirth = () => props.natal.castBirth();
+  // A birth payload for the TP instant (same place/settings, TP date).
+  const tpBirth = createMemo<BirthPayload | null>(() => {
     const t = tp();
-    if (panel === null || !t) return;
-    try {
-      const chart = await invoke<VargaChart>("mixed_chart", {
-        birth: tpBirth(t),
-        base: mixedBase(),
-        sub: mixedSub(),
-      });
-      setPanelMixed(
-        panelMixed().map((m, i) =>
-          i === panel ? { base: mixedBase(), sub: mixedSub(), chart } : m,
-        ),
-      );
-      setMixedPanel(null);
-    } catch (err) {
-      props.onError(String(err));
-    }
-  }
+    const b = natalBirth();
+    return t && b ? { ...b, ...t.parts } : null;
+  });
 
-  // When the natal chart changes — a new cast, or a varga-method / ayanamsa
-  // change (all re-cast, changing `birth`) — recompute the annual chart so it
-  // stays in sync. (Tab switches don't change `birth`, so it survives those.)
-  createEffect(on(() => props.birth, () => { if (tp()) calculate(); }, { defer: true }));
-
-  async function calculate(e?: Event) {
-    e?.preventDefault();
-    if (!props.birth) return;
+  async function calculate() {
+    const birth = natalBirth();
+    if (!birth) return;
     setLoading(true);
     try {
-      setTp(await invoke<TithiPravesha>("tithi_pravesha", { birth: props.birth, year: year() }));
-      setPanelMixed([null, null, null]); // fresh annual chart → drop sub-divisions
+      setTp(await invoke<TithiPravesha>("tithi_pravesha", { birth, year: year() }));
     } catch (err) {
-      props.onError(String(err));
+      props.natal.setError(String(err));
     } finally {
       setLoading(false);
     }
   }
+  const stepYear = (d: number) => {
+    setYear(year() + d);
+    calculate();
+  };
+
+  // Recast whenever the natal chart changes — a new chart, or a varga-method /
+  // ayanamsa change (all re-cast, changing `birth`) — so the annual chart is
+  // always the current chart's. Tab switches don't change `birth`.
+  createEffect(on(natalBirth, (b) => { if (b) calculate(); }));
+
+  const ctx: ChartCtx = {
+    ...props.natal,
+    chart: () => tp()?.chart ?? null,
+    castBirth: tpBirth,
+    annualDays: () => tp()?.yearLengthDays ?? null,
+    birthSummary: () => {
+      const t = tp();
+      return t ? `Tithi Pravesha ${t.year} · ${t.moment}` : props.natal.birthSummary();
+    },
+  };
+
+  const activeWs = () =>
+    props.dashboard.workspaces.find((w) => w.id === props.dashboard.active)!;
+  const updateWs = (ws: WS) =>
+    props.onDashboard({
+      ...props.dashboard,
+      workspaces: props.dashboard.workspaces.map((w) => (w.id === ws.id ? ws : w)),
+    });
+
+  const STEP = "rounded-md px-2 py-1 text-[0.85rem] text-muted hover:bg-panel-2 hover:text-fg disabled:opacity-40";
 
   return (
-    <div class="flex flex-col gap-5">
-      <form class={`flex flex-wrap items-end gap-4 p-[0.9rem] ${PANEL}`} onSubmit={calculate}>
-        <label class="block">
-          <span class={FIELD_LABEL}>Year</span>
+    <div class="flex flex-col gap-3">
+      {/* Year bar: step or type a year; the annual chart recasts on change. */}
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div class="flex items-center gap-0.5 rounded-lg bg-panel-2 p-0.5">
+          <button class={STEP} title="Previous year" disabled={loading()} onClick={() => stepYear(-1)}>
+            ◀
+          </button>
           <input
-            class={`w-28 ${INPUT}`}
+            class="w-[4.5rem] rounded-md border border-line bg-panel px-2 py-1 text-center text-[0.88rem] font-semibold tabular-nums text-fg"
             type="number"
             value={year()}
-            onInput={(e) => setYear(Number(e.currentTarget.value))}
+            onChange={(e) => {
+              const y = Number(e.currentTarget.value);
+              if (Number.isFinite(y)) {
+                setYear(y);
+                calculate();
+              }
+            }}
           />
-        </label>
-        <button class={BTN_PRIMARY} type="submit" disabled={loading() || !props.birth}>
-          {loading() ? "Calculating…" : "Calculate"}
-        </button>
-        <Show when={tp()}>
+          <button class={STEP} title="Next year" disabled={loading()} onClick={() => stepYear(1)}>
+            ▶
+          </button>
+        </div>
+        <Show
+          when={tp()}
+          fallback={<span class="text-[0.82rem] text-faint">{loading() ? "Casting…" : "No annual chart yet."}</span>}
+        >
           {(t) => (
-            <p class="text-[0.82rem] text-muted">
+            <p class="text-[0.82rem] text-muted" classList={{ "opacity-60": loading() }}>
               Entered <b class="text-fg">{t().moment}</b> · natal tithi{" "}
-              <b class="text-fg">{t().natalTithi}</b>
+              <b class="text-fg">{t().natalTithi}</b> · year of{" "}
+              <b class="text-fg">{Math.round(t().yearLengthDays)} days</b>
             </p>
           )}
         </Show>
-      </form>
+      </div>
 
-      <Show
-        when={tp()}
-        fallback={
-          <p class="p-4 text-[0.9rem] text-faint">
-            Enter a year and calculate the annual (Tithi Pravesha) chart.
-          </p>
-        }
-      >
-        {(t) => (
-          <>
-            {/* One flowing grid for every panel, sized in ~460px tracks. A
-                laptop gets 3 across (charts) then the table + dasha below; a
-                21:9 monitor fits the whole set on one row instead of
-                stretching three charts across 3400px. */}
-            <div class="grid grid-cols-[repeat(auto-fill,minmax(440px,1fr))] items-start gap-5">
-              <For each={panelVargas()}>
-                {(code, i) => {
-                  const mixed = () => panelMixed()[i()];
-                  const v = () => mixed()?.chart ?? vargaByCode(code);
-                  const selectValue = () => (mixed() ? "__mixed__" : code);
-                  return (
-                    <Show when={v()}>
-                      {(vc) => (
-                        <div class={`flex min-w-0 flex-col items-center p-[0.9rem] ${PANEL}`}>
-                          <div class="mb-3 flex w-full items-center justify-center gap-2">
-                            <select
-                              class={SELECT}
-                              value={selectValue()}
-                              onChange={(e) => {
-                                const val = e.currentTarget.value;
-                                if (val === "__custom__") {
-                                  setMixedPanel(i());
-                                } else if (val !== "__mixed__") {
-                                  setPanelMixed(panelMixed().map((m, j) => (j === i() ? null : m)));
-                                  setPanelVargas(panelVargas().map((c, j) => (j === i() ? val : c)));
-                                }
-                              }}
-                            >
-                              <For each={t().chart.vargas}>
-                                {(o) => (
-                                  <option value={o.code} selected={o.code === selectValue()}>
-                                    {o.code} · {o.name}
-                                  </option>
-                                )}
-                              </For>
-                              <Show when={mixed()}>
-                                {(m) => (
-                                  <option value="__mixed__" selected>
-                                    {m().chart.code}
-                                  </option>
-                                )}
-                              </Show>
-                              <option value="__custom__">＋ Sub-division…</option>
-                            </select>
-                            <button
-                              class="rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold"
-                              classList={{
-                                "bg-accent text-white border-transparent": panelChalit()[i()],
-                                "text-muted": !panelChalit()[i()],
-                              }}
-                              title="Toggle Bhava Chalit (house-cusp placement)"
-                              onClick={() =>
-                                setPanelChalit(panelChalit().map((c, j) => (j === i() ? !c : c)))
-                              }
-                            >
-                              {panelChalit()[i()] ? "Chalit" : "Rasi"}
-                            </button>
-                            <Show when={!mixed() && props.vargaMethodCustom(code)}>
-                              <span
-                                class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
-                                title={`${props.vargaMethodLabel(code)} (change in View → Varga Methods)`}
-                              >
-                                {props.vargaMethodAbbr(code)}
-                              </span>
-                            </Show>
-                          </div>
-                          <VedicChart
-                            planets={vc().planets as unknown as VedicChartProps["planets"]}
-                            ascendant={vc().ascendant}
-                            lagnaMarker={vc().ascendant}
-                            ayanamsa={t().chart.ayanamsa}
-                            style={props.style}
-                            planetDisplayMode="names"
-                            showRetrograde={true}
-                            allowKetuOverride={true}
-                            bhavaChalit={panelChalit()[i()]}
-                            width={400}
-                            height={400}
-                          />
-                        </div>
-                      )}
-                    </Show>
-                  );
-                }}
-              </For>
-              {/* The positions table needs room for six columns, so it takes
-                  two tracks once the window is wide enough to have two. */}
-              <section class={`min-w-0 overflow-x-auto p-[1.1rem] lg:[grid-column:span_2] ${PANEL}`}>
-                <Show when={vargaByCode(infoVarga())}>
-                  {(v) => (
-                    <>
-                      <div class="mb-[0.9rem] flex items-center gap-4">
-                        <select class={SELECT} onChange={(e) => setInfoVarga(e.currentTarget.value)}>
-                          <For each={t().chart.vargas}>
-                            {(o) => (
-                              <option value={o.code} selected={o.code === infoVarga()}>
-                                {o.code} · {o.name}
-                              </option>
-                            )}
-                          </For>
-                        </select>
-                      </div>
-                      <table class="w-full border-collapse text-[0.9rem]">
-                        <thead>
-                          <tr class="[&>th]:border-b [&>th]:border-line [&>th]:px-[0.8rem] [&>th]:py-2 [&>th]:text-left [&>th]:text-[0.7rem] [&>th]:font-semibold [&>th]:uppercase [&>th]:tracking-[0.04em] [&>th]:text-faint">
-                            <th>Graha</th>
-                            <th>Rashi</th>
-                            <th>Degree</th>
-                            <th>Nakshatra</th>
-                            <th>Pada</th>
-                            <th></th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
-                            <td class="font-semibold text-accent">Lagna</td>
-                            <td>{v().lagna.rashi}</td>
-                            <td class="text-left tabular-nums">{dms(v().lagna.degreeInSign)}</td>
-                            <td>{v().lagna.nakshatra}</td>
-                            <td class="text-left tabular-nums">{v().lagna.pada}</td>
-                            <td></td>
-                          </tr>
-                          <For each={v().grahas}>
-                            {(g) => (
-                              <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
-                                <td class="font-semibold">{g.graha}</td>
-                                <td>{g.rashi}</td>
-                                <td class="text-left tabular-nums">{dms(g.degreeInSign)}</td>
-                                <td>{g.nakshatra}</td>
-                                <td class="text-left tabular-nums">{g.pada}</td>
-                                <td class="text-center text-accent">{g.retrograde ? "℞" : ""}</td>
-                              </tr>
-                            )}
-                          </For>
-                        </tbody>
-                      </table>
-                    </>
-                  )}
-                </Show>
-              </section>
-
-              <DashaPanel
-                birth={tpBirth(t())}
-                vargas={t().chart.vargas}
-                dashaList={props.dashaList}
-                nakshatras={props.nakshatras}
-                annualDays={t().yearLengthDays}
-              />
-            </div>
-          </>
-        )}
-      </Show>
-
-      {/* Custom sub-divisional (mixed) chart modal — computed from the TP moment. */}
-      <Show when={mixedPanel() !== null}>
-        <div class="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 pt-[12vh]">
-          <div class="flex w-[420px] max-w-[90vw] flex-col gap-[0.9rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]">
-            <h2 class="mb-1 text-[1.15rem] font-semibold">Custom sub-divisional chart</h2>
-            <p class="text-[0.82rem] text-muted">
-              Generate one divisional chart from another — e.g. the D10 of the D9.
-            </p>
-            <label class="block">
-              <span class={FIELD_LABEL}>Base chart</span>
-              <select class={`w-full ${SELECT}`} onChange={(e) => setMixedBase(e.currentTarget.value)}>
-                <For each={tp()?.chart.vargas ?? []}>
-                  {(o) => (
-                    <option value={o.code} selected={o.code === mixedBase()}>
-                      {o.code} · {o.name}
-                    </option>
-                  )}
-                </For>
-              </select>
-            </label>
-            <label class="block">
-              <span class={FIELD_LABEL}>Sub-division to generate</span>
-              <select class={`w-full ${SELECT}`} onChange={(e) => setMixedSub(e.currentTarget.value)}>
-                <For each={tp()?.chart.vargas ?? []}>
-                  {(o) => (
-                    <option value={o.code} selected={o.code === mixedSub()}>
-                      {o.code} · {o.name}
-                    </option>
-                  )}
-                </For>
-              </select>
-            </label>
-            <p class="text-[0.8rem] font-semibold text-accent">
-              {mixedSub()} of {mixedBase()}
-            </p>
-            <div class="mt-[0.4rem] flex justify-end gap-[0.65rem]">
-              <button type="button" class={BTN_SECONDARY} onClick={() => setMixedPanel(null)}>
-                Cancel
-              </button>
-              <button type="button" class={BTN_PRIMARY} onClick={generateMixed}>
-                Generate
-              </button>
-            </div>
-          </div>
-        </div>
+      <Show when={tp()}>
+        <ChartProvider value={ctx}>
+          <Workspace workspace={activeWs()} onChange={updateWs} paletteOpen={props.paletteOpen} />
+        </ChartProvider>
       </Show>
     </div>
   );
@@ -559,6 +199,8 @@ function App() {
       ...dashboard(),
       workspaces: dashboard().workspaces.map((w) => (w.id === ws.id ? ws : w)),
     });
+  // The Tithi Pravesha tab's own card layout (same cards, annual chart).
+  const [tpDashboard, setTpDashboard] = createSignal<Dashboard>(defaultTpDashboard());
 
   // Scale all chart label fonts by setting the CSS variable the chart
   // component reads (custom properties inherit, so this covers every chart).
@@ -571,6 +213,7 @@ function App() {
   let saveTimer: number | undefined;
   createEffect(() => {
     dashboard(); // track changes
+    tpDashboard();
     if (!loaded) return; // don't persist until the startup load has applied
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => saveSettings(), 400) as unknown as number;
@@ -776,6 +419,7 @@ function App() {
           fontScale: fontScale(),
           karakaScheme: karakaScheme(),
           workspaces: dashboard(),
+          tpWorkspaces: tpDashboard(),
         },
       });
     } catch {
@@ -1001,6 +645,7 @@ function App() {
         fontScale?: number;
         karakaScheme?: number;
         workspaces?: unknown;
+        tpWorkspaces?: unknown;
       }>("load_settings");
       if (s.style === "north" || s.style === "south") setStyle(s.style);
       if (s.ayanamsa) setAyanamsa(s.ayanamsa);
@@ -1010,6 +655,7 @@ function App() {
       if (typeof s.fontScale === "number" && s.fontScale > 0) setFontScale(s.fontScale);
       if (s.karakaScheme === 7 || s.karakaScheme === 8) setKarakaScheme(s.karakaScheme);
       setDashboard(parseDashboard(s.workspaces));
+      setTpDashboard(parseDashboard(s.tpWorkspaces, defaultTpDashboard));
     } catch {
       /* defaults */
     } finally {
@@ -1078,7 +724,7 @@ function App() {
                     </For>
                   </div>
                 </Show>
-                <Show when={tab() === "chart"}>
+                <Show when={tab() === "chart" || tab() === "tithi"}>
                   <button
                     class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
                     title="Edit birth data"
@@ -1090,6 +736,10 @@ function App() {
                     class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
                     title="Reset this layout"
                     onClick={() => {
+                      if (tab() === "tithi") {
+                        setTpDashboard(defaultTpDashboard());
+                        return;
+                      }
                       const def = defaultDashboard().workspaces.find((w) => w.id === dashboard().active)!;
                       updateWs(def);
                     }}
@@ -1097,7 +747,7 @@ function App() {
                     ⟲
                   </button>
                 </Show>
-                <Show when={tab() === "chart"}>
+                <Show when={tab() === "chart" || tab() === "tithi"}>
                   <button
                     class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
                     classList={{ "text-accent": paletteOpen() }}
@@ -1120,14 +770,10 @@ function App() {
 
             <div classList={{ hidden: tab() !== "tithi" }}>
               <TithiPraveshaView
-                birth={castBirth()}
-                style={style()}
-                dashaList={dashaList()}
-                nakshatras={nakshatras()}
-                vargaMethodCustom={vargaMethodCustom}
-                vargaMethodLabel={vargaMethodLabel}
-                vargaMethodAbbr={vargaMethodAbbr}
-                onError={setError}
+                natal={chartCtx}
+                dashboard={tpDashboard()}
+                onDashboard={setTpDashboard}
+                paletteOpen={paletteOpen()}
               />
             </div>
 
