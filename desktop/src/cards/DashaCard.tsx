@@ -19,8 +19,8 @@ export type DashaCardConfig = {
   varga?: string;
   seed?: string;
   backward?: boolean;
-  /** For annual charts (TP): consolidate the whole cycle into this many days.
-   * Unused by this card (natal); left for parity with the TP variant. */
+  /** Consolidate the whole cycle into this many days. Normally left unset: an
+   * annual chart (TP) supplies it through the chart context instead. */
   annualDays?: number | null;
   /** "nakshatra" (default) or "rasi" (Jaimini sign-based dashas). */
   mode?: "nakshatra" | "rasi";
@@ -62,7 +62,7 @@ export function DashaCard(p: {
     varga: varga(),
     seed: seed(),
     backward: backward(),
-    annualDays: p.config.annualDays ?? null,
+    annualDays: p.config.annualDays ?? ctx.annualDays?.() ?? null,
   });
   const condition = () => forType(dashaType())?.condition ?? "";
 
@@ -115,7 +115,10 @@ export function DashaCard(p: {
   // Recompute whenever the birth (chart) or any dasha option changes —
   // including the initial load.
   createEffect(
-    on(() => [ctx.castBirth(), dashaType(), start(), varga(), seed(), backward()] as const, () => load()),
+    on(
+      () => [ctx.castBirth(), dashaType(), start(), varga(), seed(), backward(), ctx.annualDays?.()] as const,
+      () => load(),
+    ),
   );
   // If the scheme list arrives after mount, sync the seed/backward for the
   // current type (only if the card hasn't stored explicit values yet).

@@ -39,6 +39,9 @@ export type ChartCtx = {
   editBirth: () => void;
   birthSummary: () => string;
   transit: TransitCtx;
+  /** Annual charts (Tithi Pravesha): consolidate every dasha cycle into this
+   * many days. Absent / null for the natal chart. */
+  annualDays?: () => number | null;
 };
 
 const Ctx = createContext<ChartCtx>();

@@ -150,13 +150,36 @@ export const defaultDashboard = (): Dashboard => ({
   ],
 });
 
+/** The Tithi Pravesha tab's own layout: the annual chart's D1/D9/D10, its
+ * positions, and the dasha (consolidated into the TP year). Kept apart from
+ * the natal dashboard so arranging one never disturbs the other. */
+export const defaultTpDashboard = (): Dashboard => ({
+  active: "tp1",
+  workspaces: [
+    {
+      id: "tp1",
+      name: "Tithi Pravesha",
+      cols: COLS,
+      cards: [
+        chart("tp-d1", 0, 0, "D1"),
+        chart("tp-d9", 4, 0, "D9"),
+        chart("tp-d10", 8, 0, "D10"),
+        { id: "tp-pos", type: "positions", x: 0, y: 6, ...DEFAULT_SIZE.positions, config: { varga: "D1" } },
+        { id: "tp-dasha", type: "dasha", x: 6, y: 6, ...DEFAULT_SIZE.dasha, config: {} },
+      ],
+    },
+  ],
+});
+
 const isCard = (v: any): v is Card =>
   v && TYPES.includes(v.type) && ["x", "y", "w", "h"].every((k) => typeof v[k] === "number") &&
   typeof v.id === "string" && typeof v.config === "object";
 
-export const parseDashboard = (raw: unknown): Dashboard => {
+/** Validate a persisted dashboard, falling back to `fallback()` (the natal
+ * defaults unless told otherwise) when it is missing or malformed. */
+export const parseDashboard = (raw: unknown, fallback: () => Dashboard = defaultDashboard): Dashboard => {
   const d = raw as any;
-  if (!d || !Array.isArray(d.workspaces) || typeof d.active !== "string") return defaultDashboard();
+  if (!d || !Array.isArray(d.workspaces) || typeof d.active !== "string") return fallback();
   try {
     const workspaces: Workspace[] = d.workspaces.map((w: any) => ({
       id: String(w.id),
@@ -168,10 +191,10 @@ export const parseDashboard = (raw: unknown): Dashboard => {
         id: c.id, type: c.type, x: c.x, y: c.y, w: c.w, h: c.h, config: c.config ?? {},
       })),
     }));
-    if (workspaces.length === 0) return defaultDashboard();
+    if (workspaces.length === 0) return fallback();
     const active = workspaces.some((w) => w.id === d.active) ? d.active : workspaces[0].id;
     return { workspaces, active };
   } catch {
-    return defaultDashboard();
+    return fallback();
   }
 };

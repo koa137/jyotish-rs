@@ -1640,6 +1640,10 @@ struct AppSettings {
     /// `parseDashboard`.
     #[serde(default)]
     workspaces: Option<serde_json::Value>,
+    /// The Tithi Pravesha tab's workspaces — the same opaque layout blob, kept
+    /// separate so the annual and natal arrangements don't overwrite each other.
+    #[serde(default)]
+    tp_workspaces: Option<serde_json::Value>,
 }
 
 /// A saved chart: a name plus the birth data needed to recreate it (stored as
