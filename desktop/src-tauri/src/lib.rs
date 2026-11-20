@@ -1628,13 +1628,42 @@ struct RasiMahaDto {
     antars: Vec<RasiSpanDto>,
 }
 
+/// The rasi (sign-based) dasha systems: JHora's phalita (general) dashas,
+/// then its ayur (longevity) dashas.
+const RASI_DASHAS: [&str; 24] = [
+    "Narayana",
+    "Chara",
+    "Chara (K.N. Rao)",
+    "Chara (Iranganti, male)",
+    "Chara (Iranganti, female)",
+    "Lagnamsaka",
+    "Padanathamsa",
+    "Sudasa",
+    "Drig",
+    "Lagna Kendradi",
+    "AK Kendradi",
+    "Paryaya (D-6)",
+    "Trikona",
+    "Yogardha",
+    "Kalachakra",
+    "Sudarsana Chakra",
+    "Shoola",
+    "Niryana Shoola",
+    "Navamsa",
+    "Varnada",
+    "Brahma",
+    "Sthira",
+    "Mandooka (D-11)",
+    "Mandooka (K.N. Rao)",
+];
+
 /// The available rasi (sign-based) dasha systems, for the UI selector.
 #[tauri::command]
 fn list_rasi_dashas() -> Vec<String> {
-    vec!["Narayana".into(), "Chara".into(), "Chara (K.N. Rao)".into(), "Kalachakra".into(), "Sudarsana Chakra".into()]
+    RASI_DASHAS.iter().map(|s| s.to_string()).collect()
 }
 
-/// Compute a Jaimini rasi dasha (Narayana or Chara) from the natal chart:
+/// Compute a Jaimini rasi dasha (one of [`RASI_DASHAS`]) from the natal chart:
 /// mahadashas with their antardashas, as Julian-Day spans from the birth moment.
 #[tauri::command]
 fn get_rasi_dasha(birth: BirthInput, system: String) -> Result<Vec<RasiMahaDto>, String> {
@@ -1707,11 +1736,79 @@ fn get_rasi_dasha(birth: BirthInput, system: String) -> Result<Vec<RasiMahaDto>,
             .collect());
     }
 
+    // A varga's graha signs and lagna sign (the degrees stay the rasi ones, as
+    // JHora's strength rules read them).
+    let in_varga = |v: Varga| -> ([usize; 9], usize) {
+        let m = varga_method(&birth, v);
+        let mut vs = [0usize; 9];
+        for p in &chart.grahas {
+            vs[p.graha as usize] = varga_position(p.longitude, v, m).rashi.index();
+        }
+        (vs, varga_position(chart.lagna.longitude, v, m).rashi.index())
+    };
+    let special = |name: &str| -> Result<f64, String> {
+        let zone = parse_zone(&birth.timezone)?;
+        jyotish_chart::special_points(&chart, birth.latitude, birth.longitude, zone)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .find(|p| p.name == name)
+            .map(|p| p.longitude)
+            .ok_or_else(|| format!("{name} unavailable"))
+    };
+    let sign_of = |lon: f64| (lon.rem_euclid(360.0) / 30.0) as usize % 12;
+    use jyotish_core::jaimini_dasha as jd_;
+
     let mahas = match system.as_str() {
         // JHora's "Chara dasa" is Parasara's; K. N. Rao's is its own entry.
         "Chara" => jyotish_core::chara_parasara(&signs, &degrees, lagna_sign),
         "Chara (K.N. Rao)" => jyotish_core::chara(&signs, &degrees, lagna_sign),
+        "Chara (Iranganti, male)" => jd_::chara_iranganti(&signs, lagna_sign, false),
+        "Chara (Iranganti, female)" => jd_::chara_iranganti(&signs, lagna_sign, true),
         "Narayana" => jyotish_core::narayana(&signs, &degrees, lagna_sign),
+        // Narayana dasa of the rasi seeded from the navamsa lagna's sign.
+        "Lagnamsaka" => jyotish_core::narayana(&signs, &degrees, in_varga(Varga::D9).1),
+        // Narayana dasa of the navamsa, from the navamsa sign of the Arudha
+        // Lagna's lord.
+        "Padanathamsa" => {
+            let al = jyotish_core::bhava_arudhas(chart.lagna.rashi, &signs, &degrees)[0];
+            let (d9, _) = in_varga(Varga::D9);
+            jyotish_core::narayana(&d9, &degrees, d9[al.lord() as usize])
+        }
+        "Sudasa" => jd_::sudasa(&signs, &degrees, special("Sree Lagna")?),
+        "Drig" => jd_::drig(&signs, &degrees, lagna_sign),
+        "Trikona" => jd_::trikona(&signs, &degrees, lagna_sign),
+        "Lagna Kendradi" => jd_::lagna_kendradi(&signs, &degrees, lagna_sign),
+        "AK Kendradi" => {
+            let mut lons = [0.0f64; 9];
+            for p in &chart.grahas {
+                lons[p.graha as usize] = p.longitude;
+            }
+            let karakas = chara_karakas(&lons, karaka_scheme_of(birth.karaka_scheme));
+            let ak = karakas.iter().position(|k| *k == Some("AK")).unwrap_or(0);
+            jd_::ak_kendradi(&signs, &degrees, ak)
+        }
+        "Paryaya (D-6)" => {
+            let (d6, l6) = in_varga(Varga::D6);
+            jd_::paryaya(&d6, &degrees, l6, 6)
+        }
+        "Yogardha" => jd_::yogardha(&signs, &degrees, lagna_sign),
+        "Shoola" => jd_::shoola(&signs, &degrees, lagna_sign),
+        "Niryana Shoola" => jd_::niryana_shoola(&signs, &degrees, lagna_sign),
+        "Navamsa" => jd_::navamsa(&signs, &degrees, lagna_sign),
+        "Varnada" => jd_::varnada(
+            &signs,
+            &degrees,
+            lagna_sign,
+            sign_of(special("Hora Lagna")?),
+            sign_of(special("Varnada Lagna")?),
+        ),
+        "Brahma" => jd_::brahma(&signs, &degrees, lagna_sign),
+        "Sthira" => jd_::sthira(&signs, &degrees, lagna_sign),
+        "Mandooka (D-11)" => {
+            let (d11, l11) = in_varga(Varga::D11);
+            jd_::mandooka_d11(&d11, &degrees, l11)
+        }
+        "Mandooka (K.N. Rao)" => jd_::mandooka_kn_rao(&signs, lagna_sign),
         other => return Err(format!("Unknown rasi dasha: {other}")),
     };
 
@@ -2758,6 +2855,62 @@ mod tests {
         assert_eq!(years(&kn), vec![10, 12, 4, 12, 9, 9, 9, 6, 5, 4, 3, 11]);
         // Parasara: the same first cycle, then the remainders (zero-length ones dropped).
         assert_eq!(years(&pa), vec![10, 12, 4, 12, 9, 9, 9, 6, 5, 4, 3, 11, 2, 8, 3, 3, 3, 6, 7, 8, 9, 1]);
+    }
+
+    /// The Jaimini rasi dashas on the Chennai 1996 chart against JHora's output
+    /// as recorded in PyJHora's tests (sign index, years).
+    #[test]
+    fn jaimini_dashas_match_jhora_chennai() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let birth = BirthInput {
+            year: 1996, month: 12, day: 7, hour: 10, minute: 34, second: 0,
+            timezone: "+05:30".into(), latitude: 13.0878, longitude: 80.2785,
+            ayanamsa: Some("Lahiri".into()), node: None, varga_methods: None, karaka_scheme: None,
+        };
+        let run = |sys: &str, n: usize| -> Vec<(usize, f64)> {
+            get_rasi_dasha(birth.clone(), sys.into())
+                .unwrap()
+                .iter()
+                .take(n)
+                .map(|m| {
+                    let i = Rashi::ALL.iter().position(|r| r.to_string() == m.lord).unwrap();
+                    (i, ((m.end_jd - m.start_jd) / 365.2563627 * 100.0).round() / 100.0)
+                })
+                .collect()
+        };
+        let exp = |v: &[(usize, f64)]| v.to_vec();
+        assert_eq!(run("Navamsa", 12), (0..12).map(|i| ((10 + i) % 12, 9.0)).collect::<Vec<_>>());
+        assert_eq!(run("Sthira", 12), exp(&[(8, 9.), (9, 7.), (10, 8.), (11, 9.), (0, 7.), (1, 8.), (2, 9.), (3, 7.), (4, 8.), (5, 9.), (6, 7.), (7, 8.)]));
+        assert_eq!(run("Trikona", 12), exp(&[(5, 9.), (4, 9.), (3, 9.), (2, 6.), (1, 5.), (0, 4.), (11, 3.), (10, 11.), (9, 10.), (8, 12.), (7, 4.), (6, 12.)]));
+        assert_eq!(run("Mandooka (K.N. Rao)", 12), exp(&[(3, 10.), (0, 5.), (9, 11.), (6, 12.), (2, 10.), (11, 4.), (8, 12.), (5, 10.), (1, 8.), (10, 2.), (7, 4.), (4, 4.)]));
+        assert_eq!(run("Lagnamsaka", 17), exp(&[(3, 9.), (2, 6.), (1, 5.), (0, 4.), (11, 3.), (10, 11.), (9, 10.), (8, 12.), (7, 4.), (6, 12.), (5, 9.), (4, 9.), (3, 3.), (2, 6.), (1, 7.), (0, 8.), (11, 9.)]));
+        // Varnada: Sagittarius holds the Varnada Lagna, so its first period is empty.
+        assert_eq!(run("Varnada", 11), exp(&[(11, 3.), (10, 2.), (9, 1.), (7, 11.), (6, 10.), (5, 9.), (4, 8.), (3, 7.), (2, 6.), (1, 5.), (0, 4.)]));
+        assert_eq!(run("Yogardha", 12), exp(&[(3, 8.), (2, 7.5), (1, 6.5), (0, 5.5), (11, 6.), (10, 9.5), (9, 8.5), (8, 10.5), (7, 6.), (6, 9.5), (5, 9.), (4, 8.5)]));
+        // PyJHora's chart is a woman's: JHora's Iranganti durations for it.
+        let ir: Vec<f64> = run("Chara (Iranganti, female)", 15).iter().map(|x| x.1).collect();
+        assert_eq!(ir, vec![12., 3., 9., 3., 10., 5., 8., 9., 11., 2., 12., 9., 9., 3., 9.]);
+        // Brahma dasa: from Sagittarius (Brahma Jupiter's sign); the odd signs'
+        // years agree with PyJHora (which counts even signs to the 6th lord, where
+        // JHora 7.1's code takes the 8th).
+        let br = run("Brahma", 12);
+        assert_eq!(br.iter().map(|x| x.0).collect::<Vec<_>>(), vec![8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7]);
+        for (i, y) in [(0, 10.), (2, 8.), (4, 8.), (6, 9.), (8, 7.), (10, 2.)] {
+            assert_eq!(br[i].1, y);
+        }
+        // Every listed system computes, its antardasas filling each maha.
+        for sys in RASI_DASHAS {
+            let v = get_rasi_dasha(birth.clone(), sys.into()).unwrap_or_else(|e| panic!("{sys}: {e}"));
+            assert!(!v.is_empty(), "{sys}");
+            for m in &v {
+                let last = m.antars.last().map_or(m.end_jd, |a| a.end_jd);
+                assert!((last - m.end_jd).abs() < 1e-6, "{sys} {}", m.lord);
+            }
+        }
+        // Drigdasa: JHora's verified antardasa order in the first (Virgo) dasa.
+        let drig = get_rasi_dasha(birth.clone(), "Drig".into()).unwrap();
+        let ads: Vec<usize> = drig[0].antars.iter().map(|a| Rashi::ALL.iter().position(|r| r.to_string() == a.lord).unwrap()).collect();
+        assert_eq!(ads, vec![11, 8, 5, 2, 7, 4, 1, 10, 3, 0, 9, 6]);
     }
 
     #[test]

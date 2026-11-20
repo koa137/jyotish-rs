@@ -30,6 +30,7 @@ pub mod friendship;
 pub mod gochara;
 pub mod graha;
 pub mod jaimini;
+pub mod jaimini_dasha;
 pub mod jaimini_strength;
 pub mod nakshatra;
 pub mod panchanga;

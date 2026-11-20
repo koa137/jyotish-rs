@@ -95,13 +95,13 @@ pub fn narayana(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize) -> Ve
 
 /// Mahadasha direction for Chara dasa (JHora): forward from Aries, Leo, Virgo,
 /// Libra, Aquarius and Pisces; backward from the other six.
-fn chara_forward(sign: usize) -> bool {
+pub(crate) fn chara_forward(sign: usize) -> bool {
     ((sign + 8) / 3) % 2 == 0
 }
 
 /// Years of a Chara dasha: signs from the dasha sign to its lord's sign —
 /// forward from odd-footed signs, backward from even-footed — with 0 as 12.
-fn chara_count(sign: usize, lord_sign: usize) -> i32 {
+pub(crate) fn chara_count(sign: usize, lord_sign: usize) -> i32 {
     let raw = if (sign / 3) % 2 == 0 { (lord_sign + 12 - sign) % 12 } else { (sign + 12 - lord_sign) % 12 };
     if raw == 0 { 12 } else { raw as i32 }
 }
@@ -185,8 +185,8 @@ pub fn chara_parasara(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize)
 }
 
 /// Exaltation / debilitation signs of Sun..Ketu (JHora: Rahu exalted in Gemini).
-const EXALTATION_SIGN: [usize; 9] = [0, 1, 9, 5, 3, 11, 6, 2, 8];
-const DEBILITATION_SIGN: [usize; 9] = [6, 7, 3, 11, 9, 5, 0, 8, 2];
+pub(crate) const EXALTATION_SIGN: [usize; 9] = [0, 1, 9, 5, 3, 11, 6, 2, 8];
+pub(crate) const DEBILITATION_SIGN: [usize; 9] = [6, 7, 3, 11, 9, 5, 0, 8, 2];
 
 #[cfg(test)]
 mod tests {

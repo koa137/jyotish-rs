@@ -30,6 +30,9 @@ pub enum CoLordRules {
     KnRao,
     /// Chara dasa as taught by Parasara.
     Parasara,
+    /// The set behind Brahma (and Brahma dasa): the general rules, with the
+    /// last tie broken by the co-lord further advanced in its sign.
+    Brahma,
 }
 
 /// A chart as the Jaimini rules see it: each body's sign and degrees in sign.
@@ -128,7 +131,7 @@ impl Placements {
                 }
                 if self.colord_count(b, own) <= self.colord_count(a, own) { a } else { b }
             }
-            CoLordRules::General => {
+            CoLordRules::General | CoLordRules::Brahma => {
                 let (pa, pb) = (self.aspect_score(sa), self.aspect_score(sb));
                 if pa != pb {
                     return if pa > pb { a } else { b };
@@ -145,6 +148,10 @@ impl Placements {
                 }
                 if sa % 3 != sb % 3 {
                     return if sa % 3 > sb % 3 { a } else { b };
+                }
+                if rules == CoLordRules::Brahma {
+                    let advanced = |p: usize| if p == RAHU || p == KETU { 30.0 - self.degrees[p] } else { self.degrees[p] };
+                    return if advanced(a) < advanced(b) { b } else { a };
                 }
                 if self.colord_count(a, own) >= self.colord_count(b, own) { a } else { b }
             }
@@ -166,6 +173,17 @@ impl Placements {
     /// 5. its lord in a sign of the opposite oddity; 6. dual over fixed over
     /// movable; 7. its lord further advanced in its sign (nodes counted back).
     pub fn stronger(&self, a: usize, b: usize) -> usize {
+        self.stronger_ordered(a, b, true)
+    }
+
+    /// The same comparison with the Mercury/Jupiter/lord score moved after the
+    /// exaltation and debilitation counts (JHora's ordering for the Atma Karaka
+    /// Kendradi dasa).
+    pub fn stronger_exaltation_first(&self, a: usize, b: usize) -> usize {
+        self.stronger_ordered(a, b, false)
+    }
+
+    fn stronger_ordered(&self, a: usize, b: usize, score_first: bool) -> usize {
         let by = |x: usize, y: usize, prefer_more: bool| -> Option<usize> {
             match x.cmp(&y) {
                 std::cmp::Ordering::Greater => Some(if prefer_more { a } else { b }),
@@ -176,8 +194,11 @@ impl Placements {
         if let Some(w) = by(self.planets_in(a), self.planets_in(b), true) {
             return w;
         }
-        if let Some(w) = by(self.aspect_score(a) as usize, self.aspect_score(b) as usize, true) {
-            return w;
+        let score = |x: usize, y: usize| by(self.aspect_score(x) as usize, self.aspect_score(y) as usize, true);
+        if score_first {
+            if let Some(w) = score(a, b) {
+                return w;
+            }
         }
         let exalted_in = |s: usize| (0..9).filter(|&p| self.signs[p] == s && EXALTATION[p] == s).count();
         if let Some(w) = by(exalted_in(a), exalted_in(b), true) {
@@ -186,6 +207,11 @@ impl Placements {
         let debilitated_in = |s: usize| (0..9).filter(|&p| self.signs[p] == s && DEBILITATION[p] == s).count();
         if let Some(w) = by(debilitated_in(a), debilitated_in(b), false) {
             return w;
+        }
+        if !score_first {
+            if let Some(w) = score(a, b) {
+                return w;
+            }
         }
         let (la, lb) = (self.lord(a, CoLordRules::General), self.lord(b, CoLordRules::General));
         let odd_placed = |lord: usize, sign: usize| (self.signs[lord] % 2 != sign % 2) as usize;
