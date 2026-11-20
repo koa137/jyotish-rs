@@ -1991,8 +1991,36 @@ fn list_rasi_dashas() -> Vec<String> {
 
 /// Compute a Jaimini rasi dasha (one of [`RASI_DASHAS`]) from the natal chart:
 /// mahadashas with their antardashas, as Julian-Day spans from the birth moment.
+/// A rasi or graha dasha, compressed for an annual chart (Tithi Pravesha,
+/// Tajaka) into `annual_days`: as JHora does, the whole listed sequence is
+/// scaled to the year about the chart moment, so a dasha already running at it
+/// keeps its proportion before it. Sudarsana Chakra dasa, already a yearly
+/// progression, is left as it is.
 #[tauri::command]
-fn get_rasi_dasha(birth: BirthInput, system: String) -> Result<Vec<RasiMahaDto>, String> {
+fn get_rasi_dasha(birth: BirthInput, system: String, annual_days: Option<f64>) -> Result<Vec<RasiMahaDto>, String> {
+    let mut mahas = rasi_dasha_natal(&birth, &system)?;
+    if let (Some(days), false) = (annual_days, system == "Sudarsana Chakra") {
+        let jd = birthdata_from(&birth)?.julian_day_ut().map_err(|e| e.to_string())?;
+        let total: f64 = mahas.iter().map(|m| m.end_jd - m.start_jd).sum();
+        if total > 0.0 {
+            let scale = |t: f64| jd + (t - jd) * days / total;
+            for m in &mut mahas {
+                m.start_jd = scale(m.start_jd);
+                m.end_jd = scale(m.end_jd);
+                for a in &mut m.antars {
+                    a.start_jd = scale(a.start_jd);
+                    a.end_jd = scale(a.end_jd);
+                }
+            }
+        }
+    }
+    Ok(mahas)
+}
+
+/// A rasi or graha dasha on the natal timeline.
+fn rasi_dasha_natal(birth: &BirthInput, system: &str) -> Result<Vec<RasiMahaDto>, String> {
+    let birth = birth.clone();
+    let system = system.to_string();
     /// Sidereal solar year (days) — the rasi-dasha year length (matches JHora).
     const YEAR_DAYS: f64 = 365.2563627;
 
@@ -3213,15 +3241,15 @@ mod tests {
     #[test]
     fn rasi_dasha_returns_dated_periods() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
-        let nar = get_rasi_dasha(delhi_1990(), "Narayana".into()).unwrap();
+        let nar = get_rasi_dasha(delhi_1990(), "Narayana".into(), None).unwrap();
         assert!(nar.len() > 12 && nar.len() <= 24); // two cycles (zero-length remainders dropped)
         // Parasara's Chara: two cycles (the second the rest of each sign's 12
         // years; signs with a full 12 drop out of it).
-        let chara = get_rasi_dasha(delhi_1990(), "Chara".into()).unwrap();
+        let chara = get_rasi_dasha(delhi_1990(), "Chara".into(), None).unwrap();
         assert!(chara.len() > 12 && chara.len() <= 24);
         let total: f64 = chara.iter().map(|m| m.end_jd - m.start_jd).sum();
         assert!((total / 365.2563627 - 144.0).abs() < 1e-6);
-        let kn = get_rasi_dasha(delhi_1990(), "Chara (K.N. Rao)".into()).unwrap();
+        let kn = get_rasi_dasha(delhi_1990(), "Chara (K.N. Rao)".into(), None).unwrap();
         assert_eq!(kn.len(), 12); // one cycle
         // K. N. Rao: antardasas end with the dasha sign.
         for m in &kn {
@@ -3238,7 +3266,7 @@ mod tests {
                 assert!((m.antars[11].end_jd - m.end_jd).abs() < 1e-6);
             }
         }
-        assert!(get_rasi_dasha(delhi_1990(), "Bogus".into()).is_err());
+        assert!(get_rasi_dasha(delhi_1990(), "Bogus".into(), None).is_err());
     }
 
     /// PVR's book examples (as PyJHora tests them): Narayana dasa (sign, years)
@@ -3252,7 +3280,7 @@ mod tests {
             ayanamsa: Some("Lahiri".into()), node: None, varga_methods: None, karaka_scheme: None, calc: None,
         };
         let got = |b: BirthInput| -> Vec<(usize, i32)> {
-            get_rasi_dasha(b, "Narayana".into())
+            get_rasi_dasha(b, "Narayana".into(), None)
                 .unwrap()
                 .iter()
                 .take(20)
@@ -3281,8 +3309,8 @@ mod tests {
         };
         let years = |v: &[RasiMahaDto]| v.iter().map(|m| ((m.end_jd - m.start_jd) / 365.2563627).round() as i32).collect::<Vec<_>>();
         let signs = |v: &[RasiMahaDto]| v.iter().map(|m| m.lord.clone()).collect::<Vec<_>>();
-        let kn = get_rasi_dasha(birth.clone(), "Chara (K.N. Rao)".into()).unwrap();
-        let pa = get_rasi_dasha(birth.clone(), "Chara".into()).unwrap();
+        let kn = get_rasi_dasha(birth.clone(), "Chara (K.N. Rao)".into(), None).unwrap();
+        let pa = get_rasi_dasha(birth.clone(), "Chara".into(), None).unwrap();
         eprintln!("KN signs {:?}\nKN years {:?}\nPA signs {:?}\nPA years {:?}", signs(&kn), years(&kn), signs(&pa), years(&pa));
         assert_eq!(years(&kn), vec![10, 12, 4, 12, 9, 9, 9, 6, 5, 4, 3, 11]);
         // Parasara: the same first cycle, then the remainders (zero-length ones dropped).
@@ -3300,7 +3328,7 @@ mod tests {
             ayanamsa: Some("Lahiri".into()), node: None, varga_methods: None, karaka_scheme: None, calc: None,
         };
         let run = |sys: &str, n: usize| -> Vec<(usize, f64)> {
-            get_rasi_dasha(birth.clone(), sys.into())
+            get_rasi_dasha(birth.clone(), sys.into(), None)
                 .unwrap()
                 .iter()
                 .take(n)
@@ -3333,16 +3361,25 @@ mod tests {
         // Karaka dasa: karakas Jupiter (AK), Mars, Venus, Sun, Rahu, Mercury,
         // Moon, Saturn with JHora's years; the AK's sub-periods begin with the
         // AmK (Mars, 7/67 of 11 years) and end with the AK.
-        let kd = get_rasi_dasha(birth.clone(), "Karaka".into()).unwrap();
+        let kd = get_rasi_dasha(birth.clone(), "Karaka".into(), None).unwrap();
         let yrs: Vec<(String, i64)> = kd.iter().take(8).map(|m| (m.lord.clone(), ((m.end_jd - m.start_jd) / 365.2563627).round() as i64)).collect();
         let want = [("Jupiter", 11), ("Mars", 7), ("Venus", 9), ("Sun", 10), ("Rahu", 8), ("Mercury", 11), ("Moon", 9), ("Saturn", 2)];
         assert_eq!(yrs, want.iter().map(|(l, y)| (l.to_string(), *y)).collect::<Vec<_>>());
         assert_eq!(kd[0].antars[0].lord, "Mars");
         assert!(((kd[0].antars[0].end_jd - kd[0].antars[0].start_jd) / 365.2563627 - 7.0 * 11.0 / 67.0).abs() < 1e-6);
         assert_eq!(kd[0].antars[7].lord, "Jupiter");
+        // In an annual chart the whole sequence fits the year about the chart
+        // moment, keeping a running dasha's proportion before it.
+        let natal = get_rasi_dasha(birth.clone(), "Tithi Ashtottari".into(), None).unwrap();
+        let annual = get_rasi_dasha(birth.clone(), "Tithi Ashtottari".into(), Some(365.0)).unwrap();
+        let span = |v: &[RasiMahaDto]| v.last().unwrap().end_jd - v[0].start_jd;
+        assert!((span(&annual) - 365.0).abs() < 1e-6);
+        let before = |v: &[RasiMahaDto]| (v[0].end_jd - v[0].start_jd, v[1].start_jd - v[0].start_jd);
+        let (n0, a0) = (before(&natal), before(&annual));
+        assert!((n0.0 / span(&natal) - a0.0 / 365.0).abs() < 1e-9 && (n0.1 / n0.0 - a0.1 / a0.0).abs() < 1e-9);
         // Every listed system computes, its antardasas filling each maha.
         for sys in RASI_DASHAS {
-            let v = get_rasi_dasha(birth.clone(), sys.into()).unwrap_or_else(|e| panic!("{sys}: {e}"));
+            let v = get_rasi_dasha(birth.clone(), sys.into(), None).unwrap_or_else(|e| panic!("{sys}: {e}"));
             assert!(!v.is_empty(), "{sys}");
             for m in &v {
                 let last = m.antars.last().map_or(m.end_jd, |a| a.end_jd);
@@ -3350,7 +3387,7 @@ mod tests {
             }
         }
         // Drigdasa: JHora's verified antardasa order in the first (Virgo) dasa.
-        let drig = get_rasi_dasha(birth.clone(), "Drig".into()).unwrap();
+        let drig = get_rasi_dasha(birth.clone(), "Drig".into(), None).unwrap();
         let ads: Vec<usize> = drig[0].antars.iter().map(|a| Rashi::ALL.iter().position(|r| r.to_string() == a.lord).unwrap()).collect();
         assert_eq!(ads, vec![11, 8, 5, 2, 7, 4, 1, 10, 3, 0, 9, 6]);
     }
@@ -3797,7 +3834,7 @@ mod tests {
     fn kalachakra_dasa_spans_birth() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let natal = cast_chart(delhi_1990()).unwrap();
-        let kc = get_rasi_dasha(delhi_1990(), "Kalachakra".into()).unwrap();
+        let kc = get_rasi_dasha(delhi_1990(), "Kalachakra".into(), None).unwrap();
         // The first mahadasha straddles birth; each has nine antardasas that fill it.
         assert!(kc[0].start_jd <= natal.jd_ut && natal.jd_ut < kc[0].end_jd);
         for m in &kc {
@@ -3811,7 +3848,7 @@ mod tests {
     fn sudarsana_chakra_dasa_moves_a_sign_a_year() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let natal = cast_chart(delhi_1990()).unwrap();
-        let scd = get_rasi_dasha(delhi_1990(), "Sudarsana Chakra".into()).unwrap();
+        let scd = get_rasi_dasha(delhi_1990(), "Sudarsana Chakra".into(), None).unwrap();
         let sign = |name: &str| natal.grahas.iter().find(|g| g.graha == name).unwrap().rashi.clone();
         let want0 = format!("{} / {} / {}", natal.lagna.rashi, sign("Moon"), sign("Sun"));
         assert_eq!(scd[0].lord, want0);

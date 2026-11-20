@@ -152,7 +152,11 @@ export function DashaCard(p: {
       setRasiMahas(
         rasiSystem() === "Patyayini"
           ? await invoke<RasiMahaSpan[]>("get_patyayini", { birth, annualDays: ctx.annualDays?.() ?? null })
-          : await invoke<RasiMahaSpan[]>("get_rasi_dasha", { birth, system: rasiSystem() }),
+          : await invoke<RasiMahaSpan[]>("get_rasi_dasha", {
+              birth,
+              system: rasiSystem(),
+              annualDays: ctx.annualDays?.() ?? null,
+            }),
       );
     } catch {
       setRasiMahas([]);
