@@ -8,10 +8,46 @@ import { RasiDashaNode } from "../components/RasiDashaNode";
 import { ConditionalPanel } from "../components/ConditionalPanel";
 
 /** The Jaimini rasi (sign-based) dasha systems, shown when the card is in Rasi
- * mode. Mirrors the backend `list_rasi_dashas`. Annual charts add Patyayini
- * (lagna + planets by degree), which shares the two-level rasi display. */
-const RASI_SYSTEMS = ["Narayana", "Chara", "Chara (K.N. Rao)", "Kalachakra", "Sudarsana Chakra"];
-const ANNUAL_RASI_SYSTEMS = [...RASI_SYSTEMS, "Patyayini"];
+ * mode, grouped as JHora does. Mirrors the backend `list_rasi_dashas`. Annual
+ * charts add Patyayini (lagna + planets by degree), which shares the two-level
+ * rasi display. */
+const RASI_GROUPS: { label: string; systems: string[] }[] = [
+  {
+    label: "Phalita (general)",
+    systems: [
+      "Narayana",
+      "Chara",
+      "Chara (K.N. Rao)",
+      "Chara (Iranganti, male)",
+      "Chara (Iranganti, female)",
+      "Lagnamsaka",
+      "Padanathamsa",
+      "Sudasa",
+      "Drig",
+      "Lagna Kendradi",
+      "AK Kendradi",
+      "Paryaya (D-6)",
+      "Trikona",
+      "Yogardha",
+      "Kalachakra",
+      "Sudarsana Chakra",
+    ],
+  },
+  {
+    label: "Ayur (longevity)",
+    systems: [
+      "Shoola",
+      "Niryana Shoola",
+      "Navamsa",
+      "Varnada",
+      "Brahma",
+      "Sthira",
+      "Mandooka (D-11)",
+      "Mandooka (K.N. Rao)",
+    ],
+  },
+];
+const ANNUAL_RASI_GROUPS = [...RASI_GROUPS, { label: "Annual", systems: ["Patyayini"] }];
 
 /** A dasha panel's persisted state: the chosen scheme and its JHora-style
  * options (starting point, divisional chart, seed, antizodiacal). */
@@ -192,11 +228,17 @@ export function DashaCard(p: {
                     class={`font-semibold ${SELECT}`}
                     onChange={(e) => p.onConfig({ ...p.config, rasiSystem: e.currentTarget.value })}
                   >
-                    <For each={ctx.annualDays?.() ? ANNUAL_RASI_SYSTEMS : RASI_SYSTEMS}>
-                      {(s) => (
-                        <option value={s} selected={s === rasiSystem()}>
-                          {s}
-                        </option>
+                    <For each={ctx.annualDays?.() ? ANNUAL_RASI_GROUPS : RASI_GROUPS}>
+                      {(g) => (
+                        <optgroup label={g.label}>
+                          <For each={g.systems}>
+                            {(s) => (
+                              <option value={s} selected={s === rasiSystem()}>
+                                {s}
+                              </option>
+                            )}
+                          </For>
+                        </optgroup>
                       )}
                     </For>
                   </select>
