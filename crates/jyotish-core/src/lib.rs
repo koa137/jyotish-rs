@@ -33,6 +33,7 @@ pub mod nakshatra;
 pub mod panchanga;
 pub mod rashi;
 pub mod rasi_dasha;
+pub mod tajaka;
 pub mod varga;
 
 pub use angle::normalize_degrees;
