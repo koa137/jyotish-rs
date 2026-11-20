@@ -863,6 +863,25 @@ function App() {
       saveSettings();
       if (chart()) castChart();
     });
+    listen<{
+      calc: Record<string, number>;
+      ayanamsa: string;
+      node: string;
+      karakaScheme: number;
+      arudhaMode: string;
+      vargaMethods: Record<string, number>;
+    }>("menu-calc-preset", (e) => {
+      // One of JHora's presets (default / author's recommended): apply it whole.
+      const p = e.payload;
+      setCalcPrefs(p.calc);
+      setAyanamsa(p.ayanamsa);
+      setNode(p.node);
+      setKarakaScheme(p.karakaScheme);
+      if (p.arudhaMode === "sign" || p.arudhaMode === "degree") setArudhaMode(p.arudhaMode);
+      setVargaMethods(p.vargaMethods);
+      saveSettings();
+      if (chart()) castChart();
+    });
     listen<string>("menu-calc-pref", (e) => {
       // Payload "key:value" (e.g. "SunriseDefinition:2"); positions change, so re-cast.
       const [key, value] = e.payload.split(":");

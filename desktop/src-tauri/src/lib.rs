@@ -170,8 +170,8 @@ const CALC_PREFS: &[(&str, &str, &str, &[(u8, &str)], u8)] = &[
         "Dashas",
         "CharaDasaExaltationException",
         "Chara dasa: exalted or debilitated lord",
-        &[(0, "No adjustment (JHora's default)"), (1, "One year more / less")],
-        0,
+        &[(1, "One year more / less (JHora's default)"), (0, "No adjustment")],
+        1,
     ),
     (
         "Upagrahas",
@@ -181,6 +181,104 @@ const CALC_PREFS: &[(&str, &str, &str, &[(u8, &str)], u8)] = &[
         0,
     ),
 ];
+
+/// One of JHora's two calculation presets — "Restore Default Calculation
+/// Options" and "Set Calculation Options as recommended by author" — as the
+/// app's settings. Read from JHora's preset routines; settings the app doesn't
+/// model are left out.
+struct CalcPreset {
+    calc: &'static [(&'static str, u8)],
+    ayanamsa: &'static str,
+    node: &'static str,
+    karaka: u8,
+    arudha_mode: &'static str,
+    vargas: &'static [(&'static str, u8)],
+}
+
+/// Preferences both presets set alike.
+const PRESET_COMMON: &[(&str, u8)] = &[
+    ("TopocentricPositions", 0),
+    ("TruePositions", 1),
+    ("Nutation", 1),
+    ("Aberration", 1),
+    ("GravDeflection", 1),
+    ("SunriseDefinition", 0),
+    ("UpagrahaDayDefinition", 0),
+    ("GulikaInSaturnPortion", 1),
+    ("GulikaRise", 0),
+    ("MandiInSaturnPortion", 1),
+    ("MandiRise", 1),
+    ("KaalaRise", 1),
+    ("VyatipataMethod", 0),
+    ("ExceptionsInBhavaArudhas", 1),
+    ("NodesInArudhas", 1),
+    ("PushkaraBhagaJP", 1),
+    ("MBTablePreference", 0),
+    ("MBLocationPreference", 2),
+    ("AVMoon9FromMoon", 1),
+    ("AVMoon9FromMars", 1),
+    ("AVMoon2FromJupiter", 1),
+    ("AVMoon12FromJupiter", 1),
+    ("AVVenus4FromMars", 1),
+    ("AVVenus5FromMars", 1),
+    ("BhavaDrivenSarvaAshtakaVarga", 0),
+    ("Use1DegInD30ForDivLong", 1),
+];
+
+/// JHora's "Restore Default Calculation Options".
+const PRESET_DEFAULT: CalcPreset = CalcPreset {
+    calc: &[("ContinuousSpecialLagnas", 0), ("CharaDasaExaltationException", 1)],
+    ayanamsa: "TrueChitraPaksha",
+    node: "Mean",
+    karaka: 8,
+    arudha_mode: "sign",
+    // Both presets use the Uma-Shambhu hora; every other varga its first method.
+    vargas: &[("D2", 2)],
+};
+
+/// JHora's "Set Calculation Options as recommended by author" (P.V.R.
+/// Narasimha Rao). His mixed 7/8 chara-karaka scheme isn't modelled, so the
+/// eight-karaka scheme stands in for it.
+const PRESET_AUTHOR: CalcPreset = CalcPreset {
+    calc: &[("ContinuousSpecialLagnas", 1), ("CharaDasaExaltationException", 0)],
+    ayanamsa: "PushyaPaksha",
+    node: "True",
+    karaka: 8,
+    arudha_mode: "degree",
+    vargas: &[("D2", 2), ("D3", 5), ("D7", 2), ("D10", 2), ("D16", 3), ("D24", 2), ("D60", 4)],
+};
+
+/// A preset as the frontend applies it: every calculation preference, every
+/// varga's method, and the ayanamsa / node / karaka / arudha settings.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CalcPresetPayload {
+    calc: BTreeMap<String, u8>,
+    ayanamsa: String,
+    node: String,
+    karaka_scheme: u8,
+    arudha_mode: String,
+    varga_methods: BTreeMap<String, u8>,
+}
+
+fn preset_payload(p: &CalcPreset) -> CalcPresetPayload {
+    let mut calc: BTreeMap<String, u8> = CALC_PREFS.iter().map(|c| (c.1.to_string(), c.4)).collect();
+    for (k, v) in PRESET_COMMON.iter().chain(p.calc) {
+        calc.insert(k.to_string(), *v);
+    }
+    let mut varga_methods: BTreeMap<String, u8> = VARGA_METHODS.iter().map(|(code, _)| (code.to_string(), 1)).collect();
+    for (code, m) in p.vargas {
+        varga_methods.insert(code.to_string(), *m);
+    }
+    CalcPresetPayload {
+        calc,
+        ayanamsa: p.ayanamsa.into(),
+        node: p.node.into(),
+        karaka_scheme: p.karaka,
+        arudha_mode: p.arudha_mode.into(),
+        varga_methods,
+    }
+}
 
 /// A calculation preference's value for this chart (its default if unset).
 fn calc_pref(birth: &BirthInput, key: &str) -> u8 {
@@ -3140,6 +3238,25 @@ mod tests {
         assert_eq!(ads, vec![11, 8, 5, 2, 7, 4, 1, 10, 3, 0, 9, 6]);
     }
 
+    /// The presets name only real preference keys, methods and menu items.
+    #[test]
+    fn calc_presets_are_valid() {
+        for p in [&PRESET_DEFAULT, &PRESET_AUTHOR] {
+            let payload = preset_payload(p);
+            assert_eq!(payload.calc.len(), CALC_PREFS.len());
+            for (k, v) in PRESET_COMMON.iter().chain(p.calc) {
+                let pref = CALC_PREFS.iter().find(|c| c.1 == *k).unwrap_or_else(|| panic!("{k}"));
+                assert!(pref.3.iter().any(|c| c.0 == *v), "{k}={v}");
+            }
+            for (code, m) in p.vargas {
+                let methods = VARGA_METHODS.iter().find(|v| v.0 == *code).unwrap().1;
+                assert!(methods.iter().any(|x| x.0 == *m), "{code}:{m}");
+            }
+            // Neither preset is plain Lahiri, the fallback for an unknown name.
+            assert_ne!(ayanamsa_from_name(p.ayanamsa), Ayanamsa::Lahiri, "{}", p.ayanamsa);
+        }
+    }
+
     #[test]
     fn cast_chart_populates_chara_karakas() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
@@ -5085,7 +5202,12 @@ pub fn run() {
                 }
                 calc_builder = calc_builder.item(&gsub.build()?);
             }
-            let calc_menu = calc_builder.build()?;
+            let preset_default = MenuItemBuilder::with_id("preset:default", "Restore JHora's Default Calculation Options")
+                .build(handle)?;
+            let preset_author =
+                MenuItemBuilder::with_id("preset:author", "Set Calculation Options as Recommended by JHora's Author")
+                    .build(handle)?;
+            let calc_menu = calc_builder.separator().item(&preset_default).item(&preset_author).build()?;
 
             handle.manage(MenuChecks {
                 style: style_items,
@@ -5187,6 +5309,20 @@ pub fn run() {
                     check_only(&app.state::<MenuChecks>().font, id);
                     // Payload is the scale, e.g. "1.2".
                     let _ = app.emit("menu-font-scale", &id["font:".len()..]);
+                }
+                "preset:default" | "preset:author" => {
+                    let p = preset_payload(if id == "preset:author" { &PRESET_AUTHOR } else { &PRESET_DEFAULT });
+                    let checks = app.state::<MenuChecks>();
+                    check_only(&checks.ayanamsa, &format!("ayan:{}", p.ayanamsa));
+                    check_only(&checks.node, &format!("node:{}", p.node));
+                    check_only(&checks.karaka, &format!("karaka:{}", p.karaka_scheme));
+                    for (code, m) in &p.varga_methods {
+                        check_varga(&checks.varga, &format!("vm:{code}:{m}"));
+                    }
+                    for (key, v) in &p.calc {
+                        check_varga(&checks.calc, &format!("calc:{key}:{v}"));
+                    }
+                    let _ = app.emit("menu-calc-preset", &p);
                 }
                 _ if id.starts_with("calc:") => {
                     check_varga(&app.state::<MenuChecks>().calc, id);
