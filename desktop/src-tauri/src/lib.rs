@@ -42,7 +42,8 @@ struct BirthInput {
     /// from the map uses method 1 (its traditional/standard calculation).
     #[serde(default)]
     varga_methods: Option<BTreeMap<String, u8>>,
-    /// Chara-karaka scheme: 7 or 8 karakas; absent means 8 (the default).
+    /// Chara-karaka scheme: 8 (the default), 7, 2 (seven, PK merged with MK) or
+    /// 3 (Parasara's mixed 7/8).
     #[serde(default)]
     karaka_scheme: Option<u8>,
     /// Calculation preferences (key from [`CALC_PREFS`] → value); a key absent
@@ -246,13 +247,12 @@ const PRESET_DEFAULT: CalcPreset = CalcPreset {
 };
 
 /// JHora's "Set Calculation Options as recommended by author" (P.V.R.
-/// Narasimha Rao). His mixed 7/8 chara-karaka scheme isn't modelled, so the
-/// eight-karaka scheme stands in for it.
+/// Narasimha Rao), with his mixed 7/8 chara-karaka scheme.
 const PRESET_AUTHOR: CalcPreset = CalcPreset {
     calc: &[("ContinuousSpecialLagnas", 1), ("CharaDasaExaltationException", 0)],
     ayanamsa: "PushyaPaksha",
     node: "True",
-    karaka: 8,
+    karaka: 3,
     arudha_mode: "degree",
     // JHora's author preset, except D-10 (6-9) and D-20 (Rev), set by the user.
     vargas: &[("D2", 2), ("D3", 5), ("D7", 2), ("D10", 3), ("D16", 3), ("D20", 3), ("D24", 2), ("D60", 4)],
@@ -347,6 +347,8 @@ fn upagraha_options(birth: &BirthInput) -> jyotish_chart::UpagrahaOptions {
 fn karaka_scheme_of(count: Option<u8>) -> KarakaScheme {
     match count {
         Some(7) => KarakaScheme::Seven,
+        Some(2) => KarakaScheme::SevenPkWithMk,
+        Some(3) => KarakaScheme::Mixed,
         _ => KarakaScheme::Eight,
     }
 }
@@ -1213,7 +1215,7 @@ fn build_chart_response_rotated(
         d1_lons[p.graha as usize] = p.longitude;
     }
     let karakas = chara_karakas(&d1_lons, karaka_scheme_of(birth.karaka_scheme));
-    let karaka_of = |g: Graha| karakas[g.index()].map(|s| s.to_string());
+    let karaka_of = |g: Graha| karakas[g.index()].clone();
 
     let mut planets = BTreeMap::new();
     let mut grahas = Vec::with_capacity(chart.grahas.len());
@@ -2117,14 +2119,12 @@ fn rasi_dasha_natal(birth: &BirthInput, system: &str) -> Result<Vec<RasiMahaDto>
                 for p in &chart.grahas {
                     lons[p.graha as usize] = p.longitude;
                 }
-                let scheme = karaka_scheme_of(birth.karaka_scheme);
-                let karakas = chara_karakas(&lons, scheme);
-                let names: &[&str] = match scheme {
-                    KarakaScheme::Seven => &jyotish_core::chara_karaka::KARAKAS_7,
-                    KarakaScheme::Eight => &jyotish_core::chara_karaka::KARAKAS_8,
-                };
+                let slots = jyotish_core::chara_karaka::karaka_slots(&lons, karaka_scheme_of(birth.karaka_scheme));
+                // With the PK merged into the MK, JHora's Karaka dasa skips the
+                // PiK place and runs the MK/PK graha twice.
+                let merged = slots.len() == 8 && slots[3].1 == slots[5].1;
                 let order: Vec<usize> =
-                    names.iter().filter_map(|k| karakas.iter().position(|x| *x == Some(*k))).collect();
+                    slots.iter().filter(|s| !(merged && s.0 == "PiK")).map(|s| s.1.index()).collect();
                 Some(if system == "Karaka" {
                     (gd::karaka(&signs, lagna_sign, &order), jd)
                 } else {
@@ -2248,9 +2248,8 @@ fn rasi_dasha_natal(birth: &BirthInput, system: &str) -> Result<Vec<RasiMahaDto>
             for p in &chart.grahas {
                 lons[p.graha as usize] = p.longitude;
             }
-            let karakas = chara_karakas(&lons, karaka_scheme_of(birth.karaka_scheme));
-            let ak = karakas.iter().position(|k| *k == Some("AK")).unwrap_or(0);
-            jd_::ak_kendradi(&signs, &degrees, ak)
+            let ak = jyotish_core::chara_karaka::karaka_slots(&lons, karaka_scheme_of(birth.karaka_scheme))[0].1;
+            jd_::ak_kendradi(&signs, &degrees, ak.index())
         }
         "Paryaya (D-6)" => {
             let (d6, l6) = in_varga(Varga::D6);
@@ -2639,7 +2638,7 @@ struct AppSettings {
     /// Chart text size multiplier (e.g. 0.85 / 1.0 / 1.2 / 1.4); default 1.0.
     #[serde(default)]
     font_scale: Option<f64>,
-    /// Chara-karaka scheme: 7 or 8 karakas; default 8.
+    /// Chara-karaka scheme (see [`BirthInput::karaka_scheme`]); default 8.
     #[serde(default)]
     karaka_scheme: Option<u8>,
     /// Calculation preferences (see [`CALC_PREFS`]).
@@ -5130,7 +5129,7 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
             retrograde: p.retrograde,
             nakshatra: nak.nakshatra.to_string(),
             pada: nak.pada,
-            karaka: karakas[p.graha as usize].map(|s| s.to_string()),
+            karaka: karakas[p.graha as usize].clone(),
         });
     }
     let vlagna = map(chart.lagna.longitude);
@@ -5334,7 +5333,12 @@ pub fn run() {
             // Calculation → Chara Karakas → 8 / 7 (checkable radio group).
             let mut karaka_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             let mut karaka_builder = SubmenuBuilder::new(handle, "Chara Karakas");
-            for (n, label) in [("8", "8 Karakas (with Rahu)"), ("7", "7 Karakas")] {
+            for (n, label) in [
+                ("8", "8 Karakas (with Rahu)"),
+                ("7", "7 Karakas (no PiK, K.N. Rao)"),
+                ("2", "7 Karakas (PK merged with MK)"),
+                ("3", "Mixed 7/8 Karakas (Parasara)"),
+            ] {
                 let id = format!("karaka:{n}");
                 let item = CheckMenuItemBuilder::with_id(&id, label)
                     .checked(n == "8")

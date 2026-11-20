@@ -12,15 +12,22 @@
 //! Ported from PVR Rao's PyJHora (`house.chara_karakas`), so results match JHora.
 
 use crate::graha::Graha;
+use crate::rashi::Rashi;
 use std::cmp::Ordering;
 
-/// Which chara-karaka scheme to use.
+/// Which chara-karaka scheme to use (JHora's four).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KarakaScheme {
-    /// Seven karakas: Sun … Saturn (no Rahu), no Pitrikaraka.
+    /// Seven karakas: Sun … Saturn (no Rahu), no Pitrikaraka (K. N. Rao).
     Seven,
     /// Eight karakas: Sun … Rahu (the default), with Pitrikaraka.
     Eight,
+    /// Seven karakas with the Putrakaraka merged into the Matrikaraka.
+    SevenPkWithMk,
+    /// Parasara's mixed 7/8 scheme (JHora's author's recommendation): seven,
+    /// PK merged with MK, unless two planets share a degree — then eight with
+    /// Rahu, each tie handing its earlier place to the natural karaka.
+    Mixed,
 }
 
 /// The eight karaka abbreviations in rank order (Atma → Dara).
@@ -43,41 +50,105 @@ pub fn karaka_full_name(abbr: &str) -> &'static str {
     }
 }
 
-/// The grahas that participate in each scheme, in graha-index order.
-fn participants(scheme: KarakaScheme) -> &'static [Graha] {
-    use Graha::*;
+/// The planets Sun..Saturn ranked by advancement (stable for ties), and
+/// Rahu's reversed advancement.
+fn ranked_seven(longitudes: &[f64; 9]) -> (Vec<(Graha, f64)>, f64) {
+    let mut ranked: Vec<(Graha, f64)> =
+        Graha::ALL[..7].iter().map(|&g| (g, longitudes[g.index()].rem_euclid(30.0))).collect();
+    ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal));
+    (ranked, 30.0 - longitudes[Graha::Rahu.index()].rem_euclid(30.0))
+}
+
+/// JHora's comparison for the mixed scheme's natural karakas: more planets in
+/// the sign, exalted, not debilitated, in moolatrikona, in own sign, then
+/// further advanced; ties to `a`.
+fn stronger_natural(longitudes: &[f64; 9], a: Graha, b: Graha) -> Graha {
+    const EXALT: [usize; 7] = [0, 1, 9, 5, 3, 11, 6];
+    const DEBIL: [usize; 7] = [6, 7, 3, 11, 9, 5, 0];
+    const MT: [usize; 7] = [4, 1, 0, 5, 8, 6, 10];
+    let sign = |g: Graha| (longitudes[g.index()].rem_euclid(360.0) / 30.0) as usize % 12;
+    let count = |g: Graha| longitudes.iter().filter(|l| (l.rem_euclid(360.0) / 30.0) as usize % 12 == sign(g)).count();
+    let own = |g: Graha| Rashi::ALL[sign(g)].lord() == g;
+    let tests: [&dyn Fn(Graha) -> i32; 5] = [
+        &|g| count(g) as i32,
+        &|g| (sign(g) == EXALT[g.index()]) as i32,
+        &|g| (sign(g) != DEBIL[g.index()]) as i32,
+        &|g| (sign(g) == MT[g.index()]) as i32,
+        &|g| own(g) as i32,
+    ];
+    for t in tests {
+        match t(a).cmp(&t(b)) {
+            Ordering::Greater => return a,
+            Ordering::Less => return b,
+            Ordering::Equal => {}
+        }
+    }
+    if longitudes[a.index()].rem_euclid(30.0) < longitudes[b.index()].rem_euclid(30.0) { b } else { a }
+}
+
+/// The karakas in rank order (AK first): each slot's abbreviation and graha.
+/// A graha can fill two slots (the PK merged with the MK, or a natural
+/// karaka standing in after a tie).
+pub fn karaka_slots(longitudes: &[f64; 9], scheme: KarakaScheme) -> Vec<(&'static str, Graha)> {
+    let (ranked, rahu) = ranked_seven(longitudes);
+    let seven: Vec<Graha> = ranked.iter().map(|r| r.0).collect();
+    let eight = || -> Vec<Graha> {
+        let at = ranked.iter().position(|r| r.1 < rahu).unwrap_or(7);
+        let mut v = seven.clone();
+        v.insert(at, Graha::Rahu);
+        v
+    };
+    let merged = |v: &[Graha]| -> Vec<(&'static str, Graha)> {
+        vec![("AK", v[0]), ("AmK", v[1]), ("BK", v[2]), ("MK", v[3]), ("PiK", v[4]), ("PK", v[3]), ("GK", v[5]), ("DK", v[6])]
+    };
     match scheme {
-        KarakaScheme::Seven => &[Sun, Moon, Mars, Mercury, Jupiter, Venus, Saturn],
-        KarakaScheme::Eight => &[Sun, Moon, Mars, Mercury, Jupiter, Venus, Saturn, Rahu],
+        KarakaScheme::Eight => KARAKAS_8.iter().copied().zip(eight()).collect(),
+        KarakaScheme::Seven => KARAKAS_7.iter().copied().zip(seven).collect(),
+        KarakaScheme::SevenPkWithMk => merged(&seven),
+        KarakaScheme::Mixed => {
+            let deg = |g: Graha| {
+                if g == Graha::Rahu { rahu } else { longitudes[g.index()].rem_euclid(30.0) }
+            };
+            let tie = seven.windows(2).any(|w| deg(w[0]).floor() == deg(w[1]).floor());
+            if !tie {
+                return merged(&seven);
+            }
+            // Natural karakas for the AmK..DK places.
+            let natural = [
+                Graha::Mercury,
+                Graha::Mars,
+                stronger_natural(longitudes, Graha::Moon, Graha::Mars),
+                stronger_natural(longitudes, Graha::Sun, Graha::Venus),
+                Graha::Saturn,
+                Graha::Mercury,
+                Graha::Venus,
+            ];
+            let mut v = eight();
+            for i in 0..6 {
+                if deg(v[i + 2]).floor() == deg(v[i + 1]).floor() {
+                    v[i + 2] = v[i + 1];
+                    v[i + 1] = natural[i];
+                }
+            }
+            KARAKAS_8.iter().copied().zip(v).collect()
+        }
     }
 }
 
-/// Assign each graha its chara karaka from the D1 (Rasi) sidereal longitudes.
+/// Assign each graha its chara karaka(s) from the D1 (Rasi) sidereal
+/// longitudes, as JHora labels them (e.g. "MK/PK" for a graha holding two).
 ///
 /// `longitudes` is indexed by [`Graha::index`] (Sun = 0 … Ketu = 8), in degrees.
-/// The returned array is likewise graha-indexed: `None` for grahas that don't
-/// take a karaka in this scheme (Ketu always; Rahu in the seven-karaka scheme).
-pub fn chara_karakas(longitudes: &[f64; 9], scheme: KarakaScheme) -> [Option<&'static str>; 9] {
-    // Advancement into the sign; Rahu counts backward (it is retrograde).
-    let mut ranked: Vec<(Graha, f64)> = participants(scheme)
-        .iter()
-        .map(|&g| {
-            let deg = longitudes[g.index()].rem_euclid(30.0);
-            let advancement = if g == Graha::Rahu { 30.0 - deg } else { deg };
-            (g, advancement)
-        })
-        .collect();
-    // Descending by advancement; the sort is stable, so ties keep graha order
-    // (matching PyJHora's stable `sorted(..., reverse=True)`).
-    ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal));
-
-    let names: &[&'static str] = match scheme {
-        KarakaScheme::Seven => &KARAKAS_7,
-        KarakaScheme::Eight => &KARAKAS_8,
-    };
-    let mut out: [Option<&'static str>; 9] = [None; 9];
-    for (rank, (graha, _)) in ranked.iter().enumerate() {
-        out[graha.index()] = Some(names[rank]);
+/// The returned array is likewise graha-indexed: `None` for grahas without a
+/// karaka (Ketu always; Rahu in the seven-karaka schemes).
+pub fn chara_karakas(longitudes: &[f64; 9], scheme: KarakaScheme) -> [Option<String>; 9] {
+    let mut out: [Option<String>; 9] = Default::default();
+    for (abbr, g) in karaka_slots(longitudes, scheme) {
+        let slot = &mut out[g.index()];
+        *slot = Some(match slot.take() {
+            Some(prev) => format!("{prev}/{abbr}"),
+            None => abbr.to_string(),
+        });
     }
     out
 }
@@ -100,16 +171,16 @@ mod tests {
         let k = chara_karakas(&l, KarakaScheme::Eight);
         // Order by advancement (desc): Rahu 28, Mercury 25, Moon 20, Jupiter 15,
         // Saturn 12, Sun 10, Venus 8, Mars 5. Ketu excluded.
-        assert_eq!(k[Graha::Rahu.index()], Some("AK"));
-        assert_eq!(k[Graha::Mercury.index()], Some("AmK"));
-        assert_eq!(k[Graha::Moon.index()], Some("BK"));
-        assert_eq!(k[Graha::Jupiter.index()], Some("MK"));
-        assert_eq!(k[Graha::Saturn.index()], Some("PiK"));
-        assert_eq!(k[Graha::Sun.index()], Some("PK"));
-        assert_eq!(k[Graha::Venus.index()], Some("GK"));
-        assert_eq!(k[Graha::Mars.index()], Some("DK"));
+        assert_eq!(k[Graha::Rahu.index()].as_deref(), Some("AK"));
+        assert_eq!(k[Graha::Mercury.index()].as_deref(), Some("AmK"));
+        assert_eq!(k[Graha::Moon.index()].as_deref(), Some("BK"));
+        assert_eq!(k[Graha::Jupiter.index()].as_deref(), Some("MK"));
+        assert_eq!(k[Graha::Saturn.index()].as_deref(), Some("PiK"));
+        assert_eq!(k[Graha::Sun.index()].as_deref(), Some("PK"));
+        assert_eq!(k[Graha::Venus.index()].as_deref(), Some("GK"));
+        assert_eq!(k[Graha::Mars.index()].as_deref(), Some("DK"));
         // Ketu is never a chara karaka.
-        assert_eq!(k[Graha::Ketu.index()], None);
+        assert_eq!(k[Graha::Ketu.index()].as_deref(), None);
     }
 
     #[test]
@@ -118,17 +189,42 @@ mod tests {
         let k = chara_karakas(&l, KarakaScheme::Seven);
         // Rahu and Ketu excluded; rank Su..Sa by degree:
         // Mercury 25, Moon 20, Jupiter 15, Saturn 12, Sun 10, Venus 8, Mars 5.
-        assert_eq!(k[Graha::Mercury.index()], Some("AK"));
-        assert_eq!(k[Graha::Moon.index()], Some("AmK"));
-        assert_eq!(k[Graha::Jupiter.index()], Some("BK"));
-        assert_eq!(k[Graha::Saturn.index()], Some("MK"));
-        assert_eq!(k[Graha::Sun.index()], Some("PK")); // no PiK in the 7-scheme
-        assert_eq!(k[Graha::Venus.index()], Some("GK"));
-        assert_eq!(k[Graha::Mars.index()], Some("DK"));
-        assert_eq!(k[Graha::Rahu.index()], None);
-        assert_eq!(k[Graha::Ketu.index()], None);
+        assert_eq!(k[Graha::Mercury.index()].as_deref(), Some("AK"));
+        assert_eq!(k[Graha::Moon.index()].as_deref(), Some("AmK"));
+        assert_eq!(k[Graha::Jupiter.index()].as_deref(), Some("BK"));
+        assert_eq!(k[Graha::Saturn.index()].as_deref(), Some("MK"));
+        assert_eq!(k[Graha::Sun.index()].as_deref(), Some("PK")); // no PiK in the 7-scheme
+        assert_eq!(k[Graha::Venus.index()].as_deref(), Some("GK"));
+        assert_eq!(k[Graha::Mars.index()].as_deref(), Some("DK"));
+        assert_eq!(k[Graha::Rahu.index()].as_deref(), None);
+        assert_eq!(k[Graha::Ketu.index()].as_deref(), None);
         // Exactly seven karakas assigned.
         assert_eq!(k.iter().filter(|x| x.is_some()).count(), 7);
+    }
+
+    #[test]
+    fn merged_and_mixed_schemes() {
+        // Distinct degrees: Mercury 25, Moon 20, Jupiter 15, Saturn 12, Sun 10,
+        // Venus 8, Mars 5 — the merged scheme makes Saturn both MK and PK.
+        let l = lons([10.0, 20.0, 5.0, 25.0, 15.0, 8.0, 12.0, 2.0, 18.0]);
+        for scheme in [KarakaScheme::SevenPkWithMk, KarakaScheme::Mixed] {
+            let k = chara_karakas(&l, scheme);
+            assert_eq!(k[Graha::Saturn.index()].as_deref(), Some("MK/PK"));
+            assert_eq!(k[Graha::Sun.index()].as_deref(), Some("PiK"));
+            assert_eq!(k[Graha::Rahu.index()], None);
+        }
+        // Moon 20.3 and Jupiter 20.7 share a degree: eight karakas with Rahu
+        // (28°), Mercury 25 AK... the tie hands Moon's place to its natural
+        // karaka and moves the Moon down.
+        let l = lons([10.0, 20.7, 5.0, 25.0, 20.3, 8.0, 12.0, 2.0, 18.0]);
+        let slots = karaka_slots(&l, KarakaScheme::Mixed);
+        assert_eq!(slots.len(), 8);
+        assert_eq!(slots[0], ("AK", Graha::Rahu));
+        assert_eq!(slots[1], ("AmK", Graha::Mercury));
+        // Moon (BK) and Jupiter (MK) tie: BK goes to the natural BK (Mars),
+        // the Moon becomes MK.
+        assert_eq!(slots[2], ("BK", Graha::Mars));
+        assert_eq!(slots[3], ("MK", Graha::Moon));
     }
 
     #[test]
