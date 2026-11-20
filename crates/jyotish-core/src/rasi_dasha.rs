@@ -283,3 +283,105 @@ mod tests {
         }
     }
 }
+
+/// Kalachakra dasa as Jagannatha Hora computes it by default ("Raghavacharya",
+/// JHora's method 5 with the Rohini-4th-pada-in-Leo option): the seed's pada
+/// (one of 108) runs as the first mahadasha, the following padas after it;
+/// each pada's sign is its Kalachakra navamsa and runs that sign's years. A
+/// mahadasha's antardasas are the nine signs of its pada's cycle, each its
+/// share of the sign years. Tables read from JHora.
+pub mod kalachakra {
+    use crate::rashi::Rashi;
+
+    /// Years of each sign's dasa, Aries..Pisces.
+    pub const YEARS: [f64; 12] = [7.0, 16.0, 9.0, 21.0, 5.0, 9.0, 16.0, 7.0, 10.0, 4.0, 4.0, 10.0];
+
+    /// The Kalachakra sign sequence: the first 108 entries are the navamsa sign
+    /// of each pada (Ashwini 1 .. Revati 4); the 216 entries hold every pada's
+    /// nine-sign cycle (see [`CYCLE_START`]).
+    const SEQ: [usize; 216] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 7, 6, 5, 3, 4, 2, 1, 0, 11, 10, 9, 8,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 7, 6, 5, 3, 4, 2, 1, 0, 11, 10, 9, 8,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 7, 6, 5, 3, 4, 2, 1, 0, 11, 10, 9, 8,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 7, 6, 5, 3, 4, 2, 1, 0, 11, 10, 9, 8,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 8, 9, 10, 11, 0, 1, 2, 4, 3, 5, 6, 7,
+    11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 8, 9, 10, 11, 0, 1, 2, 4, 3, 5, 6, 7,
+    11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 8, 9, 10, 11, 0, 1, 2, 4, 3, 5, 6, 7,
+    11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0,
+    8, 9, 10, 11, 0, 1, 2, 4, 3, 5, 6, 7, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0,
+    ];
+
+    /// Where each pada's nine-sign cycle starts in [`SEQ`], repeating every 24
+    /// padas (six nakshatras).
+    const CYCLE_START: [usize; 24] = [0, 9, 18, 27, 36, 45, 54, 63, 72, 81, 90, 99, 108, 117, 126, 135, 144, 153, 162, 171, 180, 189, 198, 207];
+
+    /// One mahadasha: the pada's sign, its full length in years, and its nine
+    /// antardasas (sign, years).
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct Maha {
+        pub sign: Rashi,
+        pub years: f64,
+        pub antars: Vec<(Rashi, f64)>,
+    }
+
+    /// The mahadashas from the pada holding `seed_longitude` (nakshatra frame)
+    /// until at least `span_years` have run, and the fraction of the first one
+    /// already elapsed at birth.
+    pub fn dasha(seed_longitude: f64, span_years: f64) -> (f64, Vec<Maha>) {
+        let pada_span = 360.0 / 108.0;
+        let lon = seed_longitude.rem_euclid(360.0);
+        let pada = ((lon / pada_span) as usize).min(107);
+        let elapsed = (lon - pada as f64 * pada_span) / pada_span;
+        let mut out = Vec::new();
+        let mut run = 0.0;
+        let mut k = 0;
+        while run < span_years + YEARS[SEQ[(pada + k) % 108]] * elapsed || out.is_empty() {
+            let pos = (pada + k) % 108;
+            let sign = SEQ[pos];
+            let years = YEARS[sign];
+            let start = CYCLE_START[pos % 24];
+            let cycle: Vec<usize> = (0..9).map(|j| SEQ[start + j]).collect();
+            let total: f64 = cycle.iter().map(|&s| YEARS[s]).sum();
+            out.push(Maha {
+                sign: Rashi::ALL[sign],
+                years,
+                antars: cycle.iter().map(|&s| (Rashi::ALL[s], years * YEARS[s] / total)).collect(),
+            });
+            run += years;
+            k += 1;
+        }
+        (elapsed, out)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn ashwini_first_pada() {
+            // The very start of Ashwini: no elapsed time, Aries runs first and
+            // its antardasas are the Ashwini-1 cycle Aries..Sagittarius.
+            let (elapsed, d) = dasha(0.0, 100.0);
+            assert!(elapsed.abs() < 1e-12);
+            assert_eq!(d[0].sign, Rashi::Mesha);
+            assert_eq!(d[0].years, 7.0);
+            assert_eq!(d[0].antars.len(), 9);
+            assert_eq!(d[0].antars[0].0, Rashi::Mesha);
+            assert_eq!(d[0].antars[8].0, Rashi::Dhanu);
+            let sum: f64 = d[0].antars.iter().map(|a| a.1).sum();
+            assert!((sum - 7.0).abs() < 1e-9);
+            // Then Ashwini 2 (Taurus), 3 (Gemini), 4 (Cancer)…
+            assert_eq!(d[1].sign, Rashi::Vrishabha);
+            assert_eq!(d[3].sign, Rashi::Karka);
+            assert!(d.iter().map(|m| m.years).sum::<f64>() >= 100.0);
+        }
+
+        #[test]
+        fn mid_pada_balance() {
+            // Halfway through Rohini 1 (pada 12, Scorpio in the Kalachakra navamsa).
+            let (elapsed, d) = dasha(40.0 + 360.0 / 216.0, 100.0);
+            assert!((elapsed - 0.5).abs() < 1e-9);
+            assert_eq!(d[0].sign, Rashi::Vrishchika);
+        }
+    }
+}
