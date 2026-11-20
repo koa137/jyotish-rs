@@ -37,6 +37,7 @@ mod tests {
             nakshatra_ayanamsa: None,
             node: NodeModel::Mean,
             source: Source::Moshier,
+            ..Settings::default()
         };
         let chart = cast_chart(&bd, settings).unwrap();
         let got = bhava_arudhas(&chart);

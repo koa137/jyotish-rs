@@ -60,6 +60,7 @@ fn settings() -> Settings {
         node: NodeModel::True,
         // The configuration the app ships: full Swiss Ephemeris data files.
         source: Source::SwissWithFallback,
+        ..Settings::default()
     }
 }
 

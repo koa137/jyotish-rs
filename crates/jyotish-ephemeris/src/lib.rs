@@ -78,6 +78,71 @@ pub enum Source {
     Moshier,
 }
 
+/// An observer on the Earth's surface, for topocentric positions. Stored in
+/// micro-degrees and metres so [`Settings`] stays `Eq`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Observer {
+    latitude_micro: i64,
+    longitude_micro: i64,
+    altitude_m: i32,
+}
+
+impl Observer {
+    /// An observer at a latitude and longitude (degrees; north and east
+    /// positive) and an altitude in metres.
+    pub fn new(latitude: f64, longitude: f64, altitude_m: f64) -> Observer {
+        Observer {
+            latitude_micro: (latitude * 1e6).round() as i64,
+            longitude_micro: (longitude * 1e6).round() as i64,
+            altitude_m: altitude_m.round() as i32,
+        }
+    }
+
+    fn degrees(self) -> (f64, f64, f64) {
+        (self.latitude_micro as f64 / 1e6, self.longitude_micro as f64 / 1e6, self.altitude_m as f64)
+    }
+}
+
+/// How planetary positions are reckoned — Jagannatha Hora's "Planet
+/// Calculation Options". The default is JHora's: geocentric true positions
+/// with nutation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PositionOptions {
+    /// Where the planet really is (`true`) rather than where it appears, which
+    /// adds light-time, annual aberration and gravitational deflection.
+    pub true_positions: bool,
+    /// Apply nutation (it only matters for the tropical zodiac).
+    pub nutation: bool,
+    /// Apply annual aberration of light to apparent positions.
+    pub aberration: bool,
+    /// Apply gravitational deflection to apparent positions.
+    pub deflection: bool,
+    /// Reckon from this observer instead of the Earth's centre.
+    pub topocentric: Option<Observer>,
+}
+
+impl Default for PositionOptions {
+    fn default() -> Self {
+        PositionOptions { true_positions: true, nutation: true, aberration: true, deflection: true, topocentric: None }
+    }
+}
+
+/// What "sunrise" means (JHora's sunrise definition): the centre or the upper
+/// limb of the Sun's disc, truly (no refraction) or apparently (with
+/// refraction) on the eastern horizon. Sunset is defined to match.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SunriseDefinition {
+    /// The centre of the disc is truly on the horizon (JHora's default).
+    #[default]
+    CentreTrue,
+    /// The upper limb is truly on the horizon.
+    LimbTrue,
+    /// The upper limb appears on the horizon (refraction applied).
+    LimbApparent,
+    /// The centre appears on the horizon (refraction applied).
+    CentreApparent,
+}
+
 /// Configuration for a set of computations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
@@ -92,6 +157,10 @@ pub struct Settings {
     pub node: NodeModel,
     /// Ephemeris source.
     pub source: Source,
+    /// How planetary positions are reckoned.
+    pub positions: PositionOptions,
+    /// What sunrise (and sunset) means.
+    pub sunrise: SunriseDefinition,
 }
 
 impl Default for Settings {
@@ -104,6 +173,8 @@ impl Default for Settings {
             nakshatra_ayanamsa: None,
             node: NodeModel::Mean,
             source: Source::SwissWithFallback,
+            positions: PositionOptions::default(),
+            sunrise: SunriseDefinition::default(),
         }
     }
 }
@@ -197,30 +268,6 @@ fn raw_sid_mode(a: Ayanamsa) -> Option<std::os::raw::c_int> {
     })
 }
 
-fn node_body(node: NodeModel) -> sweph::Body {
-    match node {
-        NodeModel::Mean => sweph::Body::MeanNode,
-        NodeModel::True => sweph::Body::TrueNode,
-    }
-}
-
-/// The Swiss Ephemeris body for a graha, or `None` for Ketu (which is derived
-/// as the point opposite Rahu rather than being a body in its own right).
-fn graha_body(graha: Graha, node: NodeModel) -> Option<sweph::Body> {
-    use sweph::Body;
-    Some(match graha {
-        Graha::Sun => Body::Sun,
-        Graha::Moon => Body::Moon,
-        Graha::Mars => Body::Mars,
-        Graha::Mercury => Body::Mercury,
-        Graha::Jupiter => Body::Jupiter,
-        Graha::Venus => Body::Venus,
-        Graha::Saturn => Body::Saturn,
-        Graha::Rahu => node_body(node),
-        Graha::Ketu => return None,
-    })
-}
-
 /// Whether Swiss Ephemeris `.se1` data files have been made available via
 /// [`set_ephemeris_path`]. Until they are, `SwissWithFallback` stays on Moshier
 /// (the C library's silent SWISS→Moshier fallback is not fully graceful).
@@ -240,26 +287,86 @@ pub fn ephemeris_available() -> bool {
     EPHE_AVAILABLE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-fn flags_for(settings: Settings) -> sweph::Flags {
-    // TRUE_POSITIONS gives the geometric position — where the body actually is
-    // — rather than the apparent position the Swiss Ephemeris returns by
-    // default, which adds light-time, aberration and gravitational deflection
-    // to show where it is *seen* from Earth. Jyotish reckons from the former,
-    // and Jagannatha Hora agrees: see `tests/jhora_reference.rs` in
-    // `jyotish-chart`, where two charts fourteen years apart match JHora to
-    // under an arcsecond this way and are wrong by 5–50" without it.
+fn flags_for(settings: Settings) -> i32 {
+    // TRUE_POSITIONS (JHora's default "true positions") gives the geometric
+    // position — where the body actually is — rather than the apparent one,
+    // which adds light-time, aberration and gravitational deflection to show
+    // where it is *seen* from Earth. With it, `tests/jhora_reference.rs` in
+    // `jyotish-chart` matches JHora to under an arcsecond; without it charts
+    // are off by 5–50".
     //
     // The ascendant is unaffected — it is a direction, not a body, so no
     // light-time or aberration applies to it (and the C houses path ignores
-    // this flag regardless).
-    let base = zodiac_flag(settings.ayanamsa) | sweph::Flags::TRUE_POSITIONS;
-    let use_swiss = matches!(settings.source, Source::SwissWithFallback)
-        && EPHE_AVAILABLE.load(std::sync::atomic::Ordering::Relaxed);
-    if use_swiss {
-        base | sweph::Flags::SWISS
-    } else {
-        base | sweph::Flags::MOSHIER
+    // these flags regardless).
+    let p = settings.positions;
+    let mut flags = zodiac_flag(settings.ayanamsa).bits() | ephe_flag(settings.source);
+    if p.true_positions {
+        flags |= sweph_sys::SEFLG_TRUEPOS as i32;
     }
+    if !p.nutation {
+        flags |= sweph_sys::SEFLG_NONUT as i32;
+    }
+    if !p.aberration {
+        flags |= sweph_sys::SEFLG_NOABERR as i32;
+    }
+    if !p.deflection {
+        flags |= sweph_sys::SEFLG_NOGDEFL as i32;
+    }
+    if let Some(o) = p.topocentric {
+        let (lat, lon, alt) = o.degrees();
+        let _guard = swe_lock();
+        unsafe { sweph_sys::swe_set_topo(lon, lat, alt) };
+        flags |= sweph_sys::SEFLG_TOPOCTR as i32;
+    }
+    flags
+}
+
+/// The Swiss or Moshier ephemeris bit for a source.
+fn ephe_flag(source: Source) -> i32 {
+    let use_swiss = matches!(source, Source::SwissWithFallback)
+        && EPHE_AVAILABLE.load(std::sync::atomic::Ordering::Relaxed);
+    (if use_swiss { sweph_sys::SEFLG_SWIEPH } else { sweph_sys::SEFLG_MOSEPH }) as i32
+}
+
+/// The Swiss Ephemeris body id (`SE_*`) of a graha's body.
+fn body_id(graha: Graha, node: NodeModel) -> i32 {
+    (match graha {
+        Graha::Sun => sweph_sys::SE_SUN,
+        Graha::Moon => sweph_sys::SE_MOON,
+        Graha::Mars => sweph_sys::SE_MARS,
+        Graha::Mercury => sweph_sys::SE_MERCURY,
+        Graha::Jupiter => sweph_sys::SE_JUPITER,
+        Graha::Venus => sweph_sys::SE_VENUS,
+        Graha::Saturn => sweph_sys::SE_SATURN,
+        Graha::Rahu | Graha::Ketu => match node {
+            NodeModel::Mean => sweph_sys::SE_MEAN_NODE,
+            NodeModel::True => sweph_sys::SE_TRUE_NODE,
+        },
+    }) as i32
+}
+
+/// The Swiss Ephemeris is not thread-safe: every call this crate makes into it
+/// directly holds this lock (the safe `sweph` wrapper keeps its own).
+static SWE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn swe_lock() -> std::sync::MutexGuard<'static, ()> {
+    SWE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// `swe_calc_ut` with raw flags (the safe wrapper can't express aberration or
+/// deflection): `(longitude, longitude speed)`.
+fn calc_raw(jd_ut: f64, body: i32, flags: i32) -> Result<(f64, f64)> {
+    let mut xx = [0.0f64; 6];
+    let mut serr = [0 as std::os::raw::c_char; 256];
+    let _guard = swe_lock();
+    let ret = unsafe {
+        sweph_sys::swe_calc_ut(jd_ut, body, flags | sweph_sys::SEFLG_SPEED as i32, xx.as_mut_ptr(), serr.as_mut_ptr())
+    };
+    if ret < 0 {
+        let msg = unsafe { std::ffi::CStr::from_ptr(serr.as_ptr()) }.to_string_lossy().into_owned();
+        return Err(EphemerisError::Backend(msg));
+    }
+    Ok((xx[0], xx[3]))
 }
 
 /// `SIDEREAL` for a sidereal ayanamsa; no flag for the tropical zodiac.
@@ -277,7 +384,7 @@ fn zodiac_flag(ayanamsa: Ayanamsa) -> sweph::Flags {
 /// Like all sidereal mode state, this is process-global; the crate docs note
 /// that concurrent charts with *different* ayanamsas must be serialized.
 fn apply_sidereal_mode(ayanamsa: Ayanamsa) -> Result<()> {
-    // Raw FFI for every mode; our calc path (`sweph::calc_with` with SIDEREAL)
+    // Raw FFI for every mode; our calc path (`swe_calc_ut` with SIDEREAL)
     // reads this process-global sidereal mode.
     if let Some(mode) = raw_sid_mode(ayanamsa) {
         unsafe {
@@ -308,27 +415,20 @@ fn calc_graha(
     jd_ut: f64,
     graha: Graha,
     node: NodeModel,
-    flags: sweph::Flags,
+    flags: i32,
     offset: f64,
 ) -> Result<GrahaPosition> {
-    match graha_body(graha, node) {
-        Some(body) => {
-            let pos = sweph::calc_with(jd_ut, body, flags)?;
-            Ok(make_position(graha, pos.longitude, pos.speed_longitude, offset))
-        }
-        None => {
-            // Ketu: opposite Rahu. Shares Rahu's speed (they move together).
-            let rahu = sweph::calc_with(jd_ut, node_body(node), flags)?;
-            Ok(make_position(Graha::Ketu, rahu.longitude + 180.0, rahu.speed_longitude, offset))
-        }
-    }
+    let (longitude, speed) = calc_raw(jd_ut, body_id(graha, node), flags)?;
+    // Ketu: opposite Rahu, sharing its speed (they move together).
+    let longitude = if graha == Graha::Ketu { longitude + 180.0 } else { longitude };
+    Ok(make_position(graha, longitude, speed, offset))
 }
 
 /// The Sun's longitude in the zodiac `settings.ayanamsa` names. Sets the
 /// global sidereal mode, so callers must re-apply theirs afterwards.
 fn sun_longitude_in(jd_ut: f64, settings: Settings) -> Result<f64> {
     apply_sidereal_mode(settings.ayanamsa)?;
-    Ok(sweph::calc_with(jd_ut, sweph::Body::Sun, flags_for(settings))?.longitude)
+    Ok(calc_raw(jd_ut, sweph_sys::SE_SUN as i32, flags_for(settings))?.0)
 }
 
 // --- public API --------------------------------------------------------------
@@ -380,6 +480,7 @@ pub fn compute_grahas(jd_ut: f64, settings: Settings) -> Result<Vec<GrahaPositio
 pub fn lagna(jd_ut: f64, latitude: f64, longitude: f64, settings: Settings) -> Result<Lagna> {
     let offset = nakshatra_offset(jd_ut, settings)?;
     apply_sidereal_mode(settings.ayanamsa)?;
+    let _guard = swe_lock();
     let houses = sweph::houses_with(
         jd_ut,
         latitude,
@@ -402,12 +503,20 @@ pub fn lagna(jd_ut: f64, latitude: f64, longitude: f64, settings: Settings) -> R
 // `sweph-sys` bindings, so we declare the single entry point we need here.
 const SE_CALC_RISE: std::os::raw::c_int = 1;
 const SE_CALC_SET: std::os::raw::c_int = 2;
-// SE_BIT_HINDU_RISING = SE_BIT_DISC_CENTER | SE_BIT_NO_REFRACTION |
-// SE_BIT_GEOCTR_NO_ECL_LAT (256 | 512 | 128): centre of the disc at the
-// geometric horizon, no refraction. The book recommends upper-limb, but JHora's
-// GUI actually uses this disc-centre convention (matched empirically), so the
-// time-based points and the Vara agree with it.
-const SE_BIT_HINDU_RISING: std::os::raw::c_int = 256 | 512 | 128;
+// SE_BIT_DISC_CENTER and SE_BIT_NO_REFRACTION, combined per JHora's sunrise
+// definition (its default: disc centre, no refraction).
+const SE_BIT_DISC_CENTER: std::os::raw::c_int = 256;
+const SE_BIT_NO_REFRACTION: std::os::raw::c_int = 512;
+
+/// The rise/set bits JHora uses for each sunrise definition.
+fn rise_bits(def: SunriseDefinition) -> std::os::raw::c_int {
+    match def {
+        SunriseDefinition::CentreTrue => SE_BIT_DISC_CENTER | SE_BIT_NO_REFRACTION,
+        SunriseDefinition::LimbTrue => SE_BIT_NO_REFRACTION,
+        SunriseDefinition::LimbApparent => 0,
+        SunriseDefinition::CentreApparent => SE_BIT_DISC_CENTER,
+    }
+}
 
 extern "C" {
     fn swe_rise_trans(
@@ -434,19 +543,6 @@ pub struct RiseSet {
     pub sunset: Option<f64>,
 }
 
-/// The raw ephemeris flag for rise/set. Sunrise is ayanamsa-independent, so this
-/// is the plain Swiss/Moshier flag with NO sidereal bit.
-fn rise_ephe_flag(source: Source) -> i32 {
-    let use_swiss = matches!(source, Source::SwissWithFallback)
-        && EPHE_AVAILABLE.load(std::sync::atomic::Ordering::Relaxed);
-    let flag = if use_swiss {
-        sweph_sys::SEFLG_SWIEPH
-    } else {
-        sweph_sys::SEFLG_MOSEPH
-    };
-    flag as i32
-}
-
 /// One `swe_rise_trans` call. `rsmi` selects rise vs set (`SE_CALC_RISE` /
 /// `SE_CALC_SET`). Returns `Ok(None)` when the event does not occur
 /// (circumpolar), `Ok(Some(jd))` otherwise.
@@ -462,6 +558,7 @@ fn rise_trans(
     let mut serr = [0 as std::os::raw::c_char; 256];
     // Swiss Ephemeris: OK(0) on success, -2 if the event does not occur
     // (circumpolar), ERR(-1) on error.
+    let _guard = swe_lock();
     let ret = unsafe {
         swe_rise_trans(
             jd_ut,
@@ -496,9 +593,12 @@ pub fn sun_rise_set(
     longitude: f64,
     settings: Settings,
 ) -> Result<RiseSet> {
-    let epheflag = rise_ephe_flag(settings.source);
-    let sunrise = rise_trans(jd_ut, latitude, longitude, SE_CALC_RISE | SE_BIT_HINDU_RISING, epheflag)?;
-    let sunset = rise_trans(jd_ut, latitude, longitude, SE_CALC_SET | SE_BIT_HINDU_RISING, epheflag)?;
+    // JHora passes its planet flags (true positions etc.), without the
+    // sidereal bit, which rise/set has no use for.
+    let epheflag = flags_for(Settings { ayanamsa: Ayanamsa::Tropical, ..settings });
+    let bits = rise_bits(settings.sunrise);
+    let sunrise = rise_trans(jd_ut, latitude, longitude, SE_CALC_RISE | bits, epheflag)?;
+    let sunset = rise_trans(jd_ut, latitude, longitude, SE_CALC_SET | bits, epheflag)?;
     Ok(RiseSet { sunrise, sunset })
 }
 
@@ -510,7 +610,8 @@ pub fn ayanamsa_value(jd_ut: f64, ayanamsa: Ayanamsa) -> Result<f64> {
     };
     let mut daya = 0.0f64;
     let mut serr = [0 as std::os::raw::c_char; 256];
-    // set mode + query under one call sequence (single-threaded cast).
+    // set mode + query under one call sequence.
+    let _guard = swe_lock();
     let ret = unsafe {
         sweph_sys::swe_set_sid_mode(mode, 0.0, 0.0);
         sweph_sys::swe_get_ayanamsa_ex_ut(
@@ -605,6 +706,45 @@ mod tests {
     static SIDEREAL_LOCK: Mutex<()> = Mutex::new(());
     fn serial() -> MutexGuard<'static, ()> {
         SIDEREAL_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    #[test]
+    fn position_options_take_effect() {
+        let _g = serial();
+        let jd = 2_451_545.0;
+        let sun = |p: PositionOptions| {
+            graha_position(jd, Graha::Sun, Settings { positions: p, ..Settings::default() }).unwrap().longitude
+        };
+        let truep = sun(PositionOptions::default());
+        // Apparent positions add aberration (~20.5") and light-time.
+        let apparent = sun(PositionOptions { true_positions: false, ..PositionOptions::default() });
+        let d = (apparent - truep).abs() * 3600.0;
+        assert!(d > 15.0 && d < 30.0, "{d}");
+        // Without aberration the apparent Sun sits close to the true one.
+        let no_aberr = sun(PositionOptions { true_positions: false, aberration: false, ..PositionOptions::default() });
+        assert!((no_aberr - truep).abs() * 3600.0 < 5.0);
+        // A topocentric Moon differs from the geocentric by up to ~1° (parallax).
+        let moon = |p: PositionOptions| {
+            graha_position(jd, Graha::Moon, Settings { positions: p, ..Settings::default() }).unwrap().longitude
+        };
+        let topo = PositionOptions { topocentric: Some(Observer::new(51.5, 0.0, 0.0)), ..PositionOptions::default() };
+        let dm = (moon(topo) - moon(PositionOptions::default())).abs();
+        assert!(dm > 0.05 && dm < 1.1, "{dm}");
+    }
+
+    #[test]
+    fn sunrise_definitions_order() {
+        let _g = serial();
+        let rise = |d: SunriseDefinition| {
+            sun_rise_set(2_451_545.0, 51.5, 0.0, Settings { sunrise: d, ..Settings::default() }).unwrap().sunrise.unwrap()
+        };
+        // The upper limb rises before the centre, and refraction lifts it earlier still.
+        let centre = rise(SunriseDefinition::CentreTrue);
+        let limb = rise(SunriseDefinition::LimbTrue);
+        let limb_app = rise(SunriseDefinition::LimbApparent);
+        let centre_app = rise(SunriseDefinition::CentreApparent);
+        assert!(limb < centre && limb_app < limb && centre_app < centre);
+        assert!((centre - limb_app) * 1440.0 > 3.0 && (centre - limb_app) * 1440.0 < 15.0);
     }
 
     /// The bundled full Swiss Ephemeris covers historical dates. `#[ignore]`d

@@ -181,6 +181,7 @@ mod tests {
             nakshatra_ayanamsa: None,
             node: NodeModel::True,
             source: Source::Moshier,
+            ..Settings::default()
         }
     }
 
