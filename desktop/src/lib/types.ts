@@ -324,11 +324,35 @@ export type TransitResponse = {
 };
 
 /** The Tithi Pravesha annual chart returned by the backend. */
-export type TithiPravesha = {
+/** What every annual chart (Tithi Pravesha, Tajaka) carries. */
+export type AnnualChart = {
   year: number;
   moment: string;
   parts: { year: number; month: number; day: number; hour: number; minute: number; second: number };
+  /** Days until the next annual chart — the span the dashas consolidate into. */
   yearLengthDays: number;
-  natalTithi: string;
   chart: ChartResponse;
+};
+
+export type TithiPravesha = AnnualChart & { natalTithi: string };
+
+/** JHora's Tajaka calculation options. */
+export type TajakaOpts = {
+  motion: "exact" | "mean";
+  solarYear: "tropical" | "sidereal";
+  muntha: "varga" | "rasi";
+};
+
+export type Tajaka = AnnualChart & {
+  yearsCompleted: number;
+  /** The D1 Muntha sign. */
+  muntha: string;
+  officeBearers: {
+    munthaLord: string;
+    janmaLagnaLord: string;
+    varshaLagnaLord: string;
+    triRasiLord: string;
+    dinaRatriLord: string;
+    day: boolean;
+  };
 };

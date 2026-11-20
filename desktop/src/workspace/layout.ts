@@ -152,26 +152,28 @@ export const defaultDashboard = (): Dashboard => ({
   ],
 });
 
-/** The Tithi Pravesha tab's own layout: the annual chart's D1/D9/D10, its
- * positions, and the dasha (consolidated into the TP year). Kept apart from
- * the natal dashboard so arranging one never disturbs the other. */
-export const defaultTpDashboard = (): Dashboard => ({
-  active: "tp1",
+/** An annual-chart tab's own layout: the annual chart's D1/D9/D10, its
+ * positions, and the dasha (consolidated into the year). Kept apart from the
+ * natal dashboard so arranging one never disturbs the other. */
+const annualDashboard = (prefix: string, name: string): Dashboard => ({
+  active: `${prefix}1`,
   workspaces: [
     {
-      id: "tp1",
-      name: "Tithi Pravesha",
+      id: `${prefix}1`,
+      name,
       cols: COLS,
       cards: [
-        chart("tp-d1", 0, 0, "D1"),
-        chart("tp-d9", 4, 0, "D9"),
-        chart("tp-d10", 8, 0, "D10"),
-        { id: "tp-pos", type: "positions", x: 0, y: 6, ...DEFAULT_SIZE.positions, config: { varga: "D1" } },
-        { id: "tp-dasha", type: "dasha", x: 6, y: 6, ...DEFAULT_SIZE.dasha, config: {} },
+        chart(`${prefix}-d1`, 0, 0, "D1"),
+        chart(`${prefix}-d9`, 4, 0, "D9"),
+        chart(`${prefix}-d10`, 8, 0, "D10"),
+        { id: `${prefix}-pos`, type: "positions", x: 0, y: 6, ...DEFAULT_SIZE.positions, config: { varga: "D1" } },
+        { id: `${prefix}-dasha`, type: "dasha", x: 6, y: 6, ...DEFAULT_SIZE.dasha, config: {} },
       ],
     },
   ],
 });
+export const defaultTpDashboard = (): Dashboard => annualDashboard("tp", "Tithi Pravesha");
+export const defaultTajakaDashboard = (): Dashboard => annualDashboard("tj", "Tajaka");
 
 const isCard = (v: any): v is Card =>
   v && TYPES.includes(v.type) && ["x", "y", "w", "h"].every((k) => typeof v[k] === "number") &&

@@ -1,17 +1,17 @@
-import { batch, createSignal, createEffect, createMemo, createResource, on, onMount, onCleanup, Show, For } from "solid-js";
+import { batch, createSignal, createEffect, createMemo, createResource, on, onMount, onCleanup, Show, For, type JSX } from "solid-js";
 import { nowInZone } from "./lib/nowInZone";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import "vedic-astrology-chart-solid/styles";
 import "./App.css";
 import { shiftBirthTime, formatOffset } from "./lib/rectify";
-import type { VargaChart, BirthPayload, ChartResponse, City, Style, DashaScheme, TithiPravesha, ArudhaMode, DstWarning, TransitResponse } from "./lib/types";
+import type { VargaChart, BirthPayload, ChartResponse, City, Style, DashaScheme, TithiPravesha, Tajaka, TajakaOpts, AnnualChart, ArudhaMode, DstWarning, TransitResponse } from "./lib/types";
 import { installSmoothWheel } from "./lib/smoothWheel";
 import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY } from "./lib/ui";
 import { parseRoddenRating, roddenLabel, type RoddenRating } from "./lib/rodden";
 import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
 import { BirthSheet } from "./components/BirthSheet";
-import { DEFAULT_SIZE, defaultDashboard, defaultTpDashboard, nextFreeSlot, parseDashboard, uid, type Dashboard, type Workspace as WS } from "./workspace/layout";
+import { DEFAULT_SIZE, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, nextFreeSlot, parseDashboard, uid, type Dashboard, type Workspace as WS } from "./workspace/layout";
 import { Workspace } from "./workspace/Workspace";
 import { CompareView } from "./compare/CompareView";
 import { EphemerisSearch } from "./EphemerisSearch";
@@ -33,35 +33,50 @@ type SavedChart = {
 
 const UNCATEGORIZED = "Uncategorized";
 
-/** Tithi Pravesha tab: a year bar that casts the annual chart (the moment the
- * natal tithi recurs), then the same card workspace as the Chart tab, fed by a
- * chart context for the TP moment. Every card — wheels, positions, the dasha
- * with its conditional-dasha checks, deities — reads the annual chart, and the
- * dashas consolidate into the TP year. */
-function TithiPraveshaView(props: {
+/** An annual-chart tab (Tithi Pravesha, Tajaka): a year bar that casts the
+ * annual chart via `cast`, then the same card workspace as the Chart tab, fed
+ * by a chart context for the annual moment. Every card — wheels, positions,
+ * the dasha with its conditional-dasha checks, deities — reads the annual
+ * chart, and the dashas consolidate into the annual year. */
+function AnnualView<T extends AnnualChart>(props: {
+  label: string;
   natal: ChartCtx;
   dashboard: Dashboard;
   onDashboard: (d: Dashboard) => void;
   paletteOpen: boolean;
+  cast: (birth: BirthPayload, year: number) => Promise<T>;
+  /** Further reactive inputs (calculation options) that force a recast. */
+  recastOn?: () => unknown;
+  /** Option controls shown in the year bar. */
+  controls?: JSX.Element;
+  /** The one-line description of the cast annual chart. */
+  summary: (a: T) => JSX.Element;
+  /** An optional second line under the year bar. */
+  details?: (a: T) => JSX.Element;
 }) {
   const [year, setYear] = createSignal(new Date().getFullYear());
-  const [tp, setTp] = createSignal<TithiPravesha | null>(null);
+  const [annual, setAnnual] = createSignal<T | null>(null);
   const [loading, setLoading] = createSignal(false);
 
   const natalBirth = () => props.natal.castBirth();
-  // A birth payload for the TP instant (same place/settings, TP date).
-  const tpBirth = createMemo<BirthPayload | null>(() => {
-    const t = tp();
+  // A birth payload for the annual instant (same place/settings, new date).
+  const annualBirth = createMemo<BirthPayload | null>(() => {
+    const a = annual();
     const b = natalBirth();
-    return t && b ? { ...b, ...t.parts } : null;
+    return a && b ? { ...b, ...a.parts } : null;
   });
 
+  // A slower earlier cast (rapid rectification nudges) must not overwrite a
+  // newer one when it resolves.
+  let seq = 0;
   async function calculate() {
     const birth = natalBirth();
     if (!birth) return;
+    const mine = ++seq;
     setLoading(true);
     try {
-      setTp(await invoke<TithiPravesha>("tithi_pravesha", { birth, year: year() }));
+      const a = await props.cast(birth, year());
+      if (mine === seq) setAnnual(() => a);
     } catch (err) {
       props.natal.setError(String(err));
     } finally {
@@ -73,19 +88,19 @@ function TithiPraveshaView(props: {
     calculate();
   };
 
-  // Recast whenever the natal chart changes — a new chart, or a varga-method /
-  // ayanamsa change (all re-cast, changing `birth`) — so the annual chart is
-  // always the current chart's. Tab switches don't change `birth`.
-  createEffect(on(natalBirth, (b) => { if (b) calculate(); }));
+  // Recast whenever the natal chart changes — a new chart, a rectification
+  // nudge, or a varga-method / ayanamsa change (all re-cast, changing `birth`)
+  // — or an option changes. Tab switches change neither.
+  createEffect(on(() => [natalBirth(), props.recastOn?.()] as const, ([b]) => { if (b) calculate(); }));
 
   const ctx: ChartCtx = {
     ...props.natal,
-    chart: () => tp()?.chart ?? null,
-    castBirth: tpBirth,
-    annualDays: () => tp()?.yearLengthDays ?? null,
+    chart: () => annual()?.chart ?? null,
+    castBirth: annualBirth,
+    annualDays: () => annual()?.yearLengthDays ?? null,
     birthSummary: () => {
-      const t = tp();
-      return t ? `Tithi Pravesha ${t.year} · ${t.moment}` : props.natal.birthSummary();
+      const a = annual();
+      return a ? `${props.label} ${a.year} · ${a.moment}` : props.natal.birthSummary();
     },
   };
 
@@ -123,25 +138,83 @@ function TithiPraveshaView(props: {
             ▶
           </button>
         </div>
+        {props.controls}
         <Show
-          when={tp()}
+          when={annual()}
           fallback={<span class="text-[0.82rem] text-faint">{loading() ? "Casting…" : "No annual chart yet."}</span>}
         >
-          {(t) => (
+          {(a) => (
             <p class="text-[0.82rem] text-muted" classList={{ "opacity-60": loading() }}>
-              Entered <b class="text-fg">{t().moment}</b> · natal tithi{" "}
-              <b class="text-fg">{t().natalTithi}</b> · year of{" "}
-              <b class="text-fg">{Math.round(t().yearLengthDays)} days</b>
+              {props.summary(a())}
             </p>
           )}
         </Show>
       </div>
+      <Show when={props.details && annual()}>
+        {(a) => <div classList={{ "opacity-60": loading() }}>{props.details!(a())}</div>}
+      </Show>
 
-      <Show when={tp()}>
+      <Show when={annual()}>
         <ChartProvider value={ctx}>
           <Workspace workspace={activeWs()} onChange={updateWs} paletteOpen={props.paletteOpen} />
         </ChartProvider>
       </Show>
+    </div>
+  );
+}
+
+/** JHora's Tajaka calculation options, as compact selects in the year bar. */
+function TajakaControls(p: { opts: TajakaOpts; onOpts: (o: TajakaOpts) => void }) {
+  const pick = <K extends keyof TajakaOpts>(key: K, choices: [TajakaOpts[K], string][], title: string) => (
+    <select
+      class={SELECT}
+      title={title}
+      onChange={(e) => p.onOpts({ ...p.opts, [key]: e.currentTarget.value as TajakaOpts[K] })}
+    >
+      <For each={choices}>
+        {([v, label]) => (
+          <option value={v} selected={p.opts[key] === v}>
+            {label}
+          </option>
+        )}
+      </For>
+    </select>
+  );
+  return (
+    <div class="flex flex-wrap items-center gap-1.5">
+      {pick("solarYear", [["tropical", "Tropical year · 365.24219 d"], ["sidereal", "Sidereal year · 365.25636 d"]],
+        "Which return starts the year: the Sun's tropical or sidereal longitude")}
+      {pick("motion", [["exact", "Exact solar motion"], ["mean", "Mean solar motion"]],
+        "Exact: the true Sun's return. Mean: birth plus whole mean years")}
+      {pick("muntha", [["varga", "Muntha per varga"], ["rasi", "Rasi Muntha in all vargas"]],
+        "Muntha from each varga chart's own lagna, or the rasi Muntha's sign in every varga")}
+    </div>
+  );
+}
+
+/** The five Tajaka office-bearers (Pancha-adhikaris), candidates for the year lord. */
+function OfficeBearers(p: { t: Tajaka }) {
+  const ob = () => p.t.officeBearers;
+  const items = (): [string, string, string][] => [
+    ["Muntha lord", ob().munthaLord, `Lord of the Muntha (${p.t.muntha})`],
+    ["Janma lagna lord", ob().janmaLagnaLord, "Lord of the natal lagna"],
+    ["Varsha lagna lord", ob().varshaLagnaLord, "Lord of the annual lagna"],
+    ["Tri-rasi lord", ob().triRasiLord, `Tri-rasi lord of the annual lagna (${ob().day ? "day" : "night"})`],
+    [ob().day ? "Dina lord" : "Ratri lord", ob().dinaRatriLord,
+      ob().day ? "Day chart: lord of the Sun's sign" : "Night chart: lord of the Moon's sign"],
+  ];
+  return (
+    <div class="flex flex-wrap items-center gap-1.5">
+      <span class="mr-1 text-[0.72rem] font-semibold uppercase tracking-[0.04em] text-faint">
+        Office-bearers · {ob().day ? "day" : "night"} chart
+      </span>
+      <For each={items()}>
+        {([label, graha, title]) => (
+          <span class="rounded-md bg-panel-2 px-2 py-1 text-[0.76rem] text-muted" title={title}>
+            {label} <b class="text-fg">{graha}</b>
+          </span>
+        )}
+      </For>
     </div>
   );
 }
@@ -208,6 +281,10 @@ function App() {
     });
   // The Tithi Pravesha tab's own card layout (same cards, annual chart).
   const [tpDashboard, setTpDashboard] = createSignal<Dashboard>(defaultTpDashboard());
+  // The Tajaka tab's card layout and its calculation options (JHora's
+  // defaults: exact solar motion, tropical year, Muntha per varga).
+  const [tajakaDashboard, setTajakaDashboard] = createSignal<Dashboard>(defaultTajakaDashboard());
+  const [tajakaOpts, setTajakaOpts] = createSignal<TajakaOpts>({ motion: "exact", solarYear: "tropical", muntha: "varga" });
 
   // Scale all chart label fonts by setting the CSS variable the chart
   // component reads (custom properties inherit, so this covers every chart).
@@ -221,6 +298,8 @@ function App() {
   createEffect(() => {
     dashboard(); // track changes
     tpDashboard();
+    tajakaDashboard();
+    tajakaOpts();
     if (!loaded) return; // don't persist until the startup load has applied
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => saveSettings(), 400) as unknown as number;
@@ -267,7 +346,9 @@ function App() {
   const [currentChartId, setCurrentChartId] = createSignal<string | null>(null);
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
   const [chart, setChart] = createSignal<ChartResponse | null>(null);
-  const [tab, setTab] = createSignal<"chart" | "tithi" | "compare" | "ephemeris">("chart");
+  const [tab, setTab] = createSignal<"chart" | "tithi" | "tajaka" | "compare" | "ephemeris">("chart");
+  // The tabs that show a card workspace (and its tab-bar tools).
+  const workspaceTab = () => tab() === "chart" || tab() === "tithi" || tab() === "tajaka";
   const [error, setError] = createSignal<string | null>(null);
   const [loading, setLoading] = createSignal(false);
 
@@ -401,7 +482,7 @@ function App() {
   // text fields. Bound here once, not per rectify card: both tabs' cards stay
   // mounted, so a per-card binding would nudge twice.
   const onRectifyKey = (e: KeyboardEvent) => {
-    if (tab() !== "chart" && tab() !== "tithi") return;
+    if (!workspaceTab()) return;
     const el = e.target as HTMLElement | null;
     if (el && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable)) return;
     const d = ({ "[": -1, "]": 1, "{": -60, "}": 60 } as Record<string, number>)[e.key];
@@ -414,7 +495,11 @@ function App() {
 
   // The ⏱ button adds/removes a rectify card in the visible layout.
   const currentDash = (): [Dashboard, (d: Dashboard) => void] =>
-    tab() === "tithi" ? [tpDashboard(), setTpDashboard] : [dashboard(), setDashboard];
+    tab() === "tithi"
+      ? [tpDashboard(), setTpDashboard]
+      : tab() === "tajaka"
+        ? [tajakaDashboard(), setTajakaDashboard]
+        : [dashboard(), setDashboard];
   const hasRectifyCard = () => {
     const [d] = currentDash();
     return d.workspaces.find((w) => w.id === d.active)?.cards.some((c) => c.type === "rectify") ?? false;
@@ -510,6 +595,8 @@ function App() {
           karakaScheme: karakaScheme(),
           workspaces: dashboard(),
           tpWorkspaces: tpDashboard(),
+          tajakaWorkspaces: tajakaDashboard(),
+          tajakaOpts: tajakaOpts(),
         },
       });
     } catch {
@@ -739,6 +826,8 @@ function App() {
         karakaScheme?: number;
         workspaces?: unknown;
         tpWorkspaces?: unknown;
+        tajakaWorkspaces?: unknown;
+        tajakaOpts?: Partial<TajakaOpts>;
       }>("load_settings");
       if (s.style === "north" || s.style === "south") setStyle(s.style);
       if (s.ayanamsa) setAyanamsa(s.ayanamsa);
@@ -749,6 +838,13 @@ function App() {
       if (s.karakaScheme === 7 || s.karakaScheme === 8) setKarakaScheme(s.karakaScheme);
       setDashboard(parseDashboard(s.workspaces));
       setTpDashboard(parseDashboard(s.tpWorkspaces, defaultTpDashboard));
+      setTajakaDashboard(parseDashboard(s.tajakaWorkspaces, defaultTajakaDashboard));
+      const o = s.tajakaOpts ?? {};
+      setTajakaOpts({
+        motion: o.motion === "mean" ? "mean" : "exact",
+        solarYear: o.solarYear === "sidereal" ? "sidereal" : "tropical",
+        muntha: o.muntha === "rasi" ? "rasi" : "varga",
+      });
     } catch {
       /* defaults */
     } finally {
@@ -785,7 +881,7 @@ function App() {
           <div class="flex flex-col gap-5 p-5">
             {/* Top-level content tabs. */}
             <div class="flex gap-1 overflow-x-auto border-b border-line">
-              <For each={[["chart", "Chart"], ["tithi", "Tithi Pravesha"], ["compare", "Compare"], ["ephemeris", "Ephemeris"]] as const}>
+              <For each={[["chart", "Chart"], ["tithi", "Tithi Pravesha"], ["tajaka", "Tajaka"], ["compare", "Compare"], ["ephemeris", "Ephemeris"]] as const}>
                 {([id, label]) => (
                   <button
                     class="-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2 text-[0.88rem] font-semibold"
@@ -820,7 +916,7 @@ function App() {
                     </For>
                   </div>
                 </Show>
-                <Show when={tab() === "chart" || tab() === "tithi"}>
+                <Show when={workspaceTab()}>
                   <button
                     class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
                     title="Edit birth data"
@@ -844,6 +940,10 @@ function App() {
                         setTpDashboard(defaultTpDashboard());
                         return;
                       }
+                      if (tab() === "tajaka") {
+                        setTajakaDashboard(defaultTajakaDashboard());
+                        return;
+                      }
                       const def = defaultDashboard().workspaces.find((w) => w.id === dashboard().active)!;
                       updateWs(def);
                     }}
@@ -851,7 +951,7 @@ function App() {
                     ⟲
                   </button>
                 </Show>
-                <Show when={tab() === "chart" || tab() === "tithi"}>
+                <Show when={workspaceTab()}>
                   <button
                     class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
                     classList={{ "text-accent": paletteOpen() }}
@@ -873,11 +973,42 @@ function App() {
             </div>
 
             <div classList={{ hidden: tab() !== "tithi" }}>
-              <TithiPraveshaView
+              <AnnualView<TithiPravesha>
+                label="Tithi Pravesha"
                 natal={chartCtx}
                 dashboard={tpDashboard()}
                 onDashboard={setTpDashboard}
                 paletteOpen={paletteOpen()}
+                cast={(birth, year) => invoke<TithiPravesha>("tithi_pravesha", { birth, year })}
+                summary={(t) => (
+                  <>
+                    Entered <b class="text-fg">{t.moment}</b> · natal tithi{" "}
+                    <b class="text-fg">{t.natalTithi}</b> · year of{" "}
+                    <b class="text-fg">{Math.round(t.yearLengthDays)} days</b>
+                  </>
+                )}
+              />
+            </div>
+
+            <div classList={{ hidden: tab() !== "tajaka" }}>
+              <AnnualView<Tajaka>
+                label="Tajaka"
+                natal={chartCtx}
+                dashboard={tajakaDashboard()}
+                onDashboard={setTajakaDashboard}
+                paletteOpen={paletteOpen()}
+                cast={(birth, year) => invoke<Tajaka>("tajaka_chart", { birth, year, opts: tajakaOpts() })}
+                recastOn={tajakaOpts}
+                controls={<TajakaControls opts={tajakaOpts()} onOpts={setTajakaOpts} />}
+                summary={(t) => (
+                  <>
+                    Entered <b class="text-fg">{t.moment}</b> · year{" "}
+                    <b class="text-fg">{t.yearsCompleted + 1}</b> (age {t.yearsCompleted}) · Muntha{" "}
+                    <b class="text-fg">{t.muntha}</b> · year of{" "}
+                    <b class="text-fg">{t.yearLengthDays.toFixed(2)} days</b>
+                  </>
+                )}
+                details={(t) => <OfficeBearers t={t} />}
               />
             </div>
 

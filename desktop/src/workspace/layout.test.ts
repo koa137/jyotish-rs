@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { snap, overlaps, clampCard, applyDrag, nextFreeSlot, defaultDashboard, defaultTpDashboard, parseDashboard, colsFor, reflow, TARGET_CELL, MAX_COLS, COLS, type Card } from "./layout";
+import { snap, overlaps, clampCard, applyDrag, nextFreeSlot, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, parseDashboard, colsFor, reflow, TARGET_CELL, MAX_COLS, COLS, type Card } from "./layout";
 
 const card = (x: number, y: number, w: number, h: number): Card =>
   ({ id: "t", type: "chart", x, y, w, h, config: {} });
@@ -194,5 +194,16 @@ describe("defaultTpDashboard", () => {
     expect(parseDashboard(undefined, defaultTpDashboard)).toEqual(defaultTpDashboard());
     const d = defaultTpDashboard();
     expect(parseDashboard(JSON.parse(JSON.stringify(d)), defaultTpDashboard)).toEqual(d);
+  });
+});
+
+describe("defaultTajakaDashboard", () => {
+  it("mirrors the TP layout under its own ids", () => {
+    const tj = defaultTajakaDashboard();
+    const tp = defaultTpDashboard();
+    expect(tj.workspaces[0].name).toBe("Tajaka");
+    expect(tj.workspaces[0].cards.map((c) => c.type)).toEqual(tp.workspaces[0].cards.map((c) => c.type));
+    const tpIds = new Set(tp.workspaces[0].cards.map((c) => c.id));
+    expect(tj.workspaces[0].cards.some((c) => tpIds.has(c.id))).toBe(false);
   });
 });
