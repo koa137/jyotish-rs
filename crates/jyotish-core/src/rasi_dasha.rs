@@ -9,6 +9,7 @@
 
 use crate::graha::Graha;
 use crate::jaimini::{acting_lord, exaltation_adjustment, stronger_rasi};
+use crate::jaimini_strength::{CoLordRules, Placements};
 use crate::rashi::Rashi;
 
 /// Signs that "rise back-first" — the Narayana duration counts *to* these signs
@@ -124,40 +125,100 @@ pub fn narayana(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize) -> Ve
     mahas
 }
 
-/// **Chara Dasha** (KN Rao method — PyJHora's default). Seed is the lagna; the
-/// 12 mahadashas run consecutively from it, forward unless the 9th-from-seed is
-/// an even-footed sign (then reverse). Durations use the same lord-placement
-/// rule as Narayana. Antardashas follow the maha progression order (PyJHora
-/// KN Rao `_antardhasa` method 2 — the same order under every maha).
+/// Mahadasha direction for Chara dasa (JHora): forward from Aries, Leo, Virgo,
+/// Libra, Aquarius and Pisces; backward from the other six.
+fn chara_forward(sign: usize) -> bool {
+    ((sign + 8) / 3) % 2 == 0
+}
+
+/// Years of a Chara dasha: signs from the dasha sign to its lord's sign —
+/// forward from odd-footed signs, backward from even-footed — with 0 as 12.
+fn chara_count(sign: usize, lord_sign: usize) -> i32 {
+    let raw = if (sign / 3) % 2 == 0 { (lord_sign + 12 - sign) % 12 } else { (sign + 12 - lord_sign) % 12 };
+    if raw == 0 { 12 } else { raw as i32 }
+}
+
+fn placements(signs: &[usize; 9], degrees: &[f64; 9]) -> Placements {
+    Placements { signs: *signs, degrees: *degrees }
+}
+
+/// **Chara dasa of K. N. Rao**, as JHora computes it: from the lagna, twelve
+/// signs in the Chara direction; each runs the count from the sign to its lord
+/// (no exaltation adjustment; Scorpio and Aquarius by K. N. Rao's co-lord
+/// rules). A mahadasha's antardasas start from the next sign in the dasha
+/// sign's own direction and end with the dasha sign, a twelfth each.
 pub fn chara(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize) -> Vec<RasiMaha> {
-    let ninth = (lagna_sign + 8) % 12;
-    let forward = !EVEN_FOOTED.contains(&ninth);
-    let progression: [usize; 12] = std::array::from_fn(|h| {
-        if forward {
-            (lagna_sign + h) % 12
-        } else {
-            (lagna_sign + 12 - h) % 12
-        }
-    });
-    progression
-        .iter()
-        .map(|&s| {
-            let years = duration(s, signs, degrees);
-            let antars = progression
-                .iter()
-                .map(|&a| RasiAntar {
-                    sign: Rashi::ALL[a],
-                    years: years / 12.0,
-                })
+    let p = placements(signs, degrees);
+    let step = |s: usize| if chara_forward(s) { 1 } else { 11 };
+    let mut sign = lagna_sign;
+    (0..12)
+        .map(|_| {
+            let lord = p.lord(sign, CoLordRules::KnRao);
+            let years = chara_count(sign, signs[lord]) as f64;
+            let st = step(sign);
+            let antars = (1..=12)
+                .map(|j| RasiAntar { sign: Rashi::ALL[(sign + st * j) % 12], years: years / 12.0 })
                 .collect();
-            RasiMaha {
-                sign: Rashi::ALL[s],
-                years,
-                antars,
-            }
+            let m = RasiMaha { sign: Rashi::ALL[sign], years, antars };
+            sign = (sign + step(lagna_sign)) % 12;
+            m
         })
         .collect()
 }
+
+/// **Chara dasa** as Parasara taught it — JHora's main "Chara dasa": from the
+/// lagna, twelve signs in the Chara direction, then the same twelve again for
+/// the rest of each sign's 12 years. Years count from the sign to its lord
+/// (Parasara's co-lord rules), +1 if the lord is exalted, −1 if debilitated.
+/// Antardasas start from the stronger of the dasha sign and its 7th and step
+/// by the dasha sign's nature — movable signs consecutively, fixed every 6th,
+/// dual every 4th — forward for odd signs, backward for even.
+pub fn chara_parasara(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize) -> Vec<RasiMaha> {
+    const ORDER: [[usize; 12]; 3] = [
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        [0, 5, 10, 3, 8, 1, 6, 11, 4, 9, 2, 7],
+        [0, 3, 6, 9, 1, 4, 7, 10, 2, 5, 8, 11],
+    ];
+    let p = placements(signs, degrees);
+    let step = if chara_forward(lagna_sign) { 1 } else { 11 };
+    let first: Vec<(usize, i32)> = (0..12)
+        .map(|i| {
+            let sign = (lagna_sign + step * i) % 12;
+            let lord = p.lord(sign, CoLordRules::Parasara);
+            let s = signs[lord];
+            let mut n = chara_count(sign, s);
+            if s == EXALTATION_SIGN[lord] && n < 12 {
+                n += 1;
+            }
+            if s == DEBILITATION_SIGN[lord] && n > 0 {
+                n -= 1;
+            }
+            (sign, n)
+        })
+        .collect();
+    let antars = |sign: usize, years: f64| -> Vec<RasiAntar> {
+        let seed = p.stronger_of_axis(sign);
+        let order = &ORDER[sign % 3];
+        (0..12)
+            .map(|j| {
+                let k = order[j];
+                let a = if sign % 2 == 0 { (seed + k) % 12 } else { (seed + 12 - k) % 12 };
+                RasiAntar { sign: Rashi::ALL[a], years: years / 12.0 }
+            })
+            .collect()
+    };
+    first
+        .iter()
+        .map(|&(s, n)| (s, n as f64))
+        .chain(first.iter().map(|&(s, n)| (s, (12 - n) as f64)))
+        .filter(|&(_, y)| y > 0.0)
+        .map(|(s, years)| RasiMaha { sign: Rashi::ALL[s], years, antars: antars(s, years) })
+        .collect()
+}
+
+/// Exaltation / debilitation signs of Sun..Ketu (JHora: Rahu exalted in Gemini).
+const EXALTATION_SIGN: [usize; 9] = [0, 1, 9, 5, 3, 11, 6, 2, 8];
+const DEBILITATION_SIGN: [usize; 9] = [6, 7, 3, 11, 9, 5, 0, 8, 2];
 
 // Narayana progression tables (seed sign → 12-sign order), from PyJHora const.py.
 #[rustfmt::skip]
