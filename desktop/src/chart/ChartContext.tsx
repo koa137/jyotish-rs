@@ -20,6 +20,17 @@ export type TransitCtx = {
   data: () => TransitResponse | undefined;
 };
 
+/** Birth-time rectification: an offset (seconds) applied to the recorded
+ * birth time when casting, kept apart from the birth data until applied. */
+export type RectifyCtx = {
+  offset: () => number;
+  setOffset: (s: number) => void;
+  /** The shifted wall-clock moment being cast, e.g. "2002-02-11 19:34:12". */
+  castMoment: () => string;
+  /** Write the shifted time into the birth fields and zero the offset. */
+  apply: () => void;
+};
+
 export type ChartCtx = {
   chart: () => ChartResponse | null;
   castBirth: () => BirthPayload | null;
@@ -42,6 +53,7 @@ export type ChartCtx = {
   /** Annual charts (Tithi Pravesha): consolidate every dasha cycle into this
    * many days. Absent / null for the natal chart. */
   annualDays?: () => number | null;
+  rectify?: RectifyCtx;
 };
 
 const Ctx = createContext<ChartCtx>();
