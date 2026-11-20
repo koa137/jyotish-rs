@@ -61,6 +61,13 @@ const CALC_PREFS: &[(&str, &str, &str, &[(u8, &str)], u8)] = &[
     ("Planet Positions", "Nutation", "Nutation", &[(1, "Use nutation"), (0, "Don't use nutation")], 1),
     (
         "Planet Positions",
+        "AscendantMethod",
+        "Lagna",
+        &[(0, "As JHora (tropical ascendant, planets' ayanamsa, nutation)"), (1, "Swiss Ephemeris sidereal ascendant")],
+        0,
+    ),
+    (
+        "Planet Positions",
         "Aberration",
         "Annual aberration (apparent positions)",
         &[(1, "Use annual aberration of light"), (0, "Don't use annual aberration")],
@@ -200,6 +207,7 @@ const PRESET_COMMON: &[(&str, u8)] = &[
     ("TopocentricPositions", 0),
     ("TruePositions", 1),
     ("Nutation", 1),
+    ("AscendantMethod", 0),
     ("Aberration", 1),
     ("GravDeflection", 1),
     ("SunriseDefinition", 0),
@@ -606,6 +614,11 @@ fn settings_for(birth: &BirthInput) -> Settings {
             deflection: calc_pref(birth, "GravDeflection") == 1,
             topocentric: (calc_pref(birth, "TopocentricPositions") == 1)
                 .then(|| jyotish_ephemeris::Observer::new(birth.latitude, birth.longitude, 0.0)),
+        },
+        ascendant: if calc_pref(birth, "AscendantMethod") == 1 {
+            jyotish_ephemeris::AscendantMethod::SwissSidereal
+        } else {
+            jyotish_ephemeris::AscendantMethod::Jhora
         },
         sunrise: match calc_pref(birth, "SunriseDefinition") {
             1 => jyotish_ephemeris::SunriseDefinition::LimbTrue,
