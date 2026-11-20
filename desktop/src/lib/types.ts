@@ -348,6 +348,8 @@ export type TajakaOpts = {
 };
 
 export type Tajaka = AnnualChart & {
+  /** 0 for the annual chart, 1–11 for a monthly chart. */
+  month: number;
   yearsCompleted: number;
   /** The D1 Muntha sign. */
   muntha: string;

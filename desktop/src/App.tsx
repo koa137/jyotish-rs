@@ -234,7 +234,7 @@ function OfficeBearers(p: { t: Tajaka }) {
         class="ml-1 rounded-md bg-accent px-2 py-1 text-[0.76rem] font-semibold text-white"
         title="Year lord (Varsheshvara): the strongest office-bearer by Pancha Vargeeya Bala that aspects the annual lagna; if none aspects it, the strongest of all"
       >
-        Year lord {p.t.yearLord}
+        {p.t.month ? "Month lord" : "Year lord"} {p.t.yearLord}
       </span>
       <details class="w-full">
         <summary class="cursor-pointer text-[0.72rem] font-semibold text-faint select-none">
@@ -344,6 +344,8 @@ function App() {
   // defaults: exact solar motion, tropical year, Muntha per varga).
   const [tajakaDashboard, setTajakaDashboard] = createSignal<Dashboard>(defaultTajakaDashboard());
   const [tajakaOpts, setTajakaOpts] = createSignal<TajakaOpts>({ motion: "exact", solarYear: "tropical", muntha: "varga" });
+  // 0 = the annual chart; 1–11 = that year's monthly charts.
+  const [tajakaMonth, setTajakaMonth] = createSignal(0);
 
   // Scale all chart label fonts by setting the CSS variable the chart
   // component reads (custom properties inherit, so this covers every chart).
@@ -1056,14 +1058,33 @@ function App() {
                 dashboard={tajakaDashboard()}
                 onDashboard={setTajakaDashboard}
                 paletteOpen={paletteOpen()}
-                cast={(birth, year) => invoke<Tajaka>("tajaka_chart", { birth, year, opts: tajakaOpts() })}
-                recastOn={tajakaOpts}
-                controls={<TajakaControls opts={tajakaOpts()} onOpts={setTajakaOpts} />}
+                cast={(birth, year) =>
+                  invoke<Tajaka>("tajaka_chart", { birth, year, opts: tajakaOpts(), month: tajakaMonth() })}
+                recastOn={() => [tajakaOpts(), tajakaMonth()]}
+                controls={
+                  <>
+                    <select
+                      class={`font-semibold ${SELECT}`}
+                      title="The annual chart, or one of that year's monthly charts"
+                      onChange={(e) => setTajakaMonth(Number(e.currentTarget.value))}
+                    >
+                      <For each={Array.from({ length: 12 }, (_, m) => m)}>
+                        {(m) => (
+                          <option value={m} selected={tajakaMonth() === m}>
+                            {m === 0 ? "Annual chart" : `Month ${m + 1}`}
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                    <TajakaControls opts={tajakaOpts()} onOpts={setTajakaOpts} />
+                  </>
+                }
                 summary={(t) => (
                   <>
                     Entered <b class="text-fg">{t.moment}</b> · year{" "}
-                    <b class="text-fg">{t.yearsCompleted + 1}</b> (age {t.yearsCompleted}) · Muntha{" "}
-                    <b class="text-fg">{t.muntha}</b> · year of{" "}
+                    <b class="text-fg">{t.yearsCompleted + 1}</b> (age {t.yearsCompleted})
+                    {t.month ? <> · month <b class="text-fg">{t.month + 1}</b></> : null} · Muntha{" "}
+                    <b class="text-fg">{t.muntha}</b> · {t.month ? "month" : "year"} of{" "}
                     <b class="text-fg">{t.yearLengthDays.toFixed(2)} days</b>
                   </>
                 )}

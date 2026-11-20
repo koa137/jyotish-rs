@@ -2537,7 +2537,7 @@ mod tests {
     fn mudda_dasha_progresses_the_natal_seed() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let natal = get_dasha(delhi_1990(), "Vimshottari".into(), opts_for("Vimshottari")).unwrap();
-        let tj = tajaka_chart(delhi_1990(), 2026, None).unwrap();
+        let tj = tajaka_chart(delhi_1990(), 2026, None, None).unwrap();
         let annual = BirthInput {
             year: tj.parts.year,
             month: tj.parts.month,
@@ -2568,6 +2568,27 @@ mod tests {
         let span = mudda.last().unwrap().end_jd - mudda[0].start_jd;
         assert!((span - tj.year_length_days).abs() < 1e-6, "span {span}");
         assert!(mudda[0].start_jd <= tj.chart.jd_ut + 1e-9);
+    }
+
+    #[test]
+    fn tajaka_monthly_charts() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let o = |motion: &str| {
+            Some(TajakaOpts { motion: Some(motion.into()), solar_year: Some("sidereal".into()), muntha: None })
+        };
+        let annual = tajaka_chart(delhi_1990(), 2026, o("exact"), None).unwrap();
+        let m3 = tajaka_chart(delhi_1990(), 2026, o("exact"), Some(3)).unwrap();
+        // Exact: the Sun 90° on from its annual (natal) longitude.
+        let d = angular_diff(m3.chart.planets["Sun"].position, annual.chart.planets["Sun"].position);
+        assert!((d - 90.0).abs() < 1e-4, "sun moved {d}");
+        assert!((25.0..35.0).contains(&m3.year_length_days), "month {}", m3.year_length_days);
+        // Muntha (per varga): one sign further per month.
+        let idx = |s: &str| Rashi::ALL.iter().position(|r| r.to_string() == s).unwrap();
+        assert_eq!((idx(&m3.muntha) + 12 - idx(&annual.muntha)) % 12, 3);
+        // Mean: a twelfth of a mean year per month.
+        let a = tajaka_chart(delhi_1990(), 2026, o("mean"), None).unwrap();
+        let m = tajaka_chart(delhi_1990(), 2026, o("mean"), Some(1)).unwrap();
+        assert!((m.chart.jd_ut - a.chart.jd_ut - 365.256364 / 12.0).abs() < 1e-6);
     }
 
     #[test]
@@ -2718,18 +2739,18 @@ mod tests {
         };
         let n = 2026 - 1990;
         // Exact sidereal: the annual Sun sits on the natal sidereal Sun.
-        let sid = tajaka_chart(delhi_1990(), 2026, opts("exact", "sidereal")).unwrap();
+        let sid = tajaka_chart(delhi_1990(), 2026, opts("exact", "sidereal"), None).unwrap();
         assert!(sid.moment.starts_with("2026"), "moment {}", sid.moment);
         let d = angular_diff(sid.chart.planets["Sun"].position, natal.planets["Sun"].position);
         assert!(d.abs() < 1e-4, "sidereal sun diff {d}");
         // Exact tropical: the sidereal Sun falls short by the precession since
         // birth (~50″/yr), so its sidereal longitude is lower by about that.
-        let trop = tajaka_chart(delhi_1990(), 2026, opts("exact", "tropical")).unwrap();
+        let trop = tajaka_chart(delhi_1990(), 2026, opts("exact", "tropical"), None).unwrap();
         let d = angular_diff(trop.chart.planets["Sun"].position, natal.planets["Sun"].position);
         let precession = n as f64 * 50.29 / 3600.0;
         assert!((d + precession).abs() < 0.02, "tropical sun diff {d}, expected -{precession}");
         // Mean: birth plus whole mean years exactly.
-        let mean = tajaka_chart(delhi_1990(), 2026, opts("mean", "tropical")).unwrap();
+        let mean = tajaka_chart(delhi_1990(), 2026, opts("mean", "tropical"), None).unwrap();
         assert!((mean.chart.jd_ut - natal.jd_ut - n as f64 * 365.24219).abs() < 1e-6);
         assert!((mean.year_length_days - 365.24219).abs() < 1e-6);
         // Muntha: the natal lagna advanced one sign per completed year.
@@ -3333,12 +3354,15 @@ struct TajakaStrengthDto {
 #[serde(rename_all = "camelCase")]
 struct TajakaResponse {
     year: i32,
+    /// Month of the Tajaka year: 0 for the annual chart, 1–11 for a monthly one.
+    month: u32,
     /// Completed years at the annual moment (the Muntha's progression).
     years_completed: i32,
     /// The annual instant in the birth time zone, "YYYY-MM-DD HH:MM:SS".
     moment: String,
     parts: MomentParts,
-    /// Days until the next annual chart — the span the annual dashas fill.
+    /// Days until the next chart (the next year's, or for a monthly chart the
+    /// next month's) — the span the dashas fill.
     year_length_days: f64,
     /// The D1 Muntha sign.
     muntha: String,
@@ -3353,9 +3377,17 @@ struct TajakaResponse {
 
 /// Tajaka annual chart for the year whose return falls in calendar `year`:
 /// the Sun's return to its natal tropical or sidereal longitude (exact), or
-/// birth plus whole mean years (mean), cast at the birth place.
+/// birth plus whole mean years (mean), cast at the birth place. With `month`
+/// 1–11, that year's monthly chart instead: the Sun at its natal longitude +
+/// 30° × month (exact), or a twelfth of a mean year per month (mean) — JHora's
+/// rules.
 #[tauri::command]
-fn tajaka_chart(birth: BirthInput, year: i32, opts: Option<TajakaOpts>) -> Result<TajakaResponse, String> {
+fn tajaka_chart(
+    birth: BirthInput,
+    year: i32,
+    opts: Option<TajakaOpts>,
+    month: Option<u32>,
+) -> Result<TajakaResponse, String> {
     use jyotish_core::tajaka::{self, SolarMotion, SolarYear};
     let opts = opts.unwrap_or_default();
     let motion = match opts.motion.as_deref() {
@@ -3384,23 +3416,37 @@ fn tajaka_chart(birth: BirthInput, year: i32, opts: Option<TajakaOpts>) -> Resul
     };
     let sun0 = sun_at(birth_jd)?;
     let year_days = solar_year.mean_days();
-    let annual_jd = |n: i32| -> Result<f64, String> {
-        let mean = birth_jd + n as f64 * year_days;
+    // The chart `k` months after birth (k = 12 × years + month).
+    let chart_jd = |k: i32| -> Result<f64, String> {
+        let mean = birth_jd + k as f64 / 12.0 * year_days;
         match motion {
             SolarMotion::Mean => Ok(mean),
-            SolarMotion::Exact => refine_return(mean, sun0, 0.985_647, &sun_at),
+            SolarMotion::Exact => {
+                refine_return(mean, sun0 + 30.0 * k.rem_euclid(12) as f64, 0.985_647, &sun_at)
+            }
         }
     };
     let n = year - birth.year;
-    let jd = annual_jd(n)?;
+    let month = month.unwrap_or(0).min(11);
+    let k = 12 * n + month as i32;
+    let jd = chart_jd(k)?;
     check_jd_range(jd)?;
-    let year_length_days = annual_jd(n + 1)? - jd;
+    // The span to the next chart of the same kind: a year, or a month.
+    let year_length_days = chart_jd(if month == 0 { k + 12 } else { k + 1 })? - jd;
+    // Muntha's progression: whole signs per year and month (per-varga mode), or
+    // the rasi lagna moved 30° a year — 2.5° a month (rasi mode), as in JHora.
+    let muntha_signs = n + month as i32;
+    let rasi_progress = 30.0 * (n as f64 + month as f64 / 12.0);
 
     // Natal lagna (D1 and every varga) for the Muntha.
     let natal_lagna =
         compute_lagna(birth_jd, birth.latitude, birth.longitude, settings).map_err(|e| e.to_string())?;
     let natal_d1 = Rashi::from_longitude(natal_lagna.longitude);
-    let muntha_d1 = tajaka::muntha(natal_d1, n);
+    let muntha_d1 = if per_varga_muntha {
+        tajaka::muntha(natal_d1, muntha_signs)
+    } else {
+        Rashi::from_longitude(natal_lagna.longitude + rasi_progress)
+    };
 
     let grahas = compute_grahas(jd, settings).map_err(|e| e.to_string())?;
     let lagna = compute_lagna(jd, birth.latitude, birth.longitude, settings).map_err(|e| e.to_string())?;
@@ -3435,12 +3481,13 @@ fn tajaka_chart(birth: BirthInput, year: i32, opts: Option<TajakaOpts>) -> Resul
     // Muntha in each varga: that varga's natal lagna progressed (keeping its
     // degree), or the rasi Muntha in every varga.
     for (v, dto) in Varga::SHODASAVARGA.iter().zip(response.vargas.iter_mut()) {
-        let base = if per_varga_muntha {
+        let m = if per_varga_muntha {
             varga_position(natal_lagna.longitude, *v, varga_method(&birth, *v)).longitude()
+                + 30.0 * muntha_signs as f64
         } else {
-            natal_lagna.longitude
-        };
-        let m = (base + 30.0 * n as f64).rem_euclid(360.0);
+            natal_lagna.longitude + rasi_progress
+        }
+        .rem_euclid(360.0);
         let nak = chart.nakshatra_of(m);
         dto.special_points.insert(
             0,
@@ -3458,6 +3505,7 @@ fn tajaka_chart(birth: BirthInput, year: i32, opts: Option<TajakaOpts>) -> Resul
     use chrono::Timelike;
     Ok(TajakaResponse {
         year,
+        month,
         years_completed: n,
         moment: local.format("%Y-%m-%d %H:%M:%S").to_string(),
         parts: MomentParts {
