@@ -58,7 +58,7 @@ export function zodiacLine(c: {
   return `Tropical · nakshatras: ${c.nakshatraAyanamsaName} ${(c.nakshatraAyanamsa ?? 0).toFixed(4)}°`;
 }
 
-/** A readable label for the View → Ayanamsa setting (its menu id). */
+/** A readable label for the Calculation → Ayanamsa setting (its menu id). */
 export function zodiacSettingLabel(setting: string): string {
   if (setting === "Tropical") return "Tropical zodiac";
   if (setting === "TropicalSpica") return "Tropical zodiac, Spica nakshatras";

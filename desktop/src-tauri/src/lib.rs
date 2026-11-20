@@ -351,7 +351,7 @@ fn karaka_scheme_of(count: Option<u8>) -> KarakaScheme {
 // verified options are the traditional default and Parivritti cyclic (Ojha);
 // their traditional even-sign-reversal variants are not yet implemented.
 // Each method is `(number, full label, short badge code)`. The full label is
-// shown in the native View → Varga Methods menu; the short code is shown on the
+// shown in the native Calculation → Varga Methods menu; the short code is shown on the
 // on-chart badge (with the full label as its tooltip). Method 1 (traditional)
 // never shows a badge, so its short code is empty.
 const OJHA: &[(u8, &str, &str)] =
@@ -5070,7 +5070,7 @@ pub fn run() {
             }
             let style_menu = style_builder.build()?;
 
-            // View → Ayanamsa (checkable radio group; emits to the frontend).
+            // Calculation → Ayanamsa (checkable radio group; emits to the frontend).
             let ayan_defs = [
                 ("Lahiri", "Lahiri"),
                 ("TrueChitraPaksha", "True Chitra Paksha"),
@@ -5122,7 +5122,7 @@ pub fn run() {
             }
             let ayan_menu = ayan_builder.build()?;
 
-            // View → Node → Mean / True (Rahu & Ketu model; checkable group).
+            // Calculation → Node → Mean / True (Rahu & Ketu model; checkable group).
             let mut node_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             let mut node_builder = SubmenuBuilder::new(handle, "Node (Rahu/Ketu)");
             for (scheme, label) in [("Mean", "Mean Node"), ("True", "True Node")] {
@@ -5135,7 +5135,7 @@ pub fn run() {
             }
             let node_menu = node_builder.build()?;
 
-            // View → Varga Methods → <each varga> → <its methods> (radio groups).
+            // Calculation → Varga Methods → <each varga> → <its methods> (radio groups).
             let mut varga_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             let mut varga_builder = SubmenuBuilder::new(handle, "Varga Methods");
             for (code, methods) in VARGA_METHODS {
@@ -5166,7 +5166,7 @@ pub fn run() {
             }
             let font_menu = font_builder.build()?;
 
-            // View → Chara Karakas → 8 / 7 (checkable radio group).
+            // Calculation → Chara Karakas → 8 / 7 (checkable radio group).
             let mut karaka_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             let mut karaka_builder = SubmenuBuilder::new(handle, "Chara Karakas");
             for (n, label) in [("8", "8 Karakas (with Rahu)"), ("7", "7 Karakas")] {
@@ -5181,7 +5181,14 @@ pub fn run() {
 
             // Calculation → JHora's calculation preferences, a radio group per key.
             let mut calc_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
-            let mut calc_builder = SubmenuBuilder::new(handle, "Calculation");
+            // The zodiac, nodes, karakas and varga methods lead; JHora's
+            // grouped preferences follow, then its two presets.
+            let mut calc_builder = SubmenuBuilder::new(handle, "Calculation")
+                .item(&ayan_menu)
+                .item(&node_menu)
+                .item(&karaka_menu)
+                .item(&varga_menu)
+                .separator();
             let mut groups: Vec<&str> = Vec::new();
             for p in CALC_PREFS {
                 if !groups.contains(&p.0) {
@@ -5221,14 +5228,9 @@ pub fn run() {
                 calc: calc_items,
             });
 
-            let view_menu = SubmenuBuilder::new(handle, "View")
-                .item(&style_menu)
-                .item(&ayan_menu)
-                .item(&node_menu)
-                .item(&varga_menu)
-                .item(&font_menu)
-                .item(&karaka_menu)
-                .build()?;
+            // View holds only display options; everything that changes the
+            // calculation lives under Calculation.
+            let view_menu = SubmenuBuilder::new(handle, "View").item(&style_menu).item(&font_menu).build()?;
 
             let window_menu = SubmenuBuilder::new(handle, "Window")
                 .minimize()

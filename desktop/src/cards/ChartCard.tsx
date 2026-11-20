@@ -215,7 +215,7 @@ export function ChartCard(p: {
               <Show when={!p.config.mixed && ctx.vargaMethodCustom(p.config.varga)}>
                 <span
                   class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
-                  title={`${ctx.vargaMethodLabel(p.config.varga)} (change in View → Varga Methods)`}
+                  title={`${ctx.vargaMethodLabel(p.config.varga)} (change in Calculation → Varga Methods)`}
                 >
                   {ctx.vargaMethodAbbr(p.config.varga)}
                 </span>

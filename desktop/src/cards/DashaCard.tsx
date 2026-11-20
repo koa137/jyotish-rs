@@ -271,7 +271,7 @@ export function DashaCard(p: {
             <Show when={ctx.vargaMethodCustom(varga())}>
               <span
                 class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
-                title={`${ctx.vargaMethodLabel(varga())} (change in View → Varga Methods)`}
+                title={`${ctx.vargaMethodLabel(varga())} (change in Calculation → Varga Methods)`}
               >
                 {ctx.vargaMethodAbbr(varga())}
               </span>
