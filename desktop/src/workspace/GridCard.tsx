@@ -12,6 +12,7 @@ import { BirthCard } from "../cards/BirthCard";
 import { RectifyCard } from "../cards/RectifyCard";
 import { ShadbalaCard } from "../cards/ShadbalaCard";
 import { DetailsCard } from "../cards/DetailsCard";
+import { ChakraCard } from "../cards/ChakraCard";
 import { PANEL } from "../lib/ui";
 
 export function GridCard(p: {
@@ -40,6 +41,7 @@ export function GridCard(p: {
       rectify: "Rectify",
       shadbala: "Shadbala",
       details: "Graha details",
+      chakras: "Chakras",
     })[c().type];
   const resizing = () => p.live?.mode === "resize";
   const width = () => {
@@ -109,8 +111,11 @@ export function GridCard(p: {
         <Show when={c().type === "details"}>
           <DetailsCard />
         </Show>
+        <Show when={c().type === "chakras"}>
+          <ChakraCard config={c().config as { view?: "sbc" | "kota" }} onConfig={p.onConfig} />
+        </Show>
         <Show when={c().type === "shadbala"}>
-          <ShadbalaCard config={c().config as { view?: "planets" | "houses" | "vimsopaka" }} onConfig={p.onConfig} />
+          <ShadbalaCard config={c().config as { view?: "planets" | "houses" | "vimsopaka" | "vaiseshikamsa" }} onConfig={p.onConfig} />
         </Show>
       </div>
       <div

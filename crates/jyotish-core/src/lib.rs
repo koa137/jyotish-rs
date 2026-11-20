@@ -18,6 +18,7 @@ pub mod angle;
 pub mod ashtakavarga;
 pub mod aspect;
 pub mod arudha;
+pub mod chakra;
 pub mod chara_karaka;
 pub mod compare;
 pub mod conditional;

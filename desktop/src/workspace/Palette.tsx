@@ -14,6 +14,7 @@ const ITEMS: { type: CardType; label: string }[] = [
   { type: "rectify", label: "Rectify time" },
   { type: "shadbala", label: "Shadbala" },
   { type: "details", label: "Graha details" },
+  { type: "chakras", label: "Chakras (SBC, Kota)" },
 ];
 
 export function Palette(p: { open: boolean; existing: Card[]; cols: number; onAdd: (c: Card) => void }) {
