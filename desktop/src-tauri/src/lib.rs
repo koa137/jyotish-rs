@@ -2535,6 +2535,116 @@ fn get_shadbala(birth: BirthInput) -> Result<ShadbalaResponse, String> {
     })
 }
 
+/// A cell of a chakra grid (9×9, row 0 at the top, east on the right).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ChakraCellDto {
+    row: usize,
+    col: usize,
+    /// "nakshatra", "vowel", "consonant", "rasi", "tithiVara", or a Kota
+    /// region index as "region0".."region3".
+    kind: String,
+    label: String,
+}
+
+/// A body placed in a chakra cell.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ChakraBodyDto {
+    graha: String,
+    row: usize,
+    col: usize,
+    retrograde: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ChakrasResponse {
+    sbc: Vec<ChakraCellDto>,
+    sbc_natal: Vec<ChakraBodyDto>,
+    sbc_transit: Vec<ChakraBodyDto>,
+    kota: Vec<ChakraCellDto>,
+    kota_natal: Vec<ChakraBodyDto>,
+    kota_transit: Vec<ChakraBodyDto>,
+    kota_regions: Vec<String>,
+    kota_swami: String,
+    kota_pala: String,
+    janma_nakshatra: String,
+}
+
+/// The Sarvatobhadra and Kota chakras of a chart, with its planets and the
+/// current transits placed by nakshatra (of the 28, Abhijit included).
+#[tauri::command]
+fn get_chakras(birth: BirthInput) -> Result<ChakrasResponse, String> {
+    use jyotish_core::chakra::{self, SbcKind, KOTA_REGIONS, NAKSHATRAS_28};
+    let bd = birthdata_from(&birth)?;
+    let jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
+    check_jd_range(jd)?;
+    let settings = settings_for(&birth);
+    let chart = engine_cast(&bd, settings).map_err(|e| e.to_string())?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64() / 86400.0 + 2_440_587.5)
+        .unwrap_or(jd);
+    let transit = compute_grahas(now, settings).map_err(|e| e.to_string())?;
+
+    let sbc_cells = chakra::sarvatobhadra();
+    let sbc = sbc_cells
+        .iter()
+        .map(|c| ChakraCellDto {
+            row: c.row,
+            col: c.col,
+            kind: match c.kind {
+                SbcKind::Nakshatra(_) => "nakshatra",
+                SbcKind::Vowel => "vowel",
+                SbcKind::Consonant => "consonant",
+                SbcKind::Rasi(_) => "rasi",
+                SbcKind::TithiVara => "tithiVara",
+            }
+            .into(),
+            label: c.label.clone(),
+        })
+        .collect();
+    let place = |graha: Graha, lon: f64, retro: bool, cell: &dyn Fn(usize) -> (usize, usize)| {
+        let (row, col) = cell(chakra::nakshatra_28(lon));
+        ChakraBodyDto { graha: graha.to_string(), row, col, retrograde: retro }
+    };
+    let sbc_cell = |n: usize| chakra::sbc_nakshatra_cell(n);
+    let sbc_natal = chart.grahas.iter().map(|p| place(p.graha, p.nakshatra_longitude, p.retrograde, &sbc_cell)).collect();
+    let sbc_transit = transit.iter().map(|p| place(p.graha, p.nakshatra_longitude, p.retrograde, &sbc_cell)).collect();
+
+    let moon = &chart.grahas[Graha::Moon as usize];
+    let janma = chakra::nakshatra_28(moon.nakshatra_longitude);
+    let k = chakra::kota(janma, moon.rashi, moon.nakshatra.nakshatra.index(), moon.nakshatra.pada as usize - 1);
+    let kota_cell = |n: usize| {
+        let c = k.cells.iter().find(|c| c.nakshatra == n).expect("28 kota cells");
+        (c.row, c.col)
+    };
+    let kota_natal = chart.grahas.iter().map(|p| place(p.graha, p.nakshatra_longitude, p.retrograde, &kota_cell)).collect();
+    let kota_transit = transit.iter().map(|p| place(p.graha, p.nakshatra_longitude, p.retrograde, &kota_cell)).collect();
+    Ok(ChakrasResponse {
+        sbc,
+        sbc_natal,
+        sbc_transit,
+        kota: k
+            .cells
+            .iter()
+            .map(|c| ChakraCellDto {
+                row: c.row,
+                col: c.col,
+                kind: format!("region{}", c.region),
+                label: NAKSHATRAS_28[c.nakshatra].into(),
+            })
+            .collect(),
+        kota_natal,
+        kota_transit,
+        kota_regions: KOTA_REGIONS.iter().map(|s| s.to_string()).collect(),
+        kota_swami: k.swami.to_string(),
+        kota_pala: k.pala.to_string(),
+        janma_nakshatra: NAKSHATRAS_28[janma].into(),
+    })
+}
+
 /// One row of the Graha details card (the lagna, then Sun..Ketu).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -3914,6 +4024,21 @@ mod tests {
         assert_eq!(scd[0].antars.len(), 12);
         assert_eq!(scd[0].antars[0].lord, scd[0].lord);
         assert_eq!(scd[0].antars[1].lord, scd[1].lord);
+    }
+
+    #[test]
+    fn chakras_place_every_planet() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let c = get_chakras(delhi_1990()).unwrap();
+        assert_eq!(c.sbc.len(), 81);
+        assert_eq!(c.kota.len(), 28);
+        assert_eq!(c.sbc_natal.len(), 9);
+        assert_eq!(c.kota_transit.len(), 9);
+        // The Moon sits in the janma nakshatra, the Kota's first (exterior) cell.
+        let moon = c.kota_natal.iter().find(|b| b.graha == "Moon").unwrap();
+        let first = &c.kota[0];
+        assert_eq!((moon.row, moon.col), (first.row, first.col));
+        assert_eq!(first.label, c.janma_nakshatra);
     }
 
     #[test]
@@ -5574,6 +5699,7 @@ pub fn run() {
             get_patyayini,
             get_shadbala,
             graha_details,
+            get_chakras,
             get_rasi_dasha,
             load_settings,
             save_settings,
