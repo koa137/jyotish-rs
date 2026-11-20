@@ -181,6 +181,10 @@ export type DashaOpts = {
   seed: string;
   backward: boolean;
   annualDays: number | null;
+  /** Seed from this chart instead (e.g. the natal chart, for Mudda dasha). */
+  seedBirth?: BirthPayload | null;
+  /** Advance the seed by this many nakshatras (Mudda: completed years). */
+  seedShift?: number;
 };
 
 /** One labelled contribution to a conditional-dasha strength score. */

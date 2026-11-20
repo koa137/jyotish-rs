@@ -1287,6 +1287,15 @@ struct DashaOpts {
     /// e.g. Tithi Pravesha — this chart to the next) instead of the natal span.
     #[serde(default)]
     annual_days: Option<f64>,
+    /// Take the seed from this chart instead of `birth` — e.g. the natal chart
+    /// while the dasha runs from an annual chart's moment (Tajaka Mudda dasha).
+    #[serde(default)]
+    seed_birth: Option<BirthInput>,
+    /// Advance the seed point by this many nakshatras (13°20′ each), keeping its
+    /// place within the nakshatra — Mudda dasha progresses the natal seed one
+    /// nakshatra per completed year.
+    #[serde(default)]
+    seed_shift: i32,
 }
 
 fn nakshatra_from_name(name: &str) -> Option<Nakshatra> {
@@ -1301,6 +1310,11 @@ fn varga_from_code(code: &str) -> Option<Varga> {
 /// the starting body's longitude in the chosen divisional chart, plus the seed
 /// nakshatra to count from.
 fn seed_context(birth: &BirthInput, opts: &DashaOpts) -> Result<(f64, f64, Nakshatra), String> {
+    let jd = birthdata_from(birth)?.julian_day_ut().map_err(|e| e.to_string())?;
+    check_jd_range(jd)?;
+    // The seed comes from `seed_birth` when given (the dasha still starts at
+    // `birth`'s moment).
+    let birth = opts.seed_birth.as_ref().unwrap_or(birth);
     let bd = BirthData {
         year: birth.year,
         month: birth.month,
@@ -1312,8 +1326,6 @@ fn seed_context(birth: &BirthInput, opts: &DashaOpts) -> Result<(f64, f64, Naksh
         latitude: birth.latitude,
         longitude: birth.longitude,
     };
-    let jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
-    check_jd_range(jd)?;
     let chart = engine_cast(&bd, settings_for(birth)).map_err(|e| e.to_string())?;
 
     // D1 longitude of the starting point (Lagna or a graha)…
@@ -1334,8 +1346,10 @@ fn seed_context(birth: &BirthInput, opts: &DashaOpts) -> Result<(f64, f64, Naksh
         varga_from_code(&opts.varga).ok_or_else(|| format!("Unknown chart: {}", opts.varga))?;
     // Nakshatra dashas are reckoned in the nakshatra frame, which sits apart
     // from the signs' when they are tropical.
-    let longitude =
-        chart.nakshatra_longitude(varga_position(d1, varga, varga_method(birth, varga)).longitude());
+    let longitude = (chart
+        .nakshatra_longitude(varga_position(d1, varga, varga_method(birth, varga)).longitude())
+        + opts.seed_shift as f64 * (360.0 / 27.0))
+        .rem_euclid(360.0);
     let seed =
         nakshatra_from_name(&opts.seed).ok_or_else(|| format!("Unknown nakshatra: {}", opts.seed))?;
     Ok((jd, longitude, seed))
@@ -2412,6 +2426,8 @@ mod tests {
             seed: "Ashwini".into(),
             backward: false,
             annual_days: None,
+            seed_birth: None,
+            seed_shift: 0,
         };
         let (_, seed_lon, _) = seed_context(&with_ayanamsa("TropicalSpica"), &opts).unwrap();
         let offset = hybrid.ayanamsa - hybrid.nakshatra_ayanamsa.unwrap();
@@ -2476,7 +2492,46 @@ mod tests {
             seed: s.seed.to_string(),
             backward: s.backward,
             annual_days: None,
+            seed_birth: None,
+            seed_shift: 0,
         }
+    }
+
+    #[test]
+    fn mudda_dasha_progresses_the_natal_seed() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let natal = get_dasha(delhi_1990(), "Vimshottari".into(), opts_for("Vimshottari")).unwrap();
+        let tj = tajaka_chart(delhi_1990(), 2026, None).unwrap();
+        let annual = BirthInput {
+            year: tj.parts.year,
+            month: tj.parts.month,
+            day: tj.parts.day,
+            hour: tj.parts.hour,
+            minute: tj.parts.minute,
+            second: tj.parts.second,
+            ..delhi_1990()
+        };
+        let n = tj.years_completed;
+        let mudda = get_dasha(
+            annual,
+            "Vimshottari".into(),
+            DashaOpts {
+                annual_days: Some(tj.year_length_days),
+                seed_birth: Some(delhi_1990()),
+                seed_shift: n,
+                ..opts_for("Vimshottari")
+            },
+        )
+        .unwrap();
+        // The order of lords is the natal one rotated by the completed years…
+        let lords = |v: &[DashaSpanDto]| v.iter().map(|d| d.lord.clone()).collect::<Vec<_>>();
+        let mut expected = lords(&natal);
+        expected.rotate_left(n.rem_euclid(9) as usize);
+        assert_eq!(lords(&mudda), expected);
+        // …the cycle starts at the annual moment and fills the Tajaka year.
+        let span = mudda.last().unwrap().end_jd - mudda[0].start_jd;
+        assert!((span - tj.year_length_days).abs() < 1e-6, "span {span}");
+        assert!(mudda[0].start_jd <= tj.chart.jd_ut + 1e-9);
     }
 
     #[test]

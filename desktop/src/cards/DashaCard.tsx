@@ -28,7 +28,17 @@ export type DashaCardConfig = {
   rasiSystem?: string;
   /** How the conditional-dasha assessment reckons house-based conditions. */
   houseRule?: HouseRule;
+  /** Tajaka charts: where the seed comes from — "mudda" (default; the natal
+   * seed progressed one nakshatra per completed year), "natal", or "annual"
+   * (the annual chart's own). Ignored elsewhere. */
+  seedSource?: "mudda" | "natal" | "annual";
 };
+
+const SEED_SOURCES = [
+  ["mudda", "Mudda", "Natal seed progressed one nakshatra per completed year (JHora's Mudda dasa)"],
+  ["natal", "Natal", "The natal chart's seed, unprogressed"],
+  ["annual", "Annual", "The annual chart's own seed"],
+] as const;
 
 const STARTING_POINTS = [
   "Moon", "Lagna", "Sun", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu",
@@ -57,13 +67,20 @@ export function DashaCard(p: {
   const mode = createMemo(() => p.config.mode ?? "nakshatra");
   const rasiSystem = createMemo(() => p.config.rasiSystem ?? "Narayana");
 
-  const opts = (): DashaOpts => ({
-    startingPoint: start(),
-    varga: varga(),
-    seed: seed(),
-    backward: backward(),
-    annualDays: p.config.annualDays ?? ctx.annualDays?.() ?? null,
-  });
+  const seedSource = () => (ctx.mudda?.() ? (p.config.seedSource ?? "mudda") : "annual");
+  const opts = (): DashaOpts => {
+    const m = ctx.mudda?.();
+    const src = seedSource();
+    return {
+      startingPoint: start(),
+      varga: varga(),
+      seed: seed(),
+      backward: backward(),
+      annualDays: p.config.annualDays ?? ctx.annualDays?.() ?? null,
+      seedBirth: m && src !== "annual" ? m.natal : null,
+      seedShift: m && src === "mudda" ? m.years : 0,
+    };
+  };
   const condition = () => forType(dashaType())?.condition ?? "";
 
   async function load() {
@@ -116,7 +133,7 @@ export function DashaCard(p: {
   // including the initial load.
   createEffect(
     on(
-      () => [ctx.castBirth(), dashaType(), start(), varga(), seed(), backward(), ctx.annualDays?.()] as const,
+      () => [ctx.castBirth(), dashaType(), start(), varga(), seed(), backward(), ctx.annualDays?.(), seedSource(), ctx.mudda?.()?.years] as const,
       () => load(),
     ),
   );
@@ -215,6 +232,29 @@ export function DashaCard(p: {
             </Show>
             <span class="text-[0.7rem] text-faint">click to drill down</span>
           </div>
+          {/* Tajaka: where the seed comes from (Mudda by default). */}
+          <Show when={ctx.mudda?.()}>
+            <div class="mb-3 flex items-center gap-2">
+              <span class="text-[0.68rem] text-faint">Seed</span>
+              <div class="inline-flex rounded-lg border border-line bg-panel-2 p-[2px]">
+                <For each={SEED_SOURCES}>
+                  {([id, label, title]) => (
+                    <button
+                      class="rounded-md px-2.5 py-0.5 text-[0.74rem] font-semibold"
+                      classList={{
+                        "bg-accent text-white": seedSource() === id,
+                        "text-muted hover:text-fg": seedSource() !== id,
+                      }}
+                      title={title}
+                      onClick={() => p.onConfig({ ...p.config, seedSource: id })}
+                    >
+                      {label}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </div>
+          </Show>
           <Show when={condition()}>
             <p class="mt-[-0.35rem] mb-[0.85rem] text-[0.78rem] leading-snug text-muted">{condition()}</p>
           </Show>

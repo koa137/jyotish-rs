@@ -53,6 +53,8 @@ function AnnualView<T extends AnnualChart>(props: {
   summary: (a: T) => JSX.Element;
   /** An optional second line under the year bar. */
   details?: (a: T) => JSX.Element;
+  /** Completed years, when the chart supports Mudda-seeded dashas (Tajaka). */
+  muddaYears?: (a: T) => number;
 }) {
   const [year, setYear] = createSignal(new Date().getFullYear());
   const [annual, setAnnual] = createSignal<T | null>(null);
@@ -98,6 +100,11 @@ function AnnualView<T extends AnnualChart>(props: {
     chart: () => annual()?.chart ?? null,
     castBirth: annualBirth,
     annualDays: () => annual()?.yearLengthDays ?? null,
+    mudda: () => {
+      const a = annual();
+      const natal = natalBirth();
+      return a && natal && props.muddaYears ? { natal, years: props.muddaYears(a) } : null;
+    },
     birthSummary: () => {
       const a = annual();
       return a ? `${props.label} ${a.year} · ${a.moment}` : props.natal.birthSummary();
@@ -1061,6 +1068,7 @@ function App() {
                   </>
                 )}
                 details={(t) => <OfficeBearers t={t} />}
+                muddaYears={(t) => t.yearsCompleted}
               />
             </div>
 
