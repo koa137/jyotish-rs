@@ -24,6 +24,7 @@ pub mod conditional;
 pub mod ayanamsa;
 pub mod badhaka;
 pub mod dasha;
+pub mod details;
 pub mod dignity;
 pub mod friendship;
 pub mod gochara;

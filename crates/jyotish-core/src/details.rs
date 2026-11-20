@@ -1,0 +1,207 @@
+//! Per-body details from Jagannatha Hora's "key info" panels: Pushkara bhaga
+//! and navamsa, Mrityu bhaga, the drekkana's nature, Baladi avastha, the tara
+//! from the Moon, combustion and planetary war — each table and rule read
+//! from JHora's own code (its defaults where it offers options).
+
+use crate::graha::Graha;
+
+/// Degree-within-sign (1-based) of each sign's Pushkara bhaga — JHora's default
+/// ("Jataka Parijata") table, Aries..Pisces.
+const PUSHKARA_BHAGA: [f64; 12] = [21.0, 14.0, 18.0, 8.0, 19.0, 9.0, 24.0, 11.0, 23.0, 14.0, 19.0, 9.0];
+
+/// Distance (degrees) from the centre of a one-degree sensitive span ending at
+/// `degree` of the sign `lon` falls in.
+fn from_span_centre(lon: f64, degree: f64) -> f64 {
+    let sign = (lon.rem_euclid(360.0) / 30.0).floor();
+    let centre = sign * 30.0 + degree - 0.5;
+    let d = (lon - centre).rem_euclid(360.0);
+    if d > 180.0 { 360.0 - d } else { d }
+}
+
+/// Distance from the sign's Pushkara bhaga (its degree's centre), and whether
+/// the point lies in it (within half a degree).
+pub fn pushkara_bhaga(lon: f64) -> (f64, bool) {
+    let sign = (lon.rem_euclid(360.0) / 30.0) as usize % 12;
+    let d = from_span_centre(lon, PUSHKARA_BHAGA[sign]);
+    (d, d <= 0.5)
+}
+
+/// Whether the point is in a Pushkara navamsa: by the element of its sign, the
+/// navamsa must fall in Libra/Sagittarius (fire), Pisces/Taurus (earth and
+/// air) or Cancer/Virgo (water).
+pub fn pushkaramsa(lon: f64) -> bool {
+    const SIGNS: [[usize; 2]; 4] = [[6, 8], [11, 1], [11, 1], [3, 5]];
+    let lon = lon.rem_euclid(360.0);
+    let element = (lon / 30.0) as usize % 4;
+    let navamsa = (lon * 9.0 / 30.0) as usize % 12;
+    SIGNS[element].contains(&navamsa)
+}
+
+/// Mrityu bhaga degrees (1-based) per sign, JHora's default table: rows Sun..
+/// Ketu, then the lagna.
+const MRITYU_BHAGA: [[f64; 12]; 10] = [
+    [20.0, 9.0, 12.0, 6.0, 8.0, 24.0, 16.0, 17.0, 22.0, 2.0, 3.0, 23.0],
+    [8.0, 25.0, 22.0, 22.0, 21.0, 1.0, 4.0, 23.0, 18.0, 20.0, 20.0, 10.0],
+    [19.0, 28.0, 25.0, 23.0, 29.0, 28.0, 14.0, 21.0, 2.0, 15.0, 11.0, 6.0],
+    [15.0, 14.0, 13.0, 12.0, 8.0, 18.0, 20.0, 10.0, 21.0, 22.0, 7.0, 5.0],
+    [19.0, 29.0, 12.0, 27.0, 6.0, 4.0, 13.0, 10.0, 17.0, 11.0, 15.0, 28.0],
+    [28.0, 15.0, 11.0, 17.0, 10.0, 13.0, 4.0, 6.0, 27.0, 12.0, 29.0, 19.0],
+    [10.0, 4.0, 7.0, 9.0, 12.0, 16.0, 3.0, 18.0, 28.0, 14.0, 13.0, 15.0],
+    [14.0, 13.0, 12.0, 11.0, 24.0, 23.0, 22.0, 21.0, 10.0, 20.0, 18.0, 8.0],
+    [8.0, 18.0, 20.0, 10.0, 21.0, 22.0, 23.0, 24.0, 11.0, 12.0, 13.0, 14.0],
+    [1.0, 9.0, 22.0, 22.0, 25.0, 2.0, 4.0, 23.0, 18.0, 20.0, 24.0, 10.0],
+];
+
+/// Distance from a body's Mrityu bhaga in its sign, and whether it lies in it.
+/// `body` is a graha, or `None` for the lagna.
+pub fn mrityu_bhaga(body: Option<Graha>, lon: f64) -> (f64, bool) {
+    let row = body.map_or(9, |g| g.index());
+    let sign = (lon.rem_euclid(360.0) / 30.0) as usize % 12;
+    let d = from_span_centre(lon, MRITYU_BHAGA[row][sign]);
+    (d, d <= 0.5)
+}
+
+/// The nature JHora gives each of the 36 drekkanas (empty where none).
+const DREKKANA_NATURE: [&str; 36] = [
+    "Ayudha (weapon), Kroora (cruel)",
+    "Mriga (animal), Subha (auspicious)",
+    "Ayudha (weapon), Misra (mixed)",
+    "Agni (fire), Misra (mixed)",
+    "Mriga (animal)",
+    "",
+    "",
+    "Pakshi (bird)",
+    "Ayudha (weapon)",
+    "Chatushpada (quadruped)",
+    "Sarpa (snake)",
+    "Sarpa (snake)",
+    "Chatushpada (quadruped), Kroora (cruel), Pakshi (bird)",
+    "Ayudha (weapon)",
+    "Ayudha (weapon), Kroora (cruel)",
+    "Agni (fire)",
+    "",
+    "",
+    "",
+    "Pakshi (bird)",
+    "Ayudha (weapon), Chatushpada (quadruped)",
+    "Sarpa (snake), Kroora (cruel)",
+    "Sarpa (snake), Kroora (cruel)",
+    "Chatushpada (quadruped), Kroora (cruel)",
+    "Ayudha (weapon), Chatushpada (quadruped)",
+    "",
+    "Ayudha (weapon)",
+    "Nigala, Kroora (cruel), Chatushpada (quadruped)",
+    "",
+    "Ayudha (weapon)",
+    "Pakshi (bird), Kroora (cruel)",
+    "Agni (fire)",
+    "",
+    "",
+    "",
+    "Sarpa (snake)",
+];
+
+/// The nature of the drekkana (10° of a sign) a point occupies.
+pub fn drekkana_nature(lon: f64) -> &'static str {
+    DREKKANA_NATURE[(lon.rem_euclid(360.0) / 10.0) as usize % 36]
+}
+
+/// Baladi avastha by degree in sign: 6° steps Baala, Kumara, Yuva, Vriddha,
+/// Mrita in odd signs, reversed in even signs.
+pub fn baladi(lon: f64) -> &'static str {
+    const NAMES: [&str; 5] = ["Baala (infant)", "Kumara (adolescent)", "Yuva (young)", "Vriddha (old)", "Mrita (dead)"];
+    let lon = lon.rem_euclid(360.0);
+    let step = ((lon % 30.0) / 6.0) as usize % 5;
+    let odd_sign = (lon / 30.0) as usize % 2 == 0;
+    NAMES[if odd_sign { step } else { 4 - step }]
+}
+
+/// The tara of a nakshatra counted from another (usually the Moon's): its
+/// position 0–8 in the nine-fold cycle and the name.
+pub fn tara(from_nakshatra: usize, to_nakshatra: usize) -> (usize, &'static str) {
+    const NAMES: [&str; 9] =
+        ["Janma", "Sampat", "Vipat", "Kshema", "Pratyak", "Saadhana", "Naidhana", "Mitra", "Parama Mitra"];
+    let i = (to_nakshatra + 27 - from_nakshatra % 27) % 27 % 9;
+    (i, NAMES[i])
+}
+
+/// Combust in JHora's key-info panel: Mars..Saturn within 6° of the Sun.
+pub fn combust(g: Graha, lon: f64, sun: f64) -> bool {
+    if !matches!(g, Graha::Mars | Graha::Mercury | Graha::Jupiter | Graha::Venus | Graha::Saturn) {
+        return false;
+    }
+    let d = (lon - sun).rem_euclid(360.0);
+    (if d > 180.0 { 360.0 - d } else { d }) < 6.0
+}
+
+/// Planetary war as JHora's panel shows it: for each of the nine grahas,
+/// whether it "wins" (is up to 1° ahead of another graha) and "loses" (is up
+/// to 1° behind one).
+pub fn graha_yuddha(longitudes: &[f64; 9]) -> [(bool, bool); 9] {
+    let mut out = [(false, false); 9];
+    for i in 0..9 {
+        for j in 0..9 {
+            if i == j {
+                continue;
+            }
+            if (longitudes[i] - longitudes[j]).rem_euclid(360.0) <= 1.0 {
+                out[i].0 = true;
+            }
+            if (longitudes[j] - longitudes[i]).rem_euclid(360.0) <= 1.0 {
+                out[i].1 = true;
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pushkara() {
+        // Aries 21st degree spans 20–21°, centre 20.5°.
+        let (d, inside) = pushkara_bhaga(20.6);
+        assert!((d - 0.1).abs() < 1e-9 && inside);
+        assert!(!pushkara_bhaga(25.0).1);
+        // Aries (fire) navamsas in Libra (7th, 20–23.33°) and Sagittarius (9th).
+        assert!(pushkaramsa(21.0));
+        assert!(pushkaramsa(28.0));
+        assert!(!pushkaramsa(1.0));
+    }
+
+    #[test]
+    fn mrityu_and_drekkana() {
+        // Sun's Mrityu bhaga in Aries is the 20th degree (19–20°).
+        assert!(mrityu_bhaga(Some(Graha::Sun), 19.5).1);
+        assert!(!mrityu_bhaga(Some(Graha::Sun), 22.0).1);
+        assert!(mrityu_bhaga(None, 0.5).1);
+        assert_eq!(drekkana_nature(5.0), "Ayudha (weapon), Kroora (cruel)");
+        assert_eq!(drekkana_nature(355.0), "Sarpa (snake)");
+    }
+
+    #[test]
+    fn baladi_and_tara() {
+        assert_eq!(baladi(2.0), "Baala (infant)"); // Aries (odd)
+        assert_eq!(baladi(32.0), "Mrita (dead)"); // Taurus (even), reversed
+        assert_eq!(baladi(57.0), "Baala (infant)");
+        assert_eq!(tara(0, 0).1, "Janma");
+        assert_eq!(tara(0, 1).1, "Sampat");
+        assert_eq!(tara(5, 4).1, "Parama Mitra");
+    }
+
+    #[test]
+    fn war_and_combustion() {
+        let mut l = [0.0; 9];
+        for (i, x) in l.iter_mut().enumerate() {
+            *x = i as f64 * 30.0;
+        }
+        l[4] = 61.0; // Jupiter 1° ahead of Mars (60°)
+        let w = graha_yuddha(&l);
+        assert_eq!(w[4], (true, false));
+        assert_eq!(w[2], (false, true));
+        assert!(combust(Graha::Mars, 5.0, 0.0));
+        assert!(!combust(Graha::Moon, 1.0, 0.0));
+    }
+}

@@ -1835,6 +1835,88 @@ fn get_shadbala(birth: BirthInput) -> Result<ShadbalaResponse, String> {
     })
 }
 
+/// One row of the Graha details card (the lagna, then Sun..Ketu).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GrahaDetailRow {
+    body: String,
+    longitude: f64,
+    /// Degrees per day (none for the lagna).
+    speed: Option<f64>,
+    retrograde: bool,
+    combust: bool,
+    war_wins: bool,
+    war_loses: bool,
+    pushkara_distance: f64,
+    in_pushkara_bhaga: bool,
+    in_pushkaramsa: bool,
+    mrityu_distance: f64,
+    in_mrityu_bhaga: bool,
+    drekkana_nature: String,
+    baladi: String,
+    /// Tara of its nakshatra counted from the Moon's.
+    tara: String,
+}
+
+/// JHora's per-body "key info" details for the chart: Pushkara bhaga and
+/// navamsa, Mrityu bhaga, drekkana nature, Baladi avastha, tara from the Moon,
+/// combustion and planetary war (see [`jyotish_core::details`]).
+#[tauri::command]
+fn graha_details(birth: BirthInput) -> Result<Vec<GrahaDetailRow>, String> {
+    use jyotish_core::details;
+    let bd = birthdata_from(&birth)?;
+    check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
+    let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
+    let mut lons = [0.0; 9];
+    for p in &chart.grahas {
+        lons[p.graha as usize] = p.longitude;
+    }
+    let war = details::graha_yuddha(&lons);
+    let sun = lons[Graha::Sun as usize];
+    let moon_nak = chart.grahas[Graha::Moon as usize].nakshatra.nakshatra.index();
+    let row = |body: String, g: Option<Graha>, lon: f64, nak: usize, speed: Option<f64>, retro: bool| {
+        let (pd, pin) = details::pushkara_bhaga(lon);
+        let (md, min) = details::mrityu_bhaga(g, lon);
+        let (wins, loses) = g.map_or((false, false), |g| war[g.index()]);
+        GrahaDetailRow {
+            body,
+            longitude: lon,
+            speed,
+            retrograde: retro,
+            combust: g.is_some_and(|g| details::combust(g, lon, sun)),
+            war_wins: wins,
+            war_loses: loses,
+            pushkara_distance: pd,
+            in_pushkara_bhaga: pin,
+            in_pushkaramsa: details::pushkaramsa(lon),
+            mrityu_distance: md,
+            in_mrityu_bhaga: min,
+            drekkana_nature: details::drekkana_nature(lon).to_string(),
+            baladi: details::baladi(lon).to_string(),
+            tara: details::tara(moon_nak, nak).1.to_string(),
+        }
+    };
+    let mut rows = vec![row(
+        "Lagna".into(),
+        None,
+        chart.lagna.longitude,
+        chart.lagna.nakshatra.nakshatra.index(),
+        None,
+        false,
+    )];
+    for p in &chart.grahas {
+        rows.push(row(
+            p.graha.to_string(),
+            Some(p.graha),
+            p.longitude,
+            p.nakshatra.nakshatra.index(),
+            Some(p.speed),
+            p.retrograde,
+        ));
+    }
+    Ok(rows)
+}
+
 /// A city search result for the UI's place picker.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -2951,6 +3033,19 @@ mod tests {
         assert_eq!(scd[0].antars.len(), 12);
         assert_eq!(scd[0].antars[0].lord, scd[0].lord);
         assert_eq!(scd[0].antars[1].lord, scd[1].lord);
+    }
+
+    #[test]
+    fn graha_details_rows() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let rows = graha_details(delhi_1990()).unwrap();
+        assert_eq!(rows.len(), 10);
+        assert_eq!(rows[0].body, "Lagna");
+        assert!(rows[0].speed.is_none());
+        // The Moon is its own Janma tara.
+        assert_eq!(rows.iter().find(|r| r.body == "Moon").unwrap().tara, "Janma");
+        // Nodes are always retrograde in the mean model.
+        assert!(rows.iter().find(|r| r.body == "Rahu").unwrap().retrograde);
     }
 
     #[test]
@@ -4523,6 +4618,7 @@ pub fn run() {
             list_rasi_dashas,
             get_patyayini,
             get_shadbala,
+            graha_details,
             get_rasi_dasha,
             load_settings,
             save_settings,
