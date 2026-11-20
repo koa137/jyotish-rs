@@ -389,6 +389,63 @@ pub fn bhava_bala(lagna: f64, longitudes: &[f64; 7], shadbala: &[PlanetShadbala;
     houses.try_into().expect("twelve houses")
 }
 
+/// The sixteen vargas in the order [`vimsopaka`] expects their signs:
+/// D1, D2, D3, D4, D7, D9, D10, D12, D16, D20, D24, D27, D30, D40, D45, D60.
+pub const VIMSOPAKA_VARGAS: [u16; 16] = [1, 2, 3, 4, 7, 9, 10, 12, 16, 20, 24, 27, 30, 40, 45, 60];
+
+/// One body's Vimsopaka bala (out of 20) in the four classical schemes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Vimsopaka {
+    pub graha: Graha,
+    /// Shadvarga: D1 6, D2 2, D3 4, D9 5, D12 2, D30 1.
+    pub shadvarga: f64,
+    /// Saptavarga: D1 5, D2 2, D3 3, D7 2.5, D9 4.5, D12 2, D30 1.
+    pub saptavarga: f64,
+    /// Dasavarga: D1 3, D60 5, and 1.5 each for D2, D3, D7, D9, D10, D12, D16, D30.
+    pub dasavarga: f64,
+    /// Shodasavarga: D1 3.5, D9 3, D60 4, D16 2, D2, D3 and D30 1, the rest 0.5.
+    pub shodasavarga: f64,
+}
+
+/// Vimsopaka bala, as JHora computes it: in each varga the body scores by its
+/// compound relationship with the sign's lord — own 20, great friend 18,
+/// friend 15, neutral 10, enemy 7, great enemy 5 — the temporary friendship
+/// taken from that varga's own placements; each scheme weights its vargas so
+/// the total is out of 20. `signs[v][g]` is graha `g`'s sign index in varga
+/// [`VIMSOPAKA_VARGAS`]`[v]` (all nine grahas, for the temporary friendships).
+pub fn vimsopaka(signs: &[[usize; 9]; 16]) -> [Vimsopaka; 9] {
+    // Weights per scheme, as (varga index into VIMSOPAKA_VARGAS, weight).
+    const SHAD: [(usize, f64); 6] = [(0, 6.0), (1, 2.0), (2, 4.0), (5, 5.0), (7, 2.0), (12, 1.0)];
+    const SAPTA: [(usize, f64); 7] = [(0, 5.0), (1, 2.0), (2, 3.0), (4, 2.5), (5, 4.5), (7, 2.0), (12, 1.0)];
+    const DASA: [(usize, f64); 10] = [
+        (0, 3.0), (1, 1.5), (2, 1.5), (4, 1.5), (5, 1.5), (6, 1.5), (7, 1.5), (8, 1.5), (12, 1.5), (15, 5.0),
+    ];
+    const SHODASA: [f64; 16] = [3.5, 1.0, 1.0, 0.5, 0.5, 3.0, 0.5, 0.5, 2.0, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5, 4.0];
+    let points = |g: Graha, v: usize| -> f64 {
+        let lord = Rashi::ALL[signs[v][g.index()]].lord();
+        if lord == g {
+            return 20.0;
+        }
+        match compound_relationship(g, lord, &signs[v]) {
+            Relationship::BestFriend => 18.0,
+            Relationship::Friend => 15.0,
+            Relationship::Neutral => 10.0,
+            Relationship::Enemy => 7.0,
+            Relationship::WorstEnemy => 5.0,
+        }
+    };
+    Graha::ALL.map(|g| {
+        let scheme = |w: &[(usize, f64)]| w.iter().map(|&(v, wt)| points(g, v) * wt).sum::<f64>() / 20.0;
+        Vimsopaka {
+            graha: g,
+            shadvarga: scheme(&SHAD),
+            saptavarga: scheme(&SAPTA),
+            dasavarga: scheme(&DASA),
+            shodasavarga: SHODASA.iter().enumerate().map(|(v, wt)| points(g, v) * wt).sum::<f64>() / 20.0,
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -499,6 +556,25 @@ mod tests {
         assert!((h[0].adhipati - s[2].total).abs() < 1e-9);
         for x in &h {
             assert!((x.total - (x.adhipati + x.dig + x.drishti)).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn vimsopaka_full_in_own_signs() {
+        // Sun in Leo in every varga: own sign throughout → 20 in every scheme.
+        let mut signs = [[0usize; 9]; 16];
+        for v in signs.iter_mut() {
+            v[0] = 4;
+        }
+        let r = vimsopaka(&signs);
+        for x in [r[0].shadvarga, r[0].saptavarga, r[0].dasavarga, r[0].shodasavarga] {
+            assert!((x - 20.0).abs() < 1e-9, "{x}");
+        }
+        // Weights sum to 20 in every scheme, so any body lands in 5..=20.
+        for b in &r {
+            for x in [b.shadvarga, b.saptavarga, b.dasavarga, b.shodasavarga] {
+                assert!((5.0..=20.0).contains(&x), "{b:?}");
+            }
         }
     }
 }

@@ -1719,9 +1719,21 @@ struct BhavaBalaRow {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct VimsopakaRow {
+    graha: String,
+    shadvarga: f64,
+    saptavarga: f64,
+    dasavarga: f64,
+    shodasavarga: f64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ShadbalaResponse {
     planets: Vec<ShadbalaRow>,
     houses: Vec<BhavaBalaRow>,
+    /// Vimsopaka bala (out of 20) for all nine grahas.
+    vimsopaka: Vec<VimsopakaRow>,
 }
 
 /// Shadbala and Bhava bala for a chart, after JHora's routine (see
@@ -1757,6 +1769,14 @@ fn get_shadbala(birth: BirthInput) -> Result<ShadbalaResponse, String> {
     };
     let planets = shadbala(&input);
     let houses = bhava_bala(chart.lagna.longitude, &longitudes, &planets);
+    // Vimsopaka: every graha's sign in each of the sixteen vargas (chart methods).
+    let mut vsigns = [[0usize; 9]; 16];
+    for (v, varga) in Varga::SHODASAVARGA.iter().enumerate() {
+        for p in &chart.grahas {
+            vsigns[v][p.graha as usize] = varga_position(p.longitude, *varga, varga_method(&birth, *varga)).rashi.index();
+        }
+    }
+    let vimsopaka = jyotish_core::shadbala::vimsopaka(&vsigns);
     Ok(ShadbalaResponse {
         planets: planets
             .iter()
@@ -1800,6 +1820,16 @@ fn get_shadbala(birth: BirthInput) -> Result<ShadbalaResponse, String> {
                 drishti: h.drishti,
                 total: h.total,
                 rupas: h.rupas,
+            })
+            .collect(),
+        vimsopaka: vimsopaka
+            .iter()
+            .map(|v| VimsopakaRow {
+                graha: v.graha.to_string(),
+                shadvarga: v.shadvarga,
+                saptavarga: v.saptavarga,
+                dasavarga: v.dasavarga,
+                shodasavarga: v.shodasavarga,
             })
             .collect(),
     })
@@ -2902,6 +2932,8 @@ mod tests {
             assert!((g - w).abs() <= 2.0, "ayana: got {g:.2}, book {w:.2}");
         }
         assert_eq!(s.houses.len(), 12);
+        assert_eq!(s.vimsopaka.len(), 9);
+        assert!(s.vimsopaka.iter().all(|v| (5.0..=20.0).contains(&v.shodasavarga)));
     }
 
     #[test]

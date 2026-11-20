@@ -3,7 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useChart } from "../chart/ChartContext";
 
 type Row = Record<string, number | string | boolean>;
-type ShadbalaData = { planets: Row[]; houses: Row[] };
+type ShadbalaData = { planets: Row[]; houses: Row[]; vimsopaka: Row[] };
+type View = "planets" | "houses" | "vimsopaka";
 
 /** Rows of the planet table: [field, label, bold?]. Sub-components are
  * indented under their group total, as in JHora's Shadbala view. */
@@ -42,14 +43,20 @@ const HOUSE_ROWS: [string, string, boolean?][] = [
   ["total", "Total (virupas)", true],
   ["rupas", "Rupas", true],
 ];
+const VIMSOPAKA_ROWS: [string, string, boolean?][] = [
+  ["shadvarga", "Shadvarga (6)"],
+  ["saptavarga", "Saptavarga (7)"],
+  ["dasavarga", "Dasavarga (10)"],
+  ["shodasavarga", "Shodasavarga (16)", true],
+];
 const ABBR: Record<string, string> = {
-  Sun: "Su", Moon: "Mo", Mars: "Ma", Mercury: "Me", Jupiter: "Ju", Venus: "Ve", Saturn: "Sa",
+  Sun: "Su", Moon: "Mo", Mars: "Ma", Mercury: "Me", Jupiter: "Ju", Venus: "Ve", Saturn: "Sa", Rahu: "Ra", Ketu: "Ke",
 };
 
 /** Shadbala (and Bhava bala) of the shared chart, computed as JHora does. */
 export function ShadbalaCard(p: {
-  config: { view?: "planets" | "houses" };
-  onConfig: (c: { view?: "planets" | "houses" }) => void;
+  config: { view?: View };
+  onConfig: (c: { view?: View }) => void;
 }): JSX.Element {
   const ctx = useChart();
   const [data] = createResource(
@@ -66,7 +73,7 @@ export function ShadbalaCard(p: {
   return (
     <div class="flex h-full flex-col gap-2 overflow-auto text-[0.78rem]">
       <div class="inline-flex self-start rounded-lg border border-line bg-panel-2 p-[2px]">
-        <For each={[["planets", "Shadbala"], ["houses", "Bhava bala"]] as const}>
+        <For each={[["planets", "Shadbala"], ["houses", "Bhava bala"], ["vimsopaka", "Vimsopaka"]] as const}>
           {([id, label]) => (
             <button
               class="rounded-md px-3 py-0.5 text-[0.76rem] font-semibold"
@@ -80,8 +87,8 @@ export function ShadbalaCard(p: {
       </div>
       <Show when={data()} fallback={<p class="text-faint">{data.loading ? "Computing…" : "Unavailable for this chart."}</p>}>
         {(d) => {
-          const cols = () => (view() === "planets" ? d().planets : d().houses);
-          const rows = () => (view() === "planets" ? PLANET_ROWS : HOUSE_ROWS);
+          const cols = () => (view() === "planets" ? d().planets : view() === "houses" ? d().houses : d().vimsopaka);
+          const rows = () => (view() === "planets" ? PLANET_ROWS : view() === "houses" ? HOUSE_ROWS : VIMSOPAKA_ROWS);
           return (
             <table class="w-full tabular-nums">
               <thead>
@@ -92,9 +99,9 @@ export function ShadbalaCard(p: {
                       <th
                         class="px-1 text-right font-semibold"
                         classList={{ "text-accent": view() === "planets" && c.graha === strongest() }}
-                        title={view() === "planets" ? `${c.graha}${c.benefic ? " (benefic)" : " (malefic)"}` : `House ${c.house}`}
+                        title={view() === "planets" ? `${c.graha}${c.benefic ? " (benefic)" : " (malefic)"}` : view() === "houses" ? `House ${c.house}` : String(c.graha)}
                       >
-                        {view() === "planets" ? ABBR[c.graha as string] : String(c.house)}
+                        {view() === "houses" ? String(c.house) : ABBR[c.graha as string]}
                       </th>
                     )}
                   </For>
