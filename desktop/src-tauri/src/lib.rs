@@ -1943,8 +1943,9 @@ struct RasiMahaDto {
 }
 
 /// The rasi (sign-based) dasha systems: JHora's phalita (general) dashas,
-/// then its ayur (longevity) dashas.
-const RASI_DASHAS: [&str; 24] = [
+/// then its ayur (longevity) dashas, then its graha dashas (planet-ruled but
+/// not nakshatra-seeded, with the time-based Chakra dasa).
+const RASI_DASHAS: [&str; 31] = [
     "Narayana",
     "Chara",
     "Chara (K.N. Rao)",
@@ -1969,6 +1970,13 @@ const RASI_DASHAS: [&str; 24] = [
     "Sthira",
     "Mandooka (D-11)",
     "Mandooka (K.N. Rao)",
+    "Naisargika",
+    "Moola",
+    "Tara",
+    "AK Kendradi Graha",
+    "Karaka",
+    "Kaala",
+    "Chakra",
 ];
 
 /// The available rasi (sign-based) dasha systems, for the UI selector.
@@ -2006,6 +2014,87 @@ fn get_rasi_dasha(birth: BirthInput, system: String) -> Result<Vec<RasiMahaDto>,
     // labelled "lagna-sign / Moon-sign / Sun-sign".
     // Kalachakra (JHora's default "Raghavacharya" method): seeded from the
     // Moon's pada; the first mahadasha began before birth by its elapsed part.
+    // JHora's graha dashas (and Chakra dasa): planet- or sign-ruled periods.
+    {
+        use jyotish_core::graha_dasha::{self as gd, DashaLord, GrahaMaha};
+        let name = |l: DashaLord| match l {
+            DashaLord::Graha(g) => Graha::ALL[g].to_string(),
+            DashaLord::Lagna => "Lagna".to_string(),
+            DashaLord::Sign(r) => r.to_string(),
+        };
+        let to_dto = |mahas: Vec<GrahaMaha>, start: f64| -> Vec<RasiMahaDto> {
+            let mut cursor = start;
+            mahas
+                .into_iter()
+                .map(|m| {
+                    let s = cursor;
+                    cursor += m.years * YEAR_DAYS;
+                    let mut ac = s;
+                    let antars = m
+                        .antars
+                        .iter()
+                        .map(|a| {
+                            let a0 = ac;
+                            ac += a.years * YEAR_DAYS;
+                            RasiSpanDto { lord: name(a.lord), start_jd: a0, end_jd: ac }
+                        })
+                        .collect();
+                    RasiMahaDto { lord: name(m.lord), start_jd: s, end_jd: cursor, antars }
+                })
+                .collect()
+        };
+        let day_time = || -> Result<gd::DayTime, String> {
+            let (rise, set, next) = jyotish_chart::day_bounds(jd, birth.latitude, birth.longitude, settings_for(&birth))
+                .map_err(|e| e.to_string())?
+                .ok_or("no sunrise at this latitude")?;
+            Ok(gd::DayTime {
+                since_sunrise: (jd - rise) * 60.0,
+                since_sunset: (jd - set) * 60.0,
+                day: (set - rise) * 60.0,
+                night: (next - set) * 60.0,
+            })
+        };
+        let graha = match system.as_str() {
+            "Naisargika" => Some((gd::naisargika(&signs, &degrees, lagna_sign), jd)),
+            "Moola" => Some((gd::moola(&signs, &degrees, lagna_sign), jd)),
+            "Tara" => {
+                let frac = [
+                    chart.lagna.nakshatra.fraction,
+                    chart.grahas[Graha::Moon as usize].nakshatra.fraction,
+                    chart.grahas[Graha::Sun as usize].nakshatra.fraction,
+                ];
+                let (elapsed, mahas) = gd::tara(&signs, &degrees, lagna_sign, frac);
+                let start = jd - elapsed * mahas[0].years * YEAR_DAYS;
+                Some((mahas, start))
+            }
+            "AK Kendradi Graha" | "Karaka" => {
+                let mut lons = [0.0f64; 9];
+                for p in &chart.grahas {
+                    lons[p.graha as usize] = p.longitude;
+                }
+                let scheme = karaka_scheme_of(birth.karaka_scheme);
+                let karakas = chara_karakas(&lons, scheme);
+                let names: &[&str] = match scheme {
+                    KarakaScheme::Seven => &jyotish_core::chara_karaka::KARAKAS_7,
+                    KarakaScheme::Eight => &jyotish_core::chara_karaka::KARAKAS_8,
+                };
+                let order: Vec<usize> =
+                    names.iter().filter_map(|k| karakas.iter().position(|x| *x == Some(*k))).collect();
+                Some(if system == "Karaka" {
+                    (gd::karaka(&signs, lagna_sign, &order), jd)
+                } else {
+                    (gd::ak_kendradi_graha(&signs, &degrees, order[0]), jd)
+                })
+            }
+            "Kaala" => Some((gd::kaala(day_time()?), jd)),
+            "Chakra" => Some((gd::chakra(&signs, lagna_sign, day_time()?), jd)),
+            _ => None,
+        };
+        if let Some((mahas, start)) = graha {
+            return Ok(to_dto(mahas, start));
+        }
+    }
+
     if system == "Kalachakra" {
         let moon = chart.grahas[Graha::Moon as usize].nakshatra_longitude;
         let (elapsed, mahas) = jyotish_core::rasi_dasha::kalachakra::dasha(moon, 120.0);
@@ -3225,6 +3314,16 @@ mod tests {
         for (i, y) in [(0, 10.), (2, 8.), (4, 8.), (6, 9.), (8, 7.), (10, 2.)] {
             assert_eq!(br[i].1, y);
         }
+        // Karaka dasa: karakas Jupiter (AK), Mars, Venus, Sun, Rahu, Mercury,
+        // Moon, Saturn with JHora's years; the AK's sub-periods begin with the
+        // AmK (Mars, 7/67 of 11 years) and end with the AK.
+        let kd = get_rasi_dasha(birth.clone(), "Karaka".into()).unwrap();
+        let yrs: Vec<(String, i64)> = kd.iter().take(8).map(|m| (m.lord.clone(), ((m.end_jd - m.start_jd) / 365.2563627).round() as i64)).collect();
+        let want = [("Jupiter", 11), ("Mars", 7), ("Venus", 9), ("Sun", 10), ("Rahu", 8), ("Mercury", 11), ("Moon", 9), ("Saturn", 2)];
+        assert_eq!(yrs, want.iter().map(|(l, y)| (l.to_string(), *y)).collect::<Vec<_>>());
+        assert_eq!(kd[0].antars[0].lord, "Mars");
+        assert!(((kd[0].antars[0].end_jd - kd[0].antars[0].start_jd) / 365.2563627 - 7.0 * 11.0 / 67.0).abs() < 1e-6);
+        assert_eq!(kd[0].antars[7].lord, "Jupiter");
         // Every listed system computes, its antardasas filling each maha.
         for sys in RASI_DASHAS {
             let v = get_rasi_dasha(birth.clone(), sys.into()).unwrap_or_else(|e| panic!("{sys}: {e}"));
