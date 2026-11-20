@@ -2367,6 +2367,12 @@ struct ShadbalaRow {
     ratio: f64,
     ishta: f64,
     kashta: f64,
+    uchcha_rashmi: f64,
+    cheshta_rashmi: f64,
+    subha_rashmi: f64,
+    asubha_rashmi: f64,
+    ishta_parasara: f64,
+    kashta_parasara: f64,
     benefic: bool,
 }
 
@@ -2398,6 +2404,18 @@ struct ShadbalaResponse {
     houses: Vec<BhavaBalaRow>,
     /// Vimsopaka bala (out of 20) for all nine grahas.
     vimsopaka: Vec<VimsopakaRow>,
+    /// Vaiseshikamsa ("count-name") for all nine grahas.
+    vaiseshikamsa: Vec<VaiseshikamsaRow>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct VaiseshikamsaRow {
+    graha: String,
+    shadvarga: String,
+    saptavarga: String,
+    dasavarga: String,
+    shodasavarga: String,
 }
 
 /// Shadbala and Bhava bala for a chart, after JHora's routine (see
@@ -2441,6 +2459,17 @@ fn get_shadbala(birth: BirthInput) -> Result<ShadbalaResponse, String> {
         }
     }
     let vimsopaka = jyotish_core::shadbala::vimsopaka(&vsigns);
+    let label = |(n, name): (usize, &str)| if name.is_empty() { n.to_string() } else { format!("{n}-{name}") };
+    let vaiseshikamsa = jyotish_core::shadbala::vaiseshikamsa(&vsigns)
+        .into_iter()
+        .map(|v| VaiseshikamsaRow {
+            graha: v.graha.to_string(),
+            shadvarga: label(v.shadvarga),
+            saptavarga: label(v.saptavarga),
+            dasavarga: label(v.dasavarga),
+            shodasavarga: label(v.shodasavarga),
+        })
+        .collect();
     Ok(ShadbalaResponse {
         planets: planets
             .iter()
@@ -2472,6 +2501,12 @@ fn get_shadbala(birth: BirthInput) -> Result<ShadbalaResponse, String> {
                 ratio: p.ratio,
                 ishta: p.ishta,
                 kashta: p.kashta,
+                uchcha_rashmi: p.uchcha_rashmi,
+                cheshta_rashmi: p.cheshta_rashmi,
+                subha_rashmi: p.subha_rashmi,
+                asubha_rashmi: p.asubha_rashmi,
+                ishta_parasara: p.ishta_parasara,
+                kashta_parasara: p.kashta_parasara,
                 benefic: p.benefic,
             })
             .collect(),
@@ -2496,6 +2531,7 @@ fn get_shadbala(birth: BirthInput) -> Result<ShadbalaResponse, String> {
                 shodasavarga: v.shodasavarga,
             })
             .collect(),
+        vaiseshikamsa,
     })
 }
 
@@ -3839,6 +3875,13 @@ mod tests {
         }
         assert_eq!(s.houses.len(), 12);
         assert_eq!(s.vimsopaka.len(), 9);
+        assert_eq!(s.vaiseshikamsa.len(), 9);
+        // Rashmis: Uchcha and Cheshta between 2 and 14, Subha + Asubha = 8.
+        for p in &s.planets {
+            assert!((2.0..=14.0).contains(&p.uchcha_rashmi));
+            assert!((p.subha_rashmi + p.asubha_rashmi - 8.0).abs() < 1e-9);
+            assert!((p.ishta_parasara + p.kashta_parasara - 60.0).abs() < 1e-9);
+        }
         assert!(s.vimsopaka.iter().all(|v| (5.0..=20.0).contains(&v.shodasavarga)));
     }
 
