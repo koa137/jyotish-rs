@@ -340,6 +340,19 @@ export type AnnualChart = {
 
 export type TithiPravesha = AnnualChart & { natalTithi: string };
 
+/** A progressed chart (Miscellany → Progressions). */
+export type Progression = {
+  /** JHora-style title, e.g. "Progressed (30 deg)". */
+  label: string;
+  /** Solar: the progressed moment; nakshatra: the natal moment (birth zone). */
+  moment: string;
+  parts: { year: number; month: number; day: number; hour: number; minute: number; second: number };
+  ageYears: number;
+  /** Solar: degrees the Sun moved; nakshatra: the rotation applied. */
+  arc: number;
+  chart: ChartResponse;
+};
+
 /** JHora's Tajaka calculation options. */
 export type TajakaOpts = {
   motion: "exact" | "mean";

@@ -174,6 +174,23 @@ const annualDashboard = (prefix: string, name: string): Dashboard => ({
 });
 export const defaultTpDashboard = (): Dashboard => annualDashboard("tp", "Tithi Pravesha");
 export const defaultTajakaDashboard = (): Dashboard => annualDashboard("tj", "Tajaka");
+/** The Miscellany tab (progressions): the progressed D1/D9/D10 and positions. */
+export const defaultMiscDashboard = (): Dashboard => ({
+  active: "pg1",
+  workspaces: [
+    {
+      id: "pg1",
+      name: "Progression",
+      cols: COLS,
+      cards: [
+        chart("pg-d1", 0, 0, "D1"),
+        chart("pg-d9", 4, 0, "D9"),
+        chart("pg-d10", 8, 0, "D10"),
+        { id: "pg-pos", type: "positions", x: 0, y: 6, w: 12, h: 6, config: { varga: "D1" } },
+      ],
+    },
+  ],
+});
 
 const isCard = (v: any): v is Card =>
   v && TYPES.includes(v.type) && ["x", "y", "w", "h"].every((k) => typeof v[k] === "number") &&

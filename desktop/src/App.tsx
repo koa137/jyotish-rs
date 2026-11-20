@@ -11,9 +11,10 @@ import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY } from "./lib/ui";
 import { parseRoddenRating, roddenLabel, type RoddenRating } from "./lib/rodden";
 import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
 import { BirthSheet } from "./components/BirthSheet";
-import { DEFAULT_SIZE, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, nextFreeSlot, parseDashboard, uid, type Dashboard, type Workspace as WS } from "./workspace/layout";
+import { DEFAULT_SIZE, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, defaultMiscDashboard, nextFreeSlot, parseDashboard, uid, type Dashboard, type Workspace as WS } from "./workspace/layout";
 import { Workspace } from "./workspace/Workspace";
 import { CompareView } from "./compare/CompareView";
+import { ProgressionView } from "./misc/ProgressionView";
 import { EphemerisSearch } from "./EphemerisSearch";
 
 type SavedChart = {
@@ -344,6 +345,8 @@ function App() {
   // defaults: exact solar motion, tropical year, Muntha per varga).
   const [tajakaDashboard, setTajakaDashboard] = createSignal<Dashboard>(defaultTajakaDashboard());
   const [tajakaOpts, setTajakaOpts] = createSignal<TajakaOpts>({ motion: "exact", solarYear: "tropical", muntha: "varga" });
+  // The Miscellany (progressions) tab's card layout.
+  const [miscDashboard, setMiscDashboard] = createSignal<Dashboard>(defaultMiscDashboard());
   // 0 = the annual chart; 1–11 = that year's monthly charts.
   const [tajakaMonth, setTajakaMonth] = createSignal(0);
 
@@ -361,6 +364,7 @@ function App() {
     tpDashboard();
     tajakaDashboard();
     tajakaOpts();
+    miscDashboard();
     if (!loaded) return; // don't persist until the startup load has applied
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => saveSettings(), 400) as unknown as number;
@@ -407,9 +411,9 @@ function App() {
   const [currentChartId, setCurrentChartId] = createSignal<string | null>(null);
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
   const [chart, setChart] = createSignal<ChartResponse | null>(null);
-  const [tab, setTab] = createSignal<"chart" | "tithi" | "tajaka" | "compare" | "ephemeris">("chart");
+  const [tab, setTab] = createSignal<"chart" | "tithi" | "tajaka" | "misc" | "compare" | "ephemeris">("chart");
   // The tabs that show a card workspace (and its tab-bar tools).
-  const workspaceTab = () => tab() === "chart" || tab() === "tithi" || tab() === "tajaka";
+  const workspaceTab = () => tab() === "chart" || tab() === "tithi" || tab() === "tajaka" || tab() === "misc";
   const [error, setError] = createSignal<string | null>(null);
   const [loading, setLoading] = createSignal(false);
 
@@ -560,7 +564,9 @@ function App() {
       ? [tpDashboard(), setTpDashboard]
       : tab() === "tajaka"
         ? [tajakaDashboard(), setTajakaDashboard]
-        : [dashboard(), setDashboard];
+        : tab() === "misc"
+          ? [miscDashboard(), setMiscDashboard]
+          : [dashboard(), setDashboard];
   const hasRectifyCard = () => {
     const [d] = currentDash();
     return d.workspaces.find((w) => w.id === d.active)?.cards.some((c) => c.type === "rectify") ?? false;
@@ -658,6 +664,7 @@ function App() {
           tpWorkspaces: tpDashboard(),
           tajakaWorkspaces: tajakaDashboard(),
           tajakaOpts: tajakaOpts(),
+          miscWorkspaces: miscDashboard(),
         },
       });
     } catch {
@@ -889,6 +896,7 @@ function App() {
         tpWorkspaces?: unknown;
         tajakaWorkspaces?: unknown;
         tajakaOpts?: Partial<TajakaOpts>;
+        miscWorkspaces?: unknown;
       }>("load_settings");
       if (s.style === "north" || s.style === "south") setStyle(s.style);
       if (s.ayanamsa) setAyanamsa(s.ayanamsa);
@@ -900,6 +908,7 @@ function App() {
       setDashboard(parseDashboard(s.workspaces));
       setTpDashboard(parseDashboard(s.tpWorkspaces, defaultTpDashboard));
       setTajakaDashboard(parseDashboard(s.tajakaWorkspaces, defaultTajakaDashboard));
+      setMiscDashboard(parseDashboard(s.miscWorkspaces, defaultMiscDashboard));
       const o = s.tajakaOpts ?? {};
       setTajakaOpts({
         motion: o.motion === "mean" ? "mean" : "exact",
@@ -942,7 +951,7 @@ function App() {
           <div class="flex flex-col gap-5 p-5">
             {/* Top-level content tabs. */}
             <div class="flex gap-1 overflow-x-auto border-b border-line">
-              <For each={[["chart", "Chart"], ["tithi", "Tithi Pravesha"], ["tajaka", "Tajaka"], ["compare", "Compare"], ["ephemeris", "Ephemeris"]] as const}>
+              <For each={[["chart", "Chart"], ["tithi", "Tithi Pravesha"], ["tajaka", "Tajaka"], ["misc", "Miscellany"], ["compare", "Compare"], ["ephemeris", "Ephemeris"]] as const}>
                 {([id, label]) => (
                   <button
                     class="-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2 text-[0.88rem] font-semibold"
@@ -1003,6 +1012,10 @@ function App() {
                       }
                       if (tab() === "tajaka") {
                         setTajakaDashboard(defaultTajakaDashboard());
+                        return;
+                      }
+                      if (tab() === "misc") {
+                        setMiscDashboard(defaultMiscDashboard());
                         return;
                       }
                       const def = defaultDashboard().workspaces.find((w) => w.id === dashboard().active)!;
@@ -1090,6 +1103,15 @@ function App() {
                 )}
                 details={(t) => <OfficeBearers t={t} />}
                 muddaYears={(t) => t.yearsCompleted}
+              />
+            </div>
+
+            <div classList={{ hidden: tab() !== "misc" }}>
+              <ProgressionView
+                natal={chartCtx}
+                dashboard={miscDashboard()}
+                onDashboard={setMiscDashboard}
+                paletteOpen={paletteOpen()}
               />
             </div>
 

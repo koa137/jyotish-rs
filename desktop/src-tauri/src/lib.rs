@@ -785,6 +785,18 @@ struct TransitResponse {
 /// Build the full chart response (grahas, lagna, 16 vargas, default Vimshottari
 /// dasha) from a cast chart. Shared by the natal chart and Tithi Pravesha.
 fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartResponse, String> {
+    build_chart_response_rotated(chart, birth, None)
+}
+
+/// [`build_chart_response`] for a chart rotated from `unrotated` by `delta`°
+/// (a dasa-based progression): the special points (upagrahas, special lagnas,
+/// sahamas) come from the unrotated chart and move by the same arc, as JHora
+/// shifts all its bodies.
+fn build_chart_response_rotated(
+    chart: &Chart,
+    birth: &BirthInput,
+    rotation: Option<(&Chart, f64)>,
+) -> Result<ChartResponse, String> {
     let ayanamsa = ayanamsa_value(chart.jd_ut, chart.settings.ayanamsa).map_err(|e| e.to_string())?;
     let ayanamsa_name = chart.settings.ayanamsa.to_string();
     let nakshatra_ayanamsa = chart
@@ -837,15 +849,21 @@ fn build_chart_response(chart: &Chart, birth: &BirthInput) -> Result<ChartRespon
     // The birth zone, reused for the special points and the panchanga.
     let zone = parse_zone(&birth.timezone)?;
     // Upagrahas and special lagnas (D1 longitudes); mapped into each varga below.
+    let specials_chart = rotation.map_or(chart, |(c, _)| c);
     let mut specials =
-        jyotish_chart::special_points(chart, birth.latitude, birth.longitude, zone)
+        jyotish_chart::special_points(specials_chart, birth.latitude, birth.longitude, zone)
             .map_err(|e| e.to_string())?;
     // Tajika sahamas share the special-point shape, so they ride the same path
     // into every varga and onto the wheel.
     specials.extend(
-        jyotish_chart::sahamas(chart, birth.latitude, birth.longitude)
+        jyotish_chart::sahamas(specials_chart, birth.latitude, birth.longitude)
             .map_err(|e| e.to_string())?,
     );
+    if let Some((_, delta)) = rotation {
+        for sp in &mut specials {
+            sp.longitude = (sp.longitude + delta).rem_euclid(360.0);
+        }
+    }
 
     // Degree-method bhava arudhas are found from the RASI (D1) longitudes and
     // then mapped into each divisional chart — JHora's default (the "use
@@ -1700,6 +1718,9 @@ struct AppSettings {
     /// Tajaka calculation options (motion / solar year / muntha), opaque.
     #[serde(default)]
     tajaka_opts: Option<serde_json::Value>,
+    /// The Miscellany tab's (progressions) workspaces.
+    #[serde(default)]
+    misc_workspaces: Option<serde_json::Value>,
 }
 
 /// A saved chart: a name plus the birth data needed to recreate it (stored as
@@ -2591,6 +2612,68 @@ mod tests {
         assert!((m.chart.jd_ut - a.chart.jd_ut - 365.256364 / 12.0).abs() < 1e-6);
     }
 
+    /// A moment `days` after the Delhi birth, as a `TransitAt` in UTC.
+    fn at_after_birth(days: f64) -> TransitAt {
+        let jd = birthdata_from(&delhi_1990()).unwrap().julian_day_ut().unwrap() + days;
+        let dt = jd_to_local(jd, Zone::FixedMinutes(0)).unwrap();
+        use chrono::Timelike;
+        TransitAt {
+            year: dt.year(),
+            month: dt.month(),
+            day: dt.day(),
+            hour: dt.hour(),
+            minute: dt.minute(),
+            second: dt.second(),
+            timezone: "+00:00".into(),
+            latitude: 28.6139,
+            longitude: 77.209,
+        }
+    }
+
+    #[test]
+    fn solar_progression_moves_the_sun_a_sign_a_year() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let natal = cast_chart(delhi_1990()).unwrap();
+        let opts = |v: &str| ProgressionOpts { kind: "solar".into(), varga: Some(v.into()), dasha: None, seed_body: None };
+        let p = progressed_chart(delhi_1990(), at_after_birth(10.0 * 365.2564), opts("D1")).unwrap();
+        assert!((p.age_years - 10.0).abs() < 0.01, "age {}", p.age_years);
+        assert!((p.arc - p.age_years * 30.0).abs() < 1e-9);
+        let moved = (p.chart.planets["Sun"].position - natal.planets["Sun"].position).rem_euclid(360.0);
+        assert!((moved - p.arc.rem_euclid(360.0)).abs() < 1e-4, "sun moved {moved}, arc {}", p.arc);
+        assert_eq!(p.label, "Progressed (30 deg)");
+        // D9: 3°20′ a year.
+        let p9 = progressed_chart(delhi_1990(), at_after_birth(10.0 * 365.2564), opts("D9")).unwrap();
+        assert!((p9.arc - p9.age_years * 30.0 / 9.0).abs() < 1e-9);
+        assert_eq!(p9.label, "Progressed (3:20 deg)");
+    }
+
+    #[test]
+    fn nakshatra_progression_walks_the_dasha() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let natal = cast_chart(delhi_1990()).unwrap();
+        let yogini = get_dasha(delhi_1990(), "Yogini".into(), opts_for("Yogini")).unwrap();
+        let birth_jd = natal.jd_ut;
+        // Just after the second mahadasha begins: the next nakshatra, near its start.
+        let days = yogini[1].start_jd - birth_jd + 0.01;
+        let p = progressed_chart(
+            delhi_1990(),
+            at_after_birth(days),
+            ProgressionOpts { kind: "nakshatra".into(), varga: None, dasha: None, seed_body: None },
+        )
+        .unwrap();
+        assert_eq!(p.label, "Progressed (Yogini)");
+        let span = 360.0 / 27.0;
+        let natal_moon = natal.planets["Moon"].position;
+        let prog_moon = p.chart.planets["Moon"].position;
+        let start_next = ((natal_moon / span).floor() + 1.0) * span;
+        assert!(prog_moon >= start_next - 1e-9 && prog_moon - start_next < 0.05, "moon {prog_moon} vs {start_next}");
+        // Every body moved by the same arc.
+        for g in ["Sun", "Mars", "Saturn"] {
+            let moved = (p.chart.planets[g].position - natal.planets[g].position).rem_euclid(360.0);
+            assert!((moved - p.arc).abs() < 1e-6, "{g}: {moved} vs {}", p.arc);
+        }
+    }
+
     #[test]
     fn patyayini_fills_the_year() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
@@ -3163,6 +3246,203 @@ struct MomentParts {
     hour: u32,
     minute: u32,
     second: u32,
+}
+
+/// A chart with every graha and the lagna moved by `delta`° — how JHora's
+/// dasa-based progressions shift the natal chart.
+fn rotate_chart(chart: &Chart, delta: f64) -> Chart {
+    let mv = |lon: f64| (lon + delta).rem_euclid(360.0);
+    Chart {
+        jd_ut: chart.jd_ut,
+        grahas: chart
+            .grahas
+            .iter()
+            .map(|p| jyotish_ephemeris::GrahaPosition {
+                longitude: mv(p.longitude),
+                rashi: Rashi::from_longitude(mv(p.longitude)),
+                nakshatra_longitude: mv(p.nakshatra_longitude),
+                nakshatra: jyotish_core::NakshatraPosition::from_longitude(mv(p.nakshatra_longitude)),
+                ..*p
+            })
+            .collect(),
+        lagna: jyotish_ephemeris::Lagna {
+            longitude: mv(chart.lagna.longitude),
+            rashi: Rashi::from_longitude(mv(chart.lagna.longitude)),
+            nakshatra_longitude: mv(chart.lagna.nakshatra_longitude),
+            nakshatra: jyotish_core::NakshatraPosition::from_longitude(mv(
+                chart.lagna.nakshatra_longitude,
+            )),
+        },
+        settings: chart.settings,
+    }
+}
+
+/// Options for [`progressed_chart`].
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProgressionOpts {
+    /// "solar" or "nakshatra".
+    kind: String,
+    /// Solar: the varga whose Sun moves one sign a year (rate 30°/divisions
+    /// in the rasi). Default D1.
+    #[serde(default)]
+    varga: Option<String>,
+    /// Nakshatra: the dasha system. Default Yogini (JHora's choice).
+    #[serde(default)]
+    dasha: Option<String>,
+    /// Nakshatra: the seed body. Default Moon.
+    #[serde(default)]
+    seed_body: Option<String>,
+}
+
+/// A progressed chart and how it was reached.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProgressionResponse {
+    /// JHora-style title, e.g. "Progressed (30 deg)" or "Progressed (Yogini)".
+    label: String,
+    /// Solar: the progressed moment (birth zone); nakshatra: the natal moment.
+    moment: String,
+    parts: MomentParts,
+    /// Age at the chosen date, in solar years.
+    age_years: f64,
+    /// Solar: degrees the Sun moved from birth; nakshatra: the rotation applied.
+    arc: f64,
+    chart: ChartResponse,
+}
+
+/// A progressed chart for the date `at`, after JHora's "Progressions":
+/// - **solar**: the chart for the moment after birth when the Sun had moved
+///   (age × 30°/D), D the chosen varga's divisions — so that varga's Sun moves
+///   one sign a year. Age is the Sun's actual travel since birth / 360.
+/// - **nakshatra**: the natal chart rotated so the seed body sits where the
+///   running dasha puts it: the seed nakshatra's start, plus one nakshatra per
+///   mahadasha, each lower level splitting its parent's arc equally among its
+///   periods, interpolated by time in the sixth level (JHora's depth).
+#[tauri::command]
+fn progressed_chart(birth: BirthInput, at: TransitAt, opts: ProgressionOpts) -> Result<ProgressionResponse, String> {
+    let bd = birthdata_from(&birth)?;
+    let zone = bd.zone;
+    let birth_jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
+    check_jd_range(birth_jd)?;
+    let at_bd = BirthData {
+        year: at.year,
+        month: at.month,
+        day: at.day,
+        hour: at.hour,
+        minute: at.minute,
+        second: at.second,
+        zone: parse_zone(&at.timezone)?,
+        latitude: at.latitude,
+        longitude: at.longitude,
+    };
+    let at_jd = at_bd.julian_day_ut().map_err(|e| e.to_string())?;
+    check_jd_range(at_jd)?;
+    if at_jd < birth_jd {
+        return Err("Progressions run forward from birth — choose a date after it.".into());
+    }
+    let settings = settings_for(&birth);
+    let sun_at = |jd: f64| -> Result<f64, String> {
+        let g = compute_grahas(jd, settings).map_err(|e| e.to_string())?;
+        Ok(g.iter().find(|p| p.graha == Graha::Sun).unwrap().longitude)
+    };
+    let sun0 = sun_at(birth_jd)?;
+    // The Sun's actual travel since birth: its longitude difference, unwrapped
+    // to the whole turns nearest the mean motion.
+    let mean = (at_jd - birth_jd) * 0.985_647_359;
+    let d = (sun_at(at_jd)? - sun0).rem_euclid(360.0);
+    let travel = d + 360.0 * ((mean - d) / 360.0).round();
+    let age_years = travel / 360.0;
+    let parts_of = |jd: f64| -> Result<(String, MomentParts), String> {
+        use chrono::Timelike;
+        let local = jd_to_local(jd, zone).ok_or("Could not resolve the moment")?;
+        Ok((
+            local.format("%Y-%m-%d %H:%M:%S").to_string(),
+            MomentParts {
+                year: local.year(),
+                month: local.month(),
+                day: local.day(),
+                hour: local.hour(),
+                minute: local.minute(),
+                second: local.second(),
+            },
+        ))
+    };
+
+    match opts.kind.as_str() {
+        "solar" => {
+            let varga = varga_from_code(opts.varga.as_deref().unwrap_or("D1"))
+                .ok_or("Unknown varga for the solar progression")?;
+            let rate = 30.0 / varga.divisions() as f64;
+            let arc = age_years * rate;
+            let jd = refine_return(birth_jd + arc / 0.985_647, sun0 + arc, 0.985_647, &sun_at)?;
+            let grahas = compute_grahas(jd, settings).map_err(|e| e.to_string())?;
+            let lagna = compute_lagna(jd, birth.latitude, birth.longitude, settings).map_err(|e| e.to_string())?;
+            let chart = Chart { jd_ut: jd, grahas, lagna, settings };
+            let (moment, parts) = parts_of(jd)?;
+            let label = if rate.fract().abs() < 1e-9 {
+                format!("Progressed ({} deg)", rate as i64)
+            } else {
+                format!("Progressed ({}:{:02} deg)", rate.trunc() as i64, (rate.fract() * 60.0).round() as i64)
+            };
+            Ok(ProgressionResponse { label, moment, parts, age_years, arc, chart: build_chart_response(&chart, &birth)? })
+        }
+        "nakshatra" => {
+            let dasha = opts.dasha.unwrap_or_else(|| "Yogini".into());
+            let scheme = scheme_by_name(&dasha).ok_or_else(|| format!("Unknown dasha: {dasha}"))?;
+            let dopts = DashaOpts {
+                starting_point: opts.seed_body.unwrap_or_else(|| "Moon".into()),
+                varga: "D1".into(),
+                seed: scheme.seed.to_string(),
+                backward: scheme.backward,
+                annual_days: None,
+                seed_birth: None,
+                seed_shift: 0,
+            };
+            let (jd, seed_lon, seed) = seed_context(&birth, &dopts)?;
+            let span = 360.0 / 27.0;
+            // Forward schemes start at the seed nakshatra's beginning and move
+            // ahead; backward ones start at its end and move back (JHora).
+            let (mut lon, mut arc) = if scheme.backward {
+                (((seed_lon / span).floor() + 1.0) * span, -span)
+            } else {
+                ((seed_lon / span).floor() * span, span)
+            };
+            let mut level = dasha_mahadashas(scheme, jd, seed_lon, settings, seed, scheme.backward, None)
+                .map_err(|e| e.to_string())?;
+            const DEPTH: usize = 5;
+            for depth in 0..=DEPTH {
+                let i = level
+                    .iter()
+                    .position(|p| p.start_jd <= at_jd && at_jd < p.end_jd)
+                    .ok_or("The date is outside the dasha's range")?;
+                let p = level[i];
+                lon += i as f64 * arc;
+                if depth == DEPTH {
+                    lon += (at_jd - p.start_jd) / (p.end_jd - p.start_jd) * arc;
+                    break;
+                }
+                level = dasha_subdivide(
+                    scheme, jd, seed_lon, settings, seed, scheme.backward, None, p.span_start, p.span_end, p.lord,
+                )
+                .map_err(|e| e.to_string())?;
+                arc /= level.len() as f64;
+            }
+            let delta = lon - seed_lon;
+            let natal = engine_cast(&bd, settings).map_err(|e| e.to_string())?;
+            let rotated = rotate_chart(&natal, delta);
+            let (moment, parts) = parts_of(birth_jd)?;
+            Ok(ProgressionResponse {
+                label: format!("Progressed ({})", scheme.name),
+                moment,
+                parts,
+                age_years,
+                arc: delta.rem_euclid(360.0),
+                chart: build_chart_response_rotated(&rotated, &birth, Some((&natal, delta)))?,
+            })
+        }
+        other => Err(format!("Unknown progression: {other}")),
+    }
 }
 
 /// The Tithi Pravesha annual chart plus its moment and the natal tithi.
@@ -3914,6 +4194,7 @@ pub fn run() {
             lagna_transit,
             tithi_pravesha,
             tajaka_chart,
+            progressed_chart,
             get_dasha,
             expand_dasha,
             assess_conditional_dashas,
