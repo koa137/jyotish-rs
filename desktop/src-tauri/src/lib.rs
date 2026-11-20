@@ -1556,7 +1556,7 @@ struct RasiMahaDto {
 /// The available rasi (sign-based) dasha systems, for the UI selector.
 #[tauri::command]
 fn list_rasi_dashas() -> Vec<String> {
-    vec!["Narayana".into(), "Chara".into()]
+    vec!["Narayana".into(), "Chara".into(), "Sudarsana Chakra".into()]
 }
 
 /// Compute a Jaimini rasi dasha (Narayana or Chara) from the natal chart:
@@ -1581,6 +1581,30 @@ fn get_rasi_dasha(birth: BirthInput, system: String) -> Result<Vec<RasiMahaDto>,
         degrees[p.graha as usize] = p.degrees_in_rashi();
     }
     let lagna_sign = chart.lagna.rashi.index();
+
+    // Sudarsana Chakra dasa (JHora): the signs from the lagna, Moon and Sun run
+    // together, one sign a year from birth (no balance), each year's antardasas
+    // the twelve signs from the dasha sign, a month each. Shown as one period
+    // labelled "lagna-sign / Moon-sign / Sun-sign".
+    if system == "Sudarsana Chakra" {
+        let refs = [lagna_sign, signs[Graha::Moon as usize], signs[Graha::Sun as usize]];
+        let label = |offset: usize| {
+            refs.map(|r| Rashi::ALL[(r + offset) % 12].to_string()).join(" / ")
+        };
+        return Ok((0..108usize)
+            .map(|n| {
+                let start = jd + n as f64 * YEAR_DAYS;
+                let antars = (0..12usize)
+                    .map(|k| RasiSpanDto {
+                        lord: label(n + k),
+                        start_jd: start + k as f64 * YEAR_DAYS / 12.0,
+                        end_jd: start + (k + 1) as f64 * YEAR_DAYS / 12.0,
+                    })
+                    .collect();
+                RasiMahaDto { lord: label(n), start_jd: start, end_jd: start + YEAR_DAYS, antars }
+            })
+            .collect());
+    }
 
     let mahas = match system.as_str() {
         "Chara" => jyotish_core::chara(&signs, &degrees, lagna_sign),
@@ -2878,6 +2902,23 @@ mod tests {
             assert!((g - w).abs() <= 2.0, "ayana: got {g:.2}, book {w:.2}");
         }
         assert_eq!(s.houses.len(), 12);
+    }
+
+    #[test]
+    fn sudarsana_chakra_dasa_moves_a_sign_a_year() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let natal = cast_chart(delhi_1990()).unwrap();
+        let scd = get_rasi_dasha(delhi_1990(), "Sudarsana Chakra".into()).unwrap();
+        let sign = |name: &str| natal.grahas.iter().find(|g| g.graha == name).unwrap().rashi.clone();
+        let want0 = format!("{} / {} / {}", natal.lagna.rashi, sign("Moon"), sign("Sun"));
+        assert_eq!(scd[0].lord, want0);
+        // Thirteen years on, every reference has moved one sign (12-year cycle).
+        assert_eq!(scd[13].lord, scd[1].lord);
+        assert_ne!(scd[1].lord, scd[0].lord);
+        assert!((scd[0].start_jd - natal.jd_ut).abs() < 1e-9);
+        assert_eq!(scd[0].antars.len(), 12);
+        assert_eq!(scd[0].antars[0].lord, scd[0].lord);
+        assert_eq!(scd[0].antars[1].lord, scd[1].lord);
     }
 
     #[test]
