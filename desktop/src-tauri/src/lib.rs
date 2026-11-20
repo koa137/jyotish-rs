@@ -2631,6 +2631,17 @@ mod tests {
         let d1 = &trop.chart.vargas[0];
         assert_eq!(d1.special_points[0].name, "Muntha");
         assert_eq!(d1.special_points[0].rashi, trop.muntha);
+        // Strengths for the seven planets, within their ranges; the year lord is
+        // one of the office-bearers.
+        assert_eq!(trop.strengths.len(), 7);
+        for st in &trop.strengths {
+            assert!((0.0..=20.0).contains(&st.pancha_vargeeya), "{st:?}");
+            assert!(st.harsha <= 20 && st.harsha % 5 == 0, "{st:?}");
+            assert!((1..=12).contains(&st.house));
+        }
+        let ob = &trop.office_bearers;
+        assert!([&ob.muntha_lord, &ob.janma_lagna_lord, &ob.varsha_lagna_lord, &ob.tri_rasi_lord, &ob.dina_ratri_lord]
+            .contains(&&trop.year_lord));
     }
 
     #[test]
@@ -3194,6 +3205,22 @@ struct OfficeBearersDto {
     day: bool,
 }
 
+/// One planet's Tajaka strengths in the annual chart.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TajakaStrengthDto {
+    graha: String,
+    /// House from the annual lagna, 1–12.
+    house: u8,
+    /// Pancha Vargeeya Bala, 0–20, and JHora's class for it (0–4).
+    pancha_vargeeya: f64,
+    pancha_vargeeya_class: u8,
+    /// Harsha Bala, 0–20 in steps of 5.
+    harsha: u8,
+    /// Whether it aspects the annual lagna (Tajaka aspect).
+    aspects_lagna: bool,
+}
+
 /// A Tajaka (Varshaphala) annual chart plus its moment, Muntha and office-bearers.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -3209,6 +3236,10 @@ struct TajakaResponse {
     /// The D1 Muntha sign.
     muntha: String,
     office_bearers: OfficeBearersDto,
+    /// The year lord (Varsheshvara), chosen from the office-bearers.
+    year_lord: String,
+    /// Strengths of the seven planets, Sun..Saturn.
+    strengths: Vec<TajakaStrengthDto>,
     /// The annual chart; each varga carries a "Muntha" special point.
     chart: ChartResponse,
 }
@@ -3268,6 +3299,29 @@ fn tajaka_chart(birth: BirthInput, year: i32, opts: Option<TajakaOpts>) -> Resul
     let lagna = compute_lagna(jd, birth.latitude, birth.longitude, settings).map_err(|e| e.to_string())?;
     let lon = |g: Graha| grahas.iter().find(|p| p.graha == g).unwrap().longitude;
     let ob = tajaka::office_bearers(natal_d1, muntha_d1, lagna.longitude, lon(Graha::Sun), lon(Graha::Moon));
+    // Strengths of the seven planets in the annual chart. The drekkana and
+    // navamsa follow the chart's selected D3/D9 methods, as in JHora.
+    let annual_lagna = Rashi::from_longitude(lagna.longitude);
+    let house_of = |g: Graha| house_from(annual_lagna, Rashi::from_longitude(lon(g)));
+    let strengths: Vec<TajakaStrengthDto> = Graha::ALL[..7]
+        .iter()
+        .map(|&g| {
+            let l = lon(g);
+            let d3 = varga_position(l, Varga::D3, varga_method(&birth, Varga::D3)).rashi;
+            let d9 = varga_position(l, Varga::D9, varga_method(&birth, Varga::D9)).rashi;
+            let pvb = tajaka::pancha_vargeeya_bala(g, l, d3, d9);
+            TajakaStrengthDto {
+                graha: g.to_string(),
+                house: house_of(g),
+                pancha_vargeeya: pvb,
+                pancha_vargeeya_class: tajaka::pancha_vargeeya_class(pvb),
+                harsha: tajaka::harsha_bala(g, house_of(g), Rashi::from_longitude(l), ob.day),
+                aspects_lagna: tajaka::tajaka_aspects_lagna(house_of(g)),
+            }
+        })
+        .collect();
+    let pvb_of = |g: Graha| strengths.get(g.index()).map_or(0.0, |s| s.pancha_vargeeya);
+    let year_lord = tajaka::year_lord(&ob, pvb_of, house_of);
     let chart = Chart { jd_ut: jd, grahas, lagna, settings };
     let mut response = build_chart_response(&chart, &birth)?;
 
@@ -3317,6 +3371,8 @@ fn tajaka_chart(birth: BirthInput, year: i32, opts: Option<TajakaOpts>) -> Resul
             dina_ratri_lord: ob.dina_ratri_lord.to_string(),
             day: ob.day,
         },
+        year_lord: year_lord.to_string(),
+        strengths,
         chart: response,
     })
 }

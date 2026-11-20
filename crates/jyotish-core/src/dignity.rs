@@ -71,6 +71,12 @@ const MOOLA: [Option<(usize, f64, f64)>; 9] = [
 // Combustion orb from the Sun (degrees) for Moon..Saturn; 0 = never combust.
 const COMB_ORB: [f64; 9] = [0.0, 12.0, 17.0, 14.0, 10.0, 11.0, 15.0, 0.0, 0.0];
 
+/// The natural (chart-independent) strength of `planet` in `sign`:
+/// 5 own · 4 exalted · 3 friend · 2 neutral · 1 enemy · 0 debilitated.
+pub fn natural_strength(planet: Graha, sign: Rashi) -> u8 {
+    HSTR[planet.index()][sign.index()]
+}
+
 /// The dignity of `planet`, given every graha's sign (`signs`, in `Graha::ALL`
 /// order) and the planet's degree within its sign. Moolatrikona (sign + degree)
 /// outranks own/exalted; the friend/enemy grades fall back to the compound

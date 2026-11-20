@@ -192,7 +192,8 @@ function TajakaControls(p: { opts: TajakaOpts; onOpts: (o: TajakaOpts) => void }
   );
 }
 
-/** The five Tajaka office-bearers (Pancha-adhikaris), candidates for the year lord. */
+/** The five Tajaka office-bearers (Pancha-adhikaris), the year lord chosen
+ * from them, and the seven planets' Tajaka strengths. */
 function OfficeBearers(p: { t: Tajaka }) {
   const ob = () => p.t.officeBearers;
   const items = (): [string, string, string][] => [
@@ -210,14 +211,65 @@ function OfficeBearers(p: { t: Tajaka }) {
       </span>
       <For each={items()}>
         {([label, graha, title]) => (
-          <span class="rounded-md bg-panel-2 px-2 py-1 text-[0.76rem] text-muted" title={title}>
-            {label} <b class="text-fg">{graha}</b>
+          <span
+            class="rounded-md px-2 py-1 text-[0.76rem]"
+            classList={{
+              "bg-accent-soft text-accent ring-1 ring-accent": graha === p.t.yearLord,
+              "bg-panel-2 text-muted": graha !== p.t.yearLord,
+            }}
+            title={graha === p.t.yearLord ? `${title} — year lord` : title}
+          >
+            {label} <b class={graha === p.t.yearLord ? "text-accent" : "text-fg"}>{graha}</b>
           </span>
         )}
       </For>
+      <span
+        class="ml-1 rounded-md bg-accent px-2 py-1 text-[0.76rem] font-semibold text-white"
+        title="Year lord (Varsheshvara): the strongest office-bearer by Pancha Vargeeya Bala that aspects the annual lagna; if none aspects it, the strongest of all"
+      >
+        Year lord {p.t.yearLord}
+      </span>
+      <details class="w-full">
+        <summary class="cursor-pointer text-[0.72rem] font-semibold text-faint select-none">
+          Tajaka strengths
+        </summary>
+        <table class="mt-1.5 text-[0.78rem] tabular-nums">
+          <thead class="text-[0.68rem] uppercase tracking-[0.04em] text-faint">
+            <tr>
+              <th class="pr-4 text-left font-semibold">Planet</th>
+              <th class="pr-4 text-right font-semibold" title="House from the annual lagna">House</th>
+              <th class="pr-4 text-right font-semibold" title="Pancha Vargeeya Bala (0–20)">Pancha-vargeeya</th>
+              <th class="pr-4 text-left font-semibold">Class</th>
+              <th class="pr-4 text-right font-semibold" title="Harsha Bala (0–20)">Harsha</th>
+              <th class="text-left font-semibold" title="Tajaka aspect on the annual lagna">Aspects lagna</th>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={p.t.strengths}>
+              {(s) => (
+                <tr classList={{ "font-semibold text-accent": s.graha === p.t.yearLord, "text-fg": s.graha !== p.t.yearLord }}>
+                  <td class="pr-4">{s.graha}</td>
+                  <td class="pr-4 text-right">{s.house}</td>
+                  <td class="pr-4 text-right">{s.panchaVargeeya.toFixed(2)}</td>
+                  <td class="pr-4 text-muted">{PVB_CLASS[s.panchaVargeeyaClass]}</td>
+                  <td class="pr-4 text-right">
+                    {s.harsha} <span class="text-muted">{HARSHA_CLASS[s.harsha / 5]}</span>
+                  </td>
+                  <td class="text-muted">{s.aspectsLagna ? "yes" : "—"}</td>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </details>
     </div>
   );
 }
+
+/** JHora's labels for the Pancha Vargeeya Bala classes. */
+const PVB_CLASS = ["Weak", "Ordinary", "Powerful", "Very Strong", "Extraordinary"];
+/** JHora's labels for Harsha Bala (0, 5, 10, 15, 20). */
+const HARSHA_CLASS = ["Nil", "Little", "Average", "Full", "Excess"];
 
 function App() {
   // Birth data.

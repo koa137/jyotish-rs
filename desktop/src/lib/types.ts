@@ -355,4 +355,15 @@ export type Tajaka = AnnualChart & {
     dinaRatriLord: string;
     day: boolean;
   };
+  /** The year lord (Varsheshvara), chosen from the office-bearers. */
+  yearLord: string;
+  /** Sun..Saturn strengths in the annual chart. */
+  strengths: {
+    graha: string;
+    house: number;
+    panchaVargeeya: number;
+    panchaVargeeyaClass: number;
+    harsha: number;
+    aspectsLagna: boolean;
+  }[];
 };
