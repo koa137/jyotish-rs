@@ -1,16 +1,17 @@
-import { createSignal, createEffect, createMemo, createResource, on, onMount, onCleanup, Show, For } from "solid-js";
+import { batch, createSignal, createEffect, createMemo, createResource, on, onMount, onCleanup, Show, For } from "solid-js";
 import { nowInZone } from "./lib/nowInZone";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import "vedic-astrology-chart-solid/styles";
 import "./App.css";
+import { shiftBirthTime, formatOffset } from "./lib/rectify";
 import type { VargaChart, BirthPayload, ChartResponse, City, Style, DashaScheme, TithiPravesha, ArudhaMode, DstWarning, TransitResponse } from "./lib/types";
 import { installSmoothWheel } from "./lib/smoothWheel";
 import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY } from "./lib/ui";
 import { parseRoddenRating, roddenLabel, type RoddenRating } from "./lib/rodden";
 import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
 import { BirthSheet } from "./components/BirthSheet";
-import { defaultDashboard, defaultTpDashboard, parseDashboard, type Dashboard, type Workspace as WS } from "./workspace/layout";
+import { DEFAULT_SIZE, defaultDashboard, defaultTpDashboard, nextFreeSlot, parseDashboard, uid, type Dashboard, type Workspace as WS } from "./workspace/layout";
 import { Workspace } from "./workspace/Workspace";
 import { CompareView } from "./compare/CompareView";
 import { EphemerisSearch } from "./EphemerisSearch";
@@ -189,6 +190,12 @@ function App() {
   // The exact birth payload used for the current chart — reused for dasha
   // drill-down so sub-periods are computed against the same moment.
   const [castBirth, setCastBirth] = createSignal<BirthPayload | null>(null);
+  // Birth-time rectification: seconds added to the recorded time when casting,
+  // held apart from the birth data until applied.
+  const [rectOffset, setRectOffset] = createSignal(0);
+  // The wall-clock date/time actually cast (recorded time + rectification).
+  const castMoment = () =>
+    shiftBirthTime(date(), time(), rectOffset()) ?? { date: date(), time: time() };
 
   // Chart-tab workspace canvas: a set of draggable cards per workspace.
   const [dashboard, setDashboard] = createSignal<Dashboard>(defaultDashboard());
@@ -236,6 +243,7 @@ function App() {
     },
   );
   function editBirth() {
+    applyRectification();
     setSheetEditing(true);
     setSheetOpen(true);
   }
@@ -286,8 +294,15 @@ function App() {
   };
   // Default the transit place/moment to the natal chart's, refreshed to "now"
   // whenever a (new) chart is cast.
+  // Keyed on place and day only, so nudging the birth time (rectification)
+  // leaves the transit moment alone.
+  const transitKey = () => {
+    const b = castBirth();
+    return b && `${b.latitude},${b.longitude},${b.timezone},${b.year}-${b.month}-${b.day}`;
+  };
   createEffect(
-    on(castBirth, (b) => {
+    on(transitKey, () => {
+      const b = castBirth();
       if (!b) return;
       setTPlace(place());
       setTLat(b.latitude);
@@ -317,6 +332,12 @@ function App() {
     vargaMethods, nakshatras, dashaList,
     vargaByCode, vargaMethodCustom, vargaMethodLabel, vargaMethodAbbr, setError, editBirth,
     birthSummary: () => birthSummary(),
+    rectify: {
+      offset: rectOffset,
+      setOffset: setRectOffset,
+      castMoment: () => `${castMoment().date} ${castMoment().time}`,
+      apply: () => applyRectification(),
+    },
     transit: {
       place: tPlace, setPlace: setTPlace,
       lat: tLat, lon: tLon, zone: tZone,
@@ -352,10 +373,76 @@ function App() {
     setSuggestions([]);
   }
 
-  async function castChart() {
+  /** Fold the rectification offset into the birth date/time fields (save the
+   * chart to persist it). The cast moment is unchanged, so no re-cast. */
+  function applyRectification() {
+    if (!rectOffset()) return;
+    const m = castMoment();
+    batch(() => {
+      setDate(m.date);
+      setTime(m.time);
+      setRectOffset(0);
+    });
+    clearTimeout(rectTimer); // same moment — nothing to re-cast
+  }
+  // Re-cast as the offset is nudged, debounced so a burst of clicks or key
+  // repeats casts once. Applying (offset → 0 with the time moved) also lands
+  // here; it cancels the timer itself.
+  let rectTimer: number | undefined;
+  createEffect(
+    on(rectOffset, () => {
+      if (!chart()) return;
+      clearTimeout(rectTimer);
+      rectTimer = setTimeout(() => castChart({ rectify: true }), 120) as unknown as number;
+    }, { defer: true }),
+  );
+
+  // `[ ]` nudge the birth time ±1s, `{ }` ±1m — on the chart tabs, outside
+  // text fields. Bound here once, not per rectify card: both tabs' cards stay
+  // mounted, so a per-card binding would nudge twice.
+  const onRectifyKey = (e: KeyboardEvent) => {
+    if (tab() !== "chart" && tab() !== "tithi") return;
+    const el = e.target as HTMLElement | null;
+    if (el && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable)) return;
+    const d = ({ "[": -1, "]": 1, "{": -60, "}": 60 } as Record<string, number>)[e.key];
+    if (d === undefined) return;
+    e.preventDefault();
+    setRectOffset(rectOffset() + d);
+  };
+  window.addEventListener("keydown", onRectifyKey);
+  onCleanup(() => window.removeEventListener("keydown", onRectifyKey));
+
+  // The ⏱ button adds/removes a rectify card in the visible layout.
+  const currentDash = (): [Dashboard, (d: Dashboard) => void] =>
+    tab() === "tithi" ? [tpDashboard(), setTpDashboard] : [dashboard(), setDashboard];
+  const hasRectifyCard = () => {
+    const [d] = currentDash();
+    return d.workspaces.find((w) => w.id === d.active)?.cards.some((c) => c.type === "rectify") ?? false;
+  };
+  function toggleRectifyCard() {
+    const [d, set] = currentDash();
+    set({
+      ...d,
+      workspaces: d.workspaces.map((w) => {
+        if (w.id !== d.active) return w;
+        if (w.cards.some((c) => c.type === "rectify"))
+          return { ...w, cards: w.cards.filter((c) => c.type !== "rectify") };
+        const size = DEFAULT_SIZE.rectify;
+        const slot = nextFreeSlot(w.cards, size.w, size.h, w.cols);
+        return { ...w, cards: [...w.cards, { id: uid(), type: "rectify", ...slot, ...size, config: {} }] };
+      }),
+    });
+  }
+
+  // Each cast takes a ticket; a slower earlier cast (rapid rectification
+  // nudges) must not overwrite a newer one when it resolves.
+  let castSeq = 0;
+  /** `rectify`: a re-cast for a time nudge — keep per-card chart rotations. */
+  async function castChart(opts: { rectify?: boolean } = {}) {
     setError(null);
-    const [year, month, day] = date().split("-").map(Number);
-    const [hour, minute, second = 0] = time().split(":").map(Number);
+    const m = castMoment();
+    const [year, month, day] = m.date.split("-").map(Number);
+    const [hour, minute, second = 0] = m.time.split(":").map(Number);
     // Validate before hitting the backend, so bad/partial input gives a clear
     // message instead of a cryptic ephemeris error.
     const fields = [year, month, day, hour, minute, second, latitude(), longitude()];
@@ -384,9 +471,12 @@ function App() {
         varga_methods: vargaMethods(),
         karaka_scheme: karakaScheme(),
       };
+      const seq = ++castSeq;
       const result = await invoke<ChartResponse>("cast_chart", { birth });
+      if (seq !== castSeq) return;
       setChart(result);
       setCastBirth(birth);
+      if (opts.rectify) return;
       // A stale per-card `lagna` rotation from a previous chart would rotate
       // the newly cast chart to a meaningless longitude — clear it everywhere.
       setDashboard((d) => ({
@@ -428,6 +518,7 @@ function App() {
   }
 
   function newChart() {
+    applyRectification();
     setCurrentChartId(null);
     setName("");
     setCategory(null);
@@ -559,6 +650,8 @@ function App() {
     setRoddenRating(parseRoddenRating(c.roddenRating));
     setCurrentChartId(c.id);
     setPickerOpen(false);
+    setRectOffset(0);
+    clearTimeout(rectTimer); // the full cast below covers it
     castChart();
   }
 
@@ -664,8 +757,11 @@ function App() {
     castChart();
   });
 
-  const birthSummary = () =>
-    `${name() ? name() + " · " : ""}${place()} · ${date()} ${time()} · ${timezone()}`;
+  const birthSummary = () => {
+    const m = castMoment();
+    const shift = rectOffset() ? ` (rectified ${formatOffset(rectOffset())})` : "";
+    return `${name() ? name() + " · " : ""}${place()} · ${m.date} ${m.time}${shift} · ${timezone()}`;
+  };
 
   return (
     <ChartProvider value={chartCtx}>
@@ -731,6 +827,14 @@ function App() {
                     onClick={() => editBirth()}
                   >
                     ✎
+                  </button>
+                  <button
+                    class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
+                    classList={{ "text-accent": hasRectifyCard() || rectOffset() !== 0 }}
+                    title={`${hasRectifyCard() ? "Remove" : "Add"} the rectify card${rectOffset() ? ` (${formatOffset(rectOffset())})` : ""}`}
+                    onClick={toggleRectifyCard}
+                  >
+                    ⏱
                   </button>
                   <button
                     class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
@@ -819,7 +923,7 @@ function App() {
           setLongitude={setLongitude}
           loading={loading}
           error={error}
-          onCast={castChart}
+          onCast={() => castChart()}
           onSaveAndCast={async () => {
             await saveCurrentChart();
             castChart();
