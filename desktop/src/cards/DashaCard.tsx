@@ -46,6 +46,10 @@ const RASI_GROUPS: { label: string; systems: string[] }[] = [
       "Mandooka (K.N. Rao)",
     ],
   },
+  {
+    label: "Graha",
+    systems: ["Naisargika", "Moola", "Tara", "AK Kendradi Graha", "Karaka", "Kaala", "Chakra"],
+  },
 ];
 const ANNUAL_RASI_GROUPS = [...RASI_GROUPS, { label: "Annual", systems: ["Patyayini"] }];
 
