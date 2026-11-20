@@ -2648,6 +2648,26 @@ mod tests {
     }
 
     #[test]
+    fn scd_and_bhrigu_progressions() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let natal = cast_chart(delhi_1990()).unwrap();
+        let opts = |k: &str| ProgressionOpts { kind: k.into(), varga: None, dasha: None, seed_body: None };
+        let at = at_after_birth(5.5 * 365.2564);
+        // SCD: everything rotated 30° a year.
+        let scd = progressed_chart(delhi_1990(), at_after_birth(5.5 * 365.2564), opts("scd")).unwrap();
+        assert!((scd.arc - (scd.age_years * 30.0).rem_euclid(360.0)).abs() < 1e-9);
+        let moved = (scd.chart.ascendant - natal.ascendant).rem_euclid(360.0);
+        assert!((moved - scd.arc).abs() < 1e-6, "lagna moved {moved}");
+        // Bhrigu: Saturn 12°/yr, Jupiter 360/83 °/yr; the lagna stays put.
+        let b = progressed_chart(delhi_1990(), at, opts("bhrigu")).unwrap();
+        let mv = |g: &str| (b.chart.planets[g].position - natal.planets[g].position).rem_euclid(360.0);
+        assert!((mv("Saturn") - b.age_years * 12.0).abs() < 1e-6);
+        assert!((mv("Jupiter") - b.age_years * 360.0 / 83.0).abs() < 1e-6);
+        assert!((b.chart.ascendant - natal.ascendant).abs() < 1e-9);
+        assert!((b.chart.planets["Rahu"].position - natal.planets["Rahu"].position).abs() < 1e-9);
+    }
+
+    #[test]
     fn nakshatra_progression_walks_the_dasha() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let natal = cast_chart(delhi_1990()).unwrap();
@@ -3281,7 +3301,7 @@ fn rotate_chart(chart: &Chart, delta: f64) -> Chart {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ProgressionOpts {
-    /// "solar" or "nakshatra".
+    /// "solar", "nakshatra", "scd" (Sudarsana Chakra) or "bhrigu" (Bhrigu Pada).
     kind: String,
     /// Solar: the varga whose Sun moves one sign a year (rate 30°/divisions
     /// in the rasi). Default D1.
@@ -3319,6 +3339,11 @@ struct ProgressionResponse {
 ///   running dasha puts it: the seed nakshatra's start, plus one nakshatra per
 ///   mahadasha, each lower level splitting its parent's arc equally among its
 ///   periods, interpolated by time in the sixth level (JHora's depth).
+/// - **scd** (Sudarsana Chakra): the natal chart rotated one sign per year of
+///   age, continuously (the Sun's travel / 12).
+/// - **bhrigu** (Bhrigu Pada): each of the seven planets advanced by 360° per
+///   its own cycle — Sun 19, Moon 45, Mars 14, Mercury 46, Jupiter 83, Venus
+///   27, Saturn 30 years; the lagna, nodes and special points stay natal.
 #[tauri::command]
 fn progressed_chart(birth: BirthInput, at: TransitAt, opts: ProgressionOpts) -> Result<ProgressionResponse, String> {
     let bd = birthdata_from(&birth)?;
@@ -3439,6 +3464,44 @@ fn progressed_chart(birth: BirthInput, at: TransitAt, opts: ProgressionOpts) -> 
                 age_years,
                 arc: delta.rem_euclid(360.0),
                 chart: build_chart_response_rotated(&rotated, &birth, Some((&natal, delta)))?,
+            })
+        }
+        "scd" => {
+            let delta = travel / 12.0;
+            let natal = engine_cast(&bd, settings).map_err(|e| e.to_string())?;
+            let rotated = rotate_chart(&natal, delta);
+            let (moment, parts) = parts_of(birth_jd)?;
+            Ok(ProgressionResponse {
+                label: "Progressed (SCD)".into(),
+                moment,
+                parts,
+                age_years,
+                arc: delta.rem_euclid(360.0),
+                chart: build_chart_response_rotated(&rotated, &birth, Some((&natal, delta)))?,
+            })
+        }
+        "bhrigu" => {
+            const CYCLE_YEARS: [f64; 7] = [19.0, 45.0, 14.0, 46.0, 83.0, 27.0, 30.0];
+            let natal = engine_cast(&bd, settings).map_err(|e| e.to_string())?;
+            let mut chart = natal.clone();
+            for p in chart.grahas.iter_mut() {
+                let Some(&cycle) = CYCLE_YEARS.get(p.graha.index()) else { continue };
+                let d = travel / cycle;
+                let lon = (p.longitude + d).rem_euclid(360.0);
+                let nlon = (p.nakshatra_longitude + d).rem_euclid(360.0);
+                p.longitude = lon;
+                p.rashi = Rashi::from_longitude(lon);
+                p.nakshatra_longitude = nlon;
+                p.nakshatra = jyotish_core::NakshatraPosition::from_longitude(nlon);
+            }
+            let (moment, parts) = parts_of(birth_jd)?;
+            Ok(ProgressionResponse {
+                label: "Progressed (Bhrigu)".into(),
+                moment,
+                parts,
+                age_years,
+                arc: travel,
+                chart: build_chart_response_rotated(&chart, &birth, Some((&natal, 0.0)))?,
             })
         }
         other => Err(format!("Unknown progression: {other}")),

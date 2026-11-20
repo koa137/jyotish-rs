@@ -7,7 +7,7 @@ import { ChartProvider, type ChartCtx } from "../chart/ChartContext";
 import { Workspace } from "../workspace/Workspace";
 import type { Dashboard, Workspace as WS } from "../workspace/layout";
 
-type Kind = "solar" | "nakshatra";
+type Kind = "solar" | "nakshatra" | "scd" | "bhrigu";
 const SEED_BODIES = ["Moon", "Lagna", "Sun", "Mars", "Mercury", "Jupiter", "Venus", "Saturn"];
 const SOLAR_VARGAS = ["D1", "D2", "D3", "D4", "D7", "D9", "D10", "D12", "D16", "D20", "D24", "D27", "D30", "D40", "D45", "D60"];
 const SEG = "rounded-md px-3 py-1 text-[0.8rem] font-semibold transition-colors";
@@ -18,6 +18,8 @@ const SEG = "rounded-md px-3 py-1 text-[0.8rem] font-semibold transition-colors"
  *   varga), so that varga's Sun advances one sign a year.
  * - Nakshatra dasa: the natal chart rotated so the seed body sits where the
  *   running dasha puts it (one nakshatra per mahadasha, equal sub-arcs below).
+ * - Sudarsana Chakra: the natal chart rotated one sign per year of age.
+ * - Bhrigu Pada: each planet advanced at its own cycle; lagna and nodes stay.
  */
 export function ProgressionView(props: {
   natal: ChartCtx;
@@ -96,9 +98,17 @@ export function ProgressionView(props: {
     <div class="flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div class="inline-flex rounded-lg bg-panel-2 p-0.5">
-          <For each={[["solar", "Solar progression"], ["nakshatra", "Nakshatra dasa progression"]] as const}>
-            {([id, label]) => (
+          <For
+            each={[
+              ["solar", "Solar", "Solar progression: the chart for when the Sun had moved 30°/D a year"],
+              ["nakshatra", "Nakshatra dasa", "Nakshatra dasa progression: the natal chart rotated to where the running dasha puts the seed"],
+              ["scd", "Sudarsana Chakra", "Sudarsana Chakra dasa progression: the natal chart rotated one sign per year"],
+              ["bhrigu", "Bhrigu Pada", "Bhrigu Pada progression: each planet advanced at its own cycle (Sun 19, Moon 45, Mars 14, Mercury 46, Jupiter 83, Venus 27, Saturn 30 years); lagna and nodes stay natal"],
+            ] as const}
+          >
+            {([id, label, title]) => (
               <button
+                title={title}
                 class={SEG}
                 classList={{ "bg-accent text-white": kind() === id, "text-muted hover:text-fg": kind() !== id }}
                 onClick={() => setKind(id)}
@@ -123,6 +133,7 @@ export function ProgressionView(props: {
             Now
           </button>
         </div>
+        <Show when={kind() === "solar" || kind() === "nakshatra"}>
         <Show
           when={kind() === "solar"}
           fallback={
@@ -140,6 +151,7 @@ export function ProgressionView(props: {
             <For each={SOLAR_VARGAS}>{(v) => <option value={v} selected={v === varga()}>1 sign/yr in {v}</option>}</For>
           </select>
         </Show>
+        </Show>
       </div>
 
       <Show when={prog()} fallback={<p class="text-[0.82rem] text-faint">{loading() ? "Progressing…" : "No progression yet."}</p>}>
@@ -150,6 +162,8 @@ export function ProgressionView(props: {
               <>
                 Sun moved <b class="text-fg">{p().arc.toFixed(2)}°</b> · chart for <b class="text-fg">{p().moment}</b>
               </>
+            ) : kind() === "bhrigu" ? (
+              <>planets advanced at their Bhrigu cycles · lagna and nodes natal</>
             ) : (
               <>
                 natal chart rotated <b class="text-fg">{p().arc.toFixed(2)}°</b>
