@@ -1,7 +1,9 @@
 //! The Sarvatobhadra and Kota chakras, laid out as Jagannatha Hora draws them
 //! on a 9×9 grid (east on the right), with the 28 nakshatras (Abhijit
 //! included). Cell positions, letters and the Kota Pala table are read from
-//! JHora's chakra views.
+//! JHora's chakra views. The figure chakras (Kalachakra, Sudarsana, Shoola,
+//! Surya and Chandra Kalanala, Tripataki) carry JHora's line art and label
+//! slots.
 
 use crate::graha::Graha;
 use crate::rashi::Rashi;
@@ -154,6 +156,72 @@ pub fn kota(janma_28: usize, moon_sign: Rashi, moon_nakshatra: usize, moon_pada:
     Kota { cells, swami: moon_sign.lord(), pala: Graha::ALL[pala] }
 }
 
+
+/// A chakra JHora draws as a figure: line segments and circles (bounding
+/// boxes) in a 144-unit square, and label slots (the top-left corners of
+/// 12-unit cells), as read from its chakra views.
+#[derive(Debug, Clone, Copy)]
+pub struct Figure {
+    pub segments: &'static [((i32, i32), (i32, i32))],
+    pub circles: &'static [(i32, i32, i32, i32)],
+    pub slots: &'static [(i32, i32)],
+}
+
+pub const CHANDRA_KALANALA: Figure = Figure {
+    segments: &[((72, 12), (72, 132)), ((57, 12), (57, 27)), ((87, 12), (87, 27)), ((57, 27), (87, 27)), ((57, 132), (57, 117)), ((87, 132), (87, 117)), ((57, 117), (87, 117)), ((12, 72), (132, 72)), ((12, 57), (27, 57)), ((12, 87), (27, 87)), ((27, 57), (27, 87)), ((132, 57), (117, 57)), ((132, 87), (117, 87)), ((117, 57), (117, 87)), ((47, 47), (96, 96)), ((47, 96), (96, 47))],
+    circles: &[(37, 37, 107, 107)],
+    slots: &[(66, 2), (51, 2), (51, 27), (59, 46), (42, 56), (27, 54), (0, 54), (0, 69), (0, 84), (27, 84), (42, 74), (59, 86), (46, 111), (51, 132), (66, 132), (81, 132), (86, 111), (73, 86), (90, 74), (106, 84), (132, 84), (132, 69), (132, 54), (106, 54), (90, 56), (73, 46), (81, 27), (81, 2)],
+};
+pub const SURYA_KALANALA: Figure = Figure {
+    segments: &[((72, 12), (72, 132)), ((42, 12), (42, 132)), ((102, 12), (102, 132)), ((62, 12), (72, 28)), ((82, 12), (72, 28)), ((32, 12), (42, 28)), ((52, 12), (42, 28)), ((92, 12), (102, 28)), ((112, 12), (102, 28)), ((12, 60), (132, 60)), ((12, 78), (132, 78)), ((12, 96), (132, 96)), ((12, 12), (42, 60)), ((22, 12), (42, 44)), ((12, 28), (32, 60)), ((132, 12), (102, 60)), ((122, 12), (102, 44)), ((132, 28), (112, 60)), ((12, 120), (30, 96)), ((24, 132), (42, 108)), ((132, 120), (114, 96)), ((120, 132), (102, 108))],
+    circles: &[],
+    slots: &[(66, 132), (36, 132), (18, 132), (0, 120), (0, 93), (0, 75), (0, 57), (0, 28), (0, 2), (16, 2), (26, 2), (36, 2), (46, 2), (56, 2), (66, 2), (76, 2), (86, 2), (96, 2), (106, 2), (116, 2), (132, 2), (132, 28), (132, 57), (132, 75), (132, 93), (132, 120), (114, 132), (96, 132)],
+};
+pub const SHOOLA: Figure = Figure {
+    segments: &[((72, 12), (72, 132)), ((36, 12), (36, 52)), ((108, 12), (108, 52)), ((36, 52), (108, 52))],
+    circles: &[],
+    slots: &[(66, 132), (54, 118), (54, 106), (54, 94), (60, 80), (60, 68), (60, 56), (38, 12), (30, 2), (24, 12), (24, 30), (24, 42), (30, 54), (60, 12), (66, 2), (74, 12), (74, 26), (60, 32), (74, 38), (96, 12), (102, 2), (110, 12), (110, 30), (110, 42), (102, 54), (74, 94), (74, 106), (74, 118)],
+};
+pub const KALACHAKRA: Figure = Figure {
+    segments: &[((20, 20), (55, 55)), ((89, 89), (124, 124)), ((20, 124), (55, 89)), ((124, 20), (89, 55)), ((0, 72), (48, 72)), ((96, 72), (144, 72)), ((72, 0), (72, 48)), ((72, 96), (72, 144))],
+    circles: &[(48, 48, 96, 96)],
+    slots: &[(66, 2), (66, 18), (66, 34), (72, 52), (88, 44), (100, 32), (112, 20), (130, 72), (114, 72), (98, 72), (80, 72), (88, 88), (100, 100), (112, 112), (66, 130), (66, 114), (66, 98), (60, 84), (44, 88), (32, 100), (20, 112), (2, 72), (18, 72), (34, 72), (52, 60), (44, 44), (32, 32), (20, 20)],
+};
+pub const TRIPATAKI: Figure = Figure {
+    segments: &[((42, 12), (42, 132)), ((72, 12), (72, 132)), ((102, 12), (102, 132)), ((12, 42), (132, 42)), ((12, 72), (132, 72)), ((12, 102), (132, 102)), ((12, 42), (42, 12)), ((12, 42), (102, 132)), ((12, 72), (72, 12)), ((12, 72), (72, 132)), ((12, 102), (102, 12)), ((12, 102), (42, 132)), ((132, 42), (102, 12)), ((132, 42), (42, 132)), ((132, 72), (72, 12)), ((132, 72), (72, 132)), ((132, 102), (42, 12)), ((132, 102), (102, 132)), ((42, 12), (42, 6)), ((42, 12), (36, 9)), ((42, 6), (36, 9)), ((72, 12), (72, 6)), ((72, 12), (66, 9)), ((72, 6), (66, 9)), ((102, 12), (102, 6)), ((102, 12), (96, 9)), ((102, 6), (96, 9))],
+    circles: &[],
+    slots: &[(66, -6), (36, -6), (0, 39), (0, 69), (0, 99), (36, 132), (66, 132), (96, 132), (132, 99), (132, 69), (132, 39), (96, -6)],
+};
+pub const SUDARSANA: Figure = Figure {
+    segments: &[((0, 72), (144, 72)), ((72, 0), (72, 144)), ((9, 36), (134, 108)), ((9, 108), (134, 36)), ((36, 9), (108, 134)), ((108, 9), (36, 134))],
+    circles: &[(0, 0, 144, 144), (16, 16, 127, 127), (33, 33, 110, 110)],
+    slots: &[(77, 66), (74, 60), (68, 56), (62, 56), (56, 60), (54, 66), (54, 72), (56, 78), (62, 82), (68, 82), (74, 78), (77, 72), (104, 59), (95, 41), (77, 29), (55, 29), (36, 41), (25, 59), (25, 80), (36, 97), (55, 109), (77, 109), (95, 97), (104, 80), (120, 54), (107, 29), (78, 12), (50, 12), (24, 29), (10, 54), (10, 85), (24, 109), (50, 126), (78, 126), (107, 109), (120, 85)],
+};
+/// The Kalachakra's eight dikpalas (east at the top, clockwise) and where JHora writes them.
+pub const KALACHAKRA_DIKPALAS: [(&str, (i32, i32)); 8] = [
+    ("EAST: Indra (power)", (56, 0)),
+    ("SE: Agni (prosperity)", (108, 16)),
+    ("S: Yama (death)", (112, 72)),
+    ("SW: Nirriti (curses of gods)", (108, 128)),
+    ("W: Varuna (suffering/foreign things)", (56, 144)),
+    ("NW: Vayu (wandering)", (4, 128)),
+    ("N: Kubera (money)", (0, 72)),
+    ("NE: Isana (blessings of gods)", (4, 16)),
+];
+
+/// The slot a nakshatra (of the 28) takes in a 28-star figure (Kalachakra,
+/// Shoola, Surya and Chandra Kalanala) counted from its starting star.
+pub fn star_slot(n28: usize, start_n28: usize) -> usize {
+    (n28 + 28 - start_n28 % 28) % 28
+}
+
+/// The slot a sign takes in Tripataki (12 slots) counted from its starting
+/// sign, or in one ring of Sudarsana (ring 0 inner from the lagna, 1 from
+/// the Moon, 2 outer from the Sun).
+pub fn sign_slot(sign: usize, start: usize, ring: usize) -> usize {
+    ring * 12 + (sign + 12 - start % 12) % 12
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,6 +247,16 @@ mod tests {
         // East (the right column) holds Krittika..Ashlesha.
         assert_eq!(sbc_nakshatra_cell(2), (1, 8));
         assert_eq!(sbc_nakshatra_cell(8), (7, 8));
+    }
+
+    #[test]
+    fn figures_have_their_slots() {
+        for (f, n) in [(&KALACHAKRA, 28), (&SHOOLA, 28), (&SURYA_KALANALA, 28), (&CHANDRA_KALANALA, 28), (&TRIPATAKI, 12), (&SUDARSANA, 36)] {
+            assert_eq!(f.slots.len(), n);
+            assert!(!f.segments.is_empty());
+        }
+        assert_eq!(star_slot(2, 27), 3);
+        assert_eq!(sign_slot(0, 11, 2), 25);
     }
 
     #[test]
