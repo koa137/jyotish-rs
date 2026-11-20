@@ -295,6 +295,8 @@ function App() {
   const [node, setNode] = createSignal("Mean");
   // Jaimini chara-karaka scheme: 7 or 8 karakas (default 8).
   const [karakaScheme, setKarakaScheme] = createSignal(8);
+  // JHora calculation preferences chosen from the Calculation menu (key → value).
+  const [calcPrefs, setCalcPrefs] = createSignal<Record<string, number>>({});
   // Bhava arudha display method: sign-level counting vs degree-precise (PVR).
   const [arudhaMode, setArudhaMode] = createSignal<ArudhaMode>("degree");
   // Chart text size multiplier (drives the --vedic-font-scale CSS variable).
@@ -622,6 +624,7 @@ function App() {
         node: node(),
         varga_methods: vargaMethods(),
         karaka_scheme: karakaScheme(),
+        calc: calcPrefs(),
       };
       const seq = ++castSeq;
       const result = await invoke<ChartResponse>("cast_chart", { birth });
@@ -660,6 +663,7 @@ function App() {
           arudhaMode: arudhaMode(),
           fontScale: fontScale(),
           karakaScheme: karakaScheme(),
+          calcPrefs: calcPrefs(),
           workspaces: dashboard(),
           tpWorkspaces: tpDashboard(),
           tajakaWorkspaces: tajakaDashboard(),
@@ -859,6 +863,13 @@ function App() {
       saveSettings();
       if (chart()) castChart();
     });
+    listen<string>("menu-calc-pref", (e) => {
+      // Payload "key:value" (e.g. "SunriseDefinition:2"); positions change, so re-cast.
+      const [key, value] = e.payload.split(":");
+      setCalcPrefs((p) => ({ ...p, [key]: Number(value) }));
+      saveSettings();
+      if (chart()) castChart();
+    });
 
     // Available dasha systems (with their applicability conditions + base seed)
     // and the nakshatra list for the seed picker.
@@ -892,6 +903,7 @@ function App() {
         arudhaMode?: string;
         fontScale?: number;
         karakaScheme?: number;
+        calcPrefs?: Record<string, number>;
         workspaces?: unknown;
         tpWorkspaces?: unknown;
         tajakaWorkspaces?: unknown;
@@ -905,6 +917,7 @@ function App() {
       if (s.arudhaMode === "sign" || s.arudhaMode === "degree") setArudhaMode(s.arudhaMode);
       if (typeof s.fontScale === "number" && s.fontScale > 0) setFontScale(s.fontScale);
       if (s.karakaScheme === 7 || s.karakaScheme === 8) setKarakaScheme(s.karakaScheme);
+      if (s.calcPrefs && typeof s.calcPrefs === "object") setCalcPrefs(s.calcPrefs);
       setDashboard(parseDashboard(s.workspaces));
       setTpDashboard(parseDashboard(s.tpWorkspaces, defaultTpDashboard));
       setTajakaDashboard(parseDashboard(s.tajakaWorkspaces, defaultTajakaDashboard));

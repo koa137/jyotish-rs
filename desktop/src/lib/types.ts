@@ -107,6 +107,9 @@ export type BirthPayload = {
   varga_methods: Record<string, number>;
   /** Chara-karaka scheme: 7 or 8 (default 8). */
   karaka_scheme?: number;
+  /** Calculation preferences, keyed by JHora's preference names (backend
+   * `CALC_PREFS`); an absent key takes its default. */
+  calc?: Record<string, number>;
 };
 
 export type Panchanga = {

@@ -76,34 +76,117 @@ const NIGHT_RULERS: [[i32; 8]; 7] = [
 /// Rasi lords, Aries..Pisces → graha index 0..6 (PyJHora `_house_owners_list`).
 const HOUSE_OWNERS: [usize; 12] = [2, 5, 3, 1, 0, 3, 5, 2, 4, 6, 6, 4];
 
-/// A kaala-vela upagraha: the ascendant at the begin/middle of the ruling
-/// planet's 1/8 part of the day (or night). `planet` is 0=Sun..6=Saturn.
-fn kaala_vela(
+/// Where in its portion of the day (or night) an upagraha rises.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RisePoint {
+    Beginning,
+    Middle,
+    End,
+}
+
+impl RisePoint {
+    fn fraction(self) -> f64 {
+        match self {
+            RisePoint::Beginning => 0.0,
+            RisePoint::Middle => 0.5,
+            RisePoint::End => 1.0,
+        }
+    }
+}
+
+/// Jagannatha Hora's upagraha and special-lagna options. The default is the
+/// configuration our reference charts match.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UpagrahaOptions {
+    /// Gulika rises in Saturn's portion (else in the unruled eighth).
+    pub gulika_in_saturn_portion: bool,
+    /// Mandi rises in Saturn's portion (else in the unruled eighth).
+    pub mandi_in_saturn_portion: bool,
+    pub gulika_rise: RisePoint,
+    pub mandi_rise: RisePoint,
+    /// Kaala, Mrityu etc.
+    pub others_rise: RisePoint,
+    /// Day and night start at 6 am and 6 pm local mean time, instead of at
+    /// sunrise and sunset.
+    pub day_from_6am: bool,
+    /// Vyatipata = Dhuma + 53°20' (else 360° − Dhuma).
+    pub vyatipata_from_dhuma: bool,
+    /// Bhava, Hora and Ghati lagnas advance from the birth Sun (JHora's
+    /// "alternative definition giving continuity"); else from the Sun at
+    /// sunrise, which jumps about a degree at each sunrise.
+    pub continuous_special_lagnas: bool,
+}
+
+impl Default for UpagrahaOptions {
+    fn default() -> Self {
+        UpagrahaOptions {
+            gulika_in_saturn_portion: true,
+            mandi_in_saturn_portion: true,
+            gulika_rise: RisePoint::Beginning,
+            mandi_rise: RisePoint::Middle,
+            others_rise: RisePoint::Middle,
+            day_from_6am: false,
+            vyatipata_from_dhuma: false,
+            continuous_special_lagnas: true,
+        }
+    }
+}
+
+/// The day or night containing the birth: `(start, end, weekday 0 = Sunday,
+/// night)`, by sunrise/sunset or by 6 am / 6 pm local mean time.
+fn day_part(
     chart: &Chart,
     latitude: f64,
     longitude: f64,
     zone: Zone,
-    planet: i32,
-    middle: bool,
-) -> Result<f64, ChartError> {
+    from_6am: bool,
+) -> Result<(f64, f64, usize, bool), ChartError> {
     let s = chart.settings;
     let jd = chart.jd_ut;
+    if from_6am {
+        // Local mean time runs `longitude / 360` of a day ahead of UT.
+        let lmt = longitude / 360.0;
+        let local = jd + lmt;
+        let midnight = (local + 0.5).floor() - 0.5;
+        let weekday = |m: f64| ((m + 0.5).floor() as i64 + 1).rem_euclid(7) as usize;
+        let (start, end, day, night) = if local < midnight + 0.25 {
+            (midnight - 0.25, midnight + 0.25, midnight - 1.0, true)
+        } else if local < midnight + 0.75 {
+            (midnight + 0.25, midnight + 0.75, midnight, false)
+        } else {
+            (midnight + 0.75, midnight + 1.25, midnight, true)
+        };
+        return Ok((start - lmt, end - lmt, weekday(day), night));
+    }
     let sunrise = governing_sunrise(jd, latitude, longitude, s)?.unwrap_or(jd);
     let weekday = local_weekday(sunrise, zone).num_days_from_sunday() as usize;
     // Sunset that follows the governing sunrise.
     let sunset = sun_rise_set(sunrise, latitude, longitude, s)?.sunset.unwrap_or(jd);
-    let (start, end, rulers) = if jd <= sunset {
-        // Daytime birth: sunrise → sunset.
-        (sunrise, sunset, &DAY_RULERS[weekday])
+    if jd <= sunset {
+        Ok((sunrise, sunset, weekday, false))
     } else {
-        // Night birth: this sunset → next sunrise.
         let next_sunrise = sun_rise_set(sunset, latitude, longitude, s)?.sunrise.unwrap_or(jd);
-        (sunset, next_sunrise, &NIGHT_RULERS[weekday])
-    };
+        Ok((sunset, next_sunrise, weekday, true))
+    }
+}
+
+/// A kaala-vela upagraha: the ascendant at a point of the ruling planet's 1/8
+/// part of the day (or night). `planet` is 0=Sun..6=Saturn, or −1 for the
+/// unruled eighth part.
+fn kaala_vela(
+    chart: &Chart,
+    latitude: f64,
+    longitude: f64,
+    part: (f64, f64, usize, bool),
+    planet: i32,
+    rise: RisePoint,
+) -> Result<f64, ChartError> {
+    let (start, end, weekday, night) = part;
+    let rulers = if night { &NIGHT_RULERS[weekday] } else { &DAY_RULERS[weekday] };
     let one_part = (end - start) / 8.0;
-    let part = rulers.iter().position(|&r| r == planet).unwrap_or(0) as f64;
-    let t = start + one_part * (part + if middle { 0.5 } else { 0.0 });
-    Ok(norm(lagna(t, latitude, longitude, s)?.longitude))
+    let index = rulers.iter().position(|&r| r == planet).unwrap_or(0) as f64;
+    let t = start + one_part * (index + rise.fraction());
+    Ok(norm(lagna(t, latitude, longitude, chart.settings)?.longitude))
 }
 
 /// A special lagna that progresses from the Sun's sunrise position at a fixed
@@ -124,6 +207,17 @@ pub fn special_points(
     longitude: f64,
     zone: Zone,
 ) -> Result<Vec<SpecialPoint>, ChartError> {
+    special_points_with(chart, latitude, longitude, zone, UpagrahaOptions::default())
+}
+
+/// [`special_points`] under the given upagraha options.
+pub fn special_points_with(
+    chart: &Chart,
+    latitude: f64,
+    longitude: f64,
+    zone: Zone,
+    opts: UpagrahaOptions,
+) -> Result<Vec<SpecialPoint>, ChartError> {
     let s = chart.settings;
     let jd = chart.jd_ut;
     let sun = graha_long(chart, Graha::Sun);
@@ -133,9 +227,10 @@ pub fn special_points(
 
     // --- Solar upagrahas (pure functions of the birth Sun) --------------------
     let dhuma = norm(sun + 133.0 + 20.0 / 60.0);
-    let vyatipata = norm(360.0 - dhuma);
+    let vyatipata = if opts.vyatipata_from_dhuma { norm(dhuma + 53.0 + 20.0 / 60.0) } else { norm(360.0 - dhuma) };
     let parivesha = norm(vyatipata + 180.0);
-    let indrachaapa = norm(360.0 - parivesha);
+    // JHora fixes Indra Chapa at the Sun + 313°20' under either Vyatipata rule.
+    let indrachaapa = norm(sun + 313.0 + 20.0 / 60.0);
     let upaketu = norm(sun - 30.0);
 
     // --- Progressed special lagnas: JHora advances from the *birth* Sun by a
@@ -146,9 +241,14 @@ pub fn special_points(
 
     // Bhava / Hora / Ghati lagnas. (Vighati Lagna is omitted: JHora's value is
     // undefined in the handbook and inconsistent with the standard formula.)
-    let bhava = progressed_lagna(sun, minutes, 0.25);
-    let hora = progressed_lagna(sun, minutes, 0.5);
-    let ghati = progressed_lagna(sun, minutes, 1.25);
+    let base = if opts.continuous_special_lagnas {
+        sun
+    } else {
+        jyotish_ephemeris::graha_position(sunrise, Graha::Sun, s)?.longitude
+    };
+    let bhava = progressed_lagna(base, minutes, 0.25);
+    let hora = progressed_lagna(base, minutes, 0.5);
+    let ghati = progressed_lagna(base, minutes, 1.25);
 
     // --- Pranapada (ishta-ghatis since sunrise + Sun, offset by Sun's sign) ---
     // Ghatis since sunrise = hours × 2.5. (PyJHora truncates to h:m:s and loses
@@ -204,10 +304,12 @@ pub fn special_points(
     let varnada = varnada_rasi as f64 * 30.0 + deg_in_sign(asc);
 
     // --- Kaala-vela upagrahas -------------------------------------------------
-    let gulika = kaala_vela(chart, latitude, longitude, zone, 6, false)?; // Saturn part, begin
-    let maandi = kaala_vela(chart, latitude, longitude, zone, 6, true)?; // Saturn part, middle
-    let kaala = kaala_vela(chart, latitude, longitude, zone, 0, true)?; // Sun part, middle
-    let mrityu = kaala_vela(chart, latitude, longitude, zone, 2, true)?; // Mars part, middle
+    let part = day_part(chart, latitude, longitude, zone, opts.day_from_6am)?;
+    let portion = |saturn: bool| if saturn { 6 } else { -1 };
+    let gulika = kaala_vela(chart, latitude, longitude, part, portion(opts.gulika_in_saturn_portion), opts.gulika_rise)?;
+    let maandi = kaala_vela(chart, latitude, longitude, part, portion(opts.mandi_in_saturn_portion), opts.mandi_rise)?;
+    let kaala = kaala_vela(chart, latitude, longitude, part, 0, opts.others_rise)?; // Sun's part
+    let mrityu = kaala_vela(chart, latitude, longitude, part, 2, opts.others_rise)?; // Mars's part
 
     Ok(vec![
         SpecialPoint { name: "Maandi", longitude: maandi },
@@ -245,6 +347,7 @@ mod tests {
             nakshatra_ayanamsa: None,
             node: NodeModel::True,
             source: Source::Moshier,
+            ..Settings::default()
         }
     }
 
@@ -284,6 +387,40 @@ mod tests {
 
     /// JHora "Natal Chart": Oxford, 2000-09-23 01:15:10, +1:00 fixed (a pre-dawn
     /// birth). Values from the JHora special-lagna table.
+    #[test]
+    fn upagraha_options_take_effect() {
+        let _g = SIDEREAL_TEST_LOCK.lock().unwrap();
+        let bd = BirthData {
+            year: 2000, month: 9, day: 23, hour: 1, minute: 15, second: 10,
+            zone: Zone::FixedMinutes(60), latitude: 51.75, longitude: -1.25,
+        };
+        let chart = cast_chart(&bd, jhora_settings()).unwrap();
+        let get = |o: UpagrahaOptions, name: &str| {
+            special_points_with(&chart, 51.75, -1.25, bd.zone, o)
+                .unwrap()
+                .into_iter()
+                .find(|p| p.name == name)
+                .unwrap()
+                .longitude
+        };
+        let base = UpagrahaOptions::default();
+        let sun = graha_long(&chart, Graha::Sun);
+        // Vyatipata: 360° − Dhuma by default, Dhuma + 53°20' on request.
+        let v = get(UpagrahaOptions { vyatipata_from_dhuma: true, ..base }, "Vyatipata");
+        assert!((norm(v - sun) - (186.0 + 40.0 / 60.0)).abs() < 1e-9);
+        // The traditional special lagnas start from the Sun at sunrise — behind
+        // the birth Sun for this pre-dawn birth.
+        let h0 = get(base, "Hora Lagna");
+        let h1 = get(UpagrahaOptions { continuous_special_lagnas: false, ..base }, "Hora Lagna");
+        let d = norm(h0 - h1);
+        assert!(d > 0.5 && d < 1.2, "{d}");
+        // Gulika moves when it rises mid-portion, or in the eighth portion.
+        let g = get(base, "Gulika");
+        assert_ne!(g, get(UpagrahaOptions { gulika_rise: RisePoint::Middle, ..base }, "Gulika"));
+        assert_ne!(g, get(UpagrahaOptions { gulika_in_saturn_portion: false, ..base }, "Gulika"));
+        assert_ne!(g, get(UpagrahaOptions { day_from_6am: true, ..base }, "Gulika"));
+    }
+
     #[test]
     fn oxford_matches_jhora() {
         let bd = BirthData {

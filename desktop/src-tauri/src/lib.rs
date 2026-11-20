@@ -45,6 +45,102 @@ struct BirthInput {
     /// Chara-karaka scheme: 7 or 8 karakas; absent means 8 (the default).
     #[serde(default)]
     karaka_scheme: Option<u8>,
+    /// Calculation preferences (key from [`CALC_PREFS`] → value); a key absent
+    /// from the map takes its default.
+    #[serde(default)]
+    calc: Option<BTreeMap<String, u8>>,
+}
+
+/// Jagannatha Hora's calculation preferences that the app supports, keyed by
+/// JHora's own preference names: `(menu group, key, label, choices, default)`.
+/// The defaults are the configuration our JHora reference charts match. The
+/// single source of truth for the native menu and the engine settings.
+const CALC_PREFS: &[(&str, &str, &str, &[(u8, &str)], u8)] = &[
+    ("Planet Positions", "TopocentricPositions", "Reference", &[(0, "Geocentric"), (1, "Topocentric")], 0),
+    ("Planet Positions", "TruePositions", "Positions", &[(1, "True positions"), (0, "Apparent positions")], 1),
+    ("Planet Positions", "Nutation", "Nutation", &[(1, "Use nutation"), (0, "Don't use nutation")], 1),
+    (
+        "Planet Positions",
+        "Aberration",
+        "Annual aberration (apparent positions)",
+        &[(1, "Use annual aberration of light"), (0, "Don't use annual aberration")],
+        1,
+    ),
+    (
+        "Planet Positions",
+        "GravDeflection",
+        "Gravitational deflection (apparent positions)",
+        &[(1, "Use gravitational deflection"), (0, "Don't use gravitational deflection")],
+        1,
+    ),
+    (
+        "Sunrise",
+        "SunriseDefinition",
+        "Sunrise",
+        &[
+            (0, "Centre of the Sun's disc truly on the horizon"),
+            (1, "Tip of the Sun's disc truly on the horizon"),
+            (2, "Tip of the Sun's disc appears on the horizon"),
+            (3, "Centre of the Sun's disc appears on the horizon"),
+        ],
+        0,
+    ),
+    (
+        "Sunrise",
+        "ContinuousSpecialLagnas",
+        "Bhava, hora and ghati lagnas",
+        &[(1, "From the birth Sun (continuous)"), (0, "From the Sun at sunrise (traditional)")],
+        1,
+    ),
+    (
+        "Upagrahas",
+        "UpagrahaDayDefinition",
+        "Day and night",
+        &[(0, "Start at sunrise and sunset"), (1, "Start at 6 am and 6 pm local mean time")],
+        0,
+    ),
+    ("Upagrahas", "GulikaInSaturnPortion", "Gulika's portion", &[(1, "Saturn's"), (0, "The eighth")], 1),
+    ("Upagrahas", "GulikaRise", "Gulika rises at the", &[(0, "Beginning"), (1, "Middle"), (2, "End")], 0),
+    ("Upagrahas", "MandiInSaturnPortion", "Mandi's portion", &[(1, "Saturn's"), (0, "The eighth")], 1),
+    ("Upagrahas", "MandiRise", "Mandi rises at the", &[(0, "Beginning"), (1, "Middle"), (2, "End")], 1),
+    ("Upagrahas", "KaalaRise", "Kaala, Mrityu etc rise at the", &[(0, "Beginning"), (1, "Middle"), (2, "End")], 1),
+    (
+        "Upagrahas",
+        "VyatipataMethod",
+        "Vyatipata",
+        &[(0, "360° − Dhuma"), (1, "Dhuma + 53°20′")],
+        0,
+    ),
+];
+
+/// A calculation preference's value for this chart (its default if unset).
+fn calc_pref(birth: &BirthInput, key: &str) -> u8 {
+    birth
+        .calc
+        .as_ref()
+        .and_then(|m| m.get(key).copied())
+        .or_else(|| CALC_PREFS.iter().find(|p| p.1 == key).map(|p| p.4))
+        .unwrap_or(0)
+}
+
+/// The upagraha / special-lagna options from the chart's preferences.
+fn upagraha_options(birth: &BirthInput) -> jyotish_chart::UpagrahaOptions {
+    use jyotish_chart::RisePoint;
+    let rise = |key: &str| match calc_pref(birth, key) {
+        0 => RisePoint::Beginning,
+        1 => RisePoint::Middle,
+        _ => RisePoint::End,
+    };
+    jyotish_chart::UpagrahaOptions {
+        gulika_in_saturn_portion: calc_pref(birth, "GulikaInSaturnPortion") == 1,
+        mandi_in_saturn_portion: calc_pref(birth, "MandiInSaturnPortion") == 1,
+        gulika_rise: rise("GulikaRise"),
+        mandi_rise: rise("MandiRise"),
+        others_rise: rise("KaalaRise"),
+        day_from_6am: calc_pref(birth, "UpagrahaDayDefinition") == 1,
+        vyatipata_from_dhuma: calc_pref(birth, "VyatipataMethod") == 1,
+        continuous_special_lagnas: calc_pref(birth, "ContinuousSpecialLagnas") == 1,
+    }
 }
 
 /// Map a karaka-scheme count (7 or 8) to the engine enum; default 8.
@@ -304,6 +400,20 @@ fn settings_for(birth: &BirthInput) -> Settings {
             .as_deref()
             .map(node_from_name)
             .unwrap_or(NodeModel::Mean),
+        positions: jyotish_ephemeris::PositionOptions {
+            true_positions: calc_pref(birth, "TruePositions") == 1,
+            nutation: calc_pref(birth, "Nutation") == 1,
+            aberration: calc_pref(birth, "Aberration") == 1,
+            deflection: calc_pref(birth, "GravDeflection") == 1,
+            topocentric: (calc_pref(birth, "TopocentricPositions") == 1)
+                .then(|| jyotish_ephemeris::Observer::new(birth.latitude, birth.longitude, 0.0)),
+        },
+        sunrise: match calc_pref(birth, "SunriseDefinition") {
+            1 => jyotish_ephemeris::SunriseDefinition::LimbTrue,
+            2 => jyotish_ephemeris::SunriseDefinition::LimbApparent,
+            3 => jyotish_ephemeris::SunriseDefinition::CentreApparent,
+            _ => jyotish_ephemeris::SunriseDefinition::CentreTrue,
+        },
         ..Settings::default()
     }
 }
@@ -925,7 +1035,7 @@ fn build_chart_response_rotated(
     // Upagrahas and special lagnas (D1 longitudes); mapped into each varga below.
     let specials_chart = rotation.map_or(chart, |(c, _)| c);
     let mut specials =
-        jyotish_chart::special_points(specials_chart, birth.latitude, birth.longitude, zone)
+        jyotish_chart::special_points_with(specials_chart, birth.latitude, birth.longitude, zone, upagraha_options(birth))
             .map_err(|e| e.to_string())?;
     // Tajika sahamas share the special-point shape, so they ride the same path
     // into every varga and onto the wheel.
@@ -1748,7 +1858,7 @@ fn get_rasi_dasha(birth: BirthInput, system: String) -> Result<Vec<RasiMahaDto>,
     };
     let special = |name: &str| -> Result<f64, String> {
         let zone = parse_zone(&birth.timezone)?;
-        jyotish_chart::special_points(&chart, birth.latitude, birth.longitude, zone)
+        jyotish_chart::special_points_with(&chart, birth.latitude, birth.longitude, zone, upagraha_options(&birth))
             .map_err(|e| e.to_string())?
             .into_iter()
             .find(|p| p.name == name)
@@ -2172,6 +2282,9 @@ struct AppSettings {
     /// Chara-karaka scheme: 7 or 8 karakas; default 8.
     #[serde(default)]
     karaka_scheme: Option<u8>,
+    /// Calculation preferences (see [`CALC_PREFS`]).
+    #[serde(default)]
+    calc_prefs: Option<BTreeMap<String, u8>>,
     /// Customizable dashboard workspaces, stored as an opaque JSON blob — the
     /// backend does not model the layout, the frontend validates it via
     /// `parseDashboard`.
@@ -2515,7 +2628,7 @@ fn saved_to_birth_input(c: &SavedChart, settings: &AnalysisSettings) -> BirthInp
         ayanamsa: settings.ayanamsa.clone(),
         node: settings.node.clone(),
         varga_methods: settings.varga_methods.clone(),
-        karaka_scheme: None, // karakas aren't used in comparative analysis
+        karaka_scheme: None, calc: None, // karakas aren't used in comparative analysis
     }
 }
 
@@ -2683,7 +2796,7 @@ mod tests {
             ayanamsa: None,
             node: None,
             varga_methods: None,
-            karaka_scheme: None,
+            karaka_scheme: None, calc: None,
         }
     }
 
@@ -2817,7 +2930,7 @@ mod tests {
         let mk = |y, mo, d, h, mi, tz: &str, lat, lon| BirthInput {
             year: y, month: mo, day: d, hour: h, minute: mi, second: 0,
             timezone: tz.into(), latitude: lat, longitude: lon,
-            ayanamsa: Some("Lahiri".into()), node: None, varga_methods: None, karaka_scheme: None,
+            ayanamsa: Some("Lahiri".into()), node: None, varga_methods: None, karaka_scheme: None, calc: None,
         };
         let got = |b: BirthInput| -> Vec<(usize, i32)> {
             get_rasi_dasha(b, "Narayana".into())
@@ -2845,7 +2958,7 @@ mod tests {
         let birth = BirthInput {
             year: 1996, month: 12, day: 7, hour: 10, minute: 34, second: 0,
             timezone: "+05:30".into(), latitude: 13.0878, longitude: 80.2785,
-            ayanamsa: Some("Lahiri".into()), node: None, varga_methods: None, karaka_scheme: None,
+            ayanamsa: Some("Lahiri".into()), node: None, varga_methods: None, karaka_scheme: None, calc: None,
         };
         let years = |v: &[RasiMahaDto]| v.iter().map(|m| ((m.end_jd - m.start_jd) / 365.2563627).round() as i32).collect::<Vec<_>>();
         let signs = |v: &[RasiMahaDto]| v.iter().map(|m| m.lord.clone()).collect::<Vec<_>>();
@@ -2865,7 +2978,7 @@ mod tests {
         let birth = BirthInput {
             year: 1996, month: 12, day: 7, hour: 10, minute: 34, second: 0,
             timezone: "+05:30".into(), latitude: 13.0878, longitude: 80.2785,
-            ayanamsa: Some("Lahiri".into()), node: None, varga_methods: None, karaka_scheme: None,
+            ayanamsa: Some("Lahiri".into()), node: None, varga_methods: None, karaka_scheme: None, calc: None,
         };
         let run = |sys: &str, n: usize| -> Vec<(usize, f64)> {
             get_rasi_dasha(birth.clone(), sys.into())
@@ -3296,7 +3409,7 @@ mod tests {
             ayanamsa: Some("Raman".into()),
             node: None,
             varga_methods: None,
-            karaka_scheme: None,
+            karaka_scheme: None, calc: None,
         };
         let s = get_shadbala(birth).unwrap();
         let col = |f: fn(&ShadbalaRow) -> f64| s.planets.iter().map(f).collect::<Vec<_>>();
@@ -3625,7 +3738,7 @@ mod tests {
             ayanamsa: None,
             node: None,
             varga_methods: None,
-            karaka_scheme: None,
+            karaka_scheme: None, calc: None,
         };
         let at = TransitAt {
             year: 2026,
@@ -3781,6 +3894,9 @@ struct MenuChecks {
     font: Vec<(String, CheckMenuItem<Wry>)>,
     /// Chara-karaka-scheme items, id `karaka:<7|8>` (checkable radio group).
     karaka: Vec<(String, CheckMenuItem<Wry>)>,
+    /// Calculation-preference items, id `calc:<key>:<value>` (a radio group per
+    /// key).
+    calc: Vec<(String, CheckMenuItem<Wry>)>,
 }
 
 /// Check exactly the item whose id equals `selected`, unchecking the rest.
@@ -3806,7 +3922,7 @@ fn check_varga(group: &[(String, CheckMenuItem<Wry>)], selected: &str) {
 /// the initial checkmarks.
 fn saved_selection(
     handle: &AppHandle,
-) -> (String, String, String, BTreeMap<String, u8>, f64, u8) {
+) -> (String, String, String, BTreeMap<String, u8>, f64, u8, BTreeMap<String, u8>) {
     let settings: AppSettings = config_dir(handle)
         .and_then(|d| read_json(&d.join("settings.json")))
         .unwrap_or_default();
@@ -3817,6 +3933,7 @@ fn saved_selection(
         settings.varga_methods.unwrap_or_default(),
         settings.font_scale.unwrap_or(1.0),
         settings.karaka_scheme.unwrap_or(8),
+        settings.calc_prefs.unwrap_or_default(),
     )
 }
 
@@ -4822,6 +4939,33 @@ pub fn run() {
             }
             let karaka_menu = karaka_builder.build()?;
 
+            // Calculation → JHora's calculation preferences, a radio group per key.
+            let mut calc_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
+            let mut calc_builder = SubmenuBuilder::new(handle, "Calculation");
+            let mut groups: Vec<&str> = Vec::new();
+            for p in CALC_PREFS {
+                if !groups.contains(&p.0) {
+                    groups.push(p.0);
+                }
+            }
+            for group in groups {
+                let mut gsub = SubmenuBuilder::new(handle, group);
+                for (_, key, label, choices, default) in CALC_PREFS.iter().filter(|p| p.0 == group) {
+                    let mut sub = SubmenuBuilder::new(handle, *label);
+                    for (value, text) in *choices {
+                        let id = format!("calc:{key}:{value}");
+                        let item = CheckMenuItemBuilder::with_id(&id, *text)
+                            .checked(value == default)
+                            .build(handle)?;
+                        sub = sub.item(&item);
+                        calc_items.push((id, item));
+                    }
+                    gsub = gsub.item(&sub.build()?);
+                }
+                calc_builder = calc_builder.item(&gsub.build()?);
+            }
+            let calc_menu = calc_builder.build()?;
+
             handle.manage(MenuChecks {
                 style: style_items,
                 ayanamsa: ayan_items,
@@ -4829,6 +4973,7 @@ pub fn run() {
                 varga: varga_items,
                 font: font_items,
                 karaka: karaka_items,
+                calc: calc_items,
             });
 
             let view_menu = SubmenuBuilder::new(handle, "View")
@@ -4847,7 +4992,7 @@ pub fn run() {
                 .build()?;
 
             MenuBuilder::new(handle)
-                .items(&[&app_menu, &file_menu, &edit_menu, &view_menu, &window_menu])
+                .items(&[&app_menu, &file_menu, &edit_menu, &view_menu, &calc_menu, &window_menu])
                 .build()
         })
         .setup(|app| {
@@ -4870,7 +5015,7 @@ pub fn run() {
 
             // Path resolver is ready here, so apply the persisted selection to
             // the (default-checked) menu items.
-            let (style, ayan, node, vargas, font, karaka) = saved_selection(app.handle());
+            let (style, ayan, node, vargas, font, karaka, calc) = saved_selection(app.handle());
             let checks = app.state::<MenuChecks>();
             check_only(&checks.style, &format!("style_{style}"));
             check_only(&checks.ayanamsa, &format!("ayan:{ayan}"));
@@ -4881,6 +5026,10 @@ pub fn run() {
             for (code, _) in VARGA_METHODS {
                 let m = vargas.get(*code).copied().unwrap_or(1);
                 check_varga(&checks.varga, &format!("vm:{code}:{m}"));
+            }
+            for (_, key, _, _, default) in CALC_PREFS {
+                let v = calc.get(*key).copied().unwrap_or(*default);
+                check_varga(&checks.calc, &format!("calc:{key}:{v}"));
             }
             Ok(())
         })
@@ -4917,6 +5066,11 @@ pub fn run() {
                     check_only(&app.state::<MenuChecks>().font, id);
                     // Payload is the scale, e.g. "1.2".
                     let _ = app.emit("menu-font-scale", &id["font:".len()..]);
+                }
+                _ if id.starts_with("calc:") => {
+                    check_varga(&app.state::<MenuChecks>().calc, id);
+                    // Payload "key:value" (e.g. "SunriseDefinition:2").
+                    let _ = app.emit("menu-calc-pref", &id["calc:".len()..]);
                 }
                 _ if id.starts_with("karaka:") => {
                     check_only(&app.state::<MenuChecks>().karaka, id);
