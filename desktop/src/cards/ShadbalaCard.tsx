@@ -1,0 +1,121 @@
+import { createResource, For, Show, type JSX } from "solid-js";
+import { invoke } from "@tauri-apps/api/core";
+import { useChart } from "../chart/ChartContext";
+
+type Row = Record<string, number | string | boolean>;
+type ShadbalaData = { planets: Row[]; houses: Row[] };
+
+/** Rows of the planet table: [field, label, bold?]. Sub-components are
+ * indented under their group total, as in JHora's Shadbala view. */
+const PLANET_ROWS: [string, string, boolean?][] = [
+  ["uchcha", "Uchcha"],
+  ["saptavargaja", "Saptavargaja"],
+  ["ojayugma", "Ojayugma"],
+  ["kendradi", "Kendradi"],
+  ["drekkana", "Drekkana"],
+  ["sthana", "Sthana bala", true],
+  ["dig", "Dig bala", true],
+  ["nathonnatha", "Nathonnatha"],
+  ["paksha", "Paksha"],
+  ["tribhaga", "Tribhaga"],
+  ["abda", "Abda"],
+  ["masa", "Masa"],
+  ["vara", "Vara"],
+  ["hora", "Hora"],
+  ["ayana", "Ayana"],
+  ["yuddha", "Yuddha"],
+  ["kala", "Kala bala", true],
+  ["cheshta", "Cheshta bala", true],
+  ["naisargika", "Naisargika bala", true],
+  ["drik", "Drik bala", true],
+  ["total", "Total (virupas)", true],
+  ["rupas", "Rupas", true],
+  ["required", "Required rupas"],
+  ["ratio", "Strength ratio %", true],
+  ["ishta", "Ishta phala"],
+  ["kashta", "Kashta phala"],
+];
+const HOUSE_ROWS: [string, string, boolean?][] = [
+  ["adhipati", "Bhavadhipati"],
+  ["dig", "Bhava dig"],
+  ["drishti", "Bhava drishti"],
+  ["total", "Total (virupas)", true],
+  ["rupas", "Rupas", true],
+];
+const ABBR: Record<string, string> = {
+  Sun: "Su", Moon: "Mo", Mars: "Ma", Mercury: "Me", Jupiter: "Ju", Venus: "Ve", Saturn: "Sa",
+};
+
+/** Shadbala (and Bhava bala) of the shared chart, computed as JHora does. */
+export function ShadbalaCard(p: {
+  config: { view?: "planets" | "houses" };
+  onConfig: (c: { view?: "planets" | "houses" }) => void;
+}): JSX.Element {
+  const ctx = useChart();
+  const [data] = createResource(
+    () => ctx.castBirth(),
+    (birth) => invoke<ShadbalaData>("get_shadbala", { birth }).catch(() => null),
+  );
+  const view = () => p.config.view ?? "planets";
+  const fmt = (v: number | string | boolean) => (typeof v === "number" ? v.toFixed(2) : String(v));
+  const strongest = () => {
+    const ps = data()?.planets ?? [];
+    return ps.reduce<Row | null>((b, r) => (!b || (r.ratio as number) > (b.ratio as number) ? r : b), null)?.graha;
+  };
+
+  return (
+    <div class="flex h-full flex-col gap-2 overflow-auto text-[0.78rem]">
+      <div class="inline-flex self-start rounded-lg border border-line bg-panel-2 p-[2px]">
+        <For each={[["planets", "Shadbala"], ["houses", "Bhava bala"]] as const}>
+          {([id, label]) => (
+            <button
+              class="rounded-md px-3 py-0.5 text-[0.76rem] font-semibold"
+              classList={{ "bg-accent text-white": view() === id, "text-muted hover:text-fg": view() !== id }}
+              onClick={() => p.onConfig({ ...p.config, view: id })}
+            >
+              {label}
+            </button>
+          )}
+        </For>
+      </div>
+      <Show when={data()} fallback={<p class="text-faint">{data.loading ? "Computing…" : "Unavailable for this chart."}</p>}>
+        {(d) => {
+          const cols = () => (view() === "planets" ? d().planets : d().houses);
+          const rows = () => (view() === "planets" ? PLANET_ROWS : HOUSE_ROWS);
+          return (
+            <table class="w-full tabular-nums">
+              <thead>
+                <tr class="text-[0.7rem] text-faint">
+                  <th class="sticky left-0 bg-panel pr-2 text-left font-semibold" />
+                  <For each={cols()}>
+                    {(c) => (
+                      <th
+                        class="px-1 text-right font-semibold"
+                        classList={{ "text-accent": view() === "planets" && c.graha === strongest() }}
+                        title={view() === "planets" ? `${c.graha}${c.benefic ? " (benefic)" : " (malefic)"}` : `House ${c.house}`}
+                      >
+                        {view() === "planets" ? ABBR[c.graha as string] : String(c.house)}
+                      </th>
+                    )}
+                  </For>
+                </tr>
+              </thead>
+              <tbody>
+                <For each={rows()}>
+                  {([key, label, bold]) => (
+                    <tr class="border-t border-line/50" classList={{ "font-semibold text-fg": !!bold, "text-muted": !bold }}>
+                      <td class="sticky left-0 whitespace-nowrap bg-panel py-[0.15rem] pr-2" classList={{ "pl-3": !bold }}>
+                        {label}
+                      </td>
+                      <For each={cols()}>{(c) => <td class="px-1 text-right">{fmt(c[key])}</td>}</For>
+                    </tr>
+                  )}
+                </For>
+              </tbody>
+            </table>
+          );
+        }}
+      </Show>
+    </div>
+  );
+}

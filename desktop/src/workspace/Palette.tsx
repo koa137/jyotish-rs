@@ -12,6 +12,7 @@ const ITEMS: { type: CardType; label: string }[] = [
   { type: "transitChart", label: "Transit chart" },
   { type: "birth", label: "Birth details" },
   { type: "rectify", label: "Rectify time" },
+  { type: "shadbala", label: "Shadbala" },
 ];
 
 export function Palette(p: { open: boolean; existing: Card[]; cols: number; onAdd: (c: Card) => void }) {

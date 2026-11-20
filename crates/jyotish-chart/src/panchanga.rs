@@ -67,6 +67,25 @@ pub(crate) fn governing_sunrise(
     Ok(gov)
 }
 
+/// The jyotish day around a moment: the governing sunrise, the sunset after it,
+/// and the following sunrise (Julian Days, UT). `None` where the Sun is
+/// circumpolar.
+pub fn day_bounds(
+    jd_ut: f64,
+    latitude: f64,
+    longitude: f64,
+    settings: Settings,
+) -> Result<Option<(f64, f64, f64)>, ChartError> {
+    let Some(sunrise) = governing_sunrise(jd_ut, latitude, longitude, settings)? else {
+        return Ok(None);
+    };
+    let rs = sun_rise_set(sunrise, latitude, longitude, settings)?;
+    Ok(match (rs.sunset, rs.sunrise) {
+        (Some(set), Some(next)) => Some((sunrise, set, next)),
+        _ => None,
+    })
+}
+
 /// Assemble the Panchanga. Sun/Moon are **nakshatra-frame** longitudes
 /// (`GrahaPosition::nakshatra_longitude`), which the nakshatra and yoga are
 /// reckoned from; tithi and karana depend only on their difference, so are the
