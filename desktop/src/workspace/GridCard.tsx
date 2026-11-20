@@ -105,7 +105,7 @@ export function GridCard(p: {
           <RectifyCard />
         </Show>
         <Show when={c().type === "shadbala"}>
-          <ShadbalaCard config={c().config as { view?: "planets" | "houses" }} onConfig={p.onConfig} />
+          <ShadbalaCard config={c().config as { view?: "planets" | "houses" | "vimsopaka" }} onConfig={p.onConfig} />
         </Show>
       </div>
       <div
