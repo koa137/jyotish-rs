@@ -50,6 +50,10 @@ const RASI_GROUPS: { label: string; systems: string[] }[] = [
     label: "Graha",
     systems: ["Naisargika", "Moola", "Tara", "AK Kendradi Graha", "Karaka", "Kaala", "Chakra"],
   },
+  {
+    label: "Tithi, yoga & karana",
+    systems: ["Tithi Ashtottari", "Tithi Yogini", "Yoga Vimsottari", "Karana Chaturaseeti"],
+  },
 ];
 const ANNUAL_RASI_GROUPS = [...RASI_GROUPS, { label: "Annual", systems: ["Patyayini"] }];
 

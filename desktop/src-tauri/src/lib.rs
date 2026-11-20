@@ -1945,7 +1945,7 @@ struct RasiMahaDto {
 /// The rasi (sign-based) dasha systems: JHora's phalita (general) dashas,
 /// then its ayur (longevity) dashas, then its graha dashas (planet-ruled but
 /// not nakshatra-seeded, with the time-based Chakra dasa).
-const RASI_DASHAS: [&str; 31] = [
+const RASI_DASHAS: [&str; 35] = [
     "Narayana",
     "Chara",
     "Chara (K.N. Rao)",
@@ -1977,6 +1977,10 @@ const RASI_DASHAS: [&str; 31] = [
     "Karaka",
     "Kaala",
     "Chakra",
+    "Tithi Ashtottari",
+    "Tithi Yogini",
+    "Yoga Vimsottari",
+    "Karana Chaturaseeti",
 ];
 
 /// The available rasi (sign-based) dasha systems, for the UI selector.
@@ -2087,6 +2091,18 @@ fn get_rasi_dasha(birth: BirthInput, system: String) -> Result<Vec<RasiMahaDto>,
                 })
             }
             "Kaala" => Some((gd::kaala(day_time()?), jd)),
+            "Tithi Ashtottari" | "Tithi Yogini" | "Yoga Vimsottari" | "Karana Chaturaseeti" => {
+                let sun = &chart.grahas[Graha::Sun as usize];
+                let moon = &chart.grahas[Graha::Moon as usize];
+                let (elapsed, mahas) = match system.as_str() {
+                    "Tithi Ashtottari" => gd::tithi_ashtottari(sun.longitude, moon.longitude),
+                    "Tithi Yogini" => gd::tithi_yogini(sun.longitude, moon.longitude),
+                    // The yoga is reckoned in the nakshatra frame.
+                    "Yoga Vimsottari" => gd::yoga_vimsottari(sun.nakshatra_longitude, moon.nakshatra_longitude),
+                    _ => gd::karana_chaturaseeti(sun.longitude, moon.longitude, lagna_sign),
+                };
+                Some((mahas, jd - elapsed * YEAR_DAYS))
+            }
             "Chakra" => Some((gd::chakra(&signs, lagna_sign, day_time()?), jd)),
             _ => None,
         };

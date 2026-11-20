@@ -1,7 +1,8 @@
 //! Jagannatha Hora's graha (planet-ruled) dashas that aren't seeded from a
 //! nakshatra: Naisargika, Moola, Tara, Atma Karaka Kendradi Graha, Karaka and
-//! Kaala dashas — plus Chakra dasa, a sign dasa reckoned from the time of
-//! birth. Every rule, table and default option is read from JHora's code.
+//! Kaala dashas; the tithi, yoga and karana dashas (Tithi Ashtottari, Tithi
+//! Yogini, Yoga Vimsottari, Karana Chaturaseeti Sama); and Chakra dasa, a sign
+//! dasa reckoned from the time of birth. Every rule, table and default option is read from JHora's code.
 //!
 //! Bodies are indexed Sun..Ketu (0..8) as in [`crate::Graha::ALL`]; signs 0..12.
 
@@ -393,6 +394,109 @@ pub fn chakra(signs: &[usize; 9], lagna: usize, t: DayTime) -> Vec<GrahaMaha> {
         .collect()
 }
 
+/// A dasha cycling through `lords` (Sun..Ketu indices with their years) from
+/// `start`, for `periods` periods. The first began before birth: it has run
+/// `elapsed` of its length. Sub-periods run through the cycle in proportion to
+/// the years — from the dasha's own lord, or from the next one when
+/// `antars_from_next` (ending with its own). Returns the first period's
+/// elapsed years with the periods.
+fn lord_cycle(
+    lords: &[(usize, f64)],
+    start: usize,
+    elapsed: f64,
+    periods: usize,
+    antars_from_next: bool,
+) -> (f64, Vec<GrahaMaha>) {
+    let n = lords.len();
+    let mahas = (0..periods)
+        .map(|k| {
+            let i = (start + k) % n;
+            let (g, years) = lords[i];
+            let first = if antars_from_next { 1 } else { 0 };
+            let idx: Vec<usize> = (first..first + n).map(|j| (i + j) % n).collect();
+            let names: Vec<DashaLord> = idx.iter().map(|&j| DashaLord::Graha(lords[j].0)).collect();
+            let weights: Vec<f64> = idx.iter().map(|&j| lords[j].1).collect();
+            GrahaMaha { lord: DashaLord::Graha(g), years, antars: split(&names, &weights, years) }
+        })
+        .collect();
+    (elapsed * lords[start].1, mahas)
+}
+
+/// The tithi lords (Sun..Rahu repeating; Purnima Saturn, Amavasya Rahu).
+const TITHI_LORD: [usize; 30] =
+    [0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 7];
+
+/// The birth tithi (0..30) and the part of it already gone.
+fn tithi_of(sun: f64, moon: f64) -> (usize, f64) {
+    let t = (moon - sun).rem_euclid(360.0) / 12.0;
+    (t.floor() as usize % 30, t.fract())
+}
+
+/// **Tithi Ashtottari dasa**: Ashtottari's lords and years (Sun 6, Moon 15,
+/// Mars 8, Mercury 17, Saturn 10, Jupiter 19, Rahu 12, Venus 21) from the birth
+/// tithi's lord, the first already part-run by the tithi's elapsed part; a
+/// ninth period repeats the first. Sub-periods start from the next lord.
+pub fn tithi_ashtottari(sun: f64, moon: f64) -> (f64, Vec<GrahaMaha>) {
+    const LORDS: [(usize, f64); 8] =
+        [(0, 6.0), (1, 15.0), (2, 8.0), (3, 17.0), (6, 10.0), (4, 19.0), (7, 12.0), (5, 21.0)];
+    let (t, gone) = tithi_of(sun, moon);
+    let start = LORDS.iter().position(|l| l.0 == TITHI_LORD[t]).unwrap_or(0);
+    lord_cycle(&LORDS, start, gone, 9, true)
+}
+
+/// **Tithi Yogini dasa**: Yogini's lords and years (Moon 1, Sun 2, Jupiter 3,
+/// Mars 4, Mercury 5, Saturn 6, Venus 7, Rahu 8) from the birth tithi's lord,
+/// three cycles, the first already part-run by the tithi's elapsed part.
+pub fn tithi_yogini(sun: f64, moon: f64) -> (f64, Vec<GrahaMaha>) {
+    const LORDS: [(usize, f64); 8] =
+        [(2, 4.0), (3, 5.0), (6, 6.0), (5, 7.0), (7, 8.0), (1, 1.0), (0, 2.0), (4, 3.0)];
+    let (t, gone) = tithi_of(sun, moon);
+    let start = LORDS.iter().position(|l| l.0 == TITHI_LORD[t]).unwrap_or(0);
+    lord_cycle(&LORDS, start, gone, 24, false)
+}
+
+/// **Yoga Vimsottari dasa**: Vimsottari from the birth yoga's lord (Vishkambha
+/// Saturn, then Mercury, Ketu, Venus, Sun, Moon, Mars, Rahu, Jupiter
+/// repeating), the first already part-run by the yoga's elapsed part; a tenth
+/// period repeats the first. Takes nakshatra-frame longitudes.
+pub fn yoga_vimsottari(sun: f64, moon: f64) -> (f64, Vec<GrahaMaha>) {
+    const LORDS: [(usize, f64); 9] = [
+        (8, 7.0),
+        (5, 20.0),
+        (0, 6.0),
+        (1, 10.0),
+        (2, 7.0),
+        (7, 18.0),
+        (4, 16.0),
+        (6, 19.0),
+        (3, 17.0),
+    ];
+    const YOGA_LORD: [usize; 9] = [6, 3, 8, 5, 0, 1, 2, 7, 4];
+    let y = (sun + moon).rem_euclid(360.0) / (360.0 / 27.0);
+    let lord = YOGA_LORD[(y.floor() as usize % 27) % 9];
+    let start = LORDS.iter().position(|l| l.0 == lord).unwrap_or(0);
+    lord_cycle(&LORDS, start, y.fract(), 10, false)
+}
+
+/// **Karana Chaturaseeti Sama dasa**: Sun..Saturn, 12 years each, from the
+/// birth karana's lord — Bava..Vishti ruled by Sun..Saturn, the fixed karanas
+/// (Shakuni, Chatushpada, Naga, Kimstughna) by the lords of the kendras from
+/// the lagna — the first already part-run by the karana's elapsed part; an
+/// eighth period repeats the first.
+pub fn karana_chaturaseeti(sun: f64, moon: f64, lagna: usize) -> (f64, Vec<GrahaMaha>) {
+    const LORD: [usize; 12] = [2, 5, 3, 1, 0, 3, 5, 2, 4, 6, 6, 4];
+    let lords: Vec<(usize, f64)> = (0..7).map(|g| (g, 12.0)).collect();
+    let h = (moon - sun).rem_euclid(360.0) / 6.0;
+    let half = h.floor() as usize % 60;
+    let kind = match half {
+        0 => 10,
+        57..=59 => half - 50,
+        _ => (half - 1) % 7,
+    };
+    let lord = if kind < 7 { kind } else { LORD[(lagna + 3 * (kind - 7)) % 12] };
+    lord_cycle(&lords, lord, h.fract(), 8, false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -444,6 +548,34 @@ mod tests {
         sums_ok(&k);
         // Each karaka's two periods make 12 years.
         assert!((k.iter().map(|x| x.years).sum::<f64>() - 96.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn panchanga_seeded_dashas() {
+        // Moon 30° ahead of the Sun: the 3rd tithi (Mars), halfway gone.
+        let (gone, m) = tithi_ashtottari(10.0, 40.0);
+        assert_eq!(m[0].lord, DashaLord::Graha(2));
+        assert!((gone - 0.5 * 8.0).abs() < 1e-9);
+        assert_eq!(m.len(), 9);
+        assert_eq!(m[8].lord, m[0].lord);
+        // Sub-periods start from the next lord (Mercury) and end with Mars.
+        assert_eq!(m[0].antars[0].lord, DashaLord::Graha(3));
+        assert_eq!(m[0].antars[7].lord, DashaLord::Graha(2));
+        sums_ok(&m);
+        let (_, y) = tithi_yogini(10.0, 40.0);
+        assert_eq!(y.len(), 24);
+        assert_eq!(y[0].lord, DashaLord::Graha(2));
+        assert!((y.iter().take(8).map(|x| x.years).sum::<f64>() - 36.0).abs() < 1e-9);
+        // Vishkambha (the first yoga) is Saturn's.
+        let (_, v) = yoga_vimsottari(0.0, 5.0);
+        assert_eq!(v[0].lord, DashaLord::Graha(6));
+        assert_eq!(v.len(), 10);
+        // Bava (half-tithi 1) is the Sun's; Kimstughna takes the lagna lord's.
+        let (_, k) = karana_chaturaseeti(0.0, 7.0, 0);
+        assert_eq!(k[0].lord, DashaLord::Graha(0));
+        let (_, k) = karana_chaturaseeti(0.0, 1.0, 0);
+        assert_eq!(k[0].lord, DashaLord::Graha(6)); // Aries lagna, 10th Capricorn → Saturn
+        sums_ok(&k);
     }
 
     #[test]
