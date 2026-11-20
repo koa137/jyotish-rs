@@ -143,6 +143,19 @@ pub enum SunriseDefinition {
     CentreApparent,
 }
 
+/// How the sidereal ascendant is found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AscendantMethod {
+    /// As Jagannatha Hora reports it: the tropical ascendant less the
+    /// planets' own ayanamsa (their tropical − sidereal longitude), plus the
+    /// nutation in longitude. Matches JHora to well under an arcsecond.
+    #[default]
+    Jhora,
+    /// The Swiss Ephemeris sidereal ascendant (tropical ascendant less its
+    /// mean, nutation-free ayanamsa).
+    SwissSidereal,
+}
+
 /// Configuration for a set of computations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
@@ -161,6 +174,8 @@ pub struct Settings {
     pub positions: PositionOptions,
     /// What sunrise (and sunset) means.
     pub sunrise: SunriseDefinition,
+    /// How the sidereal ascendant is found.
+    pub ascendant: AscendantMethod,
 }
 
 impl Default for Settings {
@@ -175,6 +190,7 @@ impl Default for Settings {
             source: Source::SwissWithFallback,
             positions: PositionOptions::default(),
             sunrise: SunriseDefinition::default(),
+            ascendant: AscendantMethod::default(),
         }
     }
 }
@@ -486,16 +502,24 @@ pub fn compute_grahas(jd_ut: f64, settings: Settings) -> Result<Vec<GrahaPositio
 /// (the jyotish norm) are used internally.
 pub fn lagna(jd_ut: f64, latitude: f64, longitude: f64, settings: Settings) -> Result<Lagna> {
     let offset = nakshatra_offset(jd_ut, settings)?;
+    let jhora = settings.ascendant == AscendantMethod::Jhora && !settings.ayanamsa.is_tropical();
+    // JHora: the planets' ayanamsa, measured on the Sun.
+    let planets_ayanamsa = if jhora {
+        let tropical = Settings { ayanamsa: Ayanamsa::Tropical, nakshatra_ayanamsa: None, ..settings };
+        (sun_longitude_in(jd_ut, tropical)? - sun_longitude_in(jd_ut, settings)?).rem_euclid(360.0)
+    } else {
+        0.0
+    };
     apply_sidereal_mode(settings.ayanamsa)?;
     let _guard = swe_lock();
-    let houses = sweph::houses_with(
-        jd_ut,
-        latitude,
-        longitude,
-        sweph::HouseSystem::WholeSign,
-        zodiac_flag(settings.ayanamsa),
-    )?;
-    let asc = normalize_degrees(houses.ascendant);
+    let flag = if jhora { sweph::Flags::NONE } else { zodiac_flag(settings.ayanamsa) };
+    let houses = sweph::houses_with(jd_ut, latitude, longitude, sweph::HouseSystem::WholeSign, flag)?;
+    let asc = if jhora {
+        let nutation = if settings.positions.nutation { nutation_in_longitude(jd_ut) } else { 0.0 };
+        normalize_degrees(houses.ascendant - planets_ayanamsa + nutation)
+    } else {
+        normalize_degrees(houses.ascendant)
+    };
     let nakshatra_longitude = normalize_degrees(asc - offset);
     Ok(Lagna {
         longitude: asc,
@@ -503,6 +527,16 @@ pub fn lagna(jd_ut: f64, latitude: f64, longitude: f64, settings: Settings) -> R
         nakshatra_longitude,
         nakshatra: NakshatraPosition::from_longitude(nakshatra_longitude),
     })
+}
+
+/// The nutation in longitude at a moment, degrees (`SE_ECL_NUT`). Call with
+/// the Swiss Ephemeris lock held.
+fn nutation_in_longitude(jd_ut: f64) -> f64 {
+    const SE_ECL_NUT: i32 = -1;
+    let mut xx = [0.0f64; 6];
+    let mut serr = [0 as std::os::raw::c_char; 256];
+    let ret = unsafe { sweph_sys::swe_calc_ut(jd_ut, SE_ECL_NUT, 0, xx.as_mut_ptr(), serr.as_mut_ptr()) };
+    if ret < 0 { 0.0 } else { xx[2] }
 }
 
 // `swe_rise_trans` and its `SE_CALC_*` flags are compiled into the linked Swiss
@@ -1032,10 +1066,20 @@ mod tests {
         // nutation out too — so the ascendant's frame difference is the bare
         // ayanamsa, ~17" (nutation in longitude) short of the planets'.
         let tl = lagna(jd, 51.56, -1.78, trop).unwrap().longitude;
-        let sl = lagna(jd, 51.56, -1.78, sid).unwrap().longitude;
+        let swiss = Settings { ascendant: AscendantMethod::SwissSidereal, ..sid };
+        let sl = lagna(jd, 51.56, -1.78, swiss).unwrap().longitude;
         let ay = ayanamsa_value(jd, Ayanamsa::TrueChitraPaksha).unwrap();
         let d = normalize_degrees(tl - sl - ay + 180.0) - 180.0;
         assert!(d.abs() < 0.1 / 3600.0, "lagna off by {}\"", d * 3600.0);
+        // JHora's ascendant takes the planets' ayanamsa and adds back the
+        // nutation in longitude.
+        let jl = lagna(jd, 51.56, -1.78, sid).unwrap().longitude;
+        let nutation = {
+            let _l = swe_lock();
+            nutation_in_longitude(jd)
+        };
+        let d = normalize_degrees(tl - jl - offset + nutation + 180.0) - 180.0;
+        assert!(d.abs() < 0.1 / 3600.0, "JHora lagna off by {}\"", d * 3600.0);
     }
 
     #[test]

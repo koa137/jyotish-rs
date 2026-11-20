@@ -14,11 +14,10 @@
 //! actually ships, so the test measures what users get. The `.se1` files are
 //! tracked in this repo (see `.gitignore`), so this needs no setup.
 //!
-//! The lagna is deliberately **not** asserted against JHora: our ascendant
-//! agrees with the Swiss Ephemeris and with an independent IAU-1982 sidereal
-//! time / IAU-1980 obliquity computation to 0.02", while JHora's differs by
-//! +31" on one chart and -14" on the other, following no single input. JHora is
-//! the outlier there, so pinning our ascendant to it would encode its error.
+//! The lagna follows JHora's own formula — the tropical ascendant less the
+//! planets' ayanamsa, plus the nutation in longitude — which differs from the
+//! Swiss Ephemeris sidereal ascendant by up to ~30" (the nutation twice over).
+//! [`jhora_lagna`] pins it on three charts whose nutation runs from -16" to +17".
 
 use jyotish_chart::{cast_chart, BirthData, Zone};
 use jyotish_core::{Ayanamsa, Graha};
@@ -158,4 +157,30 @@ fn jhora_charleston_1996() {
             (Graha::Ketu, deg(11.0, 12.0, 14.0, 1.33)),
         ],
     );
+}
+
+/// JHora's lagna (True Pushya / Lahiri, Swindon 51N31'03 1W47'56): the
+/// tropical ascendant less the planets' ayanamsa, plus the nutation.
+#[test]
+fn jhora_lagna() {
+    init_ephemeris();
+    let place = |year, month, day, hour, offset_minutes| BirthData {
+        year,
+        month,
+        day,
+        hour,
+        minute: 0,
+        second: 0,
+        zone: Zone::FixedMinutes(offset_minutes),
+        latitude: 51.0 + 31.0 / 60.0 + 3.0 / 3600.0,
+        longitude: -(1.0 + 47.0 / 60.0 + 56.0 / 3600.0),
+    };
+    for (ctx, bd, want) in [
+        ("2010-06-21 12:00 BST", place(2010, 6, 21, 12, 60), deg(4.0, 24.0, 58.0, 5.28)),
+        ("1987-03-01 12:00 GMT", place(1987, 3, 1, 12, 0), deg(2.0, 16.0, 11.0, 38.30)),
+    ] {
+        let chart = cast_chart(&bd, settings()).unwrap();
+        let diff = (chart.lagna.longitude - want) * 3600.0;
+        assert!(diff.abs() <= TOL_ARCSEC, "{ctx}: lagna {:.6}°, JHora {want:.6}° (diff {diff:+.2}\")", chart.lagna.longitude);
+    }
 }
