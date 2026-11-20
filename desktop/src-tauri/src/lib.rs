@@ -228,7 +228,8 @@ const PRESET_COMMON: &[(&str, u8)] = &[
 /// JHora's "Restore Default Calculation Options".
 const PRESET_DEFAULT: CalcPreset = CalcPreset {
     calc: &[("ContinuousSpecialLagnas", 0), ("CharaDasaExaltationException", 1)],
-    ayanamsa: "TrueChitraPaksha",
+    // JHora's default is its "True Lahiri/Chitrapaksha"; the app uses Lahiri.
+    ayanamsa: "Lahiri",
     node: "Mean",
     karaka: 8,
     arudha_mode: "sign",
@@ -3252,8 +3253,8 @@ mod tests {
                 let methods = VARGA_METHODS.iter().find(|v| v.0 == *code).unwrap().1;
                 assert!(methods.iter().any(|x| x.0 == *m), "{code}:{m}");
             }
-            // Neither preset is plain Lahiri, the fallback for an unknown name.
-            assert_ne!(ayanamsa_from_name(p.ayanamsa), Ayanamsa::Lahiri, "{}", p.ayanamsa);
+            // A real ayanamsa name (unknown names fall back to Lahiri).
+            assert!(p.ayanamsa == "Lahiri" || ayanamsa_from_name(p.ayanamsa) != Ayanamsa::Lahiri, "{}", p.ayanamsa);
         }
     }
 
