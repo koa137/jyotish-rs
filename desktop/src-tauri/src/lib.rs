@@ -246,7 +246,8 @@ const PRESET_AUTHOR: CalcPreset = CalcPreset {
     node: "True",
     karaka: 8,
     arudha_mode: "degree",
-    vargas: &[("D2", 2), ("D3", 5), ("D7", 2), ("D10", 2), ("D16", 3), ("D24", 2), ("D60", 4)],
+    // JHora's author preset, except D-10 (6-9) and D-20 (Rev), set by the user.
+    vargas: &[("D2", 2), ("D3", 5), ("D7", 2), ("D10", 3), ("D16", 3), ("D20", 3), ("D24", 2), ("D60", 4)],
 };
 
 /// A preset as the frontend applies it: every calculation preference, every
