@@ -2637,9 +2637,45 @@ struct ChakraBodyDto {
     retrograde: bool,
 }
 
+/// A body in a figure chakra's label slot.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SlotBodyDto {
+    graha: String,
+    slot: usize,
+    retrograde: bool,
+}
+
+/// A label in a figure chakra (144-unit box, top-left of a 12-unit cell).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FigureLabelDto {
+    x: i32,
+    y: i32,
+    label: String,
+}
+
+/// A chakra JHora draws as a figure, with its labels and the chart's bodies.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FigureChakraDto {
+    id: String,
+    name: String,
+    /// What the labels count from.
+    basis: String,
+    segments: Vec<[i32; 4]>,
+    circles: Vec<[i32; 4]>,
+    slots: Vec<FigureLabelDto>,
+    /// Extra captions (the Kalachakra's dikpalas).
+    captions: Vec<FigureLabelDto>,
+    natal: Vec<SlotBodyDto>,
+    transit: Vec<SlotBodyDto>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ChakrasResponse {
+    figures: Vec<FigureChakraDto>,
     sbc: Vec<ChakraCellDto>,
     sbc_natal: Vec<ChakraBodyDto>,
     sbc_transit: Vec<ChakraBodyDto>,
@@ -2702,7 +2738,120 @@ fn get_chakras(birth: BirthInput) -> Result<ChakrasResponse, String> {
     };
     let kota_natal = chart.grahas.iter().map(|p| place(p.graha, p.nakshatra_longitude, p.retrograde, &kota_cell)).collect();
     let kota_transit = transit.iter().map(|p| place(p.graha, p.nakshatra_longitude, p.retrograde, &kota_cell)).collect();
+    // The figure chakras. JHora counts the 28-star ones from the Sun's
+    // nakshatra, Tripataki from the lagna's sign, and Sudarsana's rings from
+    // the lagna (inner), Moon and Sun (outer).
+    use jyotish_core::chakra::{sign_slot, star_slot, Figure};
+    let lagna_n28 = chakra::nakshatra_28(chart.nakshatra_longitude(chart.lagna.longitude));
+    let sun = &chart.grahas[Graha::Sun as usize];
+    let sun_n28 = chakra::nakshatra_28(sun.nakshatra_longitude);
+    let lagna_sign = chart.lagna.rashi.index();
+    let rings = [lagna_sign, moon.rashi.index(), sun.rashi.index()];
+    let sign_name = |i: usize| Rashi::ALL[i % 12].to_string();
+    let lines = |f: &Figure| f.segments.iter().map(|&((a, b), (c, d))| [a, b, c, d]).collect::<Vec<_>>();
+    let circles = |f: &Figure| f.circles.iter().map(|&(a, b, c, d)| [a, b, c, d]).collect::<Vec<_>>();
+    let star_figure = |id: &str, name: &str, f: &Figure| {
+        let slots = f
+            .slots
+            .iter()
+            .enumerate()
+            .map(|(k, &(x, y))| FigureLabelDto { x, y, label: NAKSHATRAS_28[(sun_n28 + k) % 28].into() })
+            .collect();
+        let mut natal = vec![SlotBodyDto { graha: "Lagna".into(), slot: star_slot(lagna_n28, sun_n28), retrograde: false }];
+        natal.extend(chart.grahas.iter().map(|p| SlotBodyDto {
+            graha: p.graha.to_string(),
+            slot: star_slot(chakra::nakshatra_28(p.nakshatra_longitude), sun_n28),
+            retrograde: p.retrograde,
+        }));
+        let transit = transit
+            .iter()
+            .map(|p| SlotBodyDto {
+                graha: p.graha.to_string(),
+                slot: star_slot(chakra::nakshatra_28(p.nakshatra_longitude), sun_n28),
+                retrograde: p.retrograde,
+            })
+            .collect();
+        FigureChakraDto {
+            id: id.into(),
+            name: name.into(),
+            basis: format!("From the Sun's nakshatra ({})", NAKSHATRAS_28[sun_n28]),
+            segments: lines(f),
+            circles: circles(f),
+            slots,
+            captions: Vec::new(),
+            natal,
+            transit,
+        }
+    };
+    let mut kala = star_figure("kalachakra", "Kalachakra", &chakra::KALACHAKRA);
+    kala.captions = chakra::KALACHAKRA_DIKPALAS
+        .iter()
+        .map(|&(label, (x, y))| FigureLabelDto { x, y, label: label.into() })
+        .collect();
+    let sign_bodies = |rings: &[usize]| -> (Vec<SlotBodyDto>, Vec<SlotBodyDto>) {
+        let mut natal = Vec::new();
+        let mut trans = Vec::new();
+        for (r, &start) in rings.iter().enumerate() {
+            natal.push(SlotBodyDto { graha: "Lagna".into(), slot: sign_slot(lagna_sign, start, r), retrograde: false });
+            for p in &chart.grahas {
+                natal.push(SlotBodyDto {
+                    graha: p.graha.to_string(),
+                    slot: sign_slot(p.rashi.index(), start, r),
+                    retrograde: p.retrograde,
+                });
+            }
+            for p in &transit {
+                trans.push(SlotBodyDto {
+                    graha: p.graha.to_string(),
+                    slot: sign_slot(p.rashi.index(), start, r),
+                    retrograde: p.retrograde,
+                });
+            }
+        }
+        (natal, trans)
+    };
+    let (trip_natal, trip_transit) = sign_bodies(&[lagna_sign]);
+    let (suda_natal, suda_transit) = sign_bodies(&rings);
+    let figures = vec![
+        kala,
+        FigureChakraDto {
+            id: "sudarsana".into(),
+            name: "Sudarsana".into(),
+            basis: "Rings from the lagna (inner), Moon and Sun (outer)".into(),
+            segments: lines(&chakra::SUDARSANA),
+            circles: circles(&chakra::SUDARSANA),
+            slots: chakra::SUDARSANA
+                .slots
+                .iter()
+                .enumerate()
+                .map(|(k, &(x, y))| FigureLabelDto { x, y, label: sign_name(rings[k / 12] + k % 12) })
+                .collect(),
+            captions: Vec::new(),
+            natal: suda_natal,
+            transit: suda_transit,
+        },
+        star_figure("shoola", "Shoola", &chakra::SHOOLA),
+        star_figure("suryaKalanala", "Surya Kalanala", &chakra::SURYA_KALANALA),
+        star_figure("chandraKalanala", "Chandra Kalanala", &chakra::CHANDRA_KALANALA),
+        FigureChakraDto {
+            id: "tripataki".into(),
+            name: "Tripataki".into(),
+            basis: format!("From the lagna's sign ({})", sign_name(lagna_sign)),
+            segments: lines(&chakra::TRIPATAKI),
+            circles: circles(&chakra::TRIPATAKI),
+            slots: chakra::TRIPATAKI
+                .slots
+                .iter()
+                .enumerate()
+                .map(|(k, &(x, y))| FigureLabelDto { x, y, label: sign_name(lagna_sign + k) })
+                .collect(),
+            captions: Vec::new(),
+            natal: trip_natal,
+            transit: trip_transit,
+        },
+    ];
     Ok(ChakrasResponse {
+        figures,
         sbc,
         sbc_natal,
         sbc_transit,
@@ -4132,6 +4281,14 @@ mod tests {
         let first = &c.kota[0];
         assert_eq!((moon.row, moon.col), (first.row, first.col));
         assert_eq!(first.label, c.janma_nakshatra);
+        // Six figure chakras; every body lands in a slot that exists.
+        assert_eq!(c.figures.len(), 6);
+        for f in &c.figures {
+            assert!(f.natal.iter().chain(&f.transit).all(|b| b.slot < f.slots.len()), "{}", f.id);
+        }
+        // The 28-star figures start from the Sun's star: the Sun is in slot 0.
+        let shoola = c.figures.iter().find(|f| f.id == "shoola").unwrap();
+        assert_eq!(shoola.natal.iter().find(|b| b.graha == "Sun").unwrap().slot, 0);
     }
 
     #[test]

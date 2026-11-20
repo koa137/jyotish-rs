@@ -114,7 +114,7 @@ export function GridCard(p: {
           <DetailsCard />
         </Show>
         <Show when={c().type === "chakras"}>
-          <ChakraCard config={c().config as { view?: "sbc" | "kota" }} onConfig={p.onConfig} />
+          <ChakraCard config={c().config as { view?: string }} onConfig={p.onConfig} />
         </Show>
         <Show when={c().type === "yogas"}>
           <YogaCard config={c().config as { group?: string }} onConfig={p.onConfig} />
