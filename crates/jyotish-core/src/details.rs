@@ -9,11 +9,37 @@ use crate::graha::Graha;
 /// ("Jataka Parijata") table, Aries..Pisces.
 const PUSHKARA_BHAGA: [f64; 12] = [21.0, 14.0, 18.0, 8.0, 19.0, 9.0, 24.0, 11.0, 23.0, 14.0, 19.0, 9.0];
 
+/// Sri C.S. Patel's Pushkara bhaga table (by element: fire 21, earth 14, air
+/// 24, water 7), JHora's alternative.
+const PUSHKARA_BHAGA_PATEL: [f64; 12] = [21.0, 14.0, 24.0, 7.0, 21.0, 14.0, 24.0, 7.0, 21.0, 14.0, 24.0, 7.0];
+
+/// Where the one-degree region of a bhaga given as degree `n` lies (JHora's
+/// Mrityu bhaga preference): starting there (n…n+1), centred on it, or the
+/// nth degree itself (n−1…n, the default).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BhagaRegion {
+    StartsThere,
+    MidPoint,
+    #[default]
+    NthDegree,
+}
+
 /// Distance (degrees) from the centre of a one-degree sensitive span ending at
 /// `degree` of the sign `lon` falls in.
 fn from_span_centre(lon: f64, degree: f64) -> f64 {
+    from_region_centre(lon, degree, BhagaRegion::NthDegree)
+}
+
+/// Distance (degrees) from the centre of the one-degree region of `degree` in
+/// the sign `lon` falls in.
+fn from_region_centre(lon: f64, degree: f64, region: BhagaRegion) -> f64 {
     let sign = (lon.rem_euclid(360.0) / 30.0).floor();
-    let centre = sign * 30.0 + degree - 0.5;
+    let shift = match region {
+        BhagaRegion::StartsThere => 0.5,
+        BhagaRegion::MidPoint => 0.0,
+        BhagaRegion::NthDegree => -0.5,
+    };
+    let centre = sign * 30.0 + degree + shift;
     let d = (lon - centre).rem_euclid(360.0);
     if d > 180.0 { 360.0 - d } else { d }
 }
@@ -21,8 +47,14 @@ fn from_span_centre(lon: f64, degree: f64) -> f64 {
 /// Distance from the sign's Pushkara bhaga (its degree's centre), and whether
 /// the point lies in it (within half a degree).
 pub fn pushkara_bhaga(lon: f64) -> (f64, bool) {
+    pushkara_bhaga_with(lon, false)
+}
+
+/// [`pushkara_bhaga`] by Jataka Parijata's table, or C.S. Patel's.
+pub fn pushkara_bhaga_with(lon: f64, patel: bool) -> (f64, bool) {
     let sign = (lon.rem_euclid(360.0) / 30.0) as usize % 12;
-    let d = from_span_centre(lon, PUSHKARA_BHAGA[sign]);
+    let table = if patel { &PUSHKARA_BHAGA_PATEL } else { &PUSHKARA_BHAGA };
+    let d = from_span_centre(lon, table[sign]);
     (d, d <= 0.5)
 }
 
@@ -55,9 +87,25 @@ const MRITYU_BHAGA: [[f64; 12]; 10] = [
 /// Distance from a body's Mrityu bhaga in its sign, and whether it lies in it.
 /// `body` is a graha, or `None` for the lagna.
 pub fn mrityu_bhaga(body: Option<Graha>, lon: f64) -> (f64, bool) {
+    mrityu_bhaga_with(body, lon, false, BhagaRegion::NthDegree)
+}
+
+/// The Moon's Mrityu bhagas per Phala Deepika and Brihat Prajapatyam (JHora's
+/// alternative to the Saravali / Jataka Parijata row).
+const MRITYU_BHAGA_MOON_PHALA_DEEPIKA: [f64; 12] =
+    [26.0, 12.0, 13.0, 25.0, 24.0, 11.0, 26.0, 14.0, 13.0, 25.0, 5.0, 12.0];
+
+/// [`mrityu_bhaga`] with JHora's preferences: the Moon's alternative table and
+/// where the one-degree region lies.
+pub fn mrityu_bhaga_with(body: Option<Graha>, lon: f64, phala_deepika_moon: bool, region: BhagaRegion) -> (f64, bool) {
     let row = body.map_or(9, |g| g.index());
     let sign = (lon.rem_euclid(360.0) / 30.0) as usize % 12;
-    let d = from_span_centre(lon, MRITYU_BHAGA[row][sign]);
+    let degree = if phala_deepika_moon && body == Some(Graha::Moon) {
+        MRITYU_BHAGA_MOON_PHALA_DEEPIKA[sign]
+    } else {
+        MRITYU_BHAGA[row][sign]
+    };
+    let d = from_region_centre(lon, degree, region);
     (d, d <= 0.5)
 }
 
@@ -179,6 +227,20 @@ mod tests {
         assert!(mrityu_bhaga(None, 0.5).1);
         assert_eq!(drekkana_nature(5.0), "Ayudha (weapon), Kroora (cruel)");
         assert_eq!(drekkana_nature(355.0), "Sarpa (snake)");
+    }
+
+    #[test]
+    fn bhaga_preferences() {
+        // Aries' Pushkara bhaga: 21st degree in both tables; Taurus differs not,
+        // Gemini does (18 by Jataka Parijata, 24 by C.S. Patel).
+        assert!(pushkara_bhaga_with(60.0 + 17.5, false).1);
+        assert!(pushkara_bhaga_with(60.0 + 23.5, true).1);
+        // The Moon's Mrityu bhaga in Aries: 8 (Saravali) or 26 (Phala Deepika).
+        assert!(mrityu_bhaga_with(Some(Graha::Moon), 7.5, false, BhagaRegion::NthDegree).1);
+        assert!(mrityu_bhaga_with(Some(Graha::Moon), 25.5, true, BhagaRegion::NthDegree).1);
+        // Region: 8 starting there is 8–9°, centred 7.5–8.5°.
+        assert!(mrityu_bhaga_with(Some(Graha::Moon), 8.7, false, BhagaRegion::StartsThere).1);
+        assert!(!mrityu_bhaga_with(Some(Graha::Moon), 8.7, false, BhagaRegion::MidPoint).1);
     }
 
     #[test]

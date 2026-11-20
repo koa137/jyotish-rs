@@ -264,6 +264,13 @@ fn raw_sid_mode(a: Ayanamsa) -> Option<std::os::raw::c_int> {
         Ayanamsa::PushyaPaksha => 29,
         Ayanamsa::TrueMula => 35,
         Ayanamsa::KrishnamurtiSenthil => 45,
+        Ayanamsa::DeLuce => 2,
+        Ayanamsa::DjwhalKhul => 6,
+        Ayanamsa::JnBhasin => 8,
+        Ayanamsa::Aldebaran15Tau => 14,
+        Ayanamsa::Hipparchos => 15,
+        Ayanamsa::Sassanian => 16,
+        Ayanamsa::GalacticCentre0Sag => 17,
         Ayanamsa::Tropical => return None,
     })
 }
@@ -880,12 +887,13 @@ mod tests {
     fn every_ayanamsa_computes_a_plausible_value() {
         let _g = serial();
         // Every selectable ayanamsa must resolve to a finite value and yield a
-        // valid sidereal Sun. All the ayanamsas we expose sit in the ~19–25°
-        // band at J2000 (they only differ by a couple of degrees).
+        // valid sidereal Sun. The Indian ayanamsas sit in the ~19–25° band at
+        // J2000; Western ones (De Luce, Djwhal Khul, the galactic centre) reach
+        // ~28°.
         let jd = j2000_ut();
         for a in Ayanamsa::SIDEREAL {
             let v = ayanamsa_value(jd, a).unwrap();
-            assert!(v.is_finite() && (19.0..26.0).contains(&v), "{a} at J2000 = {v}");
+            assert!(v.is_finite() && (19.0..29.0).contains(&v), "{a} at J2000 = {v}");
             let s = Settings { ayanamsa: a, ..Settings::default() };
             let sun = graha_position(jd, Graha::Sun, s).unwrap();
             assert!((0.0..360.0).contains(&sun.longitude));

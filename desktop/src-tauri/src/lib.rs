@@ -7,7 +7,7 @@ use jyotish_chart::{
     cast_chart as engine_cast, panchanga as compute_panchanga, BirthData, Chart, Panchanga, Tz, Zone,
 };
 use jyotish_core::{
-    chara_karakas, varga_position, Ayanamsa, BodyPlacement, Graha, KarakaScheme, Nakshatra,
+    chara_karakas, varga_position, varga_position_with, Ayanamsa, BodyPlacement, Graha, KarakaScheme, Nakshatra,
     Rashi, Varga, VargaPlacements,
 };
 use jyotish_ephemeris::{
@@ -105,6 +105,75 @@ const CALC_PREFS: &[(&str, &str, &str, &[(u8, &str)], u8)] = &[
     ("Upagrahas", "MandiRise", "Mandi rises at the", &[(0, "Beginning"), (1, "Middle"), (2, "End")], 1),
     ("Upagrahas", "KaalaRise", "Kaala, Mrityu etc rise at the", &[(0, "Beginning"), (1, "Middle"), (2, "End")], 1),
     (
+        "Arudhas",
+        "ExceptionsInBhavaArudhas",
+        "Exceptions (never in the house or its 7th)",
+        &[(1, "Use the exceptions"), (0, "Don't use the exceptions")],
+        1,
+    ),
+    (
+        "Arudhas",
+        "NodesInArudhas",
+        "Rahu and Ketu as lords of Aquarius and Scorpio",
+        &[(1, "When stronger than Saturn and Mars"), (0, "Never")],
+        1,
+    ),
+    (
+        "Bhagas",
+        "PushkaraBhagaJP",
+        "Pushkara bhagas",
+        &[(1, "Jataka Parijata's definition"), (0, "Sri C.S. Patel's definition")],
+        1,
+    ),
+    (
+        "Bhagas",
+        "MBTablePreference",
+        "Moon's mrityu bhagas",
+        &[(0, "Saravali, Jataka Parijata, Sarvartha Chintamani"), (1, "Phala Deepika, Brihat Prajapatyam")],
+        0,
+    ),
+    (
+        "Bhagas",
+        "MBLocationPreference",
+        "Mrityu bhaga region (e.g. for 19°)",
+        &[(0, "Starts there (19°–20°)"), (1, "Centred on it (18.5°–19.5°)"), (2, "The 19th degree (18°–19°)")],
+        2,
+    ),
+    ("Ashtakavarga", "AVMoon9FromMoon", "Moon in the 9th from the Moon", &[(1, "Benefic (Parasara)"), (0, "Malefic (Varahamihira)")], 1),
+    ("Ashtakavarga", "AVMoon9FromMars", "Moon in the 9th from Mars", &[(1, "Malefic (Parasara)"), (0, "Benefic (Varahamihira)")], 1),
+    ("Ashtakavarga", "AVMoon2FromJupiter", "Moon in the 2nd from Jupiter", &[(1, "Benefic (Parasara)"), (0, "Malefic (Varahamihira)")], 1),
+    ("Ashtakavarga", "AVMoon12FromJupiter", "Moon in the 12th from Jupiter", &[(1, "Malefic (Parasara)"), (0, "Benefic (Varahamihira)")], 1),
+    ("Ashtakavarga", "AVVenus4FromMars", "Venus in the 4th from Mars", &[(1, "Benefic (Parasara)"), (0, "Malefic (Varahamihira)")], 1),
+    ("Ashtakavarga", "AVVenus5FromMars", "Venus in the 5th from Mars", &[(1, "Malefic (Parasara)"), (0, "Benefic (Varahamihira)")], 1),
+    (
+        "Ashtakavarga",
+        "EightAVInSAV",
+        "Sarvashtakavarga",
+        &[(0, "Seven ashtakavargas (planets)"), (1, "Eight ashtakavargas (with the lagna's)")],
+        0,
+    ),
+    (
+        "Ashtakavarga",
+        "BhavaDrivenSarvaAshtakaVarga",
+        "Sarvashtakavarga totals",
+        &[(0, "By signs"), (1, "By houses from each reference")],
+        0,
+    ),
+    (
+        "Divisional Charts",
+        "Use1DegInD30ForDivLong",
+        "D-30 longitudes",
+        &[(1, "Map each 1° of the rasi to 30° (JHora)"), (0, "Progress through the trimsamsa band")],
+        1,
+    ),
+    (
+        "Dashas",
+        "CharaDasaExaltationException",
+        "Chara dasa: exalted or debilitated lord",
+        &[(0, "No adjustment (JHora's default)"), (1, "One year more / less")],
+        0,
+    ),
+    (
         "Upagrahas",
         "VyatipataMethod",
         "Vyatipata",
@@ -121,6 +190,29 @@ fn calc_pref(birth: &BirthInput, key: &str) -> u8 {
         .and_then(|m| m.get(key).copied())
         .or_else(|| CALC_PREFS.iter().find(|p| p.1 == key).map(|p| p.4))
         .unwrap_or(0)
+}
+
+/// The divisional-longitude options from the chart's preferences.
+fn varga_options(birth: &BirthInput) -> jyotish_core::VargaOptions {
+    jyotish_core::VargaOptions { d30_one_degree: calc_pref(birth, "Use1DegInD30ForDivLong") == 1 }
+}
+
+/// The ashtakavarga options from the chart's preferences.
+fn ashtakavarga_options(birth: &BirthInput) -> jyotish_core::AshtakavargaOptions {
+    let keys = ["AVMoon9FromMoon", "AVMoon9FromMars", "AVMoon2FromJupiter", "AVMoon12FromJupiter", "AVVenus4FromMars", "AVVenus5FromMars"];
+    jyotish_core::AshtakavargaOptions {
+        parasara: keys.map(|k| calc_pref(birth, k) == 1),
+        lagna_in_sav: calc_pref(birth, "EightAVInSAV") == 1,
+        by_houses: calc_pref(birth, "BhavaDrivenSarvaAshtakaVarga") == 1,
+    }
+}
+
+/// The arudha options from the chart's preferences.
+fn arudha_options(birth: &BirthInput) -> jyotish_core::ArudhaOptions {
+    jyotish_core::ArudhaOptions {
+        exceptions: calc_pref(birth, "ExceptionsInBhavaArudhas") == 1,
+        nodes_as_lords: calc_pref(birth, "NodesInArudhas") == 1,
+    }
 }
 
 /// The upagraha / special-lagna options from the chart's preferences.
@@ -366,6 +458,13 @@ fn ayanamsa_from_name(name: &str) -> Ayanamsa {
         "AryabhataMeanSun" => Ayanamsa::AryabhataMeanSun,
         "SsCitra" => Ayanamsa::SsCitra,
         "SsRevati" => Ayanamsa::SsRevati,
+        "JnBhasin" => Ayanamsa::JnBhasin,
+        "DeLuce" => Ayanamsa::DeLuce,
+        "DjwhalKhul" => Ayanamsa::DjwhalKhul,
+        "Aldebaran15Tau" => Ayanamsa::Aldebaran15Tau,
+        "GalacticCentre0Sag" => Ayanamsa::GalacticCentre0Sag,
+        "Hipparchos" => Ayanamsa::Hipparchos,
+        "Sassanian" => Ayanamsa::Sassanian,
         _ => Ayanamsa::Lahiri,
     }
 }
@@ -702,11 +801,15 @@ struct VargaChartDto {
 }
 
 /// Ashtakavarga tables for a varga chart, from its seven planet signs + lagna.
-fn ashtakavarga_tables(planet_signs: [Rashi; 7], lagna: Rashi) -> (Vec<Vec<u8>>, Vec<u16>) {
+fn ashtakavarga_tables(
+    planet_signs: [Rashi; 7],
+    lagna: Rashi,
+    opts: jyotish_core::AshtakavargaOptions,
+) -> (Vec<Vec<u8>>, Vec<u16>) {
     let mut signs = [Rashi::Mesha; 8];
     signs[..7].copy_from_slice(&planet_signs);
     signs[7] = lagna;
-    let av = jyotish_core::ashtakavarga(signs);
+    let av = jyotish_core::ashtakavarga_with(signs, opts);
     (av.bav.iter().map(|r| r.to_vec()).collect(), av.sav.to_vec())
 }
 
@@ -860,7 +963,7 @@ fn transit_chart(natal: BirthInput, at: TransitAt) -> Result<TransitResponse, St
     }
     let moon_rashi = natal_chart.grahas[Graha::Moon as usize].rashi;
     let lagna_rashi = natal_chart.lagna.rashi;
-    let (bav, sav) = ashtakavarga_tables(natal_signs, lagna_rashi);
+    let (bav, sav) = ashtakavarga_tables(natal_signs, lagna_rashi, ashtakavarga_options(&natal));
 
     // Transit positions at the chosen moment (its own timezone → UT). Reuse
     // BirthData's local→UT conversion; lat/lon are irrelevant to the JD.
@@ -1052,7 +1155,7 @@ fn build_chart_response_rotated(
     // Degree-method bhava arudhas are found from the RASI (D1) longitudes and
     // then mapped into each divisional chart — JHora's default (the "use
     // divisional longitudes" option is off), not recomputed per varga.
-    let d1_arudha_lons = jyotish_core::bhava_arudha_longitudes(chart.lagna.longitude, &d1_lons);
+    let d1_arudha_lons = jyotish_core::bhava_arudha_longitudes_with(chart.lagna.longitude, &d1_lons, arudha_options(birth));
 
     // Compute every divisional chart from the D1 longitudes (the Shodasavarga
     // first, so index-aligned consumers keep working).
@@ -1065,7 +1168,7 @@ fn build_chart_response_rotated(
             let mut alongs = [0.0f64; 9];
             let method = varga_method(birth, v);
             for p in &chart.grahas {
-                let vp = varga_position(p.longitude, v, method);
+                let vp = varga_position_with(p.longitude, v, method, varga_options(birth));
                 let nak = chart.nakshatra_of(vp.longitude());
                 let name = p.graha.to_string();
                 alongs[p.graha as usize] = vp.longitude();
@@ -1088,13 +1191,13 @@ fn build_chart_response_rotated(
                     karaka: karaka_of(p.graha),
                 });
             }
-            let vlagna = varga_position(chart.lagna.longitude, v, method);
+            let vlagna = varga_position_with(chart.lagna.longitude, v, method, varga_options(birth));
             let vlagna_nak = chart.nakshatra_of(vlagna.longitude());
             // Map each special point into this divisional chart, like the grahas.
             let special_points = specials
                 .iter()
                 .map(|sp| {
-                    let vp = varga_position(sp.longitude, v, method);
+                    let vp = varga_position_with(sp.longitude, v, method, varga_options(birth));
                     let nak = chart.nakshatra_of(vp.longitude());
                     SpecialPointRow {
                         name: sp.name.to_string(),
@@ -1115,10 +1218,10 @@ fn build_chart_response_rotated(
             }
             // Sign method: counted from this varga's signs. Degree method: the
             // D1 arudha longitude mapped into this varga (JHora default).
-            let sign_arudhas = jyotish_core::bhava_arudhas(vlagna.rashi, &asigns, &adegs);
+            let sign_arudhas = jyotish_core::bhava_arudhas_with(vlagna.rashi, &asigns, &adegs, arudha_options(birth));
             let arudhas = (0..12)
                 .map(|i| {
-                    let lon = varga_position(d1_arudha_lons[i], v, method).longitude();
+                    let lon = varga_position_with(d1_arudha_lons[i], v, method, varga_options(birth)).longitude();
                     let nak = chart.nakshatra_of(lon);
                     let sr = sign_arudhas[i];
                     ArudhaRow {
@@ -1188,6 +1291,7 @@ fn build_chart_response_rotated(
             let (bav, sav) = ashtakavarga_tables(
                 std::array::from_fn(|i| Rashi::ALL[asigns[i]]),
                 vlagna.rashi,
+                ashtakavarga_options(birth),
             );
             VargaChartDto {
                 code: v.code().to_string(),
@@ -1305,7 +1409,7 @@ fn chart_placements_for(chart: &Chart, birth: &BirthInput) -> Vec<VargaPlacement
             let method = varga_method(birth, v);
             let mut bodies: [Option<BodyPlacement>; 9] = [None; 9];
             for p in &chart.grahas {
-                let vp = varga_position(p.longitude, v, method);
+                let vp = varga_position_with(p.longitude, v, method, varga_options(birth));
                 let nak = chart.nakshatra_of(vp.longitude());
                 bodies[p.graha as usize] = Some(BodyPlacement {
                     sign: vp.rashi,
@@ -1313,7 +1417,7 @@ fn chart_placements_for(chart: &Chart, birth: &BirthInput) -> Vec<VargaPlacement
                     longitude: vp.longitude(),
                 });
             }
-            let vl = varga_position(chart.lagna.longitude, v, method);
+            let vl = varga_position_with(chart.lagna.longitude, v, method, varga_options(birth));
             let vl_nak = chart.nakshatra_of(vl.longitude());
             VargaPlacements {
                 lagna: BodyPlacement { sign: vl.rashi, nakshatra: vl_nak.nakshatra, longitude: vl.longitude() },
@@ -1550,7 +1654,7 @@ fn seed_context(birth: &BirthInput, opts: &DashaOpts) -> Result<(f64, f64, Naksh
     // Nakshatra dashas are reckoned in the nakshatra frame, which sits apart
     // from the signs' when they are tropical.
     let longitude = (chart
-        .nakshatra_longitude(varga_position(d1, varga, varga_method(birth, varga)).longitude())
+        .nakshatra_longitude(varga_position_with(d1, varga, varga_method(birth, varga), varga_options(birth)).longitude())
         + opts.seed_shift as f64 * (360.0 / 27.0))
         .rem_euclid(360.0);
     let seed =
@@ -1674,7 +1778,7 @@ fn assess_conditional_dashas(
     let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
     let v = varga_from_code(&varga).ok_or_else(|| format!("Unknown chart: {varga}"))?;
     let method = varga_method(&birth, v);
-    let in_varga = |lon: f64| varga_position(lon, v, method).longitude();
+    let in_varga = |lon: f64| varga_position_with(lon, v, method, varga_options(&birth)).longitude();
     let points = ChartPoints {
         lagna: in_varga(chart.lagna.longitude),
         grahas: std::array::from_fn(|i| in_varga(chart.grahas[i].longitude)),
@@ -1870,7 +1974,12 @@ fn get_rasi_dasha(birth: BirthInput, system: String) -> Result<Vec<RasiMahaDto>,
 
     let mahas = match system.as_str() {
         // JHora's "Chara dasa" is Parasara's; K. N. Rao's is its own entry.
-        "Chara" => jyotish_core::chara_parasara(&signs, &degrees, lagna_sign),
+        "Chara" => jyotish_core::chara_parasara(
+            &signs,
+            &degrees,
+            lagna_sign,
+            calc_pref(&birth, "CharaDasaExaltationException") == 1,
+        ),
         "Chara (K.N. Rao)" => jyotish_core::chara(&signs, &degrees, lagna_sign),
         "Chara (Iranganti, male)" => jd_::chara_iranganti(&signs, lagna_sign, false),
         "Chara (Iranganti, female)" => jd_::chara_iranganti(&signs, lagna_sign, true),
@@ -1880,7 +1989,7 @@ fn get_rasi_dasha(birth: BirthInput, system: String) -> Result<Vec<RasiMahaDto>,
         // Narayana dasa of the navamsa, from the navamsa sign of the Arudha
         // Lagna's lord.
         "Padanathamsa" => {
-            let al = jyotish_core::bhava_arudhas(chart.lagna.rashi, &signs, &degrees)[0];
+            let al = jyotish_core::bhava_arudhas_with(chart.lagna.rashi, &signs, &degrees, arudha_options(&birth))[0];
             let (d9, _) = in_varga(Varga::D9);
             jyotish_core::narayana(&d9, &degrees, d9[al.lord() as usize])
         }
@@ -2185,8 +2294,13 @@ fn graha_details(birth: BirthInput) -> Result<Vec<GrahaDetailRow>, String> {
     let sun = lons[Graha::Sun as usize];
     let moon_nak = chart.grahas[Graha::Moon as usize].nakshatra.nakshatra.index();
     let row = |body: String, g: Option<Graha>, lon: f64, nak: usize, speed: Option<f64>, retro: bool| {
-        let (pd, pin) = details::pushkara_bhaga(lon);
-        let (md, min) = details::mrityu_bhaga(g, lon);
+        let (pd, pin) = details::pushkara_bhaga_with(lon, calc_pref(&birth, "PushkaraBhagaJP") == 0);
+        let region = match calc_pref(&birth, "MBLocationPreference") {
+            0 => details::BhagaRegion::StartsThere,
+            1 => details::BhagaRegion::MidPoint,
+            _ => details::BhagaRegion::NthDegree,
+        };
+        let (md, min) = details::mrityu_bhaga_with(g, lon, calc_pref(&birth, "MBTablePreference") == 1, region);
         let (wins, loses) = g.map_or((false, false), |g| war[g.index()]);
         GrahaDetailRow {
             body,
@@ -4032,10 +4146,10 @@ fn lagna_transit(
             .longitude;
         // Apply the base varga first (if any), then the (sub) varga.
         let l = match (base_v, base_m) {
-            (Some(bv), Some(bm)) => varga_position(asc, bv, bm).longitude(),
+            (Some(bv), Some(bm)) => varga_position_with(asc, bv, bm, varga_options(&birth)).longitude(),
             _ => asc,
         };
-        Ok(varga_position(l, sub_v, sub_m).rashi)
+        Ok(varga_position_with(l, sub_v, sub_m, varga_options(&birth)).rashi)
     };
     let current = sign_at(jd)?;
     let (minutes_after, next) = find_lagna_change(jd, 1.0, current, &sign_at)?;
@@ -4624,7 +4738,7 @@ fn tajaka_chart(
     // degree), or the rasi Muntha in every varga.
     for (v, dto) in Varga::ALL.iter().zip(response.vargas.iter_mut()) {
         let m = if per_varga_muntha {
-            varga_position(natal_lagna.longitude, *v, varga_method(&birth, *v)).longitude()
+            varga_position_with(natal_lagna.longitude, *v, varga_method(&birth, *v), varga_options(&birth)).longitude()
                 + 30.0 * muntha_signs as f64
         } else {
             natal_lagna.longitude + rasi_progress
@@ -4697,8 +4811,8 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
     let (bm, sm) = (varga_method(&birth, base_v), varga_method(&birth, sub_v));
     // Chain: D1 longitude → base varga → sub varga.
     let map = |lon: f64| {
-        let l1 = varga_position(lon, base_v, bm).longitude();
-        varga_position(l1, sub_v, sm)
+        let l1 = varga_position_with(lon, base_v, bm, varga_options(&birth)).longitude();
+        varga_position_with(l1, sub_v, sm, varga_options(&birth))
     };
 
     // Chara karakas (D1-based) for the karaka column.
@@ -4737,7 +4851,7 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
     }
     let vlagna = map(chart.lagna.longitude);
     let vlagna_nak = chart.nakshatra_of(vlagna.longitude());
-    let (bav, sav) = ashtakavarga_tables(psigns, vlagna.rashi);
+    let (bav, sav) = ashtakavarga_tables(psigns, vlagna.rashi, ashtakavarga_options(&birth));
     Ok(VargaChartDto {
         code: format!("{sub} of {base}"),
         name: format!("{} of {}", sub_v.name(), base_v.name()),
@@ -4856,6 +4970,13 @@ pub fn run() {
                 ("AryabhataMeanSun", "Aryabhata (mean Sun)"),
                 ("SsCitra", "SS Citra"),
                 ("SsRevati", "SS Revati"),
+                ("JnBhasin", "J. N. Bhasin"),
+                ("DeLuce", "De Luce"),
+                ("DjwhalKhul", "Djwhal Khul"),
+                ("Aldebaran15Tau", "Aldebaran at 15° Taurus"),
+                ("GalacticCentre0Sag", "Galactic Centre at 0° Sagittarius"),
+                ("Hipparchos", "Hipparchos"),
+                ("Sassanian", "Sassanian"),
             ];
             let mut ayan_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             let mut ayan_builder = SubmenuBuilder::new(handle, "Ayanamsa");
