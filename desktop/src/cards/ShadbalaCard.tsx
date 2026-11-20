@@ -3,8 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useChart } from "../chart/ChartContext";
 
 type Row = Record<string, number | string | boolean>;
-type ShadbalaData = { planets: Row[]; houses: Row[]; vimsopaka: Row[] };
-type View = "planets" | "houses" | "vimsopaka";
+type ShadbalaData = { planets: Row[]; houses: Row[]; vimsopaka: Row[]; vaiseshikamsa: Row[] };
+type View = "planets" | "houses" | "vimsopaka" | "vaiseshikamsa";
 
 /** Rows of the planet table: [field, label, bold?]. Sub-components are
  * indented under their group total, as in JHora's Shadbala view. */
@@ -35,6 +35,12 @@ const PLANET_ROWS: [string, string, boolean?][] = [
   ["ratio", "Strength ratio %", true],
   ["ishta", "Ishta phala"],
   ["kashta", "Kashta phala"],
+  ["uchchaRashmi", "Uchcha rashmi"],
+  ["cheshtaRashmi", "Cheshta rashmi"],
+  ["subhaRashmi", "Subha rashmi"],
+  ["asubhaRashmi", "Asubha rashmi"],
+  ["ishtaParasara", "Ishta (Parasara)"],
+  ["kashtaParasara", "Kashta (Parasara)"],
 ];
 const HOUSE_ROWS: [string, string, boolean?][] = [
   ["adhipati", "Bhavadhipati"],
@@ -44,6 +50,12 @@ const HOUSE_ROWS: [string, string, boolean?][] = [
   ["rupas", "Rupas", true],
 ];
 const VIMSOPAKA_ROWS: [string, string, boolean?][] = [
+  ["shadvarga", "Shadvarga (6)"],
+  ["saptavarga", "Saptavarga (7)"],
+  ["dasavarga", "Dasavarga (10)"],
+  ["shodasavarga", "Shodasavarga (16)", true],
+];
+const VAISESHIKAMSA_ROWS: [string, string, boolean?][] = [
   ["shadvarga", "Shadvarga (6)"],
   ["saptavarga", "Saptavarga (7)"],
   ["dasavarga", "Dasavarga (10)"],
@@ -73,7 +85,16 @@ export function ShadbalaCard(p: {
   return (
     <div class="flex h-full flex-col gap-2 overflow-auto text-[0.78rem]">
       <div class="inline-flex self-start rounded-lg border border-line bg-panel-2 p-[2px]">
-        <For each={[["planets", "Shadbala"], ["houses", "Bhava bala"], ["vimsopaka", "Vimsopaka"]] as const}>
+        <For
+          each={
+            [
+              ["planets", "Shadbala"],
+              ["houses", "Bhava bala"],
+              ["vimsopaka", "Vimsopaka"],
+              ["vaiseshikamsa", "Vaiseshikamsa"],
+            ] as const
+          }
+        >
           {([id, label]) => (
             <button
               class="rounded-md px-3 py-0.5 text-[0.76rem] font-semibold"
@@ -87,8 +108,10 @@ export function ShadbalaCard(p: {
       </div>
       <Show when={data()} fallback={<p class="text-faint">{data.loading ? "Computing…" : "Unavailable for this chart."}</p>}>
         {(d) => {
-          const cols = () => (view() === "planets" ? d().planets : view() === "houses" ? d().houses : d().vimsopaka);
-          const rows = () => (view() === "planets" ? PLANET_ROWS : view() === "houses" ? HOUSE_ROWS : VIMSOPAKA_ROWS);
+          const cols = () =>
+            ({ planets: d().planets, houses: d().houses, vimsopaka: d().vimsopaka, vaiseshikamsa: d().vaiseshikamsa })[view()];
+          const rows = () =>
+            ({ planets: PLANET_ROWS, houses: HOUSE_ROWS, vimsopaka: VIMSOPAKA_ROWS, vaiseshikamsa: VAISESHIKAMSA_ROWS })[view()];
           return (
             <table class="w-full tabular-nums">
               <thead>

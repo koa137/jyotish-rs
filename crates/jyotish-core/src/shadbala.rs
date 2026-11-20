@@ -88,6 +88,16 @@ pub struct PlanetShadbala {
     pub ratio: f64,
     pub ishta: f64,
     pub kashta: f64,
+    /// Rashmis (rays), as JHora computes them: Uchcha and Cheshta rashmi
+    /// 2·(bala/10 + 1), Subha their sum / 4, Asubha 8 − Subha.
+    pub uchcha_rashmi: f64,
+    pub cheshta_rashmi: f64,
+    pub subha_rashmi: f64,
+    pub asubha_rashmi: f64,
+    /// Ishta and Kashta phala by Parasara's rashmi formula:
+    /// 5·((Uchcha rashmi/2 − 1) + (Cheshta rashmi/2 − 1)), and 60 − that.
+    pub ishta_parasara: f64,
+    pub kashta_parasara: f64,
     /// Benefic for paksha/drik bala (the Moon and Mercury vary by chart).
     pub benefic: bool,
 }
@@ -346,6 +356,12 @@ pub fn shadbala(input: &ShadbalaInput) -> [PlanetShadbala; 7] {
             ratio: rupas / REQUIRED[p] * 100.0,
             ishta: (uchcha * cheshta).sqrt(),
             kashta: ((60.0 - uchcha) * (60.0 - cheshta)).sqrt(),
+            uchcha_rashmi: 2.0 * (uchcha * 0.1 + 1.0),
+            cheshta_rashmi: 2.0 * (cheshta * 0.1 + 1.0),
+            subha_rashmi: (uchcha * 0.1 + 1.0 + cheshta * 0.1 + 1.0) * 0.5,
+            asubha_rashmi: 8.0 - (uchcha * 0.1 + 1.0 + cheshta * 0.1 + 1.0) * 0.5,
+            ishta_parasara: ((uchcha * 0.1) + (cheshta * 0.1)) * 5.0,
+            kashta_parasara: 60.0 - ((uchcha * 0.1) + (cheshta * 0.1)) * 5.0,
             benefic: ben[p],
         });
     }
@@ -446,9 +462,75 @@ pub fn vimsopaka(signs: &[[usize; 9]; 16]) -> [Vimsopaka; 9] {
     })
 }
 
+/// One body's Vaiseshikamsa: in how many vargas of each classical set it is
+/// well placed (own sign, exaltation or moolatrikona — JHora's default), with
+/// the name that count earns (e.g. "4-Gopura"; none below two).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Vaiseshikamsa {
+    pub graha: Graha,
+    pub shadvarga: (usize, &'static str),
+    pub saptavarga: (usize, &'static str),
+    pub dasavarga: (usize, &'static str),
+    pub shodasavarga: (usize, &'static str),
+}
+
+/// Vaiseshikamsa, as JHora counts it, over the Shodasavarga signs
+/// `signs[v][g]` (in [`VIMSOPAKA_VARGAS`] order). Rahu owns Aquarius and is
+/// exalted in Gemini with moolatrikona Virgo; Ketu owns Scorpio, exalted in
+/// Sagittarius, moolatrikona Pisces.
+pub fn vaiseshikamsa(signs: &[[usize; 9]; 16]) -> [Vaiseshikamsa; 9] {
+    const EXALT: [usize; 9] = [0, 1, 9, 5, 3, 11, 6, 2, 8];
+    const MT: [usize; 9] = [4, 1, 0, 5, 8, 6, 10, 5, 11];
+    const SHAD: [usize; 6] = [0, 1, 2, 5, 7, 12];
+    const SAPTA: [usize; 7] = [0, 1, 2, 4, 5, 7, 12];
+    const DASA: [usize; 10] = [0, 1, 2, 4, 5, 6, 7, 8, 12, 15];
+    const SHAD_NAMES: [&str; 6] = ["Kimshuka", "Vyanjana", "Chaamara", "Chatra", "Kundala", "Mukuta"];
+    const DASA_NAMES: [&str; 9] =
+        ["Paarijaata", "Uttama", "Gopura", "Simhasana", "Paaraavata", "Devaloka", "Brahmaloka", "Airaavata", "Sreedhaama"];
+    const SHODASA_NAMES: [&str; 15] = [
+        "Bhedaka", "Kusuma", "Nagapurusha", "Kanduka", "Kerala", "Kalpavriksha", "ChandanaVana", "PurnaChandra",
+        "Uchchaisrava", "Dhanvantari", "Suryakanta", "Vidruma", "Indraasana", "Goloka", "Srivallabha",
+    ];
+    let good = |g: usize, s: usize| {
+        let own = Rashi::ALL[s].lord().index() == g || (g == 7 && s == 10) || (g == 8 && s == 7);
+        own || s == EXALT[g] || s == MT[g]
+    };
+    let count = |g: usize, set: &[usize]| set.iter().filter(|&&v| good(g, signs[v][g])).count();
+    let named = |n: usize, names: &'static [&'static str]| (n, if n >= 2 { names.get(n - 2).copied().unwrap_or("") } else { "" });
+    Graha::ALL.map(|graha| {
+        let g = graha.index();
+        let all: Vec<usize> = (0..16).collect();
+        Vaiseshikamsa {
+            graha,
+            shadvarga: named(count(g, &SHAD), &SHAD_NAMES),
+            saptavarga: named(count(g, &SAPTA), &SHAD_NAMES),
+            dasavarga: named(count(g, &DASA), &DASA_NAMES),
+            shodasavarga: named(count(g, &all), &SHODASA_NAMES),
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vaiseshikamsa_counts_and_names() {
+        // The Sun in Leo (own) in every varga; the Moon in Scorpio (debilitated).
+        let mut signs = [[7usize; 9]; 16];
+        for v in signs.iter_mut() {
+            v[0] = 4;
+        }
+        let r = vaiseshikamsa(&signs);
+        assert_eq!(r[0].shadvarga, (6, "Kundala"));
+        assert_eq!(r[0].saptavarga, (7, "Mukuta"));
+        assert_eq!(r[0].dasavarga, (10, "Sreedhaama"));
+        assert_eq!(r[0].shodasavarga, (16, "Srivallabha"));
+        assert_eq!(r[1].shodasavarga, (0, ""));
+        // Ketu owns Scorpio; Mars too.
+        assert_eq!(r[8].dasavarga.0, 10);
+        assert_eq!(r[2].dasavarga.0, 10);
+    }
 
     fn fixture() -> ShadbalaInput {
         // An arbitrary but self-consistent chart: lagna 15° Aries, day birth.
