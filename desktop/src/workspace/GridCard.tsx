@@ -10,6 +10,7 @@ import { TransitsCard } from "../cards/TransitsCard";
 import { TransitChartCard } from "../cards/TransitChartCard";
 import { BirthCard } from "../cards/BirthCard";
 import { RectifyCard } from "../cards/RectifyCard";
+import { ShadbalaCard } from "../cards/ShadbalaCard";
 import { PANEL } from "../lib/ui";
 
 export function GridCard(p: {
@@ -36,6 +37,7 @@ export function GridCard(p: {
       transits: "Transit table",
       transitChart: "Transit chart",
       rectify: "Rectify",
+      shadbala: "Shadbala",
     })[c().type];
   const resizing = () => p.live?.mode === "resize";
   const width = () => {
@@ -101,6 +103,9 @@ export function GridCard(p: {
         </Show>
         <Show when={c().type === "rectify"}>
           <RectifyCard />
+        </Show>
+        <Show when={c().type === "shadbala"}>
+          <ShadbalaCard config={c().config as { view?: "planets" | "houses" }} onConfig={p.onConfig} />
         </Show>
       </div>
       <div

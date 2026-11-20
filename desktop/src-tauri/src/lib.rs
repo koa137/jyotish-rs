@@ -1648,6 +1648,139 @@ fn get_patyayini(birth: BirthInput, annual_days: Option<f64>) -> Result<Vec<Rasi
         .collect())
 }
 
+/// One planet's Shadbala row for the UI (virupas unless named).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ShadbalaRow {
+    graha: String,
+    uchcha: f64,
+    saptavargaja: f64,
+    ojayugma: f64,
+    kendradi: f64,
+    drekkana: f64,
+    sthana: f64,
+    dig: f64,
+    nathonnatha: f64,
+    paksha: f64,
+    tribhaga: f64,
+    abda: f64,
+    masa: f64,
+    vara: f64,
+    hora: f64,
+    ayana: f64,
+    yuddha: f64,
+    kala: f64,
+    cheshta: f64,
+    naisargika: f64,
+    drik: f64,
+    total: f64,
+    rupas: f64,
+    required: f64,
+    ratio: f64,
+    ishta: f64,
+    kashta: f64,
+    benefic: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BhavaBalaRow {
+    house: u8,
+    adhipati: f64,
+    dig: f64,
+    drishti: f64,
+    total: f64,
+    rupas: f64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ShadbalaResponse {
+    planets: Vec<ShadbalaRow>,
+    houses: Vec<BhavaBalaRow>,
+}
+
+/// Shadbala and Bhava bala for a chart, after JHora's routine (see
+/// [`jyotish_core::shadbala`]). The saptavarga uses the chart's varga methods.
+#[tauri::command]
+fn get_shadbala(birth: BirthInput) -> Result<ShadbalaResponse, String> {
+    use jyotish_core::shadbala::{bhava_bala, shadbala, ShadbalaInput};
+    let bd = birthdata_from(&birth)?;
+    let jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
+    check_jd_range(jd)?;
+    let settings = settings_for(&birth);
+    let chart = engine_cast(&bd, settings).map_err(|e| e.to_string())?;
+    let (sunrise, sunset, next_sunrise) =
+        jyotish_chart::day_bounds(jd, birth.latitude, birth.longitude, settings)
+            .map_err(|e| e.to_string())?
+            .ok_or("No sunrise at this latitude on this date (polar day or night)")?;
+    let mut longitudes = [0.0; 7];
+    for p in chart.grahas.iter().filter(|p| (p.graha as usize) < 7) {
+        longitudes[p.graha as usize] = p.longitude;
+    }
+    const SAPTAVARGA: [Varga; 7] = [Varga::D1, Varga::D2, Varga::D3, Varga::D7, Varga::D9, Varga::D12, Varga::D30];
+    let saptavarga = longitudes.map(|l| SAPTAVARGA.map(|v| varga_position(l, v, varga_method(&birth, v)).rashi));
+    let input = ShadbalaInput {
+        longitudes,
+        lagna: chart.lagna.longitude,
+        saptavarga,
+        jd_ut: jd,
+        sunrise,
+        sunset,
+        next_sunrise,
+        geo_longitude: birth.longitude,
+        year: birth.year,
+    };
+    let planets = shadbala(&input);
+    let houses = bhava_bala(chart.lagna.longitude, &longitudes, &planets);
+    Ok(ShadbalaResponse {
+        planets: planets
+            .iter()
+            .map(|p| ShadbalaRow {
+                graha: p.graha.to_string(),
+                uchcha: p.uchcha,
+                saptavargaja: p.saptavargaja,
+                ojayugma: p.ojayugma,
+                kendradi: p.kendradi,
+                drekkana: p.drekkana,
+                sthana: p.sthana,
+                dig: p.dig,
+                nathonnatha: p.nathonnatha,
+                paksha: p.paksha,
+                tribhaga: p.tribhaga,
+                abda: p.abda,
+                masa: p.masa,
+                vara: p.vara,
+                hora: p.hora,
+                ayana: p.ayana,
+                yuddha: p.yuddha,
+                kala: p.kala,
+                cheshta: p.cheshta,
+                naisargika: p.naisargika,
+                drik: p.drik,
+                total: p.total,
+                rupas: p.rupas,
+                required: p.required,
+                ratio: p.ratio,
+                ishta: p.ishta,
+                kashta: p.kashta,
+                benefic: p.benefic,
+            })
+            .collect(),
+        houses: houses
+            .iter()
+            .map(|h| BhavaBalaRow {
+                house: h.house,
+                adhipati: h.adhipati,
+                dig: h.dig,
+                drishti: h.drishti,
+                total: h.total,
+                rupas: h.rupas,
+            })
+            .collect(),
+    })
+}
+
 /// A city search result for the UI's place picker.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -2692,6 +2825,59 @@ mod tests {
             let moved = (p.chart.planets[g].position - natal.planets[g].position).rem_euclid(360.0);
             assert!((moved - p.arc).abs() < 1e-6, "{g}: {moved} vs {}", p.arc);
         }
+    }
+
+    /// B. V. Raman's worked example ("Graha and Bhava Balas"): 16 Oct 1918,
+    /// 14:22:16 IST, 13°N 77°35′E, Raman ayanamsa. JHora follows Raman's
+    /// method, so the components it shares with the book should land close.
+    #[test]
+    fn shadbala_tracks_ramans_example() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let birth = BirthInput {
+            year: 1918,
+            month: 10,
+            day: 16,
+            hour: 14,
+            minute: 22,
+            second: 16,
+            timezone: "+05:30".into(),
+            latitude: 13.0,
+            longitude: 77.0 + 35.0 / 60.0,
+            ayanamsa: Some("Raman".into()),
+            node: None,
+            varga_methods: None,
+            karaka_scheme: None,
+        };
+        let s = get_shadbala(birth).unwrap();
+        let col = |f: fn(&ShadbalaRow) -> f64| s.planets.iter().map(f).collect::<Vec<_>>();
+        let near = |name: &str, got: Vec<f64>, want: [f64; 7], tol: f64| {
+            for (i, (g, w)) in got.iter().zip(want).enumerate() {
+                assert!((g - w).abs() <= tol, "{name}[{i}]: got {g:.2}, book {w:.2}");
+            }
+        };
+        // Book values (Raman), Sun..Saturn, for the parts JHora computes the
+        // book's way. (Dig, nathonnatha and drik differ by design: JHora
+        // reckons dig and nathonnatha from the lagna, and weights every aspect
+        // on a planet by a quarter.)
+        near("sthana", col(|p| p.sthana), [198.0, 126.5, 172.06, 279.5, 157.58, 178.2, 177.3], 0.2);
+        near("paksha", col(|p| p.paksha), [16.54, 86.92, 16.54, 16.54, 43.46, 43.46, 16.54], 0.1);
+        near("tribhaga", col(|p| p.tribhaga), [0.0, 0.0, 0.0, 0.0, 60.0, 0.0, 60.0], 0.0);
+        near("abda", col(|p| p.abda), [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 15.0], 0.0);
+        near("masa", col(|p| p.masa), [0.0, 0.0, 0.0, 30.0, 0.0, 0.0, 0.0], 0.0);
+        near("vara", col(|p| p.vara), [0.0, 0.0, 0.0, 45.0, 0.0, 0.0, 0.0], 0.0);
+        near("hora", col(|p| p.hora), [0.0, 60.0, 0.0, 0.0, 0.0, 0.0, 0.0], 0.0);
+        near("naisargika", col(|p| p.naisargika), [60.0, 51.43, 17.14, 25.70, 34.28, 42.85, 8.57], 0.01);
+        // Cheshta (Mars..Saturn) from Raman's own epoch tables: exact.
+        let ch: Vec<f64> = col(|p| p.cheshta).into_iter().skip(2).collect();
+        for (g, w) in ch.iter().zip([22.23, 2.3, 35.26, 5.95, 21.14]) {
+            assert!((g - w).abs() <= 0.1, "cheshta: got {g:.2}, book {w:.2}");
+        }
+        // Ayana within a virupa or two (JHora's fixed 23° for the ayanamsa).
+        let ay: Vec<f64> = col(|p| p.ayana);
+        for (g, w) in ay.iter().skip(1).zip([43.44, 1.84, 41.25, 59.4, 23.75, 13.75]) {
+            assert!((g - w).abs() <= 2.0, "ayana: got {g:.2}, book {w:.2}");
+        }
+        assert_eq!(s.houses.len(), 12);
     }
 
     #[test]
@@ -4263,6 +4449,7 @@ pub fn run() {
             assess_conditional_dashas,
             list_rasi_dashas,
             get_patyayini,
+            get_shadbala,
             get_rasi_dasha,
             load_settings,
             save_settings,

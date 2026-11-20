@@ -33,6 +33,7 @@ pub mod nakshatra;
 pub mod panchanga;
 pub mod rashi;
 pub mod rasi_dasha;
+pub mod shadbala;
 pub mod tajaka;
 pub mod varga;
 

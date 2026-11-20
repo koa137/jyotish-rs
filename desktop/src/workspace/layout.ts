@@ -10,7 +10,7 @@ export const TARGET_CELL = 123;
  * into cells too fine to aim at while dragging. */
 export const MAX_COLS = 32;
 
-export type CardType = "chart" | "dasha" | "positions" | "birth" | "aspects" | "deities" | "ashtakavarga" | "transits" | "transitChart" | "rectify";
+export type CardType = "chart" | "dasha" | "positions" | "birth" | "aspects" | "deities" | "ashtakavarga" | "transits" | "transitChart" | "rectify" | "shadbala";
 export type Card = { id: string; type: CardType; x: number; y: number; w: number; h: number; config: Record<string, unknown> };
 /** `cols` is the column count this arrangement was last laid out at. A canvas
  * of a different width re-packs the cards (see [`reflow`]) rather than
@@ -24,7 +24,7 @@ export type Dashboard = { workspaces: Workspace[]; active: string };
 export const colsFor = (width: number): number =>
   Math.min(MAX_COLS, Math.max(COLS, Math.round(width / TARGET_CELL)));
 
-const TYPES: CardType[] = ["chart", "dasha", "positions", "birth", "aspects", "deities", "ashtakavarga", "transits", "transitChart", "rectify"];
+const TYPES: CardType[] = ["chart", "dasha", "positions", "birth", "aspects", "deities", "ashtakavarga", "transits", "transitChart", "rectify", "shadbala"];
 
 export const MIN_SIZE: Record<CardType, { w: number; h: number }> = {
   chart: { w: 4, h: 5 },
@@ -37,6 +37,7 @@ export const MIN_SIZE: Record<CardType, { w: number; h: number }> = {
   transits: { w: 4, h: 5 },
   transitChart: { w: 4, h: 5 },
   rectify: { w: 4, h: 2 },
+  shadbala: { w: 6, h: 5 },
 };
 export const DEFAULT_SIZE: Record<CardType, { w: number; h: number }> = {
   chart: { w: 4, h: 6 },
@@ -49,6 +50,7 @@ export const DEFAULT_SIZE: Record<CardType, { w: number; h: number }> = {
   transits: { w: 6, h: 7 },
   transitChart: { w: 5, h: 6 },
   rectify: { w: 6, h: 2 },
+  shadbala: { w: 7, h: 9 },
 };
 
 let counter = 0;
