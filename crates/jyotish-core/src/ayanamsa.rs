@@ -58,6 +58,20 @@ pub enum Ayanamsa {
     SsCitra,
     /// Surya Siddhanta, Revati-based.
     SsRevati,
+    /// J. N. Bhasin.
+    JnBhasin,
+    /// De Luce.
+    DeLuce,
+    /// Djwhal Khul.
+    DjwhalKhul,
+    /// Aldebaran at 15° Taurus.
+    Aldebaran15Tau,
+    /// The galactic centre at 0° Sagittarius.
+    GalacticCentre0Sag,
+    /// Hipparchos.
+    Hipparchos,
+    /// Sassanian.
+    Sassanian,
     /// No ayanamsa: the tropical zodiac, reckoned from the vernal equinox.
     /// Its value is zero at every instant.
     Tropical,
@@ -84,6 +98,13 @@ impl Ayanamsa {
             Ayanamsa::AryabhataMeanSun => "Aryabhata (mean Sun)",
             Ayanamsa::SsCitra => "SS Citra",
             Ayanamsa::SsRevati => "SS Revati",
+            Ayanamsa::JnBhasin => "J. N. Bhasin",
+            Ayanamsa::DeLuce => "De Luce",
+            Ayanamsa::DjwhalKhul => "Djwhal Khul",
+            Ayanamsa::Aldebaran15Tau => "Aldebaran at 15° Taurus",
+            Ayanamsa::GalacticCentre0Sag => "Galactic Centre at 0° Sagittarius",
+            Ayanamsa::Hipparchos => "Hipparchos",
+            Ayanamsa::Sassanian => "Sassanian",
             Ayanamsa::Tropical => "Tropical",
         }
     }
@@ -95,7 +116,7 @@ impl Ayanamsa {
 
     /// Every sidereal ayanamsa, in menu order (Lahiri first). [`Ayanamsa::Tropical`]
     /// is not among them: it is the absence of an ayanamsa.
-    pub const SIDEREAL: [Ayanamsa; 17] = [
+    pub const SIDEREAL: [Ayanamsa; 24] = [
         Ayanamsa::Lahiri,
         Ayanamsa::TrueChitraPaksha,
         Ayanamsa::PushyaPaksha,
@@ -113,6 +134,13 @@ impl Ayanamsa {
         Ayanamsa::AryabhataMeanSun,
         Ayanamsa::SsCitra,
         Ayanamsa::SsRevati,
+        Ayanamsa::JnBhasin,
+        Ayanamsa::DeLuce,
+        Ayanamsa::DjwhalKhul,
+        Ayanamsa::Aldebaran15Tau,
+        Ayanamsa::GalacticCentre0Sag,
+        Ayanamsa::Hipparchos,
+        Ayanamsa::Sassanian,
     ];
 
     /// Convert a tropical longitude to sidereal by subtracting `ayanamsa_deg`

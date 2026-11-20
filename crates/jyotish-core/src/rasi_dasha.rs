@@ -137,11 +137,17 @@ pub fn chara(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize) -> Vec<R
 /// **Chara dasa** as Parasara taught it — JHora's main "Chara dasa": from the
 /// lagna, twelve signs in the Chara direction, then the same twelve again for
 /// the rest of each sign's 12 years. Years count from the sign to its lord
-/// (Parasara's co-lord rules), +1 if the lord is exalted, −1 if debilitated.
+/// (Parasara's co-lord rules); with JHora's `exaltation_exception` option
+/// (off by default), +1 if the lord is exalted, −1 if debilitated.
 /// Antardasas start from the stronger of the dasha sign and its 7th and step
 /// by the dasha sign's nature — movable signs consecutively, fixed every 6th,
 /// dual every 4th — forward for odd signs, backward for even.
-pub fn chara_parasara(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize) -> Vec<RasiMaha> {
+pub fn chara_parasara(
+    signs: &[usize; 9],
+    degrees: &[f64; 9],
+    lagna_sign: usize,
+    exaltation_exception: bool,
+) -> Vec<RasiMaha> {
     const ORDER: [[usize; 12]; 3] = [
         [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
         [0, 5, 10, 3, 8, 1, 6, 11, 4, 9, 2, 7],
@@ -155,10 +161,10 @@ pub fn chara_parasara(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize)
             let lord = p.lord(sign, CoLordRules::Parasara);
             let s = signs[lord];
             let mut n = chara_count(sign, s);
-            if s == EXALTATION_SIGN[lord] && n < 12 {
+            if exaltation_exception && s == EXALTATION_SIGN[lord] && n < 12 {
                 n += 1;
             }
-            if s == DEBILITATION_SIGN[lord] && n > 0 {
+            if exaltation_exception && s == DEBILITATION_SIGN[lord] && n > 0 {
                 n -= 1;
             }
             (sign, n)

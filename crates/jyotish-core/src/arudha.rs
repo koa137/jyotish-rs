@@ -7,18 +7,32 @@
 //! moved to the 10th from there (an arudha never sits in its own or 7th house).
 
 use crate::graha::Graha;
-use crate::jaimini::stronger_planet;
+use crate::jaimini_strength::{CoLordRules, Placements};
 use crate::rashi::Rashi;
 
-/// The acting lord of a sign. Scorpio and Aquarius take the stronger of their
-/// two co-lords (Mars/Ketu, Saturn/Rahu) by Jaimini strength; the rest use the
-/// classical single lord.
-fn acting_lord(sign: usize, signs: &[usize; 9], degrees: &[f64; 9]) -> Graha {
-    match sign {
-        7 => stronger_planet(Graha::Mars, Graha::Ketu, signs, degrees), // Scorpio
-        10 => stronger_planet(Graha::Saturn, Graha::Rahu, signs, degrees), // Aquarius
-        _ => Rashi::ALL[sign].lord(),
+/// JHora's arudha options: the exceptions (an arudha never in its own house
+/// or the 7th) and Rahu/Ketu as lords of Aquarius/Scorpio when stronger.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArudhaOptions {
+    pub exceptions: bool,
+    pub nodes_as_lords: bool,
+}
+
+impl Default for ArudhaOptions {
+    fn default() -> Self {
+        ArudhaOptions { exceptions: true, nodes_as_lords: true }
     }
+}
+
+/// The acting lord of a sign. With `nodes_as_lords`, Scorpio and Aquarius take
+/// the stronger of their two co-lords (Mars/Ketu, Saturn/Rahu) by JHora's
+/// co-lord rules; otherwise every sign has its classical single lord.
+fn acting_lord(sign: usize, signs: &[usize; 9], degrees: &[f64; 9], nodes_as_lords: bool) -> Graha {
+    if nodes_as_lords && (sign == 7 || sign == 10) {
+        let p = Placements { signs: *signs, degrees: *degrees };
+        return Graha::ALL[p.lord(sign, CoLordRules::Brahma)];
+    }
+    Rashi::ALL[sign].lord()
 }
 
 /// The twelve bhava arudhas from the lagna, at the sign level. Index 0 is A1
@@ -26,15 +40,20 @@ fn acting_lord(sign: usize, signs: &[usize; 9], degrees: &[f64; 9]) -> Graha {
 /// sign (0–11) and degree-in-sign of graha `i` (`Graha as usize`: 0 = Sun …
 /// 8 = Ketu).
 pub fn bhava_arudhas(lagna: Rashi, signs: &[usize; 9], degrees: &[f64; 9]) -> [Rashi; 12] {
+    bhava_arudhas_with(lagna, signs, degrees, ArudhaOptions::default())
+}
+
+/// [`bhava_arudhas`] under the given options.
+pub fn bhava_arudhas_with(lagna: Rashi, signs: &[usize; 9], degrees: &[f64; 9], opts: ArudhaOptions) -> [Rashi; 12] {
     let base = lagna.index();
     let mut out = [Rashi::Mesha; 12];
     for (i, slot) in out.iter_mut().enumerate() {
         let house = (base + i) % 12; // sign of the (i+1)-th house from lagna
-        let lord_house = signs[acting_lord(house, signs, degrees) as usize];
+        let lord_house = signs[acting_lord(house, signs, degrees, opts.nodes_as_lords) as usize];
         // Reflection: as far beyond the lord as the lord is from the house.
         let mut arudha = (2 * lord_house + 12 - house) % 12;
         let from_house = (arudha + 12 - house) % 12; // 0 = 1st, 6 = 7th
-        if from_house == 0 || from_house == 6 {
+        if opts.exceptions && (from_house == 0 || from_house == 6) {
             arudha = (arudha + 9) % 12; // the 10th from the arudha
         }
         *slot = Rashi::ALL[arudha];
@@ -49,6 +68,11 @@ pub fn bhava_arudhas(lagna: Rashi, signs: &[usize; 9], degrees: &[f64; 9]) -> [R
 /// same or 7th house. `ascendant` and `longitudes[i]` (`Graha as usize`) are
 /// full sidereal longitudes `[0, 360)`.
 pub fn bhava_arudha_longitudes(ascendant: f64, longitudes: &[f64; 9]) -> [f64; 12] {
+    bhava_arudha_longitudes_with(ascendant, longitudes, ArudhaOptions::default())
+}
+
+/// [`bhava_arudha_longitudes`] under the given options.
+pub fn bhava_arudha_longitudes_with(ascendant: f64, longitudes: &[f64; 9], opts: ArudhaOptions) -> [f64; 12] {
     let mut signs = [0usize; 9];
     let mut degrees = [0.0f64; 9];
     for i in 0..9 {
@@ -60,13 +84,13 @@ pub fn bhava_arudha_longitudes(ascendant: f64, longitudes: &[f64; 9]) -> [f64; 1
     for (i, slot) in out.iter_mut().enumerate() {
         let cusp = (ascendant + i as f64 * 30.0).rem_euclid(360.0);
         let house_sign = (cusp / 30.0).floor() as usize % 12;
-        let lord = acting_lord(house_sign, &signs, &degrees);
+        let lord = acting_lord(house_sign, &signs, &degrees, opts.nodes_as_lords);
         let lord_lon = longitudes[lord as usize].rem_euclid(360.0);
         let mut a = (2.0 * lord_lon - cusp).rem_euclid(360.0);
         // −90° when the arudha falls in the house's own or 7th 30° span.
         let start = (cusp - 15.0).rem_euclid(360.0);
         let delta = (a - start).rem_euclid(360.0);
-        if (0.0..30.0).contains(&delta) || (180.0..210.0).contains(&delta) {
+        if opts.exceptions && ((0.0..30.0).contains(&delta) || (180.0..210.0).contains(&delta)) {
             a = (a - 90.0).rem_euclid(360.0);
         }
         *slot = a;

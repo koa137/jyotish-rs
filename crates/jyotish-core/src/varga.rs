@@ -450,6 +450,26 @@ fn drekkana_sign(z: usize, d: usize, method: u8) -> (usize, bool) {
 /// `method` selects an alternate calculation where one exists (currently only
 /// D3); pass `1` for the standard/default method of every varga.
 pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> VargaPosition {
+    varga_position_with(sidereal_longitude, varga, method, VargaOptions::default())
+}
+
+/// JHora's divisional-longitude preferences.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VargaOptions {
+    /// The standard (unequal) D-30's degree maps each 1° of the rasi onto 30°,
+    /// as JHora does by default; otherwise it is the progress through the
+    /// trimsamsa band.
+    pub d30_one_degree: bool,
+}
+
+impl Default for VargaOptions {
+    fn default() -> Self {
+        VargaOptions { d30_one_degree: true }
+    }
+}
+
+/// [`varga_position`] under the given preferences.
+pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, opts: VargaOptions) -> VargaPosition {
     let long = normalize_degrees(sidereal_longitude);
     let z = ((long / 30.0) as usize).min(11);
     let rem = long - 30.0 * z as f64; // degrees into the sign, [0, 30)
@@ -604,7 +624,10 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> Varg
             }
             // Shashtyamsa-like: thirty 1° parts counted from the sign itself.
             3 => ((z + rem.floor() as usize) % 12, part_degree(rem)),
-            _ => trimsamsa(z, rem),
+            _ => {
+                let (sign, banded) = trimsamsa(z, rem);
+                (sign, if opts.d30_one_degree { part_degree(rem) } else { banded })
+            }
         },
         Varga::D40 => cyclic(total_min, 40, odd_even_start(z, 0, 6), z, method),
         Varga::D45 => cyclic(total_min, 45, element_start(z, 0, 4, 8), z, method),
@@ -711,7 +734,9 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> Varg
                 let b = nadyamsa_boundaries();
                 let u = rem * 504.0;
                 let i = b.iter().filter(|&&p| p as f64 <= u).count().saturating_sub(1).min(149);
-                (i, (u - b[i] as f64) / (b[i + 1] - b[i]) as f64 * 30.0)
+                // JHora's divisional longitude is 150 × the rasi longitude,
+                // whichever division picks the sign.
+                (i, part_degree(rem * 5.0))
             };
             ((z + index) % 12, degree)
         }
@@ -738,6 +763,17 @@ mod tests {
 
     fn sign_m(long: f64, v: Varga, method: u8) -> Rashi {
         varga_position(long, v, method).rashi
+    }
+
+    #[test]
+    fn d30_degree_preference() {
+        // Aries 7.25°: the 5°–10° band (Aquarius). JHora maps each rasi degree
+        // to 30° (7.5°); the band-scaled degree is 13.5°.
+        let one = varga_position(7.25, Varga::D30, 1);
+        assert_eq!(one.rashi, Rashi::Kumbha);
+        assert!((one.degree_in_sign - 7.5).abs() < 1e-9);
+        let banded = varga_position_with(7.25, Varga::D30, 1, VargaOptions { d30_one_degree: false });
+        assert!((banded.degree_in_sign - 13.5).abs() < 1e-9);
     }
 
     #[test]

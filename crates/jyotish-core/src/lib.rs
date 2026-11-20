@@ -41,14 +41,14 @@ pub mod tajaka;
 pub mod varga;
 
 pub use angle::normalize_degrees;
-pub use ashtakavarga::{ashtakavarga, Ashtakavarga};
+pub use ashtakavarga::{ashtakavarga, ashtakavarga_with, Ashtakavarga, AshtakavargaOptions};
 pub use aspect::{drishti_percent, drishti_virupas};
 pub use chara_karaka::{chara_karakas, karaka_full_name, KarakaScheme};
 pub use compare::{
     analyze_retrograde, analyze_varga, bhava_chalit, cell, house_of, shift_of, Body, BodyCells,
     BodyPlacement, Cell, ConjCell, MetricTables, VargaPlacements, ANALYZED_BODIES, RETRO_GRAHAS,
 };
-pub use arudha::{bhava_arudha_longitudes, bhava_arudhas};
+pub use arudha::{bhava_arudha_longitudes, bhava_arudha_longitudes_with, bhava_arudhas, bhava_arudhas_with, ArudhaOptions};
 pub use ayanamsa::Ayanamsa;
 pub use badhaka::{badhaka, Badhaka};
 pub use dasha::{
@@ -63,4 +63,4 @@ pub use nakshatra::{Nakshatra, NakshatraPosition};
 pub use panchanga::{karana, tithi, yoga, Karana, Paksha, Tithi, Vara, Yoga};
 pub use rashi::{Element, Rashi};
 pub use rasi_dasha::{chara, chara_parasara, narayana, RasiAntar, RasiMaha};
-pub use varga::{varga_position, Varga, VargaPosition};
+pub use varga::{varga_position, varga_position_with, Varga, VargaOptions, VargaPosition};
