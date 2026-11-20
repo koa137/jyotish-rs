@@ -41,6 +41,7 @@ pub mod rasi_dasha;
 pub mod shadbala;
 pub mod tajaka;
 pub mod varga;
+pub mod yogas;
 
 pub use angle::normalize_degrees;
 pub use ashtakavarga::{ashtakavarga, ashtakavarga_with, Ashtakavarga, AshtakavargaOptions};

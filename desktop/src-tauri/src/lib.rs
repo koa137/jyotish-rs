@@ -2535,6 +2535,86 @@ fn get_shadbala(birth: BirthInput) -> Result<ShadbalaResponse, String> {
     })
 }
 
+/// A yoga present in the chart (JHora's catalogue).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct YogaRow {
+    group: String,
+    name: String,
+    definition: String,
+    result: String,
+    planets: Vec<String>,
+}
+
+/// The yogas JHora finds in the rasi chart.
+#[tauri::command]
+fn get_yogas(birth: BirthInput) -> Result<Vec<YogaRow>, String> {
+    use jyotish_core::yogas::{yogas, YogaChart};
+    let bd = birthdata_from(&birth)?;
+    check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
+    let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
+    let mut lons = [0.0f64; 9];
+    for p in &chart.grahas {
+        lons[p.graha as usize] = p.longitude;
+    }
+    // Signs of the lagna then Sun..Ketu in a varga.
+    let signs_in = |v: Varga| -> [usize; 10] {
+        let m = varga_method(&birth, v);
+        let mut out = [varga_position(chart.lagna.longitude, v, m).rashi.index(); 10];
+        for (g, lon) in lons.iter().enumerate() {
+            out[g + 1] = varga_position(*lon, v, m).rashi.index();
+        }
+        out
+    };
+    let d1 = signs_in(Varga::D1);
+    let mut signs = [0usize; 9];
+    let mut degrees = [0.0f64; 9];
+    for (g, lon) in lons.iter().enumerate() {
+        signs[g] = d1[g + 1];
+        degrees[g] = lon.rem_euclid(30.0);
+    }
+    let arudhas = jyotish_core::bhava_arudhas_with(chart.lagna.rashi, &signs, &degrees, arudha_options(&birth));
+    let zone = parse_zone(&birth.timezone)?;
+    let specials = jyotish_chart::special_points_with(&chart, birth.latitude, birth.longitude, zone, upagraha_options(&birth))
+        .map_err(|e| e.to_string())?;
+    let special_sign = |name: &str| {
+        specials
+            .iter()
+            .find(|p| p.name == name)
+            .map(|p| (p.longitude.rem_euclid(360.0) / 30.0) as usize % 12)
+            .ok_or_else(|| format!("{name} unavailable"))
+    };
+    let slots = jyotish_core::chara_karaka::karaka_slots(&lons, karaka_scheme_of(birth.karaka_scheme));
+    let karaka = |label: &str| slots.iter().find(|(l, _)| *l == label).map(|(_, g)| g.index() + 1);
+    let input = YogaChart {
+        d1,
+        d9: signs_in(Varga::D9),
+        d2: signs_in(Varga::D2),
+        d3: signs_in(Varga::D3),
+        d12: signs_in(Varga::D12),
+        d30: signs_in(Varga::D30),
+        lagna_degree: chart.lagna.longitude.rem_euclid(30.0),
+        arudha_lagna: arudhas[0].index(),
+        a9: arudhas[8].index(),
+        hora_lagna: special_sign("Hora Lagna")?,
+        ghati_lagna: special_sign("Ghati Lagna")?,
+        ak: karaka("AK").ok_or("No atma karaka")?,
+        amk: karaka("AmK").ok_or("No amatya karaka")?,
+        pik: karaka("PiK"),
+        pk: karaka("PK"),
+    };
+    Ok(yogas(&input)
+        .into_iter()
+        .map(|y| YogaRow {
+            group: y.group.into(),
+            name: y.name,
+            definition: y.definition,
+            result: y.result,
+            planets: y.planets.into_iter().map(String::from).collect(),
+        })
+        .collect())
+}
+
 /// A cell of a chakra grid (9×9, row 0 at the top, east on the right).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -4024,6 +4104,19 @@ mod tests {
         assert_eq!(scd[0].antars.len(), 12);
         assert_eq!(scd[0].antars[0].lord, scd[0].lord);
         assert_eq!(scd[0].antars[1].lord, scd[1].lord);
+    }
+
+    #[test]
+    fn yogas_are_found_and_described() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let ys = get_yogas(delhi_1990()).unwrap();
+        assert!(!ys.is_empty());
+        for y in &ys {
+            assert!(!y.name.is_empty() && !y.definition.is_empty() && !y.result.is_empty(), "{y:?}");
+        }
+        // Every chart has exactly one sankhya (sign-count) Nabhasa yoga.
+        let sankhya = ["Gola", "Yuga", "Soola", "Kedaara", "Paasa", "Daama/Daamini", "Veena"];
+        assert_eq!(ys.iter().filter(|y| sankhya.contains(&y.name.as_str())).count(), 1);
     }
 
     #[test]
@@ -5700,6 +5793,7 @@ pub fn run() {
             get_shadbala,
             graha_details,
             get_chakras,
+            get_yogas,
             get_rasi_dasha,
             load_settings,
             save_settings,
