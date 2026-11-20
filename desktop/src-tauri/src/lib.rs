@@ -22,7 +22,7 @@ use tauri::{AppHandle, Emitter, Manager, Wry};
 /// Birth data sent from the UI. Local wall-clock components plus an IANA time
 /// zone name (e.g. `"Asia/Kolkata"`) and place. `ayanamsa` is a scheme name
 /// (see [`ayanamsa_from_name`]); absent means Lahiri.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 struct BirthInput {
     year: i32,
     month: u32,
@@ -1556,7 +1556,7 @@ struct RasiMahaDto {
 /// The available rasi (sign-based) dasha systems, for the UI selector.
 #[tauri::command]
 fn list_rasi_dashas() -> Vec<String> {
-    vec!["Narayana".into(), "Chara".into(), "Kalachakra".into(), "Sudarsana Chakra".into()]
+    vec!["Narayana".into(), "Chara".into(), "Chara (K.N. Rao)".into(), "Kalachakra".into(), "Sudarsana Chakra".into()]
 }
 
 /// Compute a Jaimini rasi dasha (Narayana or Chara) from the natal chart:
@@ -1633,7 +1633,9 @@ fn get_rasi_dasha(birth: BirthInput, system: String) -> Result<Vec<RasiMahaDto>,
     }
 
     let mahas = match system.as_str() {
-        "Chara" => jyotish_core::chara(&signs, &degrees, lagna_sign),
+        // JHora's "Chara dasa" is Parasara's; K. N. Rao's is its own entry.
+        "Chara" => jyotish_core::chara_parasara(&signs, &degrees, lagna_sign),
+        "Chara (K.N. Rao)" => jyotish_core::chara(&signs, &degrees, lagna_sign),
         "Narayana" => jyotish_core::narayana(&signs, &degrees, lagna_sign),
         other => return Err(format!("Unknown rasi dasha: {other}")),
     };
@@ -2609,10 +2611,20 @@ mod tests {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let nar = get_rasi_dasha(delhi_1990(), "Narayana".into()).unwrap();
         assert_eq!(nar.len(), 24); // two cycles
+        // Parasara's Chara: two cycles (the second the rest of each sign's 12
+        // years; signs with a full 12 drop out of it).
         let chara = get_rasi_dasha(delhi_1990(), "Chara".into()).unwrap();
-        assert_eq!(chara.len(), 12); // one cycle
+        assert!(chara.len() > 12 && chara.len() <= 24);
+        let total: f64 = chara.iter().map(|m| m.end_jd - m.start_jd).sum();
+        assert!((total / 365.2563627 - 144.0).abs() < 1e-6);
+        let kn = get_rasi_dasha(delhi_1990(), "Chara (K.N. Rao)".into()).unwrap();
+        assert_eq!(kn.len(), 12); // one cycle
+        // K. N. Rao: antardasas end with the dasha sign.
+        for m in &kn {
+            assert_eq!(m.antars[11].lord, m.lord);
+        }
         // Periods are consecutive and each maha's antars tile the maha span.
-        for md in [&nar, &chara] {
+        for md in [&nar, &chara, &kn] {
             for w in md.windows(2) {
                 assert!((w[0].end_jd - w[1].start_jd).abs() < 1e-6);
             }
@@ -2623,6 +2635,25 @@ mod tests {
             }
         }
         assert!(get_rasi_dasha(delhi_1990(), "Bogus".into()).is_err());
+    }
+
+    /// PyJHora's JHora-derived example: Chennai 1996-12-07 10:34 IST.
+    #[test]
+    fn chara_matches_jhora_chennai() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let birth = BirthInput {
+            year: 1996, month: 12, day: 7, hour: 10, minute: 34, second: 0,
+            timezone: "+05:30".into(), latitude: 13.0878, longitude: 80.2785,
+            ayanamsa: Some("Lahiri".into()), node: None, varga_methods: None, karaka_scheme: None,
+        };
+        let years = |v: &[RasiMahaDto]| v.iter().map(|m| ((m.end_jd - m.start_jd) / 365.2563627).round() as i32).collect::<Vec<_>>();
+        let signs = |v: &[RasiMahaDto]| v.iter().map(|m| m.lord.clone()).collect::<Vec<_>>();
+        let kn = get_rasi_dasha(birth.clone(), "Chara (K.N. Rao)".into()).unwrap();
+        let pa = get_rasi_dasha(birth.clone(), "Chara".into()).unwrap();
+        eprintln!("KN signs {:?}\nKN years {:?}\nPA signs {:?}\nPA years {:?}", signs(&kn), years(&kn), signs(&pa), years(&pa));
+        assert_eq!(years(&kn), vec![10, 12, 4, 12, 9, 9, 9, 6, 5, 4, 3, 11]);
+        // Parasara: the same first cycle, then the remainders (zero-length ones dropped).
+        assert_eq!(years(&pa), vec![10, 12, 4, 12, 9, 9, 9, 6, 5, 4, 3, 11, 2, 8, 3, 3, 3, 6, 7, 8, 9, 1]);
     }
 
     #[test]
