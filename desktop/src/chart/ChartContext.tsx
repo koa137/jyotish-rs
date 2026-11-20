@@ -53,6 +53,9 @@ export type ChartCtx = {
   /** Annual charts (Tithi Pravesha): consolidate every dasha cycle into this
    * many days. Absent / null for the natal chart. */
   annualDays?: () => number | null;
+  /** Tajaka annual charts: the natal chart and completed years, so a dasha can
+   * be seeded Mudda-style (natal seed progressed one nakshatra per year). */
+  mudda?: () => { natal: BirthPayload; years: number } | null;
   rectify?: RectifyCtx;
 };
 

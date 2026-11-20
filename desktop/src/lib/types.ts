@@ -181,6 +181,10 @@ export type DashaOpts = {
   seed: string;
   backward: boolean;
   annualDays: number | null;
+  /** Seed from this chart instead (e.g. the natal chart, for Mudda dasha). */
+  seedBirth?: BirthPayload | null;
+  /** Advance the seed by this many nakshatras (Mudda: completed years). */
+  seedShift?: number;
 };
 
 /** One labelled contribution to a conditional-dasha strength score. */
@@ -336,6 +340,19 @@ export type AnnualChart = {
 
 export type TithiPravesha = AnnualChart & { natalTithi: string };
 
+/** A progressed chart (Miscellany → Progressions). */
+export type Progression = {
+  /** JHora-style title, e.g. "Progressed (30 deg)". */
+  label: string;
+  /** Solar: the progressed moment; nakshatra: the natal moment (birth zone). */
+  moment: string;
+  parts: { year: number; month: number; day: number; hour: number; minute: number; second: number };
+  ageYears: number;
+  /** Solar: degrees the Sun moved; nakshatra: the rotation applied. */
+  arc: number;
+  chart: ChartResponse;
+};
+
 /** JHora's Tajaka calculation options. */
 export type TajakaOpts = {
   motion: "exact" | "mean";
@@ -344,6 +361,8 @@ export type TajakaOpts = {
 };
 
 export type Tajaka = AnnualChart & {
+  /** 0 for the annual chart, 1–11 for a monthly chart. */
+  month: number;
   yearsCompleted: number;
   /** The D1 Muntha sign. */
   muntha: string;
@@ -355,4 +374,15 @@ export type Tajaka = AnnualChart & {
     dinaRatriLord: string;
     day: boolean;
   };
+  /** The year lord (Varsheshvara), chosen from the office-bearers. */
+  yearLord: string;
+  /** Sun..Saturn strengths in the annual chart. */
+  strengths: {
+    graha: string;
+    house: number;
+    panchaVargeeya: number;
+    panchaVargeeyaClass: number;
+    harsha: number;
+    aspectsLagna: boolean;
+  }[];
 };

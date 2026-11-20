@@ -11,9 +11,10 @@ import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY } from "./lib/ui";
 import { parseRoddenRating, roddenLabel, type RoddenRating } from "./lib/rodden";
 import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
 import { BirthSheet } from "./components/BirthSheet";
-import { DEFAULT_SIZE, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, nextFreeSlot, parseDashboard, uid, type Dashboard, type Workspace as WS } from "./workspace/layout";
+import { DEFAULT_SIZE, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, defaultMiscDashboard, nextFreeSlot, parseDashboard, uid, type Dashboard, type Workspace as WS } from "./workspace/layout";
 import { Workspace } from "./workspace/Workspace";
 import { CompareView } from "./compare/CompareView";
+import { ProgressionView } from "./misc/ProgressionView";
 import { EphemerisSearch } from "./EphemerisSearch";
 
 type SavedChart = {
@@ -53,6 +54,8 @@ function AnnualView<T extends AnnualChart>(props: {
   summary: (a: T) => JSX.Element;
   /** An optional second line under the year bar. */
   details?: (a: T) => JSX.Element;
+  /** Completed years, when the chart supports Mudda-seeded dashas (Tajaka). */
+  muddaYears?: (a: T) => number;
 }) {
   const [year, setYear] = createSignal(new Date().getFullYear());
   const [annual, setAnnual] = createSignal<T | null>(null);
@@ -98,6 +101,11 @@ function AnnualView<T extends AnnualChart>(props: {
     chart: () => annual()?.chart ?? null,
     castBirth: annualBirth,
     annualDays: () => annual()?.yearLengthDays ?? null,
+    mudda: () => {
+      const a = annual();
+      const natal = natalBirth();
+      return a && natal && props.muddaYears ? { natal, years: props.muddaYears(a) } : null;
+    },
     birthSummary: () => {
       const a = annual();
       return a ? `${props.label} ${a.year} · ${a.moment}` : props.natal.birthSummary();
@@ -192,7 +200,8 @@ function TajakaControls(p: { opts: TajakaOpts; onOpts: (o: TajakaOpts) => void }
   );
 }
 
-/** The five Tajaka office-bearers (Pancha-adhikaris), candidates for the year lord. */
+/** The five Tajaka office-bearers (Pancha-adhikaris), the year lord chosen
+ * from them, and the seven planets' Tajaka strengths. */
 function OfficeBearers(p: { t: Tajaka }) {
   const ob = () => p.t.officeBearers;
   const items = (): [string, string, string][] => [
@@ -210,14 +219,65 @@ function OfficeBearers(p: { t: Tajaka }) {
       </span>
       <For each={items()}>
         {([label, graha, title]) => (
-          <span class="rounded-md bg-panel-2 px-2 py-1 text-[0.76rem] text-muted" title={title}>
-            {label} <b class="text-fg">{graha}</b>
+          <span
+            class="rounded-md px-2 py-1 text-[0.76rem]"
+            classList={{
+              "bg-accent-soft text-accent ring-1 ring-accent": graha === p.t.yearLord,
+              "bg-panel-2 text-muted": graha !== p.t.yearLord,
+            }}
+            title={graha === p.t.yearLord ? `${title} — year lord` : title}
+          >
+            {label} <b class={graha === p.t.yearLord ? "text-accent" : "text-fg"}>{graha}</b>
           </span>
         )}
       </For>
+      <span
+        class="ml-1 rounded-md bg-accent px-2 py-1 text-[0.76rem] font-semibold text-white"
+        title="Year lord (Varsheshvara): the strongest office-bearer by Pancha Vargeeya Bala that aspects the annual lagna; if none aspects it, the strongest of all"
+      >
+        {p.t.month ? "Month lord" : "Year lord"} {p.t.yearLord}
+      </span>
+      <details class="w-full">
+        <summary class="cursor-pointer text-[0.72rem] font-semibold text-faint select-none">
+          Tajaka strengths
+        </summary>
+        <table class="mt-1.5 text-[0.78rem] tabular-nums">
+          <thead class="text-[0.68rem] uppercase tracking-[0.04em] text-faint">
+            <tr>
+              <th class="pr-4 text-left font-semibold">Planet</th>
+              <th class="pr-4 text-right font-semibold" title="House from the annual lagna">House</th>
+              <th class="pr-4 text-right font-semibold" title="Pancha Vargeeya Bala (0–20)">Pancha-vargeeya</th>
+              <th class="pr-4 text-left font-semibold">Class</th>
+              <th class="pr-4 text-right font-semibold" title="Harsha Bala (0–20)">Harsha</th>
+              <th class="text-left font-semibold" title="Tajaka aspect on the annual lagna">Aspects lagna</th>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={p.t.strengths}>
+              {(s) => (
+                <tr classList={{ "font-semibold text-accent": s.graha === p.t.yearLord, "text-fg": s.graha !== p.t.yearLord }}>
+                  <td class="pr-4">{s.graha}</td>
+                  <td class="pr-4 text-right">{s.house}</td>
+                  <td class="pr-4 text-right">{s.panchaVargeeya.toFixed(2)}</td>
+                  <td class="pr-4 text-muted">{PVB_CLASS[s.panchaVargeeyaClass]}</td>
+                  <td class="pr-4 text-right">
+                    {s.harsha} <span class="text-muted">{HARSHA_CLASS[s.harsha / 5]}</span>
+                  </td>
+                  <td class="text-muted">{s.aspectsLagna ? "yes" : "—"}</td>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </details>
     </div>
   );
 }
+
+/** JHora's labels for the Pancha Vargeeya Bala classes. */
+const PVB_CLASS = ["Weak", "Ordinary", "Powerful", "Very Strong", "Extraordinary"];
+/** JHora's labels for Harsha Bala (0, 5, 10, 15, 20). */
+const HARSHA_CLASS = ["Nil", "Little", "Average", "Full", "Excess"];
 
 function App() {
   // Birth data.
@@ -285,6 +345,10 @@ function App() {
   // defaults: exact solar motion, tropical year, Muntha per varga).
   const [tajakaDashboard, setTajakaDashboard] = createSignal<Dashboard>(defaultTajakaDashboard());
   const [tajakaOpts, setTajakaOpts] = createSignal<TajakaOpts>({ motion: "exact", solarYear: "tropical", muntha: "varga" });
+  // The Miscellany (progressions) tab's card layout.
+  const [miscDashboard, setMiscDashboard] = createSignal<Dashboard>(defaultMiscDashboard());
+  // 0 = the annual chart; 1–11 = that year's monthly charts.
+  const [tajakaMonth, setTajakaMonth] = createSignal(0);
 
   // Scale all chart label fonts by setting the CSS variable the chart
   // component reads (custom properties inherit, so this covers every chart).
@@ -300,6 +364,7 @@ function App() {
     tpDashboard();
     tajakaDashboard();
     tajakaOpts();
+    miscDashboard();
     if (!loaded) return; // don't persist until the startup load has applied
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => saveSettings(), 400) as unknown as number;
@@ -346,9 +411,9 @@ function App() {
   const [currentChartId, setCurrentChartId] = createSignal<string | null>(null);
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
   const [chart, setChart] = createSignal<ChartResponse | null>(null);
-  const [tab, setTab] = createSignal<"chart" | "tithi" | "tajaka" | "compare" | "ephemeris">("chart");
+  const [tab, setTab] = createSignal<"chart" | "tithi" | "tajaka" | "misc" | "compare" | "ephemeris">("chart");
   // The tabs that show a card workspace (and its tab-bar tools).
-  const workspaceTab = () => tab() === "chart" || tab() === "tithi" || tab() === "tajaka";
+  const workspaceTab = () => tab() === "chart" || tab() === "tithi" || tab() === "tajaka" || tab() === "misc";
   const [error, setError] = createSignal<string | null>(null);
   const [loading, setLoading] = createSignal(false);
 
@@ -499,7 +564,9 @@ function App() {
       ? [tpDashboard(), setTpDashboard]
       : tab() === "tajaka"
         ? [tajakaDashboard(), setTajakaDashboard]
-        : [dashboard(), setDashboard];
+        : tab() === "misc"
+          ? [miscDashboard(), setMiscDashboard]
+          : [dashboard(), setDashboard];
   const hasRectifyCard = () => {
     const [d] = currentDash();
     return d.workspaces.find((w) => w.id === d.active)?.cards.some((c) => c.type === "rectify") ?? false;
@@ -597,6 +664,7 @@ function App() {
           tpWorkspaces: tpDashboard(),
           tajakaWorkspaces: tajakaDashboard(),
           tajakaOpts: tajakaOpts(),
+          miscWorkspaces: miscDashboard(),
         },
       });
     } catch {
@@ -828,6 +896,7 @@ function App() {
         tpWorkspaces?: unknown;
         tajakaWorkspaces?: unknown;
         tajakaOpts?: Partial<TajakaOpts>;
+        miscWorkspaces?: unknown;
       }>("load_settings");
       if (s.style === "north" || s.style === "south") setStyle(s.style);
       if (s.ayanamsa) setAyanamsa(s.ayanamsa);
@@ -839,6 +908,7 @@ function App() {
       setDashboard(parseDashboard(s.workspaces));
       setTpDashboard(parseDashboard(s.tpWorkspaces, defaultTpDashboard));
       setTajakaDashboard(parseDashboard(s.tajakaWorkspaces, defaultTajakaDashboard));
+      setMiscDashboard(parseDashboard(s.miscWorkspaces, defaultMiscDashboard));
       const o = s.tajakaOpts ?? {};
       setTajakaOpts({
         motion: o.motion === "mean" ? "mean" : "exact",
@@ -881,7 +951,7 @@ function App() {
           <div class="flex flex-col gap-5 p-5">
             {/* Top-level content tabs. */}
             <div class="flex gap-1 overflow-x-auto border-b border-line">
-              <For each={[["chart", "Chart"], ["tithi", "Tithi Pravesha"], ["tajaka", "Tajaka"], ["compare", "Compare"], ["ephemeris", "Ephemeris"]] as const}>
+              <For each={[["chart", "Chart"], ["tithi", "Tithi Pravesha"], ["tajaka", "Tajaka"], ["misc", "Miscellany"], ["compare", "Compare"], ["ephemeris", "Ephemeris"]] as const}>
                 {([id, label]) => (
                   <button
                     class="-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2 text-[0.88rem] font-semibold"
@@ -944,6 +1014,10 @@ function App() {
                         setTajakaDashboard(defaultTajakaDashboard());
                         return;
                       }
+                      if (tab() === "misc") {
+                        setMiscDashboard(defaultMiscDashboard());
+                        return;
+                      }
                       const def = defaultDashboard().workspaces.find((w) => w.id === dashboard().active)!;
                       updateWs(def);
                     }}
@@ -997,18 +1071,47 @@ function App() {
                 dashboard={tajakaDashboard()}
                 onDashboard={setTajakaDashboard}
                 paletteOpen={paletteOpen()}
-                cast={(birth, year) => invoke<Tajaka>("tajaka_chart", { birth, year, opts: tajakaOpts() })}
-                recastOn={tajakaOpts}
-                controls={<TajakaControls opts={tajakaOpts()} onOpts={setTajakaOpts} />}
+                cast={(birth, year) =>
+                  invoke<Tajaka>("tajaka_chart", { birth, year, opts: tajakaOpts(), month: tajakaMonth() })}
+                recastOn={() => [tajakaOpts(), tajakaMonth()]}
+                controls={
+                  <>
+                    <select
+                      class={`font-semibold ${SELECT}`}
+                      title="The annual chart, or one of that year's monthly charts"
+                      onChange={(e) => setTajakaMonth(Number(e.currentTarget.value))}
+                    >
+                      <For each={Array.from({ length: 12 }, (_, m) => m)}>
+                        {(m) => (
+                          <option value={m} selected={tajakaMonth() === m}>
+                            {m === 0 ? "Annual chart" : `Month ${m + 1}`}
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                    <TajakaControls opts={tajakaOpts()} onOpts={setTajakaOpts} />
+                  </>
+                }
                 summary={(t) => (
                   <>
                     Entered <b class="text-fg">{t.moment}</b> · year{" "}
-                    <b class="text-fg">{t.yearsCompleted + 1}</b> (age {t.yearsCompleted}) · Muntha{" "}
-                    <b class="text-fg">{t.muntha}</b> · year of{" "}
+                    <b class="text-fg">{t.yearsCompleted + 1}</b> (age {t.yearsCompleted})
+                    {t.month ? <> · month <b class="text-fg">{t.month + 1}</b></> : null} · Muntha{" "}
+                    <b class="text-fg">{t.muntha}</b> · {t.month ? "month" : "year"} of{" "}
                     <b class="text-fg">{t.yearLengthDays.toFixed(2)} days</b>
                   </>
                 )}
                 details={(t) => <OfficeBearers t={t} />}
+                muddaYears={(t) => t.yearsCompleted}
+              />
+            </div>
+
+            <div classList={{ hidden: tab() !== "misc" }}>
+              <ProgressionView
+                natal={chartCtx}
+                dashboard={miscDashboard()}
+                onDashboard={setMiscDashboard}
+                paletteOpen={paletteOpen()}
               />
             </div>
 
