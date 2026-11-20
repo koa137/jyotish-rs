@@ -265,6 +265,43 @@ pub fn year_lord(
         .expect("five candidates")
 }
 
+/// One Patyayini period: the body (0 = lagna, 1–7 = Sun..Saturn), its share
+/// of the cycle (0–1), and its sub-periods in the same form.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PatyayiniPeriod {
+    pub body: usize,
+    pub share: f64,
+    pub antars: Vec<(usize, f64)>,
+}
+
+/// Patyayini dasa for an annual chart, as JHora computes it: the lagna and the
+/// seven planets ordered by degrees within their signs (ascending; ties keep
+/// lagna, Sun..Saturn order); each body's period is its degree less the
+/// previous body's, the first's its own degree, as a share of the largest.
+/// Antardasas run through the same order starting from the mahadasa lord,
+/// each the mahadasa's length times the antardasa lord's share.
+/// `degrees[0]` is the lagna, `degrees[1..8]` Sun..Saturn.
+pub fn patyayini(degrees: [f64; 8]) -> Vec<PatyayiniPeriod> {
+    let mut order: Vec<usize> = (0..8).collect();
+    order.sort_by(|&a, &b| degrees[a].total_cmp(&degrees[b]));
+    let total = degrees[*order.last().unwrap()];
+    let shares: Vec<f64> = order
+        .iter()
+        .enumerate()
+        .map(|(i, &b)| {
+            let prev = if i == 0 { 0.0 } else { degrees[order[i - 1]] };
+            if total > 0.0 { (degrees[b] - prev) / total } else { 1.0 / 8.0 }
+        })
+        .collect();
+    (0..8)
+        .map(|i| PatyayiniPeriod {
+            body: order[i],
+            share: shares[i],
+            antars: (0..8).map(|j| (order[(i + j) % 8], shares[i] * shares[(i + j) % 8])).collect(),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -377,5 +414,24 @@ mod tests {
         assert_eq!(year_lord(&b, strength, house), Mars);
         // Nobody aspects: the strongest overall.
         assert_eq!(year_lord(&b, strength, |_| 6), Saturn);
+    }
+
+    #[test]
+    fn patyayini_orders_by_degree() {
+        // Lagna 10°, Sun 25°, Moon 5°, Mars 25° (tie: Sun first), others spread.
+        let p = patyayini([10.0, 25.0, 5.0, 25.0, 1.0, 29.0, 15.0, 20.0]);
+        let order: Vec<usize> = p.iter().map(|x| x.body).collect();
+        assert_eq!(order, vec![4, 2, 0, 6, 7, 1, 3, 5]);
+        // Shares: 1, 4, 5, 5, 5, 5, 0, 4 out of 29.
+        let want = [1.0, 4.0, 5.0, 5.0, 5.0, 5.0, 0.0, 4.0];
+        for (x, w) in p.iter().zip(want) {
+            assert!((x.share - w / 29.0).abs() < 1e-12);
+        }
+        assert!((p.iter().map(|x| x.share).sum::<f64>() - 1.0).abs() < 1e-12);
+        // Antardasas start from the mahadasa lord and fill it.
+        assert_eq!(p[2].antars[0].0, 0);
+        assert_eq!(p[2].antars[1].0, 6);
+        let sum: f64 = p[2].antars.iter().map(|a| a.1).sum();
+        assert!((sum - p[2].share).abs() < 1e-12);
     }
 }

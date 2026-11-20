@@ -8,8 +8,10 @@ import { RasiDashaNode } from "../components/RasiDashaNode";
 import { ConditionalPanel } from "../components/ConditionalPanel";
 
 /** The Jaimini rasi (sign-based) dasha systems, shown when the card is in Rasi
- * mode. Mirrors the backend `list_rasi_dashas`. */
+ * mode. Mirrors the backend `list_rasi_dashas`. Annual charts add Patyayini
+ * (lagna + planets by degree), which shares the two-level rasi display. */
 const RASI_SYSTEMS = ["Narayana", "Chara"];
+const ANNUAL_RASI_SYSTEMS = [...RASI_SYSTEMS, "Patyayini"];
 
 /** A dasha panel's persisted state: the chosen scheme and its JHora-style
  * options (starting point, divisional chart, seed, antizodiacal). */
@@ -104,7 +106,9 @@ export function DashaCard(p: {
     if (!birth) return;
     try {
       setRasiMahas(
-        await invoke<RasiMahaSpan[]>("get_rasi_dasha", { birth, system: rasiSystem() }),
+        rasiSystem() === "Patyayini"
+          ? await invoke<RasiMahaSpan[]>("get_patyayini", { birth, annualDays: ctx.annualDays?.() ?? null })
+          : await invoke<RasiMahaSpan[]>("get_rasi_dasha", { birth, system: rasiSystem() }),
       );
     } catch {
       setRasiMahas([]);
@@ -124,7 +128,7 @@ export function DashaCard(p: {
 
   // Recompute the rasi dasha when the chart or the selected system changes.
   createEffect(
-    on(() => [ctx.castBirth(), mode(), rasiSystem()] as const, () => {
+    on(() => [ctx.castBirth(), mode(), rasiSystem(), ctx.annualDays?.()] as const, () => {
       if (mode() === "rasi") loadRasi();
     }),
   );
@@ -188,7 +192,7 @@ export function DashaCard(p: {
                     class={`font-semibold ${SELECT}`}
                     onChange={(e) => p.onConfig({ ...p.config, rasiSystem: e.currentTarget.value })}
                   >
-                    <For each={RASI_SYSTEMS}>
+                    <For each={ctx.annualDays?.() ? ANNUAL_RASI_SYSTEMS : RASI_SYSTEMS}>
                       {(s) => (
                         <option value={s} selected={s === rasiSystem()}>
                           {s}

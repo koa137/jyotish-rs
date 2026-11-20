@@ -1594,6 +1594,42 @@ fn get_rasi_dasha(birth: BirthInput, system: String) -> Result<Vec<RasiMahaDto>,
     Ok(out)
 }
 
+/// Patyayini dasa for an (annual) chart, in the rasi-dasha shape: lords are
+/// "Lagna" or a planet, with their antardasas. The cycle fills `annual_days`
+/// (the annual chart's year), or a sidereal year when absent.
+#[tauri::command]
+fn get_patyayini(birth: BirthInput, annual_days: Option<f64>) -> Result<Vec<RasiMahaDto>, String> {
+    let bd = birthdata_from(&birth)?;
+    let jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
+    check_jd_range(jd)?;
+    let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
+    let mut degrees = [chart.lagna.longitude.rem_euclid(30.0); 8];
+    for p in chart.grahas.iter().filter(|p| (p.graha as usize) < 7) {
+        degrees[p.graha as usize + 1] = p.degrees_in_rashi();
+    }
+    let days = annual_days.unwrap_or(365.256_364);
+    let name = |b: usize| if b == 0 { "Lagna".to_string() } else { Graha::ALL[b - 1].to_string() };
+    let mut cursor = jd;
+    Ok(jyotish_core::tajaka::patyayini(degrees)
+        .into_iter()
+        .map(|m| {
+            let start = cursor;
+            cursor += m.share * days;
+            let mut ac = start;
+            let antars = m
+                .antars
+                .iter()
+                .map(|&(b, share)| {
+                    let s = ac;
+                    ac += share * days;
+                    RasiSpanDto { lord: name(b), start_jd: s, end_jd: ac }
+                })
+                .collect();
+            RasiMahaDto { lord: name(m.body), start_jd: start, end_jd: cursor, antars }
+        })
+        .collect())
+}
+
 /// A city search result for the UI's place picker.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -2532,6 +2568,22 @@ mod tests {
         let span = mudda.last().unwrap().end_jd - mudda[0].start_jd;
         assert!((span - tj.year_length_days).abs() < 1e-6, "span {span}");
         assert!(mudda[0].start_jd <= tj.chart.jd_ut + 1e-9);
+    }
+
+    #[test]
+    fn patyayini_fills_the_year() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let p = get_patyayini(delhi_1990(), Some(365.0)).unwrap();
+        assert_eq!(p.len(), 8);
+        let natal = cast_chart(delhi_1990()).unwrap();
+        assert!((p[0].start_jd - natal.jd_ut).abs() < 1e-6);
+        assert!((p[7].end_jd - p[0].start_jd - 365.0).abs() < 1e-6);
+        assert!(p.iter().any(|m| m.lord == "Lagna"));
+        for m in &p {
+            assert_eq!(m.antars.len(), 8);
+            assert_eq!(m.antars[0].lord, m.lord);
+            assert!((m.antars[7].end_jd - m.end_jd).abs() < 1e-6);
+        }
     }
 
     #[test]
@@ -3818,6 +3870,7 @@ pub fn run() {
             expand_dasha,
             assess_conditional_dashas,
             list_rasi_dashas,
+            get_patyayini,
             get_rasi_dasha,
             load_settings,
             save_settings,
