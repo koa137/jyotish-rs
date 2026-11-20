@@ -1556,7 +1556,7 @@ struct RasiMahaDto {
 /// The available rasi (sign-based) dasha systems, for the UI selector.
 #[tauri::command]
 fn list_rasi_dashas() -> Vec<String> {
-    vec!["Narayana".into(), "Chara".into(), "Sudarsana Chakra".into()]
+    vec!["Narayana".into(), "Chara".into(), "Kalachakra".into(), "Sudarsana Chakra".into()]
 }
 
 /// Compute a Jaimini rasi dasha (Narayana or Chara) from the natal chart:
@@ -1586,6 +1586,32 @@ fn get_rasi_dasha(birth: BirthInput, system: String) -> Result<Vec<RasiMahaDto>,
     // together, one sign a year from birth (no balance), each year's antardasas
     // the twelve signs from the dasha sign, a month each. Shown as one period
     // labelled "lagna-sign / Moon-sign / Sun-sign".
+    // Kalachakra (JHora's default "Raghavacharya" method): seeded from the
+    // Moon's pada; the first mahadasha began before birth by its elapsed part.
+    if system == "Kalachakra" {
+        let moon = chart.grahas[Graha::Moon as usize].nakshatra_longitude;
+        let (elapsed, mahas) = jyotish_core::rasi_dasha::kalachakra::dasha(moon, 120.0);
+        let mut cursor = jd - elapsed * mahas[0].years * YEAR_DAYS;
+        return Ok(mahas
+            .iter()
+            .map(|m| {
+                let start = cursor;
+                cursor += m.years * YEAR_DAYS;
+                let mut ac = start;
+                let antars = m
+                    .antars
+                    .iter()
+                    .map(|&(sign, years)| {
+                        let s = ac;
+                        ac += years * YEAR_DAYS;
+                        RasiSpanDto { lord: sign.to_string(), start_jd: s, end_jd: ac }
+                    })
+                    .collect();
+                RasiMahaDto { lord: m.sign.to_string(), start_jd: start, end_jd: cursor, antars }
+            })
+            .collect());
+    }
+
     if system == "Sudarsana Chakra" {
         let refs = [lagna_sign, signs[Graha::Moon as usize], signs[Graha::Sun as usize]];
         let label = |offset: usize| {
@@ -3016,6 +3042,20 @@ mod tests {
         assert_eq!(s.houses.len(), 12);
         assert_eq!(s.vimsopaka.len(), 9);
         assert!(s.vimsopaka.iter().all(|v| (5.0..=20.0).contains(&v.shodasavarga)));
+    }
+
+    #[test]
+    fn kalachakra_dasa_spans_birth() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let natal = cast_chart(delhi_1990()).unwrap();
+        let kc = get_rasi_dasha(delhi_1990(), "Kalachakra".into()).unwrap();
+        // The first mahadasha straddles birth; each has nine antardasas that fill it.
+        assert!(kc[0].start_jd <= natal.jd_ut && natal.jd_ut < kc[0].end_jd);
+        for m in &kc {
+            assert_eq!(m.antars.len(), 9);
+            assert!((m.antars[8].end_jd - m.end_jd).abs() < 1e-6);
+        }
+        assert!(kc.last().unwrap().end_jd - natal.jd_ut >= 120.0 * 365.0);
     }
 
     #[test]

@@ -10,7 +10,7 @@ import { ConditionalPanel } from "../components/ConditionalPanel";
 /** The Jaimini rasi (sign-based) dasha systems, shown when the card is in Rasi
  * mode. Mirrors the backend `list_rasi_dashas`. Annual charts add Patyayini
  * (lagna + planets by degree), which shares the two-level rasi display. */
-const RASI_SYSTEMS = ["Narayana", "Chara", "Sudarsana Chakra"];
+const RASI_SYSTEMS = ["Narayana", "Chara", "Kalachakra", "Sudarsana Chakra"];
 const ANNUAL_RASI_SYSTEMS = [...RASI_SYSTEMS, "Patyayini"];
 
 /** A dasha panel's persisted state: the chosen scheme and its JHora-style
