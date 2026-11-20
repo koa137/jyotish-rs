@@ -12,7 +12,6 @@ const EXALTATION: [usize; 9] = [0, 1, 9, 5, 3, 11, 6, 2, 8];
 const DEBILITATION: [usize; 9] = [6, 7, 3, 11, 9, 5, 0, 8, 2];
 /// Fixed sign lords (Scorpio Mars, Aquarius Saturn).
 const LORD: [usize; 12] = [2, 5, 3, 1, 0, 3, 5, 2, 4, 6, 6, 4];
-const SUN: usize = 0;
 const MARS: usize = 2;
 const MERCURY: usize = 3;
 const JUPITER: usize = 4;
@@ -203,6 +202,44 @@ impl Placements {
         if advanced(la) < advanced(lb) { b } else { a }
     }
 
+    /// The stronger of two planets (JHora): exalted, then not debilitated, then
+    /// in moolatrikona, then in own sign (Rahu owns Aquarius, Ketu Scorpio),
+    /// then further advanced in its sign (nodes counted back); ties to `a`.
+    pub fn stronger_planet(&self, a: usize, b: usize) -> usize {
+        const MOOLATRIKONA: [usize; 9] = [4, 1, 0, 5, 8, 6, 10, 5, 11];
+        let own = |p: usize| {
+            let s = self.signs[p];
+            LORD[s] == p || (s == AQUARIUS && p == RAHU) || (s == SCORPIO && p == KETU)
+        };
+        let tests: [&dyn Fn(usize) -> bool; 4] = [
+            &|p| self.exalted(p),
+            &|p| !self.debilitated(p),
+            &|p| self.signs[p] == MOOLATRIKONA[p],
+            &own,
+        ];
+        for t in tests {
+            match (t(a), t(b)) {
+                (true, false) => return a,
+                (false, true) => return b,
+                _ => {}
+            }
+        }
+        let advanced = |p: usize| if p == RAHU || p == KETU { 30.0 - self.degrees[p] } else { self.degrees[p] };
+        if advanced(a) < advanced(b) { b } else { a }
+    }
+
+    /// JHora's direction override for counting from a sign: `Some(true)` —
+    /// forced forward (Saturn there), `Some(false)` — reversed (Ketu there,
+    /// or both with Ketu the stronger), `None` — no override.
+    pub fn direction_override(&self, sign: usize) -> Option<bool> {
+        match (self.signs[SATURN] == sign, self.signs[KETU] == sign) {
+            (false, false) => None,
+            (false, true) => Some(false),
+            (true, false) => Some(true),
+            (true, true) => Some(self.stronger_planet(SATURN, KETU) != KETU),
+        }
+    }
+
     /// The stronger of a sign and its 7th — JHora tabulates it for the lower
     /// sign of each pair, so a tie goes to the sign among Aries..Virgo.
     pub fn stronger_of_axis(&self, sign: usize) -> usize {
@@ -214,6 +251,7 @@ impl Placements {
 #[cfg(test)]
 mod tests {
     use super::*;
+    const SUN: usize = 0;
 
     fn chart(signs: [usize; 9]) -> Placements {
         Placements { signs, degrees: [15.0; 9] }

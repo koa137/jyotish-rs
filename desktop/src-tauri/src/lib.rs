@@ -2610,7 +2610,7 @@ mod tests {
     fn rasi_dasha_returns_dated_periods() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let nar = get_rasi_dasha(delhi_1990(), "Narayana".into()).unwrap();
-        assert_eq!(nar.len(), 24); // two cycles
+        assert!(nar.len() > 12 && nar.len() <= 24); // two cycles (zero-length remainders dropped)
         // Parasara's Chara: two cycles (the second the rest of each sign's 12
         // years; signs with a full 12 drop out of it).
         let chara = get_rasi_dasha(delhi_1990(), "Chara".into()).unwrap();
@@ -2635,6 +2635,35 @@ mod tests {
             }
         }
         assert!(get_rasi_dasha(delhi_1990(), "Bogus".into()).is_err());
+    }
+
+    /// PVR's book examples (as PyJHora tests them): Narayana dasa (sign, years)
+    /// for the first twenty periods.
+    #[test]
+    fn narayana_matches_pvr_book_examples() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let mk = |y, mo, d, h, mi, tz: &str, lat, lon| BirthInput {
+            year: y, month: mo, day: d, hour: h, minute: mi, second: 0,
+            timezone: tz.into(), latitude: lat, longitude: lon,
+            ayanamsa: Some("Lahiri".into()), node: None, varga_methods: None, karaka_scheme: None,
+        };
+        let got = |b: BirthInput| -> Vec<(usize, i32)> {
+            get_rasi_dasha(b, "Narayana".into())
+                .unwrap()
+                .iter()
+                .take(20)
+                .map(|m| {
+                    let s = Rashi::ALL.iter().position(|r| r.to_string() == m.lord).unwrap();
+                    (s, ((m.end_jd - m.start_jd) / 365.2563627).round() as i32)
+                })
+                .collect()
+        };
+        // Example 66 / Chart 23.
+        let a = got(mk(1912, 8, 8, 19, 38, "+05:30", 13.0, 77.0 + 35.0 / 60.0));
+        assert_eq!(a, vec![(4,1),(9,8),(2,2),(7,9),(0,4),(5,1),(10,9),(3,3),(8,11),(1,3),(6,10),(11,4),(4,11),(9,4),(2,10),(7,3),(0,8),(5,11),(10,3),(3,9)]);
+        // Exercise 27 / Chart 21.
+        let b = got(mk(1960, 11, 25, 0, 22, "-05:00", 38.0 + 54.0 / 60.0, -(77.0 + 2.0 / 60.0)));
+        assert_eq!(b, vec![(10,2),(5,11),(0,2),(7,3),(2,4),(9,1),(4,9),(11,3),(6,2),(1,7),(8,12),(3,5),(10,10),(5,1),(0,10),(7,9),(2,8),(9,11),(4,3),(11,9)]);
     }
 
     /// PyJHora's JHora-derived example: Chennai 1996-12-07 10:34 IST.
