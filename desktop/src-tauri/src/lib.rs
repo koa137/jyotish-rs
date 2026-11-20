@@ -77,6 +77,14 @@ const VARGA_METHODS: &[(&str, &[(u8, &str, &str)])] = &[
             (3, "Parivritti-dwaya (bi-cyclical)", "PVd"),
             (4, "Somanatha", "SN"),
             (5, "Raman", "RA"),
+            (6, "Jagannatha", "JG"),
+            (7, "Samasaptaka", "SS"),
+            (8, "Mandooka", "Md"),
+            (9, "Kashinatha", "KN"),
+            (10, "Labha Mandooka", "LM"),
+            (11, "Raman (SJC modified)", "RmM"),
+            (12, "Niranjan", "Ni"),
+            (13, "Niranjan (SJC modified)", "NiM"),
         ],
     ),
     (
@@ -99,7 +107,16 @@ const VARGA_METHODS: &[(&str, &[(u8, &str, &str)])] = &[
             (4, "Parivritti (Ojha)", "PV"),
         ],
     ),
-    ("D9", OJHA),
+    (
+        "D9",
+        &[
+            (1, "Traditional Parasara", ""),
+            (2, "Parivritti (Ojha)", "PV"),
+            (3, "Kalachakra navamsa", "KC"),
+            (4, "Krishna Mishra", "KM"),
+            (5, "Uniform Krishna Mishra", "UKM"),
+        ],
+    ),
     (
         "D10",
         &[
@@ -118,7 +135,14 @@ const VARGA_METHODS: &[(&str, &[(u8, &str, &str)])] = &[
             (3, "Parivritti (Ojha)", "PV"),
         ],
     ),
-    ("D16", OJHA),
+    (
+        "D16",
+        &[
+            (1, "Traditional Parasara", ""),
+            (2, "Parivritti (Ojha)", "PV"),
+            (3, "Even-sign reversal", "Rev"),
+        ],
+    ),
     (
         "D20",
         &[
@@ -135,12 +159,20 @@ const VARGA_METHODS: &[(&str, &[(u8, &str, &str)])] = &[
             (3, "Even-sign double reversal (Even Le→Cn)", "Rev2"),
         ],
     ),
-    ("D27", OJHA),
+    (
+        "D27",
+        &[
+            (1, "Traditional Parasara", ""),
+            (2, "Parivritti (Ojha)", "PV"),
+            (3, "Even-sign reversal", "Rev"),
+        ],
+    ),
     (
         "D30",
         &[
             (1, "Traditional Parasara (unequal bands)", ""),
-            (2, "Cyclical (Varanasi)", "Cy"),
+            (2, "Parivritti / cyclical (Varanasi)", "Cy"),
+            (3, "Shashtyamsa-like (30 signs from the sign)", "Sh"),
         ],
     ),
     ("D40", OJHA),
@@ -152,6 +184,48 @@ const VARGA_METHODS: &[(&str, &[(u8, &str, &str)])] = &[
             (2, "Parivritti (Ojha)", "PV"),
             (3, "Even reversal (from sign)", "Rev"),
             (4, "Even reversal (from Aries)", "Rev-Ar"),
+        ],
+    ),
+    (
+        "D5",
+        &[
+            (1, "Standard (trimsamsa-like bands)", ""),
+            (2, "Parivritti (Ojha)", "PV"),
+        ],
+    ),
+    (
+        "D8",
+        &[
+            (1, "Regular (from Aries)", ""),
+            (2, "Raman (by tattva)", "Rm"),
+        ],
+    ),
+    (
+        "D11",
+        &[
+            (1, "Rudramsa (Sanjay Rath)", ""),
+            (2, "Ekadasamsa (B.V. Raman)", "Rm"),
+        ],
+    ),
+    (
+        "D81",
+        &[
+            (1, "Normal", ""),
+            (2, "Kalachakra nava-navamsa", "KC"),
+        ],
+    ),
+    (
+        "D108",
+        &[
+            (1, "D12 of the navamsa", ""),
+            (2, "From the sign", "Sg"),
+        ],
+    ),
+    (
+        "D150",
+        &[
+            (1, "Non-uniform (Chandra Kala Nadi)", ""),
+            (2, "Uniform (12′ parts)", "Un"),
         ],
     ),
 ];
@@ -870,8 +944,9 @@ fn build_chart_response_rotated(
     // divisional longitudes" option is off), not recomputed per varga.
     let d1_arudha_lons = jyotish_core::bhava_arudha_longitudes(chart.lagna.longitude, &d1_lons);
 
-    // Compute all sixteen divisional charts from the D1 longitudes.
-    let vargas = Varga::SHODASAVARGA
+    // Compute every divisional chart from the D1 longitudes (the Shodasavarga
+    // first, so index-aligned consumers keep working).
+    let vargas = Varga::ALL
         .iter()
         .map(|&v| {
             let mut planets = BTreeMap::new();
@@ -1321,7 +1396,7 @@ fn nakshatra_from_name(name: &str) -> Option<Nakshatra> {
 }
 
 fn varga_from_code(code: &str) -> Option<Varga> {
-    Varga::SHODASAVARGA.iter().copied().find(|v| v.code() == code)
+    Varga::ALL.iter().copied().find(|v| v.code() == code)
 }
 
 /// Resolve the dasha options to `(jd_ut, seed-point longitude, seed nakshatra)`:
@@ -2865,9 +2940,9 @@ mod tests {
         assert!((r.ascendant - r.lagna.longitude).abs() < 1e-9);
         assert!(r.ayanamsa > 23.0 && r.ayanamsa < 24.5);
 
-        // All sixteen divisional charts are present, D1 first and identical to
-        // the top-level (rasi) placement.
-        assert_eq!(r.vargas.len(), 16);
+        // Every divisional chart is present (the Shodasavarga first), D1 first
+        // and identical to the top-level (rasi) placement.
+        assert_eq!(r.vargas.len(), Varga::ALL.len());
         assert_eq!(r.vargas[0].code, "D1");
         assert_eq!(r.vargas[0].planets["Sun"].position, r.planets["Sun"].position);
         let d9 = r.vargas.iter().find(|v| v.code == "D9").unwrap();
@@ -4277,7 +4352,7 @@ fn tajaka_chart(
 
     // Muntha in each varga: that varga's natal lagna progressed (keeping its
     // degree), or the rasi Muntha in every varga.
-    for (v, dto) in Varga::SHODASAVARGA.iter().zip(response.vargas.iter_mut()) {
+    for (v, dto) in Varga::ALL.iter().zip(response.vargas.iter_mut()) {
         let m = if per_varga_muntha {
             varga_position(natal_lagna.longitude, *v, varga_method(&birth, *v)).longitude()
                 + 30.0 * muntha_signs as f64

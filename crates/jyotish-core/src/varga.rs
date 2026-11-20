@@ -1,4 +1,5 @@
-//! Vargas — the divisional (harmonic) charts of the Shodasavarga.
+//! Vargas — the divisional (harmonic) charts: the Shodasavarga plus the other
+//! divisions Jagannatha Hora offers (D5, D6, D8, D11, D81, D108, D144, D150).
 //!
 //! A varga maps a body's rasi longitude onto a sign in a divisional chart,
 //! following traditional Parashari (BPHS) rules. This module ports the logic
@@ -13,7 +14,7 @@
 use crate::angle::normalize_degrees;
 use crate::rashi::Rashi;
 
-/// The sixteen divisional charts of the Shodasavarga.
+/// The divisional charts: the sixteen of the Shodasavarga, then JHora's others.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Varga {
     /// Rasi chart — the birth chart itself.
@@ -48,6 +49,22 @@ pub enum Varga {
     D45,
     /// Shashtiamsa — overall, karma from past lives.
     D60,
+    /// Panchamsa — fame, power.
+    D5,
+    /// Shashthamsa — health.
+    D6,
+    /// Ashtamsa — sudden events, longevity.
+    D8,
+    /// Rudramsa / Ekadasamsa — destruction, gains.
+    D11,
+    /// Navanavamsa — the navamsa of the navamsa.
+    D81,
+    /// Ashtottaramsa.
+    D108,
+    /// Dwadasamsa-Dwadasamsa — the D12 of the D12.
+    D144,
+    /// Nadyamsa — 150 nadis per sign.
+    D150,
 }
 
 impl Varga {
@@ -71,6 +88,34 @@ impl Varga {
         Varga::D60,
     ];
 
+    /// Every varga: the Shodasavarga (in its order) followed by the others.
+    pub const ALL: [Varga; 24] = [
+        Varga::D1,
+        Varga::D2,
+        Varga::D3,
+        Varga::D4,
+        Varga::D7,
+        Varga::D9,
+        Varga::D10,
+        Varga::D12,
+        Varga::D16,
+        Varga::D20,
+        Varga::D24,
+        Varga::D27,
+        Varga::D30,
+        Varga::D40,
+        Varga::D45,
+        Varga::D60,
+        Varga::D5,
+        Varga::D6,
+        Varga::D8,
+        Varga::D11,
+        Varga::D81,
+        Varga::D108,
+        Varga::D144,
+        Varga::D150,
+    ];
+
     /// The division number (the *D* in D-9, etc.).
     pub fn divisions(self) -> u16 {
         match self {
@@ -90,6 +135,14 @@ impl Varga {
             Varga::D40 => 40,
             Varga::D45 => 45,
             Varga::D60 => 60,
+            Varga::D5 => 5,
+            Varga::D6 => 6,
+            Varga::D8 => 8,
+            Varga::D11 => 11,
+            Varga::D81 => 81,
+            Varga::D108 => 108,
+            Varga::D144 => 144,
+            Varga::D150 => 150,
         }
     }
 
@@ -112,6 +165,14 @@ impl Varga {
             Varga::D40 => "D40",
             Varga::D45 => "D45",
             Varga::D60 => "D60",
+            Varga::D5 => "D5",
+            Varga::D6 => "D6",
+            Varga::D8 => "D8",
+            Varga::D11 => "D11",
+            Varga::D81 => "D81",
+            Varga::D108 => "D108",
+            Varga::D144 => "D144",
+            Varga::D150 => "D150",
         }
     }
 
@@ -134,6 +195,14 @@ impl Varga {
             Varga::D40 => "Khavedamsa",
             Varga::D45 => "Akshavedamsa",
             Varga::D60 => "Shashtiamsa",
+            Varga::D5 => "Panchamsa",
+            Varga::D6 => "Shashthamsa",
+            Varga::D8 => "Ashtamsa",
+            Varga::D11 => "Rudramsa",
+            Varga::D81 => "Navanavamsa",
+            Varga::D108 => "Ashtottaramsa",
+            Varga::D144 => "Dwadasa-Dwadasamsa",
+            Varga::D150 => "Nadyamsa",
         }
     }
 }
@@ -287,6 +356,16 @@ fn cyclic(total_min: f64, count: usize, start: usize, z: usize, method: u8) -> (
     (sign, amsa_deg(total_min, width, part, reversed))
 }
 
+/// Equal-width varga counted from `start`, with the parts of even signs taken
+/// in reverse (JHora's "even sign reversal" option for D16 and D27).
+fn even_reversed(total_min: f64, count: usize, start: usize, z: usize) -> (usize, f64) {
+    let width = 1800.0 / count as f64;
+    let part = ((total_min / width).floor() as usize).min(count - 1);
+    let even = z % 2 == 1;
+    let k = if even { count - 1 - part } else { part };
+    ((start + k) % 12, amsa_deg(total_min, width, part, even))
+}
+
 /// D30 uses unequal bands assigned to five planets' signs, differing between
 /// odd and even rasis (both order and widths reverse).
 fn trimsamsa(z: usize, deg_in_sign: f64) -> (usize, f64) {
@@ -309,6 +388,42 @@ fn trimsamsa(z: usize, deg_in_sign: f64) -> (usize, f64) {
     let band = table.iter().find(|b| deg_in_sign < b.1).unwrap_or(&table[4]);
     let frac = (deg_in_sign - band.0) / (band.1 - band.0);
     (band.2, frac * 30.0)
+}
+
+/// JHora's Kashinatha-family hora table: for a sign, one of its lord's two
+/// signs — row 0 the "lunar-half" sign (Ar, Ta, Ge, Cn, Sg, Cp), row 1 the
+/// "solar-half" one (Sc, Li, Vi, Le, Pi, Aq). Without the SJC modification
+/// Cancer and Leo keep themselves.
+fn kashinatha_hora(sign: usize, solar: bool, sjc: bool) -> usize {
+    const ROW0: [usize; 12] = [0, 1, 2, 3, 3, 2, 1, 0, 8, 9, 9, 8];
+    const ROW1: [usize; 12] = [7, 6, 5, 4, 4, 5, 6, 7, 11, 10, 10, 11];
+    if !sjc && (sign == 3 || sign == 4) {
+        return sign;
+    }
+    if solar { ROW1[sign] } else { ROW0[sign] }
+}
+
+/// Kalachakra navamsa mapping for apasavya blocks (JHora).
+const KALACHAKRA_APASAVYA: [usize; 12] = [7, 6, 5, 3, 4, 2, 1, 0, 11, 10, 9, 8];
+
+/// Progress through a part as a 0–30° amsa degree.
+fn part_degree(x: f64) -> f64 {
+    (x - x.floor()) * 30.0
+}
+
+/// The 151 boundaries (in 1/504°, so 30° = 15120) of the non-uniform
+/// Nadyamsa: every internal division point of the Shodasavarga within a sign
+/// (JHora's Chandra Kala Nadi table).
+fn nadyamsa_boundaries() -> Vec<u32> {
+    let mut b = vec![0u32, 15120];
+    for d in [2u32, 3, 4, 7, 9, 10, 12, 16, 20, 24, 27, 30, 40, 45, 60] {
+        for k in 1..d {
+            b.push(15120 * k / d);
+        }
+    }
+    b.sort_unstable();
+    b.dedup();
+    b
 }
 
 /// Compute a body's placement in a divisional chart from its sidereal
@@ -358,6 +473,31 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> Varg
                     let (h1, h2) = HORA_RAMAN[z];
                     (if div == 0 { h1 } else { h2 }, false)
                 }
+                // JHora's further horas. `odd_first`: the sign is odd and this
+                // is its first half, or even and its second.
+                6 => {
+                    // Jagannatha: the day (Sun) or night (Moon) sign of each
+                    // 1st/7th pair.
+                    const MOON: [usize; 12] = [0, 1, 2, 3, 10, 11, 0, 1, 2, 3, 10, 11];
+                    const SUN: [usize; 12] = [6, 7, 8, 9, 4, 5, 6, 7, 8, 9, 4, 5];
+                    let sun = if z % 2 == 0 { div == 0 } else { div == 1 };
+                    (if sun { SUN[z] } else { MOON[z] }, false)
+                }
+                7 => ((z + 6 * div) % 12, false),  // Samasaptaka: the sign, then its 7th
+                8 => ((z + 2 * div) % 12, false),  // Mandooka: the sign, then its 3rd
+                9 => (kashinatha_hora(z, z % 2 == div, true), false), // Kashinatha
+                10 => ((z + 10 * div) % 12, false), // Labha Mandooka: the sign, then its 11th
+                11 => {
+                    // Raman (SJC modified)
+                    let s = if div == 1 { (z + 10) % 12 } else { z };
+                    (kashinatha_hora(s, z % 2 == div, true), false)
+                }
+                12 | 13 => {
+                    // Niranjan (13: SJC modified)
+                    let s = if z % 2 == 1 { (z + 11) % 12 } else { z };
+                    let x = (s + if div == 1 { 7 } else { 2 }) % 12;
+                    (kashinatha_hora(x, z % 2 == div, method == 13), false)
+                }
                 // 1: Traditional Parasara — Sun's hora is Leo, Moon's is Cancer.
                 _ => {
                     let is_sun_hora = if z % 2 == 0 { div == 0 } else { div == 1 };
@@ -388,7 +528,32 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> Varg
             let (sign, reversed) = parasara_d7_d10(z, div, 7, method);
             (sign, amsa_deg(total_min, width, div, reversed))
         }
-        Varga::D9 => cyclic(total_min, 9, element_start(z, z, (z + 8) % 12, (z + 4) % 12), z, method),
+        Varga::D9 => match method {
+            // Kalachakra navamsa: apasavya 40° blocks remap the sign.
+            3 => {
+                let n = long * 0.3;
+                let mut sign = n.floor() as usize % 12;
+                if (long / 40.0).floor() as usize % 2 == 1 {
+                    sign = KALACHAKRA_APASAVYA[sign];
+                }
+                (sign, part_degree(n))
+            }
+            // Krishna Mishra (4) and its uniform variant (5): from the sign,
+            // its 9th or its 5th by nature; odd signs count forward, even back
+            // (the uniform variant first moving the start eight signs on).
+            4 | 5 => {
+                let n = rem * 0.3;
+                let k = n.floor() as isize;
+                let mut start = (z + [0, 8, 4][z % 3]) % 12;
+                let even = z % 2 == 1;
+                if even && method == 5 {
+                    start = (start + 8) % 12;
+                }
+                let sign = (start as isize + if even { -k } else { k }).rem_euclid(12) as usize;
+                (sign, part_degree(n))
+            }
+            _ => cyclic(total_min, 9, element_start(z, z, (z + 8) % 12, (z + 4) % 12), z, method),
+        },
         Varga::D10 => {
             let width = 1800.0 / 10.0;
             let div = ((total_min / width).floor() as usize).min(9);
@@ -406,6 +571,7 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> Varg
             };
             (sign, amsa_deg(total_min, width, div, reversed))
         }
+        Varga::D16 if method == 3 => even_reversed(total_min, 16, element_start(z, 0, 4, 8), z),
         Varga::D16 => cyclic(total_min, 16, element_start(z, 0, 4, 8), z, method),
         Varga::D20 => cyclic(total_min, 20, element_start(z, 0, 8, 4), z, method),
         Varga::D24 => {
@@ -425,6 +591,7 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> Varg
             };
             (sign, amsa_deg(total_min, width, div, reversed))
         }
+        Varga::D27 if method == 3 => even_reversed(total_min, 27, [0, 3, 6, 9][z % 4], z),
         Varga::D27 => cyclic(total_min, 27, [0, 3, 6, 9][z % 4], z, method),
         Varga::D30 => match method {
             // Cyclical (Varanasi) Trimshamsha: thirty equal 1° parts, counted
@@ -435,6 +602,8 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> Varg
                 let start = if z % 2 == 0 { 0 } else { 6 };
                 ((start + div) % 12, amsa_deg(total_min, width, div, false))
             }
+            // Shashtyamsa-like: thirty 1° parts counted from the sign itself.
+            3 => ((z + rem.floor() as usize) % 12, part_degree(rem)),
             _ => trimsamsa(z, rem),
         },
         Varga::D40 => cyclic(total_min, 40, odd_even_start(z, 0, 6), z, method),
@@ -452,6 +621,99 @@ pub fn varga_position(sidereal_longitude: f64, varga: Varga, method: u8) -> Varg
                 _ => ((z + div) % 12, false),
             };
             (sign, amsa_deg(total_min, width, div, reversed))
+        }
+        Varga::D5 => match method {
+            // Parivritti: 6° parts counted from Aries through the zodiac.
+            2 => ((long / 6.0).floor() as usize % 12, part_degree(long / 6.0)),
+            // Standard: five 6° bands ruled like the trimsamsa — odd signs
+            // Ar Aq Sg Ge Li, even signs (counted from the end) Sc Cp Pi Vi Ta.
+            _ => {
+                let even = z % 2 == 1;
+                let d = if even { 30.0 - rem } else { rem };
+                let band = if d < 6.0 {
+                    0
+                } else if d <= 12.0 {
+                    1
+                } else if d <= 18.0 {
+                    2
+                } else if d <= 24.0 {
+                    3
+                } else {
+                    4
+                };
+                const ODD: [usize; 5] = [0, 10, 8, 2, 6];
+                const EVEN: [usize; 5] = [7, 9, 11, 5, 1];
+                let sign = if even { EVEN[band] } else { ODD[band] };
+                (sign, part_degree(d / 6.0))
+            }
+        },
+        Varga::D6 => ((long / 5.0).floor() as usize % 12, part_degree(long / 5.0)),
+        Varga::D8 => {
+            let x = rem * 8.0 / 30.0;
+            match method {
+                // Raman's (tattva-based): from Aries, Leo or Sagittarius by nature.
+                2 => (([0, 4, 8][z % 3] + x.floor() as usize) % 12, part_degree(x)),
+                _ => ((long * 8.0 / 30.0).floor() as usize % 12, part_degree(x)),
+            }
+        }
+        Varga::D11 => {
+            let x = rem * 11.0 / 30.0;
+            let k = x.floor() as usize;
+            match method {
+                // Raman's Ekadasamsa: anti-zodiacal from the sign's 12th.
+                2 => ((z + 11 - k) % 12, part_degree(x)),
+                // Rath's Rudramsa.
+                _ => ((k + 24 - z) % 12, part_degree(x)),
+            }
+        }
+        Varga::D81 => {
+            // The navamsa of the navamsa; Kalachakra (2) remaps apasavya blocks
+            // and mirrors the degree within them, at both steps.
+            let kalachakra = method == 2;
+            let n = (long * 0.3).floor();
+            let mut s9 = n as usize % 12;
+            let mut x = (long - n * 10.0 / 3.0) * 9.0;
+            if kalachakra && (long / 40.0).floor() as usize % 2 == 1 {
+                x = 30.0 - x;
+                s9 = KALACHAKRA_APASAVYA[s9];
+            }
+            let lon9 = s9 as f64 * 30.0 + x;
+            let m = lon9 * 0.3;
+            let mut sign = m.floor() as usize % 12;
+            if kalachakra && (lon9 / 40.0).floor() as usize % 2 == 1 {
+                sign = KALACHAKRA_APASAVYA[sign];
+            }
+            (sign, part_degree(m))
+        }
+        Varga::D108 => {
+            let x = rem * 3.6;
+            let k = x.floor() as usize;
+            match method {
+                // 2: counted from the sign itself.
+                2 => ((z + k) % 12, part_degree(x)),
+                // JHora's default: counted from the navamsa sign.
+                _ => (((long * 0.3).floor() as usize + k) % 12, part_degree(x)),
+            }
+        }
+        Varga::D144 => {
+            // The D12 of the D12.
+            let x = rem * 4.8;
+            let d12 = (z + (rem / 2.5).floor() as usize) % 12;
+            ((d12 + x.floor() as usize) % 12, part_degree(x))
+        }
+        Varga::D150 => {
+            // Nadyamsa: the nadi index counted from the sign. 1: JHora's
+            // non-uniform Chandra Kala Nadi; 2: uniform 12' parts.
+            let (index, degree) = if method == 2 {
+                let x = rem * 5.0;
+                ((x.floor() as usize).min(149), part_degree(x))
+            } else {
+                let b = nadyamsa_boundaries();
+                let u = rem * 504.0;
+                let i = b.iter().filter(|&&p| p as f64 <= u).count().saturating_sub(1).min(149);
+                (i, (u - b[i] as f64) / (b[i + 1] - b[i]) as f64 * 30.0)
+            };
+            ((z + index) % 12, degree)
         }
     };
 
@@ -476,6 +738,88 @@ mod tests {
 
     fn sign_m(long: f64, v: Varga, method: u8) -> Rashi {
         varga_position(long, v, method).rashi
+    }
+
+    #[test]
+    fn jhora_extra_horas() {
+        // Samasaptaka / Mandooka / Labha Mandooka: second half → 7th / 3rd / 11th.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 20.0), Varga::D2, 7), Rashi::Vrishchika);
+        assert_eq!(sign_m(at(Rashi::Mesha, 20.0), Varga::D2, 8), Rashi::Mithuna);
+        assert_eq!(sign_m(at(Rashi::Mesha, 20.0), Varga::D2, 10), Rashi::Kumbha);
+        assert_eq!(sign_m(at(Rashi::Mesha, 5.0), Varga::D2, 10), Rashi::Mesha);
+        // Jagannatha: Aries' Sun half → Libra, its Moon half → Aries.
+        assert_eq!(sign_m(at(Rashi::Mesha, 5.0), Varga::D2, 6), Rashi::Tula);
+        assert_eq!(sign_m(at(Rashi::Mesha, 20.0), Varga::D2, 6), Rashi::Mesha);
+        // Raman SJC differs from Raman only where Cancer/Leo were kept.
+        for d in [5.0, 20.0] {
+            for r in Rashi::ALL {
+                let (a, b) = (sign_m(at(r, d), Varga::D2, 5), sign_m(at(r, d), Varga::D2, 11));
+                if a != Rashi::Karka && a != Rashi::Simha {
+                    assert_eq!(a, b, "{r:?} {d}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn jhora_navamsa_variants() {
+        // Kalachakra: Taurus 15° lies in an apasavya 40° block → Taurus remaps to Libra.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 15.0), Varga::D9, 1), Rashi::Vrishabha);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 15.0), Varga::D9, 3), Rashi::Tula);
+        assert_eq!(sign_m(at(Rashi::Mesha, 15.0), Varga::D9, 3), Rashi::Simha);
+        // Krishna Mishra: fixed Taurus starts at its 9th (Cp), counts back → Virgo;
+        // the uniform variant first moves eight on (Vi) → Taurus.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 15.0), Varga::D9, 4), Rashi::Kanya);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 15.0), Varga::D9, 5), Rashi::Vrishabha);
+        assert_eq!(sign_m(at(Rashi::Mesha, 15.0), Varga::D9, 4), Rashi::Simha);
+    }
+
+    #[test]
+    fn jhora_reversals_and_d30() {
+        // D16 / D27 even-sign reversal: the first part takes the last sign.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 1.0), Varga::D16, 3), Rashi::Vrishchika);
+        assert_eq!(sign_m(at(Rashi::Mesha, 1.0), Varga::D16, 3), Rashi::Mesha);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 0.5), Varga::D27, 3), Rashi::Kanya);
+        // D30 Shashtyamsa-like: whole degrees from the sign.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 7.5), Varga::D30, 3), Rashi::Dhanu);
+        // D30 cyclical = JHora's Parivritti (floor of longitude, mod 12).
+        for lon in [3.2, 47.9, 100.1, 222.0, 359.5] {
+            assert_eq!(sign_m(lon, Varga::D30, 2).index(), lon as usize % 12);
+        }
+    }
+
+    #[test]
+    fn jhora_extra_vargas() {
+        let tau7 = at(Rashi::Vrishabha, 7.0);
+        assert_eq!(sign_m(at(Rashi::Mesha, 7.0), Varga::D5, 1), Rashi::Kumbha);
+        assert_eq!(sign_m(tau7, Varga::D5, 1), Rashi::Kanya);
+        assert_eq!(sign_m(tau7, Varga::D5, 2), Rashi::Tula);
+        assert_eq!(sign(tau7, Varga::D6), Rashi::Vrishchika);
+        assert_eq!(sign_m(tau7, Varga::D8, 1), Rashi::Makara);
+        assert_eq!(sign_m(tau7, Varga::D8, 2), Rashi::Kanya);
+        assert_eq!(sign_m(tau7, Varga::D11, 1), Rashi::Vrishabha);
+        assert_eq!(sign_m(tau7, Varga::D11, 2), Rashi::Kumbha);
+        // D81 = navamsa of the navamsa: Aries 1° → D9 Aries 9° → Gemini.
+        assert_eq!(sign(at(Rashi::Mesha, 1.0), Varga::D81), Rashi::Mithuna);
+        // D108 from the navamsa (default) vs from the sign.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 1.0), Varga::D108, 1), Rashi::Mesha);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 1.0), Varga::D108, 2), Rashi::Simha);
+        // D144 = D12 of the D12: Aries 3° → D12 Taurus, 14th part → Cancer.
+        assert_eq!(sign(at(Rashi::Mesha, 3.0), Varga::D144), Rashi::Karka);
+        // D150: uniform 12′ parts vs JHora's Chandra Kala Nadi (first nadi 0–0.5°).
+        assert_eq!(sign_m(0.3, Varga::D150, 2), Rashi::Vrishabha);
+        assert_eq!(sign_m(0.3, Varga::D150, 1), Rashi::Mesha);
+        assert_eq!(sign_m(0.6, Varga::D150, 1), Rashi::Vrishabha);
+        assert_eq!(nadyamsa_boundaries().len(), 151);
+        // Every varga keeps its amsa degree within the sign.
+        for v in Varga::ALL {
+            for m in 1..=13 {
+                for lon in [0.0, 13.37, 179.99, 359.999] {
+                    let d = varga_position(lon, v, m).degree_in_sign;
+                    assert!((0.0..=30.0).contains(&d), "{v:?} m{m} {lon}: {d}");
+                }
+            }
+        }
     }
 
     // Drekkana methods in JHora order: 1 Standard Parasara, 2 Parivritti-traya
