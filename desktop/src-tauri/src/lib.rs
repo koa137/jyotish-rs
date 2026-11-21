@@ -202,6 +202,8 @@ struct CalcPreset {
     karaka: u8,
     arudha_mode: &'static str,
     vargas: &'static [(&'static str, u8)],
+    /// Tara dasa by Parasara's definition (else Pt Sanjay Rath's).
+    tara_parasara: bool,
 }
 
 /// Preferences both presets set alike.
@@ -245,6 +247,7 @@ const PRESET_DEFAULT: CalcPreset = CalcPreset {
     arudha_mode: "sign",
     // Both presets use the Uma-Shambhu hora; every other varga its first method.
     vargas: &[("D2", 2)],
+    tara_parasara: false,
 };
 
 /// JHora's "Set Calculation Options as recommended by author" (P.V.R.
@@ -257,6 +260,7 @@ const PRESET_AUTHOR: CalcPreset = CalcPreset {
     arudha_mode: "degree",
     // JHora's author preset, except D-10 (6-9) and D-20 (Rev), set by the user.
     vargas: &[("D2", 2), ("D3", 5), ("D7", 2), ("D10", 3), ("D16", 3), ("D20", 3), ("D24", 2), ("D60", 4)],
+    tara_parasara: true,
 };
 
 /// A preset as the frontend applies it: every calculation preference, every
@@ -270,6 +274,7 @@ struct CalcPresetPayload {
     karaka_scheme: u8,
     arudha_mode: String,
     varga_methods: BTreeMap<String, u8>,
+    tara_parasara: bool,
 }
 
 fn preset_payload(p: &CalcPreset) -> CalcPresetPayload {
@@ -288,6 +293,7 @@ fn preset_payload(p: &CalcPreset) -> CalcPresetPayload {
         karaka_scheme: p.karaka,
         arudha_mode: p.arudha_mode.into(),
         varga_methods,
+        tara_parasara: p.tara_parasara,
     }
 }
 
@@ -2067,14 +2073,16 @@ fn get_rasi_dasha(
     annual_days: Option<f64>,
     overrides: Option<RasiOverridesDto>,
     varga: Option<String>,
+    graha_options: Option<GrahaOptionsDto>,
 ) -> Result<Vec<RasiMahaDto>, String> {
     let varga = rasi_varga(&system, varga.as_deref())?;
     let set = match overrides {
-        Some(o) => o.resolve(&rasi_placements(&birth, varga)?)?,
+        Some(o) => o.resolve(&system, &rasi_placements(&birth, varga)?)?,
         None => StrengthOverrides::default(),
     };
+    let gopts = graha_options.map(GrahaOptionsDto::resolve).unwrap_or_default();
     let mut mahas =
-        jyotish_core::jaimini_strength::with_overrides(set, || rasi_dasha_natal(&birth, &system, varga))?;
+        jyotish_core::jaimini_strength::with_overrides(set, || rasi_dasha_natal(&birth, &system, varga, &gopts))?;
     if let (Some(days), false) = (annual_days, system == "Sudarsana Chakra") {
         let jd = birthdata_from(&birth)?.julian_day_ut().map_err(|e| e.to_string())?;
         let total: f64 = mahas.iter().map(|m| m.end_jd - m.start_jd).sum();
@@ -2112,6 +2120,9 @@ struct RasiOverridesDto {
     /// The exception of each pair's stronger sign.
     #[serde(default)]
     exceptions: Vec<Option<String>>,
+    /// Chara dasa's seed from the tripod of life: "Lagna" (default), "Sun"
+    /// or "Moon". A start sign set by hand takes precedence, as in JHora.
+    chara_seed: Option<String>,
 }
 
 fn exception_from(name: &str) -> Result<jyotish_core::jaimini_strength::Exception, String> {
@@ -2127,7 +2138,7 @@ fn exception_from(name: &str) -> Result<jyotish_core::jaimini_strength::Exceptio
 impl RasiOverridesDto {
     /// The overrides for the engine. As in JHora, the start sign's exception
     /// is set first and each pair's then lands on its (chosen) stronger sign.
-    fn resolve(&self, p: &jyotish_core::jaimini_strength::Placements) -> Result<StrengthOverrides, String> {
+    fn resolve(&self, system: &str, p: &jyotish_core::jaimini_strength::Placements) -> Result<StrengthOverrides, String> {
         let body = |name: &Option<String>, allowed: [Graha; 2]| -> Result<Option<usize>, String> {
             match name {
                 None => Ok(None),
@@ -2144,6 +2155,14 @@ impl RasiOverridesDto {
             start: self.start.filter(|&s| s < 12),
             ..Default::default()
         };
+        if system == "Chara" && o.start.is_none() {
+            o.start = match self.chara_seed.as_deref() {
+                None | Some("Lagna") => None,
+                Some("Sun") => Some(p.signs[Graha::Sun.index()]),
+                Some("Moon") => Some(p.signs[Graha::Moon.index()]),
+                Some(other) => return Err(format!("Unknown Chara seed: {other}")),
+            };
+        }
         if let (Some(s), Some(e)) = (o.start, &self.start_exception) {
             o.exception[s] = Some(exception_from(e)?);
         }
@@ -2158,10 +2177,69 @@ impl RasiOverridesDto {
     }
 }
 
-/// The rasi dashas tied to a divisional chart of their own (or to no chart),
-/// which don't take JHora's "choose a divisional chart".
-const RASI_DASHAS_OWN_CHART: [&str; 6] =
-    ["Lagnamsaka", "Padanathamsa", "Paryaya (D-6)", "Mandooka (D-11)", "Kalachakra", "Sudarsana Chakra"];
+/// The two-level dashas tied to a divisional chart of their own, or to time
+/// rather than a chart, which don't take a chosen divisional chart.
+const RASI_DASHAS_OWN_CHART: [&str; 11] = [
+    "Lagnamsaka",
+    "Padanathamsa",
+    "Paryaya (D-6)",
+    "Mandooka (D-11)",
+    "Kalachakra",
+    "Sudarsana Chakra",
+    "Kaala",
+    "Tithi Ashtottari",
+    "Tithi Yogini",
+    "Yoga Vimsottari",
+    "Karana Chaturaseeti",
+];
+
+/// JHora's Moola, Naisargika and Tara dasa options; unset fields keep JHora's
+/// defaults.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GrahaOptionsDto {
+    /// Moola: lagna, Moon and Sun as candidates for the starting sign.
+    moola_lagna: Option<bool>,
+    moola_moon: Option<bool>,
+    moola_sun: Option<bool>,
+    /// Moola: a planet in moolatrikona corrected by 0 years instead of 12.
+    moola_zero_correction: Option<bool>,
+    /// Naisargika: no antardasa for the lord / 3rd & 10th / 2nd, 6th, 11th & 12th.
+    naisargika_no_lord_antar: Option<bool>,
+    naisargika_no_3_10: Option<bool>,
+    naisargika_no_2_6_11_12: Option<bool>,
+    /// Tara: "rath" (default) or "parasara".
+    tara_definition: Option<String>,
+    /// Tara (Rath): direction by nakshatra instead of by sign.
+    tara_nakshatra_direction: Option<bool>,
+    /// Tara (Rath): "none", "moon" (default) or "reversed".
+    tara_sesham: Option<String>,
+}
+
+impl GrahaOptionsDto {
+    fn resolve(self) -> jyotish_core::graha_dasha::GrahaDashaOptions {
+        use jyotish_core::graha_dasha::{GrahaDashaOptions, TaraSesham};
+        let d = GrahaDashaOptions::default();
+        GrahaDashaOptions {
+            moola_candidates: [
+                self.moola_lagna.unwrap_or(d.moola_candidates[0]),
+                self.moola_moon.unwrap_or(d.moola_candidates[1]),
+                self.moola_sun.unwrap_or(d.moola_candidates[2]),
+            ],
+            moola_zero_correction: self.moola_zero_correction.unwrap_or(d.moola_zero_correction),
+            naisargika_no_lord_antar: self.naisargika_no_lord_antar.unwrap_or(d.naisargika_no_lord_antar),
+            naisargika_no_3_10: self.naisargika_no_3_10.unwrap_or(d.naisargika_no_3_10),
+            naisargika_no_2_6_11_12: self.naisargika_no_2_6_11_12.unwrap_or(d.naisargika_no_2_6_11_12),
+            tara_parasara: self.tara_definition.as_deref() == Some("parasara"),
+            tara_nakshatra_direction: self.tara_nakshatra_direction.unwrap_or(d.tara_nakshatra_direction),
+            tara_sesham: match self.tara_sesham.as_deref() {
+                Some("none") => TaraSesham::None,
+                Some("reversed") => TaraSesham::ReversedApasavya,
+                _ => d.tara_sesham,
+            },
+        }
+    }
+}
 
 /// The divisional chart a rasi dasha runs on: the chosen one (D1 by default),
 /// except for the dashas tied to their own chart.
@@ -2243,7 +2321,12 @@ fn rasi_dasha_strengths(birth: BirthInput, system: String, varga: Option<String>
 }
 
 /// A rasi or graha dasha on the natal timeline.
-fn rasi_dasha_natal(birth: &BirthInput, system: &str, varga: Varga) -> Result<Vec<RasiMahaDto>, String> {
+fn rasi_dasha_natal(
+    birth: &BirthInput,
+    system: &str,
+    varga: Varga,
+    gopts: &jyotish_core::graha_dasha::GrahaDashaOptions,
+) -> Result<Vec<RasiMahaDto>, String> {
     let birth = birth.clone();
     let system = system.to_string();
     /// Sidereal solar year (days) — the rasi-dasha year length (matches JHora).
@@ -2263,6 +2346,22 @@ fn rasi_dasha_natal(birth: &BirthInput, system: &str, varga: Varga) -> Result<Ve
         degrees[p.graha as usize] = p.degrees_in_rashi();
     }
     let lagna_sign = chart.lagna.rashi.index();
+
+    // A varga's graha signs and lagna sign (the degrees stay the rasi ones, as
+    // JHora's strength rules read them).
+    let in_varga = |v: Varga| -> ([usize; 9], usize) {
+        let m = varga_method(&birth, v);
+        let mut vs = [0usize; 9];
+        for p in &chart.grahas {
+            vs[p.graha as usize] = varga_position(p.longitude, v, m).rashi.index();
+        }
+        (vs, varga_position(chart.lagna.longitude, v, m).rashi.index())
+    };
+    // The chart the dasha runs on (JHora's "choose a divisional chart"): its
+    // signs for the planets, lagna and special points; the dashas tied to a
+    // chart of their own read the rasi ones (see [`rasi_varga`]).
+    let (d1_signs, d1_lagna) = (signs, lagna_sign);
+    let (signs, lagna_sign) = if varga == Varga::D1 { (signs, lagna_sign) } else { in_varga(varga) };
 
     // Sudarsana Chakra dasa (JHora): the signs from the lagna, Moon and Sun run
     // together, one sign a year from birth (no balance), each year's antardasas
@@ -2311,15 +2410,23 @@ fn rasi_dasha_natal(birth: &BirthInput, system: &str, varga: Varga) -> Result<Ve
             })
         };
         let graha = match system.as_str() {
-            "Naisargika" => Some((gd::naisargika(&signs, &degrees, lagna_sign), jd)),
-            "Moola" => Some((gd::moola(&signs, &degrees, lagna_sign), jd)),
+            "Naisargika" => Some((gd::naisargika(&signs, &degrees, lagna_sign, gopts), jd)),
+            "Moola" => Some((gd::moola(&signs, &degrees, lagna_sign, gopts), jd)),
             "Tara" => {
-                let frac = [
-                    chart.lagna.nakshatra.fraction,
-                    chart.grahas[Graha::Moon as usize].nakshatra.fraction,
-                    chart.grahas[Graha::Sun as usize].nakshatra.fraction,
-                ];
-                let (elapsed, mahas) = gd::tara(&signs, &degrees, lagna_sign, frac);
+                let (moon, sun) = (&chart.grahas[Graha::Moon as usize], &chart.grahas[Graha::Sun as usize]);
+                let seeds = gd::TaraSeeds {
+                    nakshatra: [
+                        chart.lagna.nakshatra.nakshatra.index(),
+                        moon.nakshatra.nakshatra.index(),
+                        sun.nakshatra.nakshatra.index(),
+                    ],
+                    fraction: [chart.lagna.nakshatra.fraction, moon.nakshatra.fraction, sun.nakshatra.fraction],
+                };
+                let mut naks = [0usize; 9];
+                for p in &chart.grahas {
+                    naks[p.graha as usize] = p.nakshatra.nakshatra.index();
+                }
+                let (elapsed, mahas) = gd::tara(&signs, &degrees, lagna_sign, seeds, &naks, gopts);
                 let start = jd - elapsed * mahas[0].years * YEAR_DAYS;
                 Some((mahas, start))
             }
@@ -2405,16 +2512,6 @@ fn rasi_dasha_natal(birth: &BirthInput, system: &str, varga: Varga) -> Result<Ve
             .collect());
     }
 
-    // A varga's graha signs and lagna sign (the degrees stay the rasi ones, as
-    // JHora's strength rules read them).
-    let in_varga = |v: Varga| -> ([usize; 9], usize) {
-        let m = varga_method(&birth, v);
-        let mut vs = [0usize; 9];
-        for p in &chart.grahas {
-            vs[p.graha as usize] = varga_position(p.longitude, v, m).rashi.index();
-        }
-        (vs, varga_position(chart.lagna.longitude, v, m).rashi.index())
-    };
     let special = |name: &str| -> Result<f64, String> {
         let zone = parse_zone(&birth.timezone)?;
         jyotish_chart::special_points_with(&chart, birth.latitude, birth.longitude, zone, upagraha_options(&birth))
@@ -2424,11 +2521,6 @@ fn rasi_dasha_natal(birth: &BirthInput, system: &str, varga: Varga) -> Result<Ve
             .map(|p| p.longitude)
             .ok_or_else(|| format!("{name} unavailable"))
     };
-    // The chart the dasha runs on (JHora's "choose a divisional chart"): its
-    // signs for the planets, lagna and special points; the dashas tied to a
-    // chart of their own read the rasi ones (see [`rasi_varga`]).
-    let (d1_signs, d1_lagna) = (signs, lagna_sign);
-    let (signs, lagna_sign) = if varga == Varga::D1 { (signs, lagna_sign) } else { in_varga(varga) };
     let in_chart = |lon: f64| varga_position(lon, varga, varga_method(&birth, varga));
     let sign_of = |lon: f64| in_chart(lon).rashi.index();
     use jyotish_core::jaimini_dasha as jd_;
@@ -3843,15 +3935,15 @@ mod tests {
     #[test]
     fn rasi_dasha_returns_dated_periods() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
-        let nar = get_rasi_dasha(delhi_1990(), "Narayana".into(), None, None, None).unwrap();
+        let nar = get_rasi_dasha(delhi_1990(), "Narayana".into(), None, None, None, None).unwrap();
         assert!(nar.len() > 12 && nar.len() <= 24); // two cycles (zero-length remainders dropped)
         // Parasara's Chara: two cycles (the second the rest of each sign's 12
         // years; signs with a full 12 drop out of it).
-        let chara = get_rasi_dasha(delhi_1990(), "Chara".into(), None, None, None).unwrap();
+        let chara = get_rasi_dasha(delhi_1990(), "Chara".into(), None, None, None, None).unwrap();
         assert!(chara.len() > 12 && chara.len() <= 24);
         let total: f64 = chara.iter().map(|m| m.end_jd - m.start_jd).sum();
         assert!((total / 365.2563627 - 144.0).abs() < 1e-6);
-        let kn = get_rasi_dasha(delhi_1990(), "Chara (K.N. Rao)".into(), None, None, None).unwrap();
+        let kn = get_rasi_dasha(delhi_1990(), "Chara (K.N. Rao)".into(), None, None, None, None).unwrap();
         assert_eq!(kn.len(), 12); // one cycle
         // K. N. Rao: antardasas end with the dasha sign.
         for m in &kn {
@@ -3868,7 +3960,7 @@ mod tests {
                 assert!((m.antars[11].end_jd - m.end_jd).abs() < 1e-6);
             }
         }
-        assert!(get_rasi_dasha(delhi_1990(), "Bogus".into(), None, None, None).is_err());
+        assert!(get_rasi_dasha(delhi_1990(), "Bogus".into(), None, None, None, None).is_err());
     }
 
     /// PVR's book examples (as PyJHora tests them): Narayana dasa (sign, years)
@@ -3882,7 +3974,7 @@ mod tests {
             ayanamsa: Some("Lahiri".into()), node: None, varga_methods: None, karaka_scheme: None, calc: None,
         };
         let got = |b: BirthInput| -> Vec<(usize, i32)> {
-            get_rasi_dasha(b, "Narayana".into(), None, None, None)
+            get_rasi_dasha(b, "Narayana".into(), None, None, None, None)
                 .unwrap()
                 .iter()
                 .take(20)
@@ -3911,8 +4003,8 @@ mod tests {
         };
         let years = |v: &[RasiMahaDto]| v.iter().map(|m| ((m.end_jd - m.start_jd) / 365.2563627).round() as i32).collect::<Vec<_>>();
         let signs = |v: &[RasiMahaDto]| v.iter().map(|m| m.lord.clone()).collect::<Vec<_>>();
-        let kn = get_rasi_dasha(birth.clone(), "Chara (K.N. Rao)".into(), None, None, None).unwrap();
-        let pa = get_rasi_dasha(birth.clone(), "Chara".into(), None, None, None).unwrap();
+        let kn = get_rasi_dasha(birth.clone(), "Chara (K.N. Rao)".into(), None, None, None, None).unwrap();
+        let pa = get_rasi_dasha(birth.clone(), "Chara".into(), None, None, None, None).unwrap();
         eprintln!("KN signs {:?}\nKN years {:?}\nPA signs {:?}\nPA years {:?}", signs(&kn), years(&kn), signs(&pa), years(&pa));
         assert_eq!(years(&kn), vec![10, 12, 4, 12, 9, 9, 9, 6, 5, 4, 3, 11]);
         // Parasara: the same first cycle, then the remainders (zero-length ones dropped).
@@ -3930,7 +4022,7 @@ mod tests {
             ayanamsa: Some("Lahiri".into()), node: None, varga_methods: None, karaka_scheme: None, calc: None,
         };
         let run = |sys: &str, n: usize| -> Vec<(usize, f64)> {
-            get_rasi_dasha(birth.clone(), sys.into(), None, None, None)
+            get_rasi_dasha(birth.clone(), sys.into(), None, None, None, None)
                 .unwrap()
                 .iter()
                 .take(n)
@@ -3963,7 +4055,7 @@ mod tests {
         // Karaka dasa: karakas Jupiter (AK), Mars, Venus, Sun, Rahu, Mercury,
         // Moon, Saturn with JHora's years; the AK's sub-periods begin with the
         // AmK (Mars, 7/67 of 11 years) and end with the AK.
-        let kd = get_rasi_dasha(birth.clone(), "Karaka".into(), None, None, None).unwrap();
+        let kd = get_rasi_dasha(birth.clone(), "Karaka".into(), None, None, None, None).unwrap();
         let yrs: Vec<(String, i64)> = kd.iter().take(8).map(|m| (m.lord.clone(), ((m.end_jd - m.start_jd) / 365.2563627).round() as i64)).collect();
         let want = [("Jupiter", 11), ("Mars", 7), ("Venus", 9), ("Sun", 10), ("Rahu", 8), ("Mercury", 11), ("Moon", 9), ("Saturn", 2)];
         assert_eq!(yrs, want.iter().map(|(l, y)| (l.to_string(), *y)).collect::<Vec<_>>());
@@ -3972,8 +4064,8 @@ mod tests {
         assert_eq!(kd[0].antars[7].lord, "Jupiter");
         // In an annual chart the whole sequence fits the year about the chart
         // moment, keeping a running dasha's proportion before it.
-        let natal = get_rasi_dasha(birth.clone(), "Tithi Ashtottari".into(), None, None, None).unwrap();
-        let annual = get_rasi_dasha(birth.clone(), "Tithi Ashtottari".into(), Some(365.0), None, None).unwrap();
+        let natal = get_rasi_dasha(birth.clone(), "Tithi Ashtottari".into(), None, None, None, None).unwrap();
+        let annual = get_rasi_dasha(birth.clone(), "Tithi Ashtottari".into(), Some(365.0), None, None, None).unwrap();
         let span = |v: &[RasiMahaDto]| v.last().unwrap().end_jd - v[0].start_jd;
         assert!((span(&annual) - 365.0).abs() < 1e-6);
         let before = |v: &[RasiMahaDto]| (v[0].end_jd - v[0].start_jd, v[1].start_jd - v[0].start_jd);
@@ -3981,7 +4073,7 @@ mod tests {
         assert!((n0.0 / span(&natal) - a0.0 / 365.0).abs() < 1e-9 && (n0.1 / n0.0 - a0.1 / a0.0).abs() < 1e-9);
         // Every listed system computes, its antardasas filling each maha.
         for sys in RASI_DASHAS {
-            let v = get_rasi_dasha(birth.clone(), sys.into(), None, None, None).unwrap_or_else(|e| panic!("{sys}: {e}"));
+            let v = get_rasi_dasha(birth.clone(), sys.into(), None, None, None, None).unwrap_or_else(|e| panic!("{sys}: {e}"));
             assert!(!v.is_empty(), "{sys}");
             for m in &v {
                 let last = m.antars.last().map_or(m.end_jd, |a| a.end_jd);
@@ -3989,7 +4081,7 @@ mod tests {
             }
         }
         // Drigdasa: JHora's verified antardasa order in the first (Virgo) dasa.
-        let drig = get_rasi_dasha(birth.clone(), "Drig".into(), None, None, None).unwrap();
+        let drig = get_rasi_dasha(birth.clone(), "Drig".into(), None, None, None, None).unwrap();
         let ads: Vec<usize> = drig[0].antars.iter().map(|a| Rashi::ALL.iter().position(|r| r.to_string() == a.lord).unwrap()).collect();
         assert_eq!(ads, vec![11, 8, 5, 2, 7, 4, 1, 10, 3, 0, 9, 6]);
     }
@@ -4447,7 +4539,7 @@ mod tests {
     fn kalachakra_dasa_spans_birth() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let natal = cast_chart(delhi_1990()).unwrap();
-        let kc = get_rasi_dasha(delhi_1990(), "Kalachakra".into(), None, None, None).unwrap();
+        let kc = get_rasi_dasha(delhi_1990(), "Kalachakra".into(), None, None, None, None).unwrap();
         // The first mahadasha straddles birth; each has nine antardasas that fill it.
         assert!(kc[0].start_jd <= natal.jd_ut && natal.jd_ut < kc[0].end_jd);
         for m in &kc {
@@ -4461,7 +4553,7 @@ mod tests {
     fn sudarsana_chakra_dasa_moves_a_sign_a_year() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let natal = cast_chart(delhi_1990()).unwrap();
-        let scd = get_rasi_dasha(delhi_1990(), "Sudarsana Chakra".into(), None, None, None).unwrap();
+        let scd = get_rasi_dasha(delhi_1990(), "Sudarsana Chakra".into(), None, None, None, None).unwrap();
         let sign = |name: &str| natal.grahas.iter().find(|g| g.graha == name).unwrap().rashi.clone();
         let want0 = format!("{} / {} / {}", natal.lagna.rashi, sign("Moon"), sign("Sun"));
         assert_eq!(scd[0].lord, want0);
@@ -4516,12 +4608,12 @@ mod tests {
     fn rasi_dashas_run_on_a_chosen_varga() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let birth = delhi_1990();
-        let d1 = get_rasi_dasha(birth.clone(), "Narayana".into(), None, None, None).unwrap();
-        let explicit = get_rasi_dasha(birth.clone(), "Narayana".into(), None, None, Some("D1".into())).unwrap();
+        let d1 = get_rasi_dasha(birth.clone(), "Narayana".into(), None, None, None, None).unwrap();
+        let explicit = get_rasi_dasha(birth.clone(), "Narayana".into(), None, None, Some("D1".into()), None).unwrap();
         assert_eq!(d1.iter().map(|m| &m.lord).collect::<Vec<_>>(), explicit.iter().map(|m| &m.lord).collect::<Vec<_>>());
         // On the D9 the dasha follows the navamsa: Narayana starts from the
         // stronger of the navamsa lagna and its 7th.
-        let d9 = get_rasi_dasha(birth.clone(), "Narayana".into(), None, None, Some("D9".into())).unwrap();
+        let d9 = get_rasi_dasha(birth.clone(), "Narayana".into(), None, None, Some("D9".into()), None).unwrap();
         let p = rasi_placements(&birth, Varga::D9).unwrap();
         let bd = birthdata_from(&birth).unwrap();
         let chart = engine_cast(&bd, settings_for(&birth)).unwrap();
@@ -4529,20 +4621,59 @@ mod tests {
         assert_eq!(d9[0].lord, Rashi::ALL[p.stronger_of_axis(l9)].to_string());
         // Every sign-based dasha that takes a chart runs on one.
         for sys in RASI_DASHAS.iter().take(24) {
-            get_rasi_dasha(birth.clone(), (*sys).into(), None, None, Some("D10".into()))
+            get_rasi_dasha(birth.clone(), (*sys).into(), None, None, Some("D10".into()), None)
                 .unwrap_or_else(|e| panic!("{sys}: {e}"));
         }
         // The ones tied to their own chart ignore the choice.
-        let own = |v: Option<&str>| get_rasi_dasha(birth.clone(), "Paryaya (D-6)".into(), None, None, v.map(String::from)).unwrap();
+        let own = |v: Option<&str>| get_rasi_dasha(birth.clone(), "Paryaya (D-6)".into(), None, None, v.map(String::from), None).unwrap();
         assert_eq!(own(None)[0].lord, own(Some("D9"))[0].lord);
         assert!(!rasi_dasha_strengths(birth.clone(), "Kalachakra".into(), None).unwrap().any_chart);
+    }
+
+    #[test]
+    fn other_dashas_take_options_and_vargas() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let birth = delhi_1990();
+        let run = |sys: &str, varga: Option<&str>, g: Option<GrahaOptionsDto>| {
+            get_rasi_dasha(birth.clone(), sys.into(), None, None, varga.map(String::from), g)
+                .unwrap_or_else(|e| panic!("{sys}: {e}"))
+        };
+        // The sign-based graha dashas run on any chart; the time-based ignore it.
+        for sys in ["Naisargika", "Moola", "Tara", "AK Kendradi Graha", "Karaka", "Chakra"] {
+            run(sys, Some("D9"), None);
+        }
+        let kaala = |v| run("Kaala", v, None).iter().map(|m| m.start_jd).collect::<Vec<_>>();
+        assert_eq!(kaala(None), kaala(Some("D9")));
+        // Tara without a dasa sesham starts at birth.
+        let jd = birthdata_from(&birth).unwrap().julian_day_ut().unwrap();
+        let none = run("Tara", None, Some(GrahaOptionsDto { tara_sesham: Some("none".into()), ..Default::default() }));
+        assert!((none[0].start_jd - jd).abs() < 1e-6);
+        // Parasara's Tara follows the Vimsottari cycle.
+        let par = run("Tara", None, Some(GrahaOptionsDto { tara_definition: Some("parasara".into()), ..Default::default() }));
+        let cycle = ["Ketu", "Venus", "Sun", "Moon", "Mars", "Rahu", "Jupiter", "Saturn", "Mercury"];
+        let at = cycle.iter().position(|c| *c == par[0].lord).unwrap();
+        for (k, m) in par.iter().take(9).enumerate() {
+            assert_eq!(m.lord, cycle[(at + k) % 9]);
+        }
+        // Chara seeded from the Moon starts from the Moon's sign.
+        let moon_seed = get_rasi_dasha(
+            birth.clone(),
+            "Chara".into(),
+            None,
+            Some(RasiOverridesDto { chara_seed: Some("Moon".into()), ..Default::default() }),
+            None,
+            None,
+        )
+        .unwrap();
+        let p = rasi_placements(&birth, Varga::D1).unwrap();
+        assert_eq!(moon_seed[0].lord, Rashi::ALL[p.signs[Graha::Moon.index()]].to_string());
     }
 
     #[test]
     fn rasi_dasha_overrides_take_effect() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let birth = delhi_1990();
-        let base = get_rasi_dasha(birth.clone(), "Chara".into(), None, None, None).unwrap();
+        let base = get_rasi_dasha(birth.clone(), "Chara".into(), None, None, None, None).unwrap();
         let computed = rasi_dasha_strengths(birth.clone(), "Chara".into(), None).unwrap();
         assert!(computed.startable);
         assert_eq!(computed.stronger.len(), 6);
@@ -4555,6 +4686,7 @@ mod tests {
             None,
             Some(RasiOverridesDto { start: Some(start), ..Default::default() }),
             None,
+            None,
         )
         .unwrap();
         assert_eq!(first(&moved), Rashi::ALL[start].to_string());
@@ -4565,6 +4697,7 @@ mod tests {
             "Chara".into(),
             None,
             Some(RasiOverridesDto { stronger: flipped, ..Default::default() }),
+            None,
             None,
         )
         .unwrap();
@@ -4578,6 +4711,7 @@ mod tests {
             None,
             Some(RasiOverridesDto { aquarius_lord: Some(other.into()), ..Default::default() }),
             None,
+            None,
         )
         .unwrap();
         let p = rasi_placements(&birth, Varga::D1).unwrap();
@@ -4585,7 +4719,7 @@ mod tests {
             assert_ne!(aq(&base), aq(&ruled));
         }
         // Nothing leaks into the next computation.
-        assert_eq!(get_rasi_dasha(birth, "Chara".into(), None, None, None).unwrap()[0].lord, base[0].lord);
+        assert_eq!(get_rasi_dasha(birth, "Chara".into(), None, None, None, None).unwrap()[0].lord, base[0].lord);
     }
 
     #[test]

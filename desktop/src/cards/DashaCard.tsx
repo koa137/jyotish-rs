@@ -1,12 +1,13 @@
 import { createSignal, createEffect, createMemo, on, Show, For, type JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import type { DashaSpan, DashaOpts, RasiMahaSpan, RasiOverrides, RasiStrengths, HouseRule } from "../lib/types";
+import type { DashaSpan, DashaOpts, GrahaOptions, RasiMahaSpan, RasiOverrides, RasiStrengths, HouseRule } from "../lib/types";
 import { SELECT, PANEL } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 import { DashaNode } from "../components/DashaNode";
 import { RasiDashaNode } from "../components/RasiDashaNode";
 import { ConditionalPanel } from "../components/ConditionalPanel";
 import { RasiOptions } from "../components/RasiOptions";
+import { GrahaOptionsPanel } from "../components/GrahaOptions";
 
 /** The Jaimini rasi (sign-based) dasha systems, shown when the card is in Rasi
  * mode, grouped as JHora does. With [`OTHER_GROUPS`] this mirrors the backend
@@ -63,6 +64,8 @@ const OTHER_GROUPS: { label: string; systems: string[] }[] = [
 ];
 const ANNUAL_OTHER_GROUPS = [...OTHER_GROUPS, { label: "Annual", systems: ["Patyayini"] }];
 const OTHER_SYSTEMS = new Set([...ANNUAL_OTHER_GROUPS.flatMap((g) => g.systems)]);
+/** Other dashas reckoned from time rather than a chart (no divisional chart). */
+const TIME_BASED = new Set(["Kaala", "Tithi Ashtottari", "Tithi Yogini", "Yoga Vimsottari", "Karana Chaturaseeti", "Patyayini"]);
 
 /** A dasha panel's persisted state: the chosen scheme and its JHora-style
  * options (starting point, divisional chart, seed, antizodiacal). */
@@ -86,6 +89,12 @@ export type DashaCardConfig = {
   otherSystem?: string;
   /** The divisional chart rasi dashas run on (default D1). */
   rasiVarga?: string;
+  /** The divisional chart the Other tab's chart-based dashas run on. */
+  otherVarga?: string;
+  /** JHora's Moola / Naisargika / Tara dasa options. */
+  grahaOptions?: GrahaOptions;
+  /** Chara dasa's seed from the tripod of life: "Lagna" (default), "Sun", "Moon". */
+  charaSeed?: string;
   /** Hand-set strengths per rasi dasha system (JHora's rasi dasa options). */
   rasiOverrides?: Record<string, RasiOverrides>;
   /** Selected rasi dasha system (Narayana / Chara) when `mode` is "rasi". */
@@ -170,8 +179,21 @@ export function DashaCard(p: {
   // The system shown by the two-level (rasi/other) display.
   const signSystem = () => (mode() === "other" ? otherSystem() : rasiSystem());
   // Hand-set strengths apply to the Rasi tab's dashas only.
-  const overrides = () => (mode() === "rasi" ? p.config.rasiOverrides?.[rasiSystem()] : undefined);
-  const rasiVarga = () => (mode() === "rasi" ? (p.config.rasiVarga ?? "D1") : "D1");
+  const overrides = (): RasiOverrides | undefined => {
+    if (mode() !== "rasi") return undefined;
+    const o = p.config.rasiOverrides?.[rasiSystem()];
+    const seed = rasiSystem() === "Chara" ? p.config.charaSeed : undefined;
+    return seed ? { ...o, charaSeed: seed } : o;
+  };
+  // The chart the two-level display runs on: the Rasi tab's choice, or the
+  // Other tab's for its chart-based dashas.
+  const rasiVarga = () =>
+    mode() === "rasi"
+      ? (p.config.rasiVarga ?? "D1")
+      : TIME_BASED.has(otherSystem())
+        ? "D1"
+        : (p.config.otherVarga ?? "D1");
+  const grahaOptions = () => (mode() === "other" ? (p.config.grahaOptions ?? {}) : {});
   const [strengths, setStrengths] = createSignal<RasiStrengths | null>(null);
   createEffect(
     on(
@@ -230,6 +252,7 @@ export function DashaCard(p: {
               annualDays: ctx.annualDays?.() ?? null,
               overrides: overrides() ?? null,
               varga: rasiVarga(),
+              grahaOptions: grahaOptions(),
             }),
       );
     } catch {
@@ -250,7 +273,9 @@ export function DashaCard(p: {
 
   // Recompute the rasi dasha when the chart or the selected system changes.
   createEffect(
-    on(() => [ctx.castBirth(), mode(), signSystem(), ctx.annualDays?.(), overrides(), rasiVarga()] as const, () => {
+    on(
+      () => [ctx.castBirth(), mode(), signSystem(), ctx.annualDays?.(), overrides(), rasiVarga(), grahaOptions()] as const,
+      () => {
       if (mode() !== "nakshatra") loadRasi();
     }),
   );
@@ -358,11 +383,21 @@ export function DashaCard(p: {
                       )}
                     </For>
                   </select>
-                  <Show when={mode() === "rasi" && strengths()?.anyChart}>
+                  <Show
+                    when={
+                      (mode() === "rasi" && strengths()?.anyChart) || (mode() === "other" && !TIME_BASED.has(otherSystem()))
+                    }
+                  >
                     <select
                       class={SELECT}
                       title="The divisional chart the dasha runs on"
-                      onChange={(e) => p.onConfig({ ...p.config, rasiVarga: e.currentTarget.value })}
+                      onChange={(e) =>
+                        p.onConfig(
+                          mode() === "other"
+                            ? { ...p.config, mode: "other", otherVarga: e.currentTarget.value }
+                            : { ...p.config, rasiVarga: e.currentTarget.value },
+                        )
+                      }
                     >
                       <For each={ctx.chart()?.vargas ?? []}>
                         {(o) => (
@@ -378,6 +413,9 @@ export function DashaCard(p: {
                 <Show when={mode() === "rasi" && strengths()}>
                   {(s) => (
                     <RasiOptions
+                      system={rasiSystem()}
+                      charaSeed={p.config.charaSeed}
+                      onCharaSeed={(charaSeed) => p.onConfig({ ...p.config, charaSeed })}
                       computed={s()}
                       value={overrides() ?? {}}
                       onChange={(o) =>
@@ -385,6 +423,13 @@ export function DashaCard(p: {
                       }
                     />
                   )}
+                </Show>
+                <Show when={mode() === "other"}>
+                  <GrahaOptionsPanel
+                    system={otherSystem()}
+                    value={p.config.grahaOptions ?? {}}
+                    onChange={(grahaOptions) => p.onConfig({ ...p.config, mode: "other", grahaOptions })}
+                  />
                 </Show>
                 <ul>
                   <For each={rasiMahas()}>{(m) => <RasiDashaNode node={m} level={0} />}</For>

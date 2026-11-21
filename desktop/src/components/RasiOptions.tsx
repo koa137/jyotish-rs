@@ -18,6 +18,10 @@ const exceptionLabel = (e: string) => EXCEPTIONS.find(([v]) => v === e)?.[1] ?? 
  * dasas start from, and for each pair of opposite signs the stronger one and
  * its Saturn/Ketu exception. "Computed" keeps the chart's own value. */
 export function RasiOptions(p: {
+  system: string;
+  /** Chara dasa's seed from the tripod of life (kept apart from the strengths). */
+  charaSeed?: string;
+  onCharaSeed: (seed: string | undefined) => void;
   computed: RasiStrengths;
   value: RasiOverrides;
   onChange: (o: RasiOverrides) => void;
@@ -41,6 +45,23 @@ export function RasiOptions(p: {
         ⚙ Rasi dasa options{changed() ? " (changed)" : ""}
       </summary>
       <div class="mt-2 grid grid-cols-2 gap-2 rounded-lg border border-line bg-panel-2 p-2 text-[0.72rem]">
+        <Show when={p.system === "Chara"}>
+          <label class="col-span-2 flex flex-col gap-1">
+            <span class="text-[0.68rem] text-faint">Choose the dasa seed from the tripod of life</span>
+            <select
+              class={selectClass}
+              onChange={(e) => p.onCharaSeed(e.currentTarget.value === "Lagna" ? undefined : e.currentTarget.value)}
+            >
+              <For each={["Lagna", "Sun", "Moon"]}>
+                {(b) => (
+                  <option value={b} selected={(p.charaSeed ?? "Lagna") === b}>
+                    {b}
+                  </option>
+                )}
+              </For>
+            </select>
+          </label>
+        </Show>
         <label class="flex flex-col gap-1">
           <span class="text-[0.68rem] text-faint">Lord of Aquarius</span>
           <select class={selectClass} onChange={(e) => set({ aquariusLord: e.currentTarget.value || undefined })}>
