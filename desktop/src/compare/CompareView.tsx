@@ -131,7 +131,7 @@ function CellList(props: {
 
 export function CompareView(props: {
   categories: string[];
-  settings: () => { ayanamsa: string; node: string; varga_methods: Record<string, number> };
+  settings: () => { ayanamsa: string; node: string; varga_methods: Record<string, number>; calc: Record<string, number> };
 }) {
   const [category, setCategory] = createSignal("");
   const [baselineMode, setBaselineMode] = createSignal<"allOthers" | "whole" | "category">("allOthers");

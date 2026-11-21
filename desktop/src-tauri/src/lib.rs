@@ -3647,6 +3647,9 @@ struct AnalysisSettings {
     node: Option<String>,
     #[serde(default)]
     varga_methods: Option<BTreeMap<String, u8>>,
+    /// Calculation preferences (positions, bhava/chalit method …).
+    #[serde(default)]
+    calc: Option<BTreeMap<String, u8>>,
 }
 
 /// Which charts form the comparison baseline.
@@ -3813,7 +3816,9 @@ fn saved_to_birth_input(c: &SavedChart, settings: &AnalysisSettings) -> BirthInp
         ayanamsa: settings.ayanamsa.clone(),
         node: settings.node.clone(),
         varga_methods: settings.varga_methods.clone(),
-        karaka_scheme: None, calc: None, // karakas aren't used in comparative analysis
+        // Karakas aren't used in comparative analysis.
+        karaka_scheme: None,
+        calc: settings.calc.clone(),
     }
 }
 
@@ -4008,7 +4013,7 @@ mod tests {
             saved("2", "B", Some("Cat")),
             saved("3", "C", None), // baseline (outside the category)
         ];
-        let settings = AnalysisSettings { ayanamsa: None, node: None, varga_methods: None };
+        let settings = AnalysisSettings { ayanamsa: None, node: None, varga_methods: None, calc: None };
         let baseline = BaselineSpec { mode: "allOthers".into(), category: None };
         let res = run_analysis(&charts, "Cat", &baseline, &settings, 3).unwrap();
 

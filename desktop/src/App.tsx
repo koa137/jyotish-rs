@@ -1156,7 +1156,7 @@ function App() {
             <div classList={{ hidden: tab() !== "compare" }}>
               <CompareView
                 categories={categories()}
-                settings={() => ({ ayanamsa: ayanamsa(), node: node(), varga_methods: vargaMethods() })}
+                settings={() => ({ ayanamsa: ayanamsa(), node: node(), varga_methods: vargaMethods(), calc: calcPrefs() })}
               />
             </div>
 
