@@ -1596,6 +1596,7 @@ fn chart_placements_for(chart: &Chart, birth: &BirthInput) -> Vec<VargaPlacement
             VargaPlacements {
                 lagna: BodyPlacement { sign: vl.rashi, nakshatra: vl_nak.nakshatra, longitude: vl.longitude() },
                 bodies: std::array::from_fn(|i| bodies[i].expect("all nine grahas are present")),
+                chalit: chalit_houses(birth, chart, v),
             }
         })
         .collect()
@@ -2003,6 +2004,7 @@ fn assess_conditional_dashas(
         lagna: in_varga(chart.lagna.longitude),
         grahas: std::array::from_fn(|i| in_varga(chart.grahas[i].longitude)),
         retrograde: std::array::from_fn(|i| chart.grahas[i].retrograde),
+        chalit: Some(chalit_houses(&birth, &chart, v)),
     };
     let rule = match house_rule.as_deref() {
         Some("sign") => HouseRule::Sign,
@@ -2990,58 +2992,73 @@ struct BhavaBodyDto {
 /// set it: from the lagna in the rasi chart by the house system; from any
 /// other reference, or in a divisional chart, by equal houses anchored on the
 /// reference's degree.
-#[tauri::command]
-fn get_bhava_chalit(birth: BirthInput, varga: String) -> Result<Vec<BhavaBodyDto>, String> {
+/// The sign each body (the lagna, then Sun..Ketu) takes in the bhava (chalit)
+/// chakra of `chart` in varga `v`, by the configured method: from the lagna in
+/// the rasi chart by the house system; from any other reference, or in a
+/// divisional chart, by equal houses anchored on the reference's degree.
+fn bhava_signs(birth: &BirthInput, chart: &Chart, v: Varga) -> Result<[usize; 10], String> {
     use jyotish_core::bhava::{equal_bhava_sign, house_of, house_spans, HouseType};
-    let bd = birthdata_from(&birth)?;
-    let jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
-    check_jd_range(jd)?;
-    let settings = settings_for(&birth);
-    let chart = engine_cast(&bd, settings).map_err(|e| e.to_string())?;
-    let v = varga_from_code(&varga).ok_or_else(|| format!("Unknown chart: {varga}"))?;
-    let method = varga_method(&birth, v);
-    // Bodies in JHora's order: the lagna, then Sun..Ketu, with their longitudes
-    // in the chosen chart.
-    let mut bodies: Vec<(String, f64)> = vec![("Lagna".into(), chart.lagna.longitude)];
-    bodies.extend(chart.grahas.iter().map(|p| (p.graha.to_string(), p.longitude)));
-    let in_chart: Vec<(String, f64)> = bodies
-        .iter()
-        .map(|(n, lon)| (n.clone(), varga_position_with(*lon, v, method, varga_options(&birth)).longitude()))
-        .collect();
-    let middle = calc_pref(&birth, "HouseCuspsInMiddle") == 1;
-    let reference = (calc_pref(&birth, "BhavaChartRef") as usize).min(9);
-    let rows: Vec<(String, usize)> = if v == Varga::D1 && reference == 0 {
-        let kind = HouseType::from_jhora(calc_pref(&birth, "HouseTypeWanted"));
+    let method = varga_method(birth, v);
+    let mut lons = [chart.lagna.longitude; 10];
+    for p in &chart.grahas {
+        lons[p.graha as usize + 1] = p.longitude;
+    }
+    let in_chart = lons.map(|lon| varga_position_with(lon, v, method, varga_options(birth)).longitude());
+    let middle = calc_pref(birth, "HouseCuspsInMiddle") == 1;
+    let reference = (calc_pref(birth, "BhavaChartRef") as usize).min(9);
+    if v == Varga::D1 && reference == 0 {
+        let kind = HouseType::from_jhora(calc_pref(birth, "HouseTypeWanted"));
         let lagna = chart.lagna.longitude;
         let cusps = match kind {
             HouseType::Swiss(letter) => {
-                jyotish_ephemeris::house_cusps(jd, birth.latitude, birth.longitude, letter, settings)
+                jyotish_ephemeris::house_cusps(chart.jd_ut, birth.latitude, birth.longitude, letter, settings_for(birth))
                     .map_err(|e| e.to_string())?
             }
             _ => std::array::from_fn(|i| (lagna + 30.0 * i as f64).rem_euclid(360.0)),
         };
         let spans = house_spans(kind, lagna, &cusps, middle);
         let lagna_sign = chart.lagna.rashi.index();
-        in_chart
-            .iter()
-            .enumerate()
-            .map(|(i, (n, lon))| (n.clone(), if i == 0 { lagna_sign } else { (lagna_sign + house_of(*lon, &spans)) % 12 }))
-            .collect()
-    } else {
-        let reversed = calc_pref(&birth, "HousesFromNodesReversed") == 1 && reference >= 8;
-        let ref_degree = in_chart[reference].1.rem_euclid(30.0);
-        in_chart
-            .iter()
-            .map(|(n, lon)| {
-                let sign = (lon.rem_euclid(360.0) / 30.0) as usize % 12;
-                (n.clone(), equal_bhava_sign(sign, lon.rem_euclid(30.0), ref_degree, middle, reversed))
-            })
-            .collect()
-    };
-    let ref_sign = rows[reference].1;
+        return Ok(std::array::from_fn(|i| if i == 0 { lagna_sign } else { (lagna_sign + house_of(in_chart[i], &spans)) % 12 }));
+    }
+    let reversed = calc_pref(birth, "HousesFromNodesReversed") == 1 && reference >= 8;
+    let ref_degree = in_chart[reference].rem_euclid(30.0);
+    Ok(in_chart.map(|lon| {
+        let sign = (lon.rem_euclid(360.0) / 30.0) as usize % 12;
+        equal_bhava_sign(sign, lon.rem_euclid(30.0), ref_degree, middle, reversed)
+    }))
+}
+
+/// Each graha's chalit house (0 = the first) from the lagna's bhava, by the
+/// configured method — equal houses from the lagna's middle if that fails.
+fn chalit_houses(birth: &BirthInput, chart: &Chart, v: Varga) -> [usize; 9] {
+    match bhava_signs(birth, chart, v) {
+        Ok(signs) => std::array::from_fn(|g| (signs[g + 1] + 12 - signs[0]) % 12),
+        Err(_) => {
+            let method = varga_method(birth, v);
+            let at = |lon: f64| varga_position_with(lon, v, method, varga_options(birth)).longitude();
+            let lagna = at(chart.lagna.longitude);
+            std::array::from_fn(|g| jyotish_core::bhava_chalit(at(chart.grahas[g].longitude), lagna))
+        }
+    }
+}
+
+/// The bhava (chalit) chakra of a chart in a divisional chart, as JHora's
+/// "Choose the reference for bhava/chalit chakra" and house-system options
+/// set it (see [`bhava_signs`]); houses are counted from the reference
+/// (backward from a node when its bhavas are reckoned anti-zodiacally).
+#[tauri::command]
+fn get_bhava_chalit(birth: BirthInput, varga: String) -> Result<Vec<BhavaBodyDto>, String> {
+    let bd = birthdata_from(&birth)?;
+    check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
+    let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
+    let v = varga_from_code(&varga).ok_or_else(|| format!("Unknown chart: {varga}"))?;
+    let signs = bhava_signs(&birth, &chart, v)?;
+    let reference = (calc_pref(&birth, "BhavaChartRef") as usize).min(9);
     let backward = calc_pref(&birth, "HousesFromNodesReversed") == 1 && reference >= 8;
-    Ok(rows
-        .into_iter()
+    let ref_sign = signs[reference];
+    let names = std::iter::once("Lagna".to_string()).chain(Graha::ALL.iter().map(|g| g.to_string()));
+    Ok(names
+        .zip(signs)
         .map(|(body, sign)| {
             let n = if backward { (ref_sign + 12 - sign) % 12 } else { (sign + 12 - ref_sign) % 12 };
             BhavaBodyDto { body, sign, house: n + 1 }
@@ -4791,6 +4808,31 @@ mod tests {
         set(&mut birth, "BhavaChartRef", 2);
         let moon = get_bhava_chalit(birth.clone(), "D9".into()).unwrap();
         assert_eq!(moon.iter().find(|r| r.body == "Moon").unwrap().house, 1);
+    }
+
+    #[test]
+    fn compare_and_conditionals_use_the_configured_chalit() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let mut birth = delhi_1990();
+        birth.calc.get_or_insert_with(Default::default).insert("HouseTypeWanted".into(), 0);
+        let bd = birthdata_from(&birth).unwrap();
+        let chart = engine_cast(&bd, settings_for(&birth)).unwrap();
+        // Each rasi a house: the chalit houses are the whole-sign houses.
+        let d1 = &chart_placements_for(&chart, &birth)[0];
+        for (g, b) in d1.bodies.iter().enumerate() {
+            assert_eq!(d1.chalit[g], (b.sign.index() + 12 - d1.lagna.sign.index()) % 12);
+        }
+        // The conditional panel reckons chalit the same way: under "chalit
+        // only" every house-based verdict matches "sign only".
+        let by = |rule: &str| {
+            assess_conditional_dashas(birth.clone(), "D1".into(), Some(rule.into()))
+                .unwrap()
+                .checks
+                .iter()
+                .map(|c| (c.dasha.clone(), c.applies))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(by("chalit"), by("sign"));
     }
 
     #[test]

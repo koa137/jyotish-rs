@@ -260,7 +260,7 @@ export type ConditionalAssessment = {
   threshold: number;
 };
 
-/** How house-based conditions are reckoned: whole sign, equal chalit, or either. */
+/** How house-based conditions are reckoned: whole sign, chalit (Calculation → Houses), or either. */
 export type HouseRule = "either" | "sign" | "chalit";
 
 /** A custom sub-divisional (mixed) chart: the `sub` varga of the `base` varga. */
@@ -293,7 +293,7 @@ export type AnalysisVarga = {
   element: AnalysisBodyCells[];
   /** Whole-sign houses (body's sign counted from the lagna sign). */
   house: AnalysisBodyCells[];
-  /** Equal-chalit bhavas (degree-based, ascendant at the midpoint of house 1). */
+  /** Chalit bhavas by the configured method (Calculation → Houses). */
   houseChalit: AnalysisBodyCells[];
   nakshatra: AnalysisBodyCells[];
   /** How far each body moved from its D1 sign to this varga's, counted

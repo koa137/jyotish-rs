@@ -48,6 +48,9 @@ pub struct ChartPoints {
     pub lagna: f64,
     pub grahas: [f64; 9],
     pub retrograde: [bool; 9],
+    /// Each graha's chalit house (0 = the first) from the lagna by the chosen
+    /// bhava method; `None` for equal bhavas with the lagna mid-house.
+    pub chalit: Option<[usize; 9]>,
 }
 
 /// One labelled contribution to a strength score.
@@ -204,7 +207,12 @@ impl Chart<'_> {
         sign_house(self.p.lagna, lon)
     }
 
+    /// A graha's chalit house (1-based): the given one for that graha's
+    /// longitude, else equal bhavas from the lagna's middle.
     fn chalit(&self, lon: f64) -> usize {
+        if let (Some(h), Some(g)) = (self.p.chalit, self.p.grahas.iter().position(|&x| x == lon)) {
+            return h[g] + 1;
+        }
         bhava_chalit(lon, self.p.lagna) + 1
     }
 
@@ -797,6 +805,7 @@ mod tests {
             lagna: at(lagna),
             grahas: g.map(at),
             retrograde,
+            chalit: None,
         }
     }
 
