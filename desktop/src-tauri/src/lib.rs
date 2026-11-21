@@ -12,7 +12,7 @@ use jyotish_core::{
 };
 use jyotish_ephemeris::{
     ayanamsa_value, compute_grahas, dasha_mahadashas, dasha_subdivide, graha_position,
-    julian_day_ut, lagna as compute_lagna, scheme_by_name, NodeModel, Settings, SCHEMES,
+    julian_day_ut, lagna as compute_lagna, scheme_by_name, DashaScheme, NodeModel, Reckoning, Settings, SCHEMES,
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -1451,6 +1451,7 @@ fn build_chart_response_rotated(
         vim.seed,
         vim.backward,
         None,
+        Reckoning::default(),
     )
     .map_err(|e| e.to_string())?
         .into_iter()
@@ -1691,20 +1692,30 @@ async fn search_ephemeris(input: EphemerisSearchInput) -> Result<Vec<EphemerisMa
         .map_err(|e| e.to_string())?
 }
 
-/// Nakshatra-dasha options mirroring JHora's dialog: which body seeds the dasha,
-/// in which divisional chart, from which seed nakshatra, and whether to reckon
-/// antizodiacally (backward).
+/// Nakshatra-dasha options mirroring JHora's dialog: which point seeds the
+/// dasha, in which divisional chart, from which seed nakshatra, the antardasa
+/// order, and (Vimshottari) antizodiacal reckoning.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct DashaOpts {
-    /// "Moon", "Lagna", or a graha name.
+    /// JHora's starting points: "Moon" (Janma tara), "Utpanna", "Kshema",
+    /// "Aadhaana" (the 5th, 4th and 8th stars from the Moon), "Lagna",
+    /// "Maandi", "Gulika", "Sookshma Trisphuta", a graha name, "Bhrigu
+    /// Bindu", "Indu Lagna" or "Pranapada".
     starting_point: String,
     /// Divisional-chart code, e.g. "D1".
     varga: String,
     /// Seed nakshatra name.
     seed: String,
-    /// Reckon antizodiacally.
+    /// Count nakshatras from the seed backward (the scheme's own direction;
+    /// Dwadasottari counts back).
     backward: bool,
+    /// JHora's antardasa order (0..=5; see [`Reckoning::antar_order`]).
+    #[serde(default)]
+    antar_order: u8,
+    /// Reckon everything antizodiacally (Vimshottari only, as in JHora).
+    #[serde(default)]
+    antizodiacal: bool,
     /// When set, consolidate the whole cycle into this many days (annual charts,
     /// e.g. Tithi Pravesha — this chart to the next) instead of the natal span.
     #[serde(default)]
@@ -1718,6 +1729,15 @@ struct DashaOpts {
     /// nakshatra per completed year.
     #[serde(default)]
     seed_shift: i32,
+}
+
+impl DashaOpts {
+    fn reckoning(&self, scheme: &DashaScheme) -> Reckoning {
+        Reckoning {
+            antar_order: self.antar_order.min(5),
+            antizodiacal: self.antizodiacal && scheme.name == "Vimshottari",
+        }
+    }
 }
 
 fn nakshatra_from_name(name: &str) -> Option<Nakshatra> {
@@ -1750,18 +1770,43 @@ fn seed_context(birth: &BirthInput, opts: &DashaOpts) -> Result<(f64, f64, Naksh
     };
     let chart = engine_cast(&bd, settings_for(birth)).map_err(|e| e.to_string())?;
 
-    // D1 longitude of the starting point (Lagna or a graha)…
-    let d1 = if opts.starting_point.eq_ignore_ascii_case("Lagna") {
-        chart.lagna.longitude
-    } else {
-        let g = graha_from_name(&opts.starting_point)
-            .ok_or_else(|| format!("Unknown starting point: {}", opts.starting_point))?;
-        chart
-            .grahas
-            .iter()
-            .find(|p| p.graha == g)
+    // D1 longitude of the starting point, and how many stars on from it the
+    // dasha starts (JHora's Utpanna, Kshema and Aadhaana taras are the 5th,
+    // 4th and 8th stars from the Moon).
+    let graha_lon = |g: Graha| chart.grahas[g as usize].longitude;
+    let special = |name: &str| -> Result<f64, String> {
+        let zone = parse_zone(&birth.timezone)?;
+        jyotish_chart::special_points_with(&chart, birth.latitude, birth.longitude, zone, upagraha_options(birth))
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .find(|p| p.name == name)
             .map(|p| p.longitude)
-            .ok_or_else(|| format!("{} not found in chart", opts.starting_point))?
+            .ok_or_else(|| format!("{name} unavailable"))
+    };
+    let (d1, tara_shift) = match opts.starting_point.as_str() {
+        "Moon" => (graha_lon(Graha::Moon), 0),
+        "Utpanna" => (graha_lon(Graha::Moon), 4),
+        "Kshema" => (graha_lon(Graha::Moon), 3),
+        "Aadhaana" => (graha_lon(Graha::Moon), 7),
+        "Lagna" => (chart.lagna.longitude, 0),
+        "Maandi" => (special("Maandi")?, 0),
+        "Gulika" => (special("Gulika")?, 0),
+        // JHora: prana (5 × lagna + Gulika) + deha (8 × Moon + Gulika) +
+        // mrityu (7 × Gulika + Sun).
+        "Sookshma Trisphuta" => {
+            let gulika = special("Gulika")?;
+            let prana = 5.0 * chart.lagna.longitude + gulika;
+            let deha = 8.0 * graha_lon(Graha::Moon) + gulika;
+            let mrityu = 7.0 * gulika + graha_lon(Graha::Sun);
+            ((prana + deha + mrityu).rem_euclid(360.0), 0)
+        }
+        "Bhrigu Bindu" => (special("Bhrigu Bindu")?, 0),
+        "Indu Lagna" => (special("Indu Lagna")?, 0),
+        "Pranapada" => (special("Pranapada Lagna")?, 0),
+        other => {
+            let g = graha_from_name(other).ok_or_else(|| format!("Unknown starting point: {other}"))?;
+            (graha_lon(g), 0)
+        }
     };
     // …mapped into the chosen divisional chart (D1 is the identity).
     let varga =
@@ -1770,7 +1815,7 @@ fn seed_context(birth: &BirthInput, opts: &DashaOpts) -> Result<(f64, f64, Naksh
     // from the signs' when they are tropical.
     let longitude = (chart
         .nakshatra_longitude(varga_position_with(d1, varga, varga_method(birth, varga), varga_options(birth)).longitude())
-        + opts.seed_shift as f64 * (360.0 / 27.0))
+        + (opts.seed_shift + tara_shift) as f64 * (360.0 / 27.0))
         .rem_euclid(360.0);
     let seed =
         nakshatra_from_name(&opts.seed).ok_or_else(|| format!("Unknown nakshatra: {}", opts.seed))?;
@@ -1795,6 +1840,7 @@ fn get_dasha(
         seed,
         opts.backward,
         opts.annual_days,
+        opts.reckoning(scheme),
     )
     .map_err(|e| e.to_string())?;
     Ok(md.into_iter().map(DashaSpanDto::from).collect())
@@ -1823,6 +1869,7 @@ fn expand_dasha(
         seed,
         opts.backward,
         opts.annual_days,
+        opts.reckoning(scheme),
         span_start,
         span_end,
         lord,
@@ -3953,6 +4000,8 @@ mod tests {
             annual_days: None,
             seed_birth: None,
             seed_shift: 0,
+            antar_order: 0,
+            antizodiacal: false,
         };
         let (_, seed_lon, _) = seed_context(&with_ayanamsa("TropicalSpica"), &opts).unwrap();
         let offset = hybrid.ayanamsa - hybrid.nakshatra_ayanamsa.unwrap();
@@ -4019,6 +4068,8 @@ mod tests {
             annual_days: None,
             seed_birth: None,
             seed_shift: 0,
+            antar_order: 0,
+            antizodiacal: false,
         }
     }
 
@@ -4253,6 +4304,44 @@ mod tests {
         assert_eq!(scd[0].antars.len(), 12);
         assert_eq!(scd[0].antars[0].lord, scd[0].lord);
         assert_eq!(scd[0].antars[1].lord, scd[1].lord);
+    }
+
+    #[test]
+    fn every_jhora_starting_point_resolves() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let birth = delhi_1990();
+        let lon = |sp: &str| {
+            let mut o = opts_for("Vimshottari");
+            o.starting_point = sp.into();
+            seed_context(&birth, &o).unwrap().1
+        };
+        for sp in [
+            "Moon", "Utpanna", "Kshema", "Aadhaana", "Lagna", "Maandi", "Gulika", "Sookshma Trisphuta", "Sun", "Mars",
+            "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu", "Bhrigu Bindu", "Indu Lagna", "Pranapada",
+        ] {
+            assert!((0.0..360.0).contains(&lon(sp)), "{sp}");
+        }
+        // The taras are whole stars on from the Moon.
+        let star = 360.0 / 27.0;
+        assert!(((lon("Kshema") - lon("Moon")).rem_euclid(360.0) - 3.0 * star).abs() < 1e-9);
+        assert!(((lon("Utpanna") - lon("Moon")).rem_euclid(360.0) - 4.0 * star).abs() < 1e-9);
+        assert!(((lon("Aadhaana") - lon("Moon")).rem_euclid(360.0) - 7.0 * star).abs() < 1e-9);
+    }
+
+    #[test]
+    fn antardasa_order_option_reorders_sub_periods() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let birth = delhi_1990();
+        let md = get_dasha(birth.clone(), "Vimshottari".into(), opts_for("Vimshottari")).unwrap();
+        let m = &md[1];
+        let subs = |antar_order| {
+            let mut o = opts_for("Vimshottari");
+            o.antar_order = antar_order;
+            expand_dasha(birth.clone(), "Vimshottari".into(), o, m.span_start, m.span_end, m.lord.clone()).unwrap()
+        };
+        assert_eq!(subs(0)[0].lord, m.lord);
+        assert_ne!(subs(2)[0].lord, m.lord);
+        assert_eq!(subs(2)[0].lord, subs(0)[1].lord);
     }
 
     #[test]
@@ -5037,6 +5126,8 @@ fn progressed_chart(birth: BirthInput, at: TransitAt, opts: ProgressionOpts) -> 
                 annual_days: None,
                 seed_birth: None,
                 seed_shift: 0,
+                antar_order: 0,
+                antizodiacal: false,
             };
             let (jd, seed_lon, seed) = seed_context(&birth, &dopts)?;
             let span = 360.0 / 27.0;
@@ -5047,7 +5138,7 @@ fn progressed_chart(birth: BirthInput, at: TransitAt, opts: ProgressionOpts) -> 
             } else {
                 ((seed_lon / span).floor() * span, span)
             };
-            let mut level = dasha_mahadashas(scheme, jd, seed_lon, settings, seed, scheme.backward, None)
+            let mut level = dasha_mahadashas(scheme, jd, seed_lon, settings, seed, scheme.backward, None, Reckoning::default())
                 .map_err(|e| e.to_string())?;
             const DEPTH: usize = 5;
             for depth in 0..=DEPTH {
@@ -5062,7 +5153,17 @@ fn progressed_chart(birth: BirthInput, at: TransitAt, opts: ProgressionOpts) -> 
                     break;
                 }
                 level = dasha_subdivide(
-                    scheme, jd, seed_lon, settings, seed, scheme.backward, None, p.span_start, p.span_end, p.lord,
+                    scheme,
+                    jd,
+                    seed_lon,
+                    settings,
+                    seed,
+                    scheme.backward,
+                    None,
+                    Reckoning::default(),
+                    p.span_start,
+                    p.span_end,
+                    p.lord,
                 )
                 .map_err(|e| e.to_string())?;
                 arc /= level.len() as f64;
