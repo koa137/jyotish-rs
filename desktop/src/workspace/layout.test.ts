@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { snap, overlaps, clampCard, applyDrag, nextFreeSlot, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, parseDashboard, colsFor, reflow, TARGET_CELL, MAX_COLS, COLS, type Card } from "./layout";
+import { snap, overlaps, clampCard, applyDrag, nextFreeSlot, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, jhoraDashaPresets, parseDashboard, colsFor, reflow, TARGET_CELL, MAX_COLS, COLS, type Card } from "./layout";
 
 const card = (x: number, y: number, w: number, h: number): Card =>
   ({ id: "t", type: "chart", x, y, w, h, config: {} });
@@ -205,5 +205,34 @@ describe("defaultTajakaDashboard", () => {
     expect(tj.workspaces[0].cards.map((c) => c.type)).toEqual(tp.workspaces[0].cards.map((c) => c.type));
     const tpIds = new Set(tp.workspaces[0].cards.map((c) => c.id));
     expect(tj.workspaces[0].cards.some((c) => tpIds.has(c.id))).toBe(false);
+  });
+});
+
+describe("jhoraDashaPresets", () => {
+  it("resets every dasha card's options as JHora's presets do, keeping the varga", () => {
+    const d = defaultDashboard();
+    const dasha: Card = {
+      id: "x",
+      type: "dasha",
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 8,
+      config: {
+        system: "Vimshottari",
+        startingPoint: "Kshema",
+        seed: "Ardra",
+        antarOrder: 3,
+        antizodiacal: true,
+        varga: "D9",
+        rasiOverrides: { Chara: { start: 4 } },
+      },
+    };
+    d.workspaces[0].cards.push(dasha);
+    const out = jhoraDashaPresets(d);
+    const c = out.workspaces[0].cards.find((x) => x.id === "x")!;
+    expect(c.config).toEqual({ system: "Vimshottari", varga: "D9" });
+    // Other cards are untouched.
+    expect(out.workspaces[0].cards[0]).toBe(d.workspaces[0].cards[0]);
   });
 });
