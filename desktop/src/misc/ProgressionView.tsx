@@ -12,7 +12,7 @@ const SEED_BODIES = ["Moon", "Lagna", "Sun", "Mars", "Mercury", "Jupiter", "Venu
 const SOLAR_VARGAS = ["D1", "D2", "D3", "D4", "D7", "D9", "D10", "D12", "D16", "D20", "D24", "D27", "D30", "D40", "D45", "D60"];
 const SEG = "rounded-md px-3 py-1 text-[0.8rem] font-semibold transition-colors";
 
-/** Miscellany → Progressions, after JHora: the natal chart progressed to a
+/** The Progressions tab, after JHora (its Miscellany → Progressions): the natal chart progressed to a
  * chosen date, shown in the same card workspace as the Chart tab.
  * - Solar: the chart for when the Sun had moved 30°/D a year (D the chosen
  *   varga), so that varga's Sun advances one sign a year.

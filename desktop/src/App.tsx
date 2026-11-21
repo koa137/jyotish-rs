@@ -347,7 +347,7 @@ function App() {
   // defaults: exact solar motion, tropical year, Muntha per varga).
   const [tajakaDashboard, setTajakaDashboard] = createSignal<Dashboard>(defaultTajakaDashboard());
   const [tajakaOpts, setTajakaOpts] = createSignal<TajakaOpts>({ motion: "exact", solarYear: "tropical", muntha: "varga" });
-  // The Miscellany (progressions) tab's card layout.
+  // The Progressions tab's card layout.
   const [miscDashboard, setMiscDashboard] = createSignal<Dashboard>(defaultMiscDashboard());
   // 0 = the annual chart; 1–11 = that year's monthly charts.
   const [tajakaMonth, setTajakaMonth] = createSignal(0);
@@ -983,7 +983,7 @@ function App() {
           <div class="flex flex-col gap-5 p-5">
             {/* Top-level content tabs. */}
             <div class="flex gap-1 overflow-x-auto border-b border-line">
-              <For each={[["chart", "Chart"], ["tithi", "Tithi Pravesha"], ["tajaka", "Tajaka"], ["misc", "Miscellany"], ["compare", "Compare"], ["ephemeris", "Ephemeris"]] as const}>
+              <For each={[["chart", "Chart"], ["tithi", "Tithi Pravesha"], ["tajaka", "Tajaka"], ["misc", "Progressions"], ["compare", "Compare"], ["ephemeris", "Ephemeris"]] as const}>
                 {([id, label]) => (
                   <button
                     class="-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2 text-[0.88rem] font-semibold"
