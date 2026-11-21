@@ -235,4 +235,30 @@ describe("jhoraDashaPresets", () => {
     // Other cards are untouched.
     expect(out.workspaces[0].cards[0]).toBe(d.workspaces[0].cards[0]);
   });
+
+  it("resets the graha dasha options, with the author's Tara definition", () => {
+    const d = defaultDashboard();
+    d.workspaces[0].cards.push({
+      id: "g",
+      type: "dasha",
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 8,
+      config: {
+        mode: "other",
+        otherVarga: "D9",
+        charaSeed: "Moon",
+        grahaOptions: { moolaSun: false, naisargikaNo310: true, taraSesham: "none", taraDefinition: "rath" },
+      },
+    });
+    const at = (o: ReturnType<typeof jhoraDashaPresets>) => o.workspaces[0].cards.find((x) => x.id === "g")!.config;
+    expect(at(jhoraDashaPresets(d))).toEqual({ mode: "other", otherVarga: "D9", charaSeed: "Moon" });
+    expect(at(jhoraDashaPresets(d, true))).toEqual({
+      mode: "other",
+      otherVarga: "D9",
+      charaSeed: "Moon",
+      grahaOptions: { taraSesham: "none", taraDefinition: "parasara" },
+    });
+  });
 });

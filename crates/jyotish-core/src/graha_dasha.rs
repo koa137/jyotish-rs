@@ -96,12 +96,68 @@ fn vimsottari_antars(order: &[usize], i: usize, years: f64) -> Vec<GrahaAntar> {
     split(&lords.iter().map(|&g| DashaLord::Graha(g)).collect::<Vec<_>>(), &weights, years)
 }
 
+/// How Tara dasa's first period is balanced (JHora's dasa sesham).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TaraSesham {
+    /// The first dasha runs in full from birth.
+    None,
+    /// What remains of the seed's nakshatra, as in Vimsottari.
+    FromMoon,
+    /// The same, reversed when the seed's nakshatra is apasavya.
+    ReversedApasavya,
+}
+
+/// JHora's options for the graha dashas (its Moola, Naisargika and Tara dasa
+/// options dialogs). [`Default`] is JHora's default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GrahaDashaOptions {
+    /// Moola dasa: whether the lagna, the Moon and the Sun are candidates
+    /// for the starting sign.
+    pub moola_candidates: [bool; 3],
+    /// Moola dasa: a planet in its moolatrikona is corrected by 12 years
+    /// (`false`, the default) or by none (`true`).
+    pub moola_zero_correction: bool,
+    /// Naisargika dasa: no antardasa for the dasha lord itself (default on),
+    /// for planets 3rd/10th from it, and for planets 2nd/6th/11th/12th.
+    pub naisargika_no_lord_antar: bool,
+    pub naisargika_no_3_10: bool,
+    pub naisargika_no_2_6_11_12: bool,
+    /// Tara dasa: Parasara's definition instead of Pt Sanjay Rath's.
+    pub tara_parasara: bool,
+    /// Tara dasa (Rath): direction by the savya/apasavya nakshatra of the
+    /// strongest kendra's strongest planet instead of by the lagna's sign.
+    pub tara_nakshatra_direction: bool,
+    /// Tara dasa (Rath): how the first dasha is balanced.
+    pub tara_sesham: TaraSesham,
+}
+
+impl Default for GrahaDashaOptions {
+    fn default() -> Self {
+        GrahaDashaOptions {
+            moola_candidates: [true; 3],
+            moola_zero_correction: false,
+            naisargika_no_lord_antar: true,
+            naisargika_no_3_10: false,
+            naisargika_no_2_6_11_12: false,
+            tara_parasara: false,
+            tara_nakshatra_direction: false,
+            tara_sesham: TaraSesham::FromMoon,
+        }
+    }
+}
+
 /// The seed of Moola and Tara dashas: of the lagna, the Moon's sign and the
 /// Sun's sign, the one with most planets (the lagna counting one extra), ties
-/// to the stronger. Returns which: 0 lagna, 1 Moon, 2 Sun, and its sign.
-fn moola_seed(p: &Placements, lagna: usize) -> (usize, usize) {
+/// to the stronger. A candidate switched off scores nothing (JHora keeps it
+/// in the running). Returns which: 0 lagna, 1 Moon, 2 Sun, and its sign.
+fn moola_seed(p: &Placements, lagna: usize, candidates: [bool; 3]) -> (usize, usize) {
     let count = |s: usize| p.signs.iter().filter(|&&x| x == s).count();
-    let cands = [(0, lagna, count(lagna) + 1), (1, p.signs[1], count(p.signs[1])), (2, p.signs[0], count(p.signs[0]))];
+    let score = |i: usize, n: usize| if candidates[i] { n } else { 0 };
+    let cands = [
+        (0, lagna, score(0, count(lagna) + 1)),
+        (1, p.signs[1], score(1, count(p.signs[1]))),
+        (2, p.signs[0], score(2, count(p.signs[0]))),
+    ];
     let best = cands.iter().map(|c| c.2).max().unwrap_or(0);
     let tied: Vec<(usize, usize)> = cands.iter().filter(|c| c.2 == best).map(|c| (c.0, c.1)).collect();
     let signs: Vec<usize> = tied.iter().map(|t| t.1).collect();
@@ -115,7 +171,7 @@ fn moola_seed(p: &Placements, lagna: usize) -> (usize, usize) {
 /// planets by their house from its lord (read in kendradi order, strongest
 /// first): conjoined ½, trines ⅓, 4th/8th ¼, 7th 1/7, the rest a full share;
 /// the lord itself takes none (JHora's defaults).
-pub fn naisargika(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> Vec<GrahaMaha> {
+pub fn naisargika(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize, opts: &GrahaDashaOptions) -> Vec<GrahaMaha> {
     let p = Placements::new(*signs, *degrees);
     let order: [(DashaLord, f64); 8] = [
         (DashaLord::Graha(1), 1.0),
@@ -138,11 +194,18 @@ pub fn naisargika(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> Vec<G
             let mut weights = Vec::new();
             for g in planets_from(&p, from, true).into_iter().filter(|&g| g < 7) {
                 let w = match (signs[g] + 12 - from) % 12 {
-                    0 if Some(g) == md => continue,
+                    0 if Some(g) == md => {
+                        if opts.naisargika_no_lord_antar {
+                            continue;
+                        }
+                        1.0
+                    }
                     0 => 0.5,
                     4 | 8 => 1.0 / 3.0,
                     3 | 7 => 0.25,
                     6 => 1.0 / 7.0,
+                    2 | 9 if opts.naisargika_no_3_10 => continue,
+                    1 | 5 | 10 | 11 if opts.naisargika_no_2_6_11_12 => continue,
                     _ => 1.0,
                 };
                 lords.push(DashaLord::Graha(g));
@@ -155,11 +218,15 @@ pub fn naisargika(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> Vec<G
 
 /// The first-cycle years of a Moola dasa: Vimsottari years less the signs from
 /// the planet to its moolatrikona (12 there; ±1 exalted/debilitated), taken
-/// absolute, a zero giving the full years.
-fn moola_years(signs: &[usize; 9], g: usize) -> f64 {
+/// absolute, a zero giving the full years. With `zero_correction` a planet in
+/// its moolatrikona keeps its full years.
+fn moola_years(signs: &[usize; 9], g: usize, zero_correction: bool) -> f64 {
     let s = signs[g];
     let mut d = ((MOOLATRIKONA[g] + 12 - s) % 12) as i32;
     if s == MOOLATRIKONA[g] {
+        if zero_correction {
+            return VIMSOTTARI[g];
+        }
         d = 12;
     } else if s == EXALTATION_SIGN[g] && d < 12 {
         d += 1;
@@ -176,12 +243,12 @@ fn moola_years(signs: &[usize; 9], g: usize) -> f64 {
 /// running its Vimsottari years less its distance from moolatrikona, then a
 /// second cycle of the remainder. Sub-periods run from the dasha lord through
 /// the same order, in Vimsottari proportions.
-pub fn moola(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> Vec<GrahaMaha> {
+pub fn moola(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize, opts: &GrahaDashaOptions) -> Vec<GrahaMaha> {
     let p = Placements::new(*signs, *degrees);
-    let (_, seed) = moola_seed(&p, lagna);
+    let (_, seed) = moola_seed(&p, lagna, opts.moola_candidates);
     let order = planets_from(&p, seed, odd(seed));
     let first: Vec<(usize, usize, f64)> =
-        order.iter().enumerate().map(|(i, &g)| (i, g, moola_years(signs, g))).collect();
+        order.iter().enumerate().map(|(i, &g)| (i, g, moola_years(signs, g, opts.moola_zero_correction))).collect();
     first
         .iter()
         .copied()
@@ -191,37 +258,79 @@ pub fn moola(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> Vec<GrahaM
         .collect()
 }
 
-/// **Tara dasa** (JHora's default method): the planets in kendradi order from
-/// the lagna (forward from an odd sign, Saturn/Ketu overriding), each its full
-/// Vimsottari years. The first began before birth: what remains of it is the
-/// part of the seed's nakshatra still to run — the seed being the strongest of
-/// lagna, Moon and Sun as in Moola dasa; `nakshatra_fraction` gives each one's
-/// elapsed fraction of its nakshatra (lagna, Moon, Sun). Returns the elapsed
+/// The seed body's nakshatra for Tara dasa: its index (of 27) and the
+/// fraction of it already run, for the lagna, Moon and Sun.
+#[derive(Debug, Clone, Copy)]
+pub struct TaraSeeds {
+    pub nakshatra: [usize; 3],
+    pub fraction: [f64; 3],
+}
+
+/// Vimsottari's cycle (Ketu, Venus, Sun, Moon, Mars, Rahu, Jupiter, Saturn,
+/// Mercury) as Sun..Ketu indices.
+const VIMSOTTARI_CYCLE: [usize; 9] = [8, 5, 0, 1, 2, 7, 4, 6, 3];
+
+/// **Tara dasa**. By Pt Sanjay Rath's teaching (JHora's default): the planets
+/// in kendradi order from the lagna — forward from an odd sign (Saturn/Ketu
+/// overriding), or by the savya/apasavya nakshatra of the strongest kendra's
+/// strongest planet — each its full Vimsottari years; the first is balanced by
+/// what remains of the seed's nakshatra (the seed as in Moola dasa), per
+/// [`TaraSesham`]. By Parasara's definition: from the strongest planet in the
+/// strongest kendra (else the Moon's nakshatra lord), the Vimsottari cycle,
+/// balanced by the Moon's nakshatra. Sub-periods cycle through the same order.
+/// `nakshatras` holds each planet's nakshatra (of 27). Returns the elapsed
 /// fraction of the first dasha with the dashas.
 pub fn tara(
     signs: &[usize; 9],
     degrees: &[f64; 9],
     lagna: usize,
-    nakshatra_fraction: [f64; 3],
+    seeds: TaraSeeds,
+    nakshatras: &[usize; 9],
+    opts: &GrahaDashaOptions,
 ) -> (f64, Vec<GrahaMaha>) {
     let p = Placements::new(*signs, *degrees);
-    let (which, _) = moola_seed(&p, lagna);
-    let forward = match p.direction_override(lagna) {
-        Some(true) => true,
-        Some(false) => !odd(lagna),
-        None => odd(lagna),
+    let dashas = |order: Vec<usize>| -> Vec<GrahaMaha> {
+        order
+            .iter()
+            .enumerate()
+            .map(|(i, &g)| GrahaMaha {
+                lord: DashaLord::Graha(g),
+                years: VIMSOTTARI[g],
+                antars: vimsottari_antars(&order, i, VIMSOTTARI[g]),
+            })
+            .collect()
     };
-    let order = planets_from(&p, lagna, forward);
-    let mahas = order
-        .iter()
-        .enumerate()
-        .map(|(i, &g)| GrahaMaha {
-            lord: DashaLord::Graha(g),
-            years: VIMSOTTARI[g],
-            antars: vimsottari_antars(&order, i, VIMSOTTARI[g]),
-        })
-        .collect();
-    (nakshatra_fraction[which], mahas)
+    // The strongest planet of the strongest kendra from the lagna, if any.
+    let kendras: Vec<usize> = (0..4).map(|k| (lagna + 3 * k) % 12).collect();
+    let strongest_kendra_planet = || {
+        insertion_sort(&kendras, |x, y| p.stronger_exaltation_first(y, x) == x)
+            .into_iter()
+            .find_map(|s| planets_in(&p, s).first().copied())
+    };
+    if opts.tara_parasara {
+        let start = strongest_kendra_planet().unwrap_or(VIMSOTTARI_CYCLE[seeds.nakshatra[1] % 9]);
+        let at = VIMSOTTARI_CYCLE.iter().position(|&g| g == start).unwrap_or(0);
+        let order = (0..9).map(|k| VIMSOTTARI_CYCLE[(at + k) % 9]).collect();
+        return (seeds.fraction[1], dashas(order));
+    }
+    let (which, _) = moola_seed(&p, lagna, [true; 3]);
+    let forward = if opts.tara_nakshatra_direction {
+        let g = strongest_kendra_planet().unwrap_or(1);
+        (nakshatras[g] / 3) % 2 == 0
+    } else {
+        match p.direction_override(lagna) {
+            Some(true) => true,
+            Some(false) => !odd(lagna),
+            None => odd(lagna),
+        }
+    };
+    let elapsed = match opts.tara_sesham {
+        TaraSesham::None => 0.0,
+        TaraSesham::FromMoon => seeds.fraction[which],
+        TaraSesham::ReversedApasavya if (seeds.nakshatra[which] / 3) % 2 == 1 => 1.0 - seeds.fraction[which],
+        TaraSesham::ReversedApasavya => seeds.fraction[which],
+    };
+    (elapsed, dashas(planets_from(&p, lagna, forward)))
 }
 
 /// The years of an Atma Karaka Kendradi graha dasa: the count from the planet's
@@ -515,7 +624,7 @@ mod tests {
     #[test]
     fn naisargika_fixed_years() {
         let (s, d) = chart();
-        let m = naisargika(&s, &d, 9);
+        let m = naisargika(&s, &d, 9, &GrahaDashaOptions::default());
         assert_eq!(m.iter().map(|x| x.years).sum::<f64>(), 132.0);
         assert_eq!(m[0].lord, DashaLord::Graha(1));
         sums_ok(&m);
@@ -526,17 +635,57 @@ mod tests {
     #[test]
     fn moola_cycles_total_vimsottari() {
         let (s, d) = chart();
-        let m = moola(&s, &d, 9);
+        let m = moola(&s, &d, 9, &GrahaDashaOptions::default());
         sums_ok(&m);
         assert!((m.iter().map(|x| x.years).sum::<f64>() - 120.0).abs() < 1e-9);
         // A planet in its moolatrikona: Vimsottari years less 12, absolute.
-        assert_eq!(moola_years(&s, 0), 6.0); // Sun in Leo: |6 − 12|
+        assert_eq!(moola_years(&s, 0, false), 6.0); // Sun in Leo: |6 − 12|
+        // JHora's "zero years" correction leaves its full Vimsottari years.
+        assert_eq!(moola_years(&s, 0, true), 6.0);
+        assert_eq!(moola_years(&s, 1, true), moola_years(&s, 1, false)); // Moon not in Taurus here
+    }
+
+    #[test]
+    fn graha_dasha_options_take_effect() {
+        let (s, d) = chart();
+        let def = GrahaDashaOptions::default();
+        let seeds = TaraSeeds { nakshatra: [3, 4, 5], fraction: [0.25, 0.5, 0.75] };
+        let naks = [0, 3, 6, 9, 12, 15, 18, 21, 24];
+        // Naisargika: giving the lord its own sub-period adds one; dropping the
+        // 3rd/10th and 2nd/6th/11th/12th planets removes some.
+        let base = naisargika(&s, &d, 9, &def);
+        let with_lord = naisargika(&s, &d, 9, &GrahaDashaOptions { naisargika_no_lord_antar: false, ..def });
+        let fewer = naisargika(
+            &s,
+            &d,
+            9,
+            &GrahaDashaOptions { naisargika_no_3_10: true, naisargika_no_2_6_11_12: true, ..def },
+        );
+        let count = |m: &[GrahaMaha]| m.iter().map(|x| x.antars.len()).sum::<usize>();
+        assert!(count(&with_lord) > count(&base));
+        assert!(count(&fewer) < count(&base));
+        sums_ok(&fewer);
+        // Tara: no sesham starts the first dasha at birth; Parasara's runs the
+        // Vimsottari cycle, balanced by the Moon.
+        let (none, _) = tara(&s, &d, 9, seeds, &naks, &GrahaDashaOptions { tara_sesham: TaraSesham::None, ..def });
+        assert_eq!(none, 0.0);
+        let (f, t) = tara(&s, &d, 9, seeds, &naks, &GrahaDashaOptions { tara_parasara: true, ..def });
+        assert_eq!(f, 0.5);
+        let lords: Vec<usize> = t.iter().map(|m| match m.lord { DashaLord::Graha(g) => g, _ => 99 }).collect();
+        let at = VIMSOTTARI_CYCLE.iter().position(|&g| g == lords[0]).unwrap();
+        assert_eq!(lords, (0..9).map(|k| VIMSOTTARI_CYCLE[(at + k) % 9]).collect::<Vec<_>>());
+        sums_ok(&t);
+        // Moola: dropping every candidate but the Sun seeds from the Sun's sign
+        // when it has planets.
+        let only_sun = moola(&s, &d, 9, &GrahaDashaOptions { moola_candidates: [false, false, true], ..def });
+        sums_ok(&only_sun);
     }
 
     #[test]
     fn tara_and_graha_dashas() {
         let (s, d) = chart();
-        let (f, t) = tara(&s, &d, 9, [0.25, 0.5, 0.75]);
+        let seeds = TaraSeeds { nakshatra: [3, 4, 5], fraction: [0.25, 0.5, 0.75] };
+        let (f, t) = tara(&s, &d, 9, seeds, &[0, 3, 6, 9, 12, 15, 18, 21, 24], &GrahaDashaOptions::default());
         assert_eq!(t.len(), 9);
         assert!((0.0..1.0).contains(&f));
         sums_ok(&t);

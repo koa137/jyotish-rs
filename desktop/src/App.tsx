@@ -870,6 +870,7 @@ function App() {
       karakaScheme: number;
       arudhaMode: string;
       vargaMethods: Record<string, number>;
+      taraParasara: boolean;
     }>("menu-calc-preset", (e) => {
       // One of JHora's presets (default / author's recommended): apply it whole.
       const p = e.payload;
@@ -880,10 +881,10 @@ function App() {
       if (p.arudhaMode === "sign" || p.arudhaMode === "degree") setArudhaMode(p.arudhaMode);
       setVargaMethods(p.vargaMethods);
       // JHora's presets also reset the dasha options (on every dasha card).
-      setDashboard(jhoraDashaPresets(dashboard()));
-      setTpDashboard(jhoraDashaPresets(tpDashboard()));
-      setTajakaDashboard(jhoraDashaPresets(tajakaDashboard()));
-      setMiscDashboard(jhoraDashaPresets(miscDashboard()));
+      setDashboard(jhoraDashaPresets(dashboard(), p.taraParasara));
+      setTpDashboard(jhoraDashaPresets(tpDashboard(), p.taraParasara));
+      setTajakaDashboard(jhoraDashaPresets(tajakaDashboard(), p.taraParasara));
+      setMiscDashboard(jhoraDashaPresets(miscDashboard(), p.taraParasara));
       saveSettings();
       if (chart()) castChart();
     });

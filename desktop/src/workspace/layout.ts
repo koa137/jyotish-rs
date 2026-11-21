@@ -123,19 +123,34 @@ const chart = (id: string, x: number, y: number, varga: string): Card =>
   ({ id, type: "chart", x, y, ...DEFAULT_SIZE.chart, config: { varga, chalit: false } });
 
 /** What JHora's calculation presets (Restore Default and the author's
- * recommended options alike) do to the dasha options, on every dasha card:
+ * recommended options) do to the dasha options, on every dasha card:
  * nakshatra dashas start from the Janma tara (the Moon) with the standard
  * seed, the default antardasa order and no antizodiacal reckoning; rasi
- * dashas drop any hand-set strengths. The divisional chart is kept, as in
- * JHora. */
-export const jhoraDashaPresets = (d: Dashboard): Dashboard => ({
+ * dashas drop any hand-set strengths; Moola and Naisargika take their
+ * defaults. Tara dasa takes Pt Rath's definition with its defaults (Default)
+ * or Parasara's, its other settings kept (the author's). Divisional charts and
+ * Chara's seed are kept, as in JHora. */
+export const jhoraDashaPresets = (d: Dashboard, taraParasara = false): Dashboard => ({
   ...d,
   workspaces: d.workspaces.map((w) => ({
     ...w,
     cards: w.cards.map((c) => {
       if (c.type !== "dasha") return c;
-      const { startingPoint: _s, seed: _seed, antarOrder: _a, antizodiacal: _z, rasiOverrides: _r, ...config } = c.config;
-      return { ...c, config };
+      const {
+        startingPoint: _s,
+        seed: _seed,
+        antarOrder: _a,
+        antizodiacal: _z,
+        rasiOverrides: _r,
+        grahaOptions,
+        ...config
+      } = c.config;
+      if (!taraParasara) return { ...c, config };
+      const g = (grahaOptions ?? {}) as Record<string, unknown>;
+      const tara = Object.fromEntries(
+        ["taraNakshatraDirection", "taraSesham"].filter((k) => k in g).map((k) => [k, g[k]]),
+      );
+      return { ...c, config: { ...config, grahaOptions: { ...tara, taraDefinition: "parasara" } } };
     }),
   })),
 });

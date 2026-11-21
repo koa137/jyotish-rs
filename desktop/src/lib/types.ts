@@ -177,6 +177,25 @@ export type RasiOverrides = {
   stronger?: (number | null)[];
   /** The exception of each pair's stronger sign: "none" | "saturn" | "ketu". */
   exceptions?: (string | null)[];
+  /** Chara dasa's seed from the tripod of life: "Lagna" | "Sun" | "Moon". */
+  charaSeed?: string;
+};
+
+/** JHora's Moola, Naisargika and Tara dasa options; unset fields keep JHora's
+ * defaults. */
+export type GrahaOptions = {
+  moolaLagna?: boolean;
+  moolaMoon?: boolean;
+  moolaSun?: boolean;
+  moolaZeroCorrection?: boolean;
+  naisargikaNoLordAntar?: boolean;
+  naisargikaNo310?: boolean;
+  naisargikaNo261112?: boolean;
+  /** "rath" (default) or "parasara". */
+  taraDefinition?: string;
+  taraNakshatraDirection?: boolean;
+  /** "none" | "moon" (default) | "reversed". */
+  taraSesham?: string;
 };
 
 /** The computed strengths behind a rasi dasha. */
