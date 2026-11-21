@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { type Card, ROW_H, GAP, MIN_SIZE } from "./layout";
+import { type Card, type CardType, ROW_H, GAP, MIN_SIZE } from "./layout";
 import { ChartCard, type ChartCardConfig } from "../cards/ChartCard";
 import { DashaCard, type DashaCardConfig } from "../cards/DashaCard";
 import { PositionsCard, type PositionsCardConfig } from "../cards/PositionsCard";
@@ -17,8 +17,28 @@ import { ChakraCard } from "../cards/ChakraCard";
 import { YogaCard } from "../cards/YogaCard";
 import { PANEL } from "../lib/ui";
 
+/** Each card type's title, shown in its header and in notifications. */
+export const CARD_TITLES: Record<CardType, string> = {
+  chart: "Chart",
+  dasha: "Dasha",
+  positions: "Positions",
+  birth: "Birth",
+  aspects: "Aspects",
+  deities: "Deities",
+  ashtakavarga: "Ashtakavarga",
+  transits: "Transit table",
+  transitChart: "Transit chart",
+  rectify: "Rectify",
+  shadbala: "Shadbala",
+  details: "Graha details",
+  chakras: "Chakras",
+  yogas: "Yogas",
+};
+
 export function GridCard(p: {
   card: Card; cellW: number;
+  /** Just added: animate in and glow. */
+  fresh?: boolean;
   onMoveStart: (e: PointerEvent) => void;
   onResizeStart: (e: PointerEvent) => void;
   onRemove: () => void;
@@ -29,23 +49,7 @@ export function GridCard(p: {
   live: { mode: "move" | "resize"; dx: number; dy: number } | null;
 }): JSX.Element {
   const c = () => p.card;
-  const title = () =>
-    ({
-      chart: "Chart",
-      dasha: "Dasha",
-      positions: "Positions",
-      birth: "Birth",
-      aspects: "Aspects",
-      deities: "Deities",
-      ashtakavarga: "Ashtakavarga",
-      transits: "Transit table",
-      transitChart: "Transit chart",
-      rectify: "Rectify",
-      shadbala: "Shadbala",
-      details: "Graha details",
-      chakras: "Chakras",
-      yogas: "Yogas",
-    })[c().type];
+  const title = () => CARD_TITLES[c().type];
   const resizing = () => p.live?.mode === "resize";
   const width = () => {
     const base = c().w * p.cellW - GAP;
@@ -59,7 +63,8 @@ export function GridCard(p: {
     p.live?.mode === "move" ? `translate(${p.live.dx}px, ${p.live.dy}px)` : undefined;
   return (
     <div
-      class={[`absolute overflow-hidden flex flex-col ${PANEL}`, { "z-20 opacity-90 shadow-lg": p.dragging }]}
+      data-card-id={c().id}
+      class={[`absolute overflow-hidden flex flex-col ${PANEL}`, { "z-20 opacity-90 shadow-lg": p.dragging, "card-new": p.fresh }]}
       style={{
         left: `${c().x * p.cellW}px`,
         top: `${c().y * ROW_H}px`,
@@ -77,7 +82,7 @@ export function GridCard(p: {
         onPointerDown={p.onMoveStart}
       >
         <span>{title()}</span>
-        <button class="px-1 text-faint hover:text-error" onPointerDown={(e) => e.stopPropagation()} onClick={p.onRemove}>✕</button>
+        <button class="px-1 text-faint hover:text-error" title="Remove card" onPointerDown={(e) => e.stopPropagation()} onClick={p.onRemove}>✕</button>
       </div>
       <div class="min-h-0 flex-1 overflow-auto p-2">
         <Show when={c().type === "chart"}>

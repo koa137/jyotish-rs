@@ -1,12 +1,29 @@
-import { For, Show, createEffect, createSignal, onSettled } from "solid-js";
-import { GridCard } from "./GridCard";
-import { type Workspace as WS, type Card, ROW_H, GAP, clampCard, applyDrag, colsFor, reflow } from "./layout";
+import { For, Show, createEffect, createSignal, flush, onSettled } from "solid-js";
+import { CARD_TITLES, GridCard } from "./GridCard";
+import { toast } from "../lib/toast";
+import { type Workspace as WS, type Card, ROW_H, GAP, clampCard, applyDrag, colsFor, reflow, overlaps, nextFreeSlot } from "./layout";
 import { Palette } from "./Palette";
 
 // In-flight drag/resize state, tracked in raw pixels so the card follows the
 // cursor smoothly. `ghost` is the snapped grid cell the card will land in on
 // release — rendered as a placeholder outline and committed on pointerup.
 type Live = { id: string; mode: "move" | "resize"; dx: number; dy: number; ghost: Card };
+
+// The card just added, highlighted until its glow fades (ids are unique across
+// every tab's workspaces).
+const [freshId, setFreshId] = createSignal<string | null>(null);
+let freshTimer: number | undefined;
+
+/** Scroll a just-added card into view and highlight it. Call after adding it. */
+export function revealCard(id: string) {
+  setFreshId(id);
+  clearTimeout(freshTimer);
+  freshTimer = setTimeout(() => setFreshId(null), 1800) as unknown as number;
+  flush(); // render the card now, so it can be scrolled to
+  requestAnimationFrame(() =>
+    document.querySelector(`[data-card-id="${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "nearest" }),
+  );
+}
 
 export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; paletteOpen: boolean }) {
   let outer!: HTMLDivElement;
@@ -83,8 +100,29 @@ export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; palett
 
   const rows = () => Math.max(6, ...p.workspace.cards.map((c) => c.y + c.h)) + 2;
 
-  const addCard = (card: Card) => p.onChange({ ...p.workspace, cards: [...p.workspace.cards, card] });
-  const removeCard = (id: string) => p.onChange({ ...p.workspace, cards: p.workspace.cards.filter((c) => c.id !== id) });
+  const addCard = (card: Card) => {
+    p.onChange({ ...p.workspace, cards: [...p.workspace.cards, card] });
+    revealCard(card.id);
+    toast(`Added ${CARD_TITLES[card.type]} card`, { kind: "success" });
+  };
+  const removeCard = (id: string) => {
+    const card = p.workspace.cards.find((c) => c.id === id);
+    p.onChange({ ...p.workspace, cards: p.workspace.cards.filter((c) => c.id !== id) });
+    if (!card) return;
+    toast(`Removed ${CARD_TITLES[card.type]} card`, {
+      action: {
+        label: "Undo",
+        run: () => {
+          // Back where it was, unless another card has taken that spot since.
+          const cards = p.workspace.cards;
+          const spot = cards.some((c) => overlaps(c, card)) ? nextFreeSlot(cards, card.w, card.h, cols()) : card;
+          const restored = { ...card, x: spot.x, y: spot.y };
+          p.onChange({ ...p.workspace, cards: [...cards, restored] });
+          revealCard(card.id);
+        },
+      },
+    });
+  };
 
   return (
     <div ref={outer} class="relative flex">
@@ -107,7 +145,7 @@ export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; palett
         <For each={p.workspace.cards} keyed={false}>
           {(card) => (
             <GridCard
-              card={card()} cellW={cell()}
+              card={card()} cellW={cell()} fresh={freshId() === card().id}
               dragging={live()?.id === card().id}
               live={live()?.id === card().id ? live()! : null}
               onMoveStart={(e) => start(card().id, "move")(e)}
