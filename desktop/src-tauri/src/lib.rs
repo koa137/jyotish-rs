@@ -4702,10 +4702,18 @@ mod tests {
         let p = progressed_chart(
             delhi_1990(),
             at_after_birth(days),
-            ProgressionOpts { kind: "nakshatra".into(), varga: None, dasha: None, seed_body: None },
+            ProgressionOpts { kind: "nakshatra".into(), varga: None, dasha: Some("Yogini".into()), seed_body: None },
         )
         .unwrap();
         assert_eq!(p.label, "Progressed (Yogini)");
+        // With no dasha chosen, the progression walks Vimshottari.
+        let default = progressed_chart(
+            delhi_1990(),
+            at_after_birth(days),
+            ProgressionOpts { kind: "nakshatra".into(), varga: None, dasha: None, seed_body: None },
+        )
+        .unwrap();
+        assert_eq!(default.label, "Progressed (Vimshottari)");
         let span = 360.0 / 27.0;
         let natal_moon = natal.planets["Moon"].position;
         let prog_moon = p.chart.planets["Moon"].position;
@@ -5739,7 +5747,7 @@ struct ProgressionOpts {
     /// in the rasi). Default D1.
     #[serde(default)]
     varga: Option<String>,
-    /// Nakshatra: the dasha system. Default Yogini (JHora's choice).
+    /// Nakshatra: the dasha system. Default Vimshottari.
     #[serde(default)]
     dasha: Option<String>,
     /// Nakshatra: the seed body. Default Moon.
@@ -5845,7 +5853,7 @@ fn progressed_chart(birth: BirthInput, at: TransitAt, opts: ProgressionOpts) -> 
             Ok(ProgressionResponse { label, moment, parts, age_years, arc, chart: build_chart_response(&chart, &birth)? })
         }
         "nakshatra" => {
-            let dasha = opts.dasha.unwrap_or_else(|| "Yogini".into());
+            let dasha = opts.dasha.unwrap_or_else(|| "Vimshottari".into());
             let scheme = scheme_by_name(&dasha).ok_or_else(|| format!("Unknown dasha: {dasha}"))?;
             let dopts = DashaOpts {
                 starting_point: opts.seed_body.unwrap_or_else(|| "Moon".into()),

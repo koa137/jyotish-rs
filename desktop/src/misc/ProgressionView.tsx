@@ -36,7 +36,7 @@ export function ProgressionView(props: {
   const [date, setDate] = createSignal(() => nowInZone(zone()).date);
   const [time, setTime] = createSignal(() => nowInZone(zone()).time);
   const [varga, setVarga] = createSignal("D1");
-  const [dasha, setDasha] = createSignal("Yogini");
+  const [dasha, setDasha] = createSignal("Vimshottari");
   const [seedBody, setSeedBody] = createSignal("Moon");
   const [prog, setProg] = createSignal<Progression | null>(null);
   const [loading, setLoading] = createSignal(false);
@@ -138,7 +138,7 @@ export function ProgressionView(props: {
           when={kind() === "solar"}
           fallback={
             <div class="flex items-center gap-1.5">
-              <select class={SELECT} title="Dasha whose running periods move the seed (JHora uses Yogini)" onChange={(e) => setDasha(e.currentTarget.value)}>
+              <select class={SELECT} title="Dasha whose running periods move the seed" onChange={(e) => setDasha(e.currentTarget.value)}>
                 <For each={dashaNames()}>{(n) => <option value={n} selected={n === dasha()}>{n}</option>}</For>
               </select>
               <select class={SELECT} title="Seed body" onChange={(e) => setSeedBody(e.currentTarget.value)}>
