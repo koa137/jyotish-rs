@@ -385,6 +385,13 @@
     .dedication:hover { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, var(--bg-2)); }
     .dedication b { color: var(--gold); font-weight: 600; }
     .dedication .arrow { color: var(--gold); }
+    .dedication .ded-short { display: none; }
+    /* Phones: a shorter thank-you in a softer box, so it doesn't wrap into a tall pill. */
+    @media (max-width: 760px) {
+      .dedication { border-radius: 14px; padding: 10px 14px; font-size: 13.5px; line-height: 1.45; text-align: center; flex-wrap: nowrap; }
+      .dedication .ded-long { display: none; }
+      .dedication .ded-short { display: inline; }
+    }
 
     /* Downloads */
     .downloads { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 30px; scroll-margin-top: 120px; }
@@ -437,7 +444,8 @@
     <div class="glow" style="width:420px;height:420px;right:-140px;top:120px;background:#3d2a8a"></div>
     <div class="wrap">
       <a class="dedication reveal" href="#thanks">
-        <span>🙏 With heartfelt thanks to <b>P.V.R. Narasimha Rao</b>, creator of Jagannatha Hora. This project wouldn't exist without him.</span>
+        <span class="ded-long">🙏 With heartfelt thanks to <b>P.V.R. Narasimha Rao</b>, creator of Jagannatha Hora. This project wouldn't exist without him.</span>
+        <span class="ded-short">🙏 With thanks to <b>P.V.R. Narasimha&nbsp;Rao</b>,<br />creator of Jagannatha Hora</span>
         <span class="arrow">→</span>
       </a>
       <span class="eyebrow reveal"><span class="dot"></span> Vedic astrology for macOS &amp; Windows</span>
