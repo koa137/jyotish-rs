@@ -65,6 +65,10 @@ export type DashaCardConfig = {
   varga?: string;
   seed?: string;
   backward?: boolean;
+  /** JHora's antardasa order (0..5). */
+  antarOrder?: number;
+  /** Reckon everything antizodiacally (Vimshottari only). */
+  antizodiacal?: boolean;
   /** Consolidate the whole cycle into this many days. Normally left unset: an
    * annual chart (TP) supplies it through the chart context instead. */
   annualDays?: number | null;
@@ -86,8 +90,37 @@ const SEED_SOURCES = [
   ["annual", "Annual", "The annual chart's own seed"],
 ] as const;
 
-const STARTING_POINTS = [
-  "Moon", "Lagna", "Sun", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu",
+/** JHora's nakshatra dasa starting points, in its order: [value, label]. */
+const STARTING_POINTS: [string, string][] = [
+  ["Moon", "Janma tara (Moon)"],
+  ["Utpanna", "Utpanna tara (5th star)"],
+  ["Kshema", "Kshema tara (4th star)"],
+  ["Aadhaana", "Aadhaana tara (8th star)"],
+  ["Lagna", "Lagna sphuta"],
+  ["Maandi", "Maandi sphuta"],
+  ["Gulika", "Gulika sphuta"],
+  ["Sookshma Trisphuta", "Triphuta (sookshma)"],
+  ["Sun", "Surya sphuta (Sun)"],
+  ["Mars", "Kuja sphuta (Mars)"],
+  ["Mercury", "Budha sphuta (Mercury)"],
+  ["Jupiter", "Guru sphuta (Jupiter)"],
+  ["Venus", "Sukra sphuta (Venus)"],
+  ["Saturn", "Sani sphuta (Saturn)"],
+  ["Rahu", "Rahu sphuta (Rahu)"],
+  ["Ketu", "Ketu sphuta (Ketu)"],
+  ["Bhrigu Bindu", "Bhrigu Bindu"],
+  ["Indu Lagna", "Indu Lagna"],
+  ["Pranapada", "Pranapada"],
+];
+
+/** JHora's antardasa orders, for mahadashas A..H and the antardasas of F. */
+const ANTAR_ORDERS = [
+  "F, G, H, A, B… (from the dasa lord, forward)",
+  "F, E, D, C, B… (from the dasa lord, backward)",
+  "G, H, A, B, C… (from the next lord, forward)",
+  "G, F, E, D, C… (from the next lord, backward)",
+  "E, F, G, H, A… (from the previous lord, forward)",
+  "E, D, C, B, A… (from the previous lord, backward)",
 ];
 
 /** The dasha card: a dasha-type selector, JHora-style options (starting point,
@@ -105,7 +138,10 @@ export function DashaCard(p: {
   const start = createMemo(() => p.config.startingPoint ?? "Moon");
   const varga = createMemo(() => p.config.varga ?? "D1");
   const seed = createMemo(() => p.config.seed ?? forType(dashaType())?.seed ?? "Ashwini");
-  const backward = createMemo(() => p.config.backward ?? forType(dashaType())?.backward ?? false);
+  // The scheme's own counting direction (Dwadasottari counts back).
+  const backward = createMemo(() => forType(dashaType())?.backward ?? false);
+  const antarOrder = createMemo(() => p.config.antarOrder ?? 0);
+  const antizodiacal = createMemo(() => dashaType() === "Vimshottari" && (p.config.antizodiacal ?? false));
 
   const [mahadashas, setMahadashas] = createSignal<DashaSpan[]>([]);
   const [rasiMahas, setRasiMahas] = createSignal<RasiMahaSpan[]>([]);
@@ -122,6 +158,8 @@ export function DashaCard(p: {
       varga: varga(),
       seed: seed(),
       backward: backward(),
+      antarOrder: antarOrder(),
+      antizodiacal: antizodiacal(),
       annualDays: p.config.annualDays ?? ctx.annualDays?.() ?? null,
       seedBirth: m && src !== "annual" ? m.natal : null,
       seedShift: m && src === "mudda" ? m.years : 0,
@@ -185,7 +223,20 @@ export function DashaCard(p: {
   // including the initial load.
   createEffect(
     on(
-      () => [ctx.castBirth(), dashaType(), start(), varga(), seed(), backward(), ctx.annualDays?.(), seedSource(), ctx.mudda?.()?.years] as const,
+      () =>
+        [
+          ctx.castBirth(),
+          dashaType(),
+          start(),
+          varga(),
+          seed(),
+          backward(),
+          antarOrder(),
+          antizodiacal(),
+          ctx.annualDays?.(),
+          seedSource(),
+          ctx.mudda?.()?.years,
+        ] as const,
       () => load(),
     ),
   );
@@ -336,9 +387,9 @@ export function DashaCard(p: {
                   onChange={(e) => p.onConfig({ ...p.config, startingPoint: e.currentTarget.value })}
                 >
                   <For each={STARTING_POINTS}>
-                    {(sp) => (
-                      <option value={sp} selected={sp === start()}>
-                        {sp === "Moon" ? "Moon (Janma)" : sp}
+                    {([value, label]) => (
+                      <option value={value} selected={value === start()}>
+                        {label}
                       </option>
                     )}
                   </For>
@@ -374,13 +425,33 @@ export function DashaCard(p: {
                   </For>
                 </select>
               </label>
-              <label class="flex items-center gap-2 self-end pb-1.5">
+              <label class="col-span-2 flex flex-col gap-1">
+                <span class="text-[0.68rem] text-faint">Antardasa order (antardasas of F, mahadashas A..H)</span>
+                <select
+                  class={`w-full ${SELECT}`}
+                  onChange={(e) => p.onConfig({ ...p.config, antarOrder: Number(e.currentTarget.value) })}
+                >
+                  <For each={ANTAR_ORDERS}>
+                    {(label, i) => (
+                      <option value={i()} selected={i() === antarOrder()}>
+                        {label}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </label>
+              <label
+                class="col-span-2 flex items-center gap-2"
+                classList={{ "opacity-50": dashaType() !== "Vimshottari" }}
+                title="JHora applies this to Vimshottari only"
+              >
                 <input
                   type="checkbox"
-                  checked={backward()}
-                  onChange={(e) => p.onConfig({ ...p.config, backward: e.currentTarget.checked })}
+                  checked={antizodiacal()}
+                  disabled={dashaType() !== "Vimshottari"}
+                  onChange={(e) => p.onConfig({ ...p.config, antizodiacal: e.currentTarget.checked })}
                 />
-                <span class="text-[0.72rem] text-muted">Antizodiacal</span>
+                <span class="text-[0.72rem] text-muted">Reckon everything antizodiacally (Vimshottari only)</span>
               </label>
             </div>
           </details>

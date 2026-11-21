@@ -42,7 +42,7 @@ pub use error::EphemerisError;
 pub use time::julian_day_ut;
 
 // Re-export the dasha types so callers get the whole chart pipeline from here.
-pub use jyotish_core::{scheme_by_name, DashaScheme, DashaSpan, Nakshatra, TrueDasha, SCHEMES};
+pub use jyotish_core::{scheme_by_name, DashaScheme, DashaSpan, Nakshatra, Reckoning, TrueDasha, SCHEMES};
 
 use jyotish_core::{normalize_degrees, Ayanamsa, Graha, NakshatraPosition, Rashi};
 
@@ -686,6 +686,7 @@ fn true_dasha(
     seed: Nakshatra,
     backward: bool,
     annual_days: Option<f64>,
+    reckoning: Reckoning,
 ) -> Result<TrueDasha<impl Fn(f64) -> f64>> {
     let settings = settings.nakshatra_frame();
     let _ = graha_position(jd_ut, Graha::Sun, settings)?;
@@ -694,7 +695,7 @@ fn true_dasha(
             .expect("sun position (settings validated above)")
             .longitude
     };
-    let td = TrueDasha::new_with(scheme, moon_longitude, jd_ut, sun_at, seed, backward);
+    let td = TrueDasha::new_with(scheme, moon_longitude, jd_ut, sun_at, seed, backward).reckoned(reckoning);
     // Annual charts (Tithi Pravesha) consolidate the whole cycle into the given
     // number of days (this annual chart to the next) on a linear timeline.
     Ok(match annual_days {
@@ -706,7 +707,8 @@ fn true_dasha(
 /// The mahadashas of `scheme` for a birth (actual solar motion). `moon_longitude`
 /// is the seed-point longitude in the nakshatra frame (any body in any
 /// divisional chart; see [`nakshatra_offset`]); `seed` /
-/// `backward` override the scheme's default nakshatra ownership and direction.
+/// `backward` override the scheme's default nakshatra ownership and direction;
+/// `reckoning` sets the antardasa order and antizodiacal reckoning.
 pub fn dasha_mahadashas(
     scheme: &'static DashaScheme,
     jd_ut: f64,
@@ -715,8 +717,9 @@ pub fn dasha_mahadashas(
     seed: Nakshatra,
     backward: bool,
     annual_days: Option<f64>,
+    reckoning: Reckoning,
 ) -> Result<Vec<DashaSpan>> {
-    Ok(true_dasha(scheme, jd_ut, moon_longitude, settings, seed, backward, annual_days)?.mahadashas())
+    Ok(true_dasha(scheme, jd_ut, moon_longitude, settings, seed, backward, annual_days, reckoning)?.mahadashas())
 }
 
 /// The sub-periods of the dasha period `[span_start, span_end]` ruled by `lord`
@@ -729,11 +732,12 @@ pub fn dasha_subdivide(
     seed: Nakshatra,
     backward: bool,
     annual_days: Option<f64>,
+    reckoning: Reckoning,
     span_start: f64,
     span_end: f64,
     lord: Graha,
 ) -> Result<Vec<DashaSpan>> {
-    Ok(true_dasha(scheme, jd_ut, moon_longitude, settings, seed, backward, annual_days)?
+    Ok(true_dasha(scheme, jd_ut, moon_longitude, settings, seed, backward, annual_days, reckoning)?
         .subdivide(span_start, span_end, lord))
 }
 
@@ -854,7 +858,7 @@ mod tests {
         let s = Settings::default();
         let moon = graha_position(jd, Graha::Moon, s).unwrap().longitude;
         let vim = &jyotish_core::dasha::VIMSHOTTARI;
-        let md = dasha_mahadashas(vim, jd, moon, s, vim.seed, vim.backward, None).unwrap();
+        let md = dasha_mahadashas(vim, jd, moon, s, vim.seed, vim.backward, None, Reckoning::default()).unwrap();
         let rahu = md.iter().find(|m| m.lord == Graha::Rahu).unwrap();
         // Drill into Rahu's antardashas and find the Sun sub-period.
         let ad = dasha_subdivide(
@@ -865,6 +869,7 @@ mod tests {
             vim.seed,
             vim.backward,
             None,
+            Reckoning::default(),
             rahu.span_start,
             rahu.span_end,
             rahu.lord,
@@ -886,7 +891,7 @@ mod tests {
         let s = Settings::default();
         let moon = graha_position(jd, Graha::Moon, s).unwrap().longitude;
         let sch = scheme_by_name("Shattrimsa Sama").unwrap();
-        let md = dasha_mahadashas(sch, jd, moon, s, sch.seed, sch.backward, None).unwrap();
+        let md = dasha_mahadashas(sch, jd, moon, s, sch.seed, sch.backward, None, Reckoning::default()).unwrap();
         let venus = md.iter().find(|m| m.lord == Graha::Venus).unwrap();
         let (y, m, d) = jd_ymd(venus.start_jd);
         // Periods are 1..8 (Moon..Rahu): Venus is the 7th mahadasha, ~21y in,
@@ -1139,8 +1144,8 @@ mod tests {
         let vim = &jyotish_core::dasha::VIMSHOTTARI;
         let hybrid_moon = graha_position(jd, Graha::Moon, tropical_spica()).unwrap().nakshatra_longitude;
         let tc_moon = graha_position(jd, Graha::Moon, tc).unwrap().longitude;
-        let h = dasha_mahadashas(vim, jd, hybrid_moon, tropical_spica(), vim.seed, vim.backward, None).unwrap();
-        let s = dasha_mahadashas(vim, jd, tc_moon, tc, vim.seed, vim.backward, None).unwrap();
+        let h = dasha_mahadashas(vim, jd, hybrid_moon, tropical_spica(), vim.seed, vim.backward, None, Reckoning::default()).unwrap();
+        let s = dasha_mahadashas(vim, jd, tc_moon, tc, vim.seed, vim.backward, None, Reckoning::default()).unwrap();
         for (a, b) in h.iter().zip(&s) {
             assert_eq!(a.lord, b.lord);
             assert!((a.start_jd - b.start_jd).abs() < 1e-3, "{:?} {} vs {}", a.lord, a.start_jd, b.start_jd);

@@ -562,6 +562,39 @@ pub struct DashaSpan {
 }
 
 /// A nakshatra dasha for one birth using the Sun's **actual (non-uniform)
+/// How a nakshatra dasha is reckoned beyond its seed (JHora's nakshatra dasa
+/// options): the antardasa order, and Vimshottari's antizodiacal variant.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Reckoning {
+    /// Antardasa order within a period of lord F (cycle … A..H …):
+    /// 0 F,G,H,A… (from the lord, forward); 1 F,E,D… (from the lord,
+    /// backward); 2 G,H,A… (next lord, forward); 3 G,F,E… (next lord,
+    /// backward); 4 E,F,G… (previous lord, forward); 5 E,D,C… (previous lord,
+    /// backward).
+    pub antar_order: u8,
+    /// Reckon everything antizodiacally: the same first lord, its balance taken
+    /// as the Moon's progress through the nakshatra, and the mahadashas and
+    /// antardashas running backward through the cycle.
+    pub antizodiacal: bool,
+}
+
+impl Reckoning {
+    /// The cycle index of the `k`th sub-period of a period whose lord sits at
+    /// `index` in a cycle of `n` (JHora's antardasa sequencing).
+    pub fn sub_index(self, index: usize, k: usize, n: usize) -> usize {
+        let (i, k) = (index as i64, if self.antizodiacal { -(k as i64) } else { k as i64 });
+        let j = match self.antar_order {
+            1 => i - k,
+            2 => i + 1 + k,
+            3 => i - k + 1,
+            4 => i - 1 + k,
+            5 => i - k - 1,
+            _ => i + k,
+        };
+        j.rem_euclid(n as i64) as usize
+    }
+}
+
 /// sidereal motion** for period lengths — the "actual solar year" method,
 /// matching Jagannatha Hora. Works for any [`DashaScheme`] (Vimshottari or a
 /// conditional dasha). Supports lazy drill-down to any depth: compute the
@@ -574,6 +607,9 @@ pub struct TrueDasha<F: Fn(f64) -> f64> {
     scheme: &'static DashaScheme,
     /// Index in `scheme.periods` of the mahadasha running at birth.
     start_index: usize,
+    /// How far through its nakshatra the seed point is (0..1).
+    fraction: f64,
+    reckoning: Reckoning,
     /// Dasha-years already elapsed within the first mahadasha at birth.
     elapsed: f64,
     sun0: f64,
@@ -622,12 +658,25 @@ impl<F: Fn(f64) -> f64> TrueDasha<F> {
         TrueDasha {
             scheme,
             start_index,
+            fraction,
+            reckoning: Reckoning::default(),
             elapsed,
             sun0,
             birth_jd,
             sun_at,
             annual_days: None,
         }
+    }
+
+    /// Apply an antardasa order and (Vimshottari) antizodiacal reckoning. In
+    /// antizodiacal reckoning the first lord's elapsed share is what remains of
+    /// the nakshatra, since the dasha runs back through it.
+    pub fn reckoned(mut self, reckoning: Reckoning) -> Self {
+        self.reckoning = reckoning;
+        if reckoning.antizodiacal {
+            self.elapsed = self.scheme.periods[self.start_index].1 * (1.0 - self.fraction);
+        }
+        self
     }
 
     /// Consolidate the entire cycle into `year_days` (an annual chart such as
@@ -667,7 +716,12 @@ impl<F: Fn(f64) -> f64> TrueDasha<F> {
         // lifetime (Vimshottari is exactly one cycle either way).
         let limit = self.annual_days.map_or(CYCLE_YEARS, |_| self.scheme.total_years());
         while cum < limit - 1e-9 {
-            let (lord, years) = self.scheme.periods[(self.start_index + k) % n];
+            let index = if self.reckoning.antizodiacal {
+                (self.start_index as i64 - k as i64).rem_euclid(n as i64) as usize
+            } else {
+                (self.start_index + k) % n
+            };
+            let (lord, years) = self.scheme.periods[index];
             out.push(DashaSpan {
                 lord,
                 span_start: cum,
@@ -682,8 +736,8 @@ impl<F: Fn(f64) -> f64> TrueDasha<F> {
     }
 
     /// The sub-periods of a period `[span_start, span_end]` ruled by `lord`.
-    /// Sub-periods begin with `lord` and proceed in the scheme's cycle order,
-    /// each taking its lord's share (`lord_years / total`) of the parent's
+    /// Sub-periods follow the [`Reckoning`]'s order (by default beginning with
+    /// `lord` and proceeding in the scheme's cycle order), each taking its lord's share (`lord_years / total`) of the parent's
     /// duration. Applying this to a mahadasha yields antardashas, to an
     /// antardasha yields pratyantardashas, and so on without limit.
     pub fn subdivide(&self, span_start: f64, span_end: f64, lord: Graha) -> Vec<DashaSpan> {
@@ -694,7 +748,7 @@ impl<F: Fn(f64) -> f64> TrueDasha<F> {
         let mut out = Vec::with_capacity(n);
         let mut cum = span_start;
         for i in 0..n {
-            let (sub, sub_full) = self.scheme.periods[(start_idx + i) % n];
+            let (sub, sub_full) = self.scheme.periods[self.reckoning.sub_index(start_idx, i, n)];
             let sub_years = sub_full / total * duration;
             let s = cum;
             let e = cum + sub_years;
@@ -718,6 +772,41 @@ mod tests {
 
     fn at(rashi: Rashi, degree: f64) -> f64 {
         rashi.index() as f64 * 30.0 + degree
+    }
+
+    #[test]
+    fn antardasa_orders_follow_jhora() {
+        // Mahadasha lord at index 5 ("F") of an 8-lord cycle A..H.
+        let seq = |antar_order, antizodiacal| {
+            (0..8).map(|k| Reckoning { antar_order, antizodiacal }.sub_index(5, k, 8)).collect::<Vec<_>>()
+        };
+        assert_eq!(seq(0, false), [5, 6, 7, 0, 1, 2, 3, 4]); // F, G, H, A…
+        assert_eq!(seq(1, false), [5, 4, 3, 2, 1, 0, 7, 6]); // F, E, D…
+        assert_eq!(seq(2, false), [6, 7, 0, 1, 2, 3, 4, 5]); // G, H, A…
+        assert_eq!(seq(3, false), [6, 5, 4, 3, 2, 1, 0, 7]); // G, F, E…
+        assert_eq!(seq(4, false), [4, 5, 6, 7, 0, 1, 2, 3]); // E, F, G…
+        assert_eq!(seq(5, false), [4, 3, 2, 1, 0, 7, 6, 5]); // E, D, C…
+        // Antizodiacal reckoning reverses the direction.
+        assert_eq!(seq(0, true), seq(1, false));
+    }
+
+    #[test]
+    fn antizodiacal_runs_back_with_the_complementary_balance() {
+        let sun = |jd: f64| ((jd - 2_451_545.0) * 360.0 / SOLAR_YEAR_DAYS).rem_euclid(360.0);
+        // A quarter into Ashwini (Ketu): forward, a quarter of Ketu has gone;
+        // antizodiacally three quarters have, and Ketu is followed by Mercury.
+        let moon = 360.0 / 27.0 / 4.0;
+        let fwd = TrueDasha::new(&VIMSHOTTARI, moon, 2_451_545.0, sun).mahadashas();
+        let back = TrueDasha::new(&VIMSHOTTARI, moon, 2_451_545.0, sun)
+            .reckoned(Reckoning { antar_order: 0, antizodiacal: true })
+            .mahadashas();
+        assert_eq!(fwd[0].lord, Graha::Ketu);
+        assert_eq!(back[0].lord, Graha::Ketu);
+        assert_eq!(fwd[1].lord, Graha::Venus);
+        assert_eq!(back[1].lord, Graha::Mercury);
+        let left = |m: &[DashaSpan]| (m[0].end_jd - 2_451_545.0) / SOLAR_YEAR_DAYS;
+        assert!((left(&fwd) - 7.0 * 0.75).abs() < 0.01, "{}", left(&fwd));
+        assert!((left(&back) - 7.0 * 0.25).abs() < 0.01, "{}", left(&back));
     }
 
     #[test]

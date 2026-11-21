@@ -183,6 +183,10 @@ export type DashaOpts = {
   varga: string;
   seed: string;
   backward: boolean;
+  /** JHora's antardasa order, 0..5 (0: from the dasa lord, forward). */
+  antarOrder?: number;
+  /** Reckon everything antizodiacally (Vimshottari only). */
+  antizodiacal?: boolean;
   annualDays: number | null;
   /** Seed from this chart instead (e.g. the natal chart, for Mudda dasha). */
   seedBirth?: BirthPayload | null;
