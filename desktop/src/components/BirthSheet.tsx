@@ -70,6 +70,10 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
             <input
               class={INPUT}
               type="text"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
               value={props.name()}
               onInput={(e) => props.setName(e.currentTarget.value)}
               placeholder="Chart name (optional)"
@@ -80,6 +84,10 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
             <input
               class={INPUT}
               type="text"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
               list="birth-categories"
               value={props.category() ?? ""}
               onInput={(e) => props.setCategory(e.currentTarget.value.trim() || null)}
@@ -116,10 +124,13 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
           <input
             class={INPUT}
             type="text"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
             value={props.place()}
             onInput={(e) => props.onPlaceInput(e.currentTarget.value)}
             placeholder="Search a city…"
-            autocomplete="off"
           />
           <Show when={props.suggestions().length > 0}>
             <ul class="absolute inset-x-0 top-full z-20 mt-1 max-h-[240px] overflow-y-auto rounded-[10px] border border-line-strong bg-panel p-1 shadow-[var(--shadow)]">
@@ -160,6 +171,10 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
           <input
             class={INPUT}
             type="text"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
             value={props.timezone()}
             onInput={(e) => props.setTimezone(e.currentTarget.value)}
             placeholder="America/Chicago or -06:00"
