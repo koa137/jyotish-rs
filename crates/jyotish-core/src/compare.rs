@@ -24,6 +24,18 @@ pub struct BodyPlacement {
 pub struct VargaPlacements {
     pub lagna: BodyPlacement,
     pub bodies: [BodyPlacement; 9],
+    /// Each graha's chalit house (0 = the first) from the lagna, by whatever
+    /// bhava method the caller uses (see [`VargaPlacements::new`]).
+    pub chalit: [usize; 9],
+}
+
+impl VargaPlacements {
+    /// Placements whose chalit houses are equal bhavas with the lagna in the
+    /// middle of the first.
+    pub fn new(lagna: BodyPlacement, bodies: [BodyPlacement; 9]) -> Self {
+        let chalit = bodies.map(|b| bhava_chalit(b.longitude, lagna.longitude));
+        VargaPlacements { lagna, bodies, chalit }
+    }
 }
 
 /// A body analyzed for the sign / house / nakshatra metrics: a graha or the lagna.
@@ -127,7 +139,7 @@ pub struct ConjCell {
 }
 
 /// All metric tables for a single divisional chart. `house` uses whole-sign
-/// houses; `house_chalit` uses the equal-chalit bhava (degree-based).
+/// houses; `house_chalit` the placements' chalit houses.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MetricTables {
     pub sign: Vec<BodyCells>,
@@ -254,7 +266,7 @@ pub fn analyze_varga(
         .iter()
         .map(|&g| {
             let body = Body::Graha(g);
-            body_cells(body, 12, category, baseline, |vp| bhava_chalit(vp.bodies[g.index()].longitude, vp.lagna.longitude), min_support)
+            body_cells(body, 12, category, baseline, |vp| vp.chalit[g.index()], min_support)
         })
         .collect();
 
@@ -428,7 +440,7 @@ mod tests {
             nakshatra: Nakshatra::Ashwini,
             longitude: sign.index() as f64 * 30.0,
         };
-        VargaPlacements { lagna: p, bodies: [p; 9] }
+        VargaPlacements::new(p, [p; 9])
     }
 
     #[test]
@@ -637,11 +649,9 @@ mod tests {
         let asc = BodyPlacement { sign: Rashi::Mesha, nakshatra: Nakshatra::Ashwini, longitude: 25.0 };
         let taurus_body =
             BodyPlacement { sign: Rashi::Vrishabha, nakshatra: Nakshatra::Krittika, longitude: 35.0 };
-        let mut vp = VargaPlacements {
-            lagna: asc,
-            bodies: [BodyPlacement { sign: Rashi::Mesha, nakshatra: Nakshatra::Ashwini, longitude: 0.0 }; 9],
-        };
-        vp.bodies[Graha::Sun.index()] = taurus_body;
+        let mut bodies = [BodyPlacement { sign: Rashi::Mesha, nakshatra: Nakshatra::Ashwini, longitude: 0.0 }; 9];
+        bodies[Graha::Sun.index()] = taurus_body;
+        let vp = VargaPlacements::new(asc, bodies);
         let tables = analyze_varga(&[vp], &[vp], &[vp], &[vp], 1);
 
         assert_eq!(tables.house_chalit.len(), 9);
