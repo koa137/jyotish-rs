@@ -3557,6 +3557,9 @@ struct AppSettings {
     /// Show Uranus, Neptune and Pluto in the charts and tables.
     #[serde(default)]
     outer_planets: Option<bool>,
+    /// Special lagnas / upagrahas drawn on every chart, by name ("Gulika", …).
+    #[serde(default)]
+    special_points: Option<Vec<String>>,
     /// Customizable dashboard workspaces, stored as an opaque JSON blob — the
     /// backend does not model the layout, the frontend validates it via
     /// `parseDashboard`.
@@ -6589,11 +6592,16 @@ pub fn run() {
             let mut calc_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             // The zodiac, nodes, karakas and varga methods lead; JHora's
             // grouped preferences follow, then its two presets.
+            // Calculation → Special Points… opens the frontend's picker for the
+            // special lagnas and upagrahas drawn on the charts.
+            let special_points_item = MenuItemBuilder::with_id("special-points", "Special Points on Charts…")
+                .build(handle)?;
             let mut calc_builder = SubmenuBuilder::new(handle, "Calculation")
                 .item(&ayan_menu)
                 .item(&node_menu)
                 .item(&karaka_menu)
                 .item(&varga_menu)
+                .item(&special_points_item)
                 .separator();
             let mut groups: Vec<&str> = Vec::new();
             for p in CALC_PREFS {
@@ -6712,6 +6720,9 @@ pub fn run() {
                 }
                 "save_chart" => {
                     let _ = app.emit("menu-save-chart", ());
+                }
+                "special-points" => {
+                    let _ = app.emit("menu-special-points", ());
                 }
                 "style_north" | "style_south" => {
                     check_only(&app.state::<MenuChecks>().style, id);

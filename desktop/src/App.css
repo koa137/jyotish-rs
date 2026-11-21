@@ -147,3 +147,26 @@ select:disabled {
   cursor: default;
   opacity: 0.55;
 }
+
+/* Special lagnas and upagrahas drawn on a chart (lib/specialPoints.ts): one
+   muted colour, so they read as secondary to the grahas. */
+.vedic-chart .planet-bl,
+.vedic-chart .planet-hl,
+.vedic-chart .planet-gl,
+.vedic-chart .planet-vl,
+.vedic-chart .planet-sl,
+.vedic-chart .planet-pp,
+.vedic-chart .planet-il,
+.vedic-chart .planet-bb,
+.vedic-chart .planet-gul,
+.vedic-chart .planet-man,
+.vedic-chart .planet-dhu,
+.vedic-chart .planet-vya,
+.vedic-chart .planet-par,
+.vedic-chart .planet-ic,
+.vedic-chart .planet-uk,
+.vedic-chart .planet-kal,
+.vedic-chart .planet-mri,
+.vedic-chart .planet-mun {
+  fill: #5d6b82;
+}

@@ -6,6 +6,7 @@ import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
 import type { VargaChart, LagnaTransit, BhavaBody } from "../lib/types";
 import { SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
+import { pointAbbr, pointLongitude } from "../lib/specialPoints";
 
 /** One divisional chart's persisted state. The resolved mixed `VargaChart` is
  * NOT part of this — it's derived from a backend call and kept in card-local
@@ -58,6 +59,7 @@ export function ChartCard(p: {
   const [mixedOpen, setMixedOpen] = createSignal(false);
   // Show the bhava arudhas (A1..A12) as markers on the wheel (card-local).
   const [showArudhas, setShowArudhas] = createSignal(false);
+
   // The dialog's picks, following the card's saved mixed chart until edited.
   const [mixedBase, setMixedBase] = createSignal(() => p.config.mixed?.base ?? "D9");
   const [mixedSub, setMixedSub] = createSignal(() => p.config.mixed?.sub ?? "D10");
@@ -111,9 +113,18 @@ export function ChartCard(p: {
   const bhavaSign = (body: string) => bhava()?.find((b) => b.body === body)?.sign;
   const shownPlanets = (c: VargaChart) => {
     // Uranus, Neptune and Pluto join the grahas when the View menu asks.
-    const all = ctx.outerPlanets()
+    const grahas = ctx.outerPlanets()
       ? { ...c.planets, ...Object.fromEntries((c.outer ?? []).map((o) => [o.name, { position: o.position, isRetrograde: o.isRetrograde }])) }
       : c.planets;
+    // The special lagnas / upagrahas chosen in the Calculation menu, drawn as
+    // bodies under their abbreviation.
+    const chosen = new Set(ctx.specialPoints());
+    const points = Object.fromEntries(
+      (c.specialPoints ?? [])
+        .filter((sp) => chosen.has(sp.name))
+        .map((sp) => [pointAbbr(sp.name), { position: pointLongitude(sp), isRetrograde: false }]),
+    );
+    const all = { ...grahas, ...points };
     if (!bhava()) return all;
     return Object.fromEntries(
       Object.entries(all).map(([name, pl]) => {
