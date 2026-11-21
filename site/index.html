@@ -217,13 +217,21 @@
     .reveal { opacity: 0; transform: translateY(26px); transition: opacity .8s ease, transform .8s cubic-bezier(.2,.7,.2,1); }
     .reveal.in { opacity: 1; transform: none; }
 
-    /* Lightbox */
+    /* Lightbox: the clicked screenshot flies from its place to the centre. */
     .lightbox {
-      position: fixed; inset: 0; z-index: 50; display: none; place-items: center;
-      background: #05050acc; backdrop-filter: blur(6px); padding: 3vw; cursor: zoom-out;
+      position: fixed; inset: 0; z-index: 50; display: none; cursor: zoom-out;
+      background: #05050acc; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      opacity: 0; transition: opacity .38s ease;
     }
-    .lightbox.open { display: grid; }
-    .lightbox img { max-height: 92vh; border-radius: 12px; border: 1px solid var(--line-strong); box-shadow: 0 30px 100px #000; }
+    .lightbox.open { display: block; }
+    .lightbox.shown { opacity: 1; }
+    .zoom-img {
+      position: fixed; z-index: 51; margin: 0; cursor: zoom-out; transform-origin: 0 0;
+      border-radius: 12px; border: 1px solid var(--line-strong); box-shadow: 0 30px 100px #000;
+      transition: transform .5s cubic-bezier(.2,.8,.2,1), box-shadow .5s ease;
+      will-change: transform;
+    }
+    .zoom-src-hidden { visibility: hidden; }
 
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
@@ -682,7 +690,7 @@
     </div>
   </footer>
 
-  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot"><img alt="" /></div>
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot"></div>
 
   <script>
     // Fade sections in as they scroll into view.
@@ -691,13 +699,57 @@
     }, { threshold: 0.12 });
     document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
 
-    // Click a screenshot to see it full size.
-    const box = document.getElementById("lightbox");
-    const big = box.querySelector("img");
-    document.querySelectorAll("img.shot, .tile img").forEach((img) =>
-      img.addEventListener("click", () => { big.src = img.src; big.alt = img.alt; box.classList.add("open"); }));
-    box.addEventListener("click", () => box.classList.remove("open"));
-    addEventListener("keydown", (e) => { if (e.key === "Escape") box.classList.remove("open"); });
+    // Click a screenshot to see it full size: a copy of it moves from where it
+    // sits to the centre of the screen, scaling up; closing sends it back.
+    (() => {
+      const box = document.getElementById("lightbox");
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      let open = null; // { src, clone }
+      // The centred, fitted rectangle for an image of this shape.
+      const target = (w, h) => {
+        const k = Math.min((innerWidth * 0.94) / w, (innerHeight * 0.9) / h);
+        const tw = w * k, th = h * k;
+        return { x: (innerWidth - tw) / 2, y: (innerHeight - th) / 2, w: tw, h: th };
+      };
+      const close = () => {
+        if (!open) return;
+        const { src, clone } = open; open = null;
+        const r = src.getBoundingClientRect(), t = target(r.width, r.height);
+        box.classList.remove("shown");
+        // Back to the source's place (it may have moved if the page scrolled).
+        clone.style.transform = `translate(${r.left - t.x}px, ${r.top - t.y}px) scale(${r.width / t.w})`;
+        const done = () => {
+          clone.remove(); src.classList.remove("zoom-src-hidden"); box.classList.remove("open");
+          document.body.classList.remove("zooming");
+          src.closest(".tour")?.dispatchEvent(new Event("mouseleave")); // resume its timer
+        };
+        if (reduce) done(); else clone.addEventListener("transitionend", done, { once: true });
+      };
+      const zoom = (src) => {
+        if (open) return;
+        const r = src.getBoundingClientRect(), t = target(r.width, r.height);
+        const clone = new Image();
+        clone.src = src.currentSrc || src.src; clone.alt = src.alt; clone.className = "zoom-img";
+        Object.assign(clone.style, { left: t.x + "px", top: t.y + "px", width: t.w + "px", height: t.h + "px",
+          transform: `translate(${r.left - t.x}px, ${r.top - t.y}px) scale(${r.width / t.w})`, transition: "none" });
+        document.body.appendChild(clone);
+        src.classList.add("zoom-src-hidden");
+        document.body.classList.add("zooming"); // tours hold their slide
+        box.classList.add("open");
+        open = { src, clone };
+        clone.addEventListener("click", close);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          clone.style.transition = "";
+          clone.style.transform = "none";
+          box.classList.add("shown");
+        }));
+      };
+      document.querySelectorAll("img.shot, .tile img").forEach((img) => img.addEventListener("click", () => zoom(img)));
+      box.addEventListener("click", close);
+      addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+      addEventListener("scroll", close, { passive: true });
+      addEventListener("resize", close);
+    })();
 
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -747,7 +799,7 @@
       };
       const arm = () => {
         clearTimeout(timer);
-        if (still || tour.classList.contains("paused")) return;
+        if (still || tour.classList.contains("paused") || document.body.classList.contains("zooming")) return;
         started = Date.now(); timer = setTimeout(() => show(i + 1), left);
       };
       tabs.forEach((t, k) => t.addEventListener("click", () => show(k)));
