@@ -8,9 +8,8 @@ import { RasiDashaNode } from "../components/RasiDashaNode";
 import { ConditionalPanel } from "../components/ConditionalPanel";
 
 /** The Jaimini rasi (sign-based) dasha systems, shown when the card is in Rasi
- * mode, grouped as JHora does. Mirrors the backend `list_rasi_dashas`. Annual
- * charts add Patyayini (lagna + planets by degree), which shares the two-level
- * rasi display. */
+ * mode, grouped as JHora does. With [`OTHER_GROUPS`] this mirrors the backend
+ * `list_rasi_dashas`. */
 const RASI_GROUPS: { label: string; systems: string[] }[] = [
   {
     label: "Phalita (general)",
@@ -46,6 +45,12 @@ const RASI_GROUPS: { label: string; systems: string[] }[] = [
       "Mandooka (K.N. Rao)",
     ],
   },
+];
+
+/** Dashas that are neither nakshatra- nor sign-based, shown in Other mode:
+ * JHora's graha dashas and the tithi/yoga/karana ones. Annual charts add
+ * Patyayini (lagna + planets by degree). They share the two-level display. */
+const OTHER_GROUPS: { label: string; systems: string[] }[] = [
   {
     label: "Graha",
     systems: ["Naisargika", "Moola", "Tara", "AK Kendradi Graha", "Karaka", "Kaala", "Chakra"],
@@ -55,7 +60,8 @@ const RASI_GROUPS: { label: string; systems: string[] }[] = [
     systems: ["Tithi Ashtottari", "Tithi Yogini", "Yoga Vimsottari", "Karana Chaturaseeti"],
   },
 ];
-const ANNUAL_RASI_GROUPS = [...RASI_GROUPS, { label: "Annual", systems: ["Patyayini"] }];
+const ANNUAL_OTHER_GROUPS = [...OTHER_GROUPS, { label: "Annual", systems: ["Patyayini"] }];
+const OTHER_SYSTEMS = new Set([...ANNUAL_OTHER_GROUPS.flatMap((g) => g.systems)]);
 
 /** A dasha panel's persisted state: the chosen scheme and its JHora-style
  * options (starting point, divisional chart, seed, antizodiacal). */
@@ -72,8 +78,11 @@ export type DashaCardConfig = {
   /** Consolidate the whole cycle into this many days. Normally left unset: an
    * annual chart (TP) supplies it through the chart context instead. */
   annualDays?: number | null;
-  /** "nakshatra" (default) or "rasi" (Jaimini sign-based dashas). */
-  mode?: "nakshatra" | "rasi";
+  /** "nakshatra" (default), "rasi" (Jaimini sign-based dashas) or "other"
+   * (graha and tithi/yoga/karana dashas). */
+  mode?: "nakshatra" | "rasi" | "other";
+  /** Selected dasha system in Other mode. */
+  otherSystem?: string;
   /** Selected rasi dasha system (Narayana / Chara) when `mode` is "rasi". */
   rasiSystem?: string;
   /** How the conditional-dasha assessment reckons house-based conditions. */
@@ -146,8 +155,15 @@ export function DashaCard(p: {
   const [mahadashas, setMahadashas] = createSignal<DashaSpan[]>([]);
   const [rasiMahas, setRasiMahas] = createSignal<RasiMahaSpan[]>([]);
 
-  const mode = createMemo(() => p.config.mode ?? "nakshatra");
-  const rasiSystem = createMemo(() => p.config.rasiSystem ?? "Narayana");
+  // Cards saved before the Other tab kept these systems under Rasi.
+  const savedOther = () => p.config.mode === "rasi" && OTHER_SYSTEMS.has(p.config.rasiSystem ?? "");
+  const mode = createMemo(() => (savedOther() ? "other" : (p.config.mode ?? "nakshatra")));
+  const rasiSystem = createMemo(() =>
+    p.config.rasiSystem && !OTHER_SYSTEMS.has(p.config.rasiSystem) ? p.config.rasiSystem : "Narayana",
+  );
+  const otherSystem = createMemo(() => p.config.otherSystem ?? (savedOther() ? p.config.rasiSystem! : "Naisargika"));
+  // The system shown by the two-level (rasi/other) display.
+  const signSystem = () => (mode() === "other" ? otherSystem() : rasiSystem());
 
   const seedSource = () => (ctx.mudda?.() ? (p.config.seedSource ?? "mudda") : "annual");
   const opts = (): DashaOpts => {
@@ -188,11 +204,11 @@ export function DashaCard(p: {
     if (!birth) return;
     try {
       setRasiMahas(
-        rasiSystem() === "Patyayini"
+        signSystem() === "Patyayini"
           ? await invoke<RasiMahaSpan[]>("get_patyayini", { birth, annualDays: ctx.annualDays?.() ?? null })
           : await invoke<RasiMahaSpan[]>("get_rasi_dasha", {
               birth,
-              system: rasiSystem(),
+              system: signSystem(),
               annualDays: ctx.annualDays?.() ?? null,
             }),
       );
@@ -214,8 +230,8 @@ export function DashaCard(p: {
 
   // Recompute the rasi dasha when the chart or the selected system changes.
   createEffect(
-    on(() => [ctx.castBirth(), mode(), rasiSystem(), ctx.annualDays?.()] as const, () => {
-      if (mode() === "rasi") loadRasi();
+    on(() => [ctx.castBirth(), mode(), signSystem(), ctx.annualDays?.()] as const, () => {
+      if (mode() !== "nakshatra") loadRasi();
     }),
   );
 
@@ -262,10 +278,10 @@ export function DashaCard(p: {
         <section
           class={`min-w-[320px] flex-[1_1_340px] max-h-[620px] overflow-y-auto px-[1.1rem] pt-[1.1rem] pb-5 ${PANEL}`}
         >
-          {/* Nakshatra ↔ Rasi (Jaimini) dasha mode — segmented pill toggle. */}
+          {/* Nakshatra / Rasi (Jaimini) / Other dasha mode — segmented pill toggle. */}
           <div class="mb-3 flex justify-center">
             <div class="inline-flex rounded-full border border-line bg-panel-2 p-[3px]">
-              <For each={[["nakshatra", "Nakshatra"], ["rasi", "Rasi"]] as const}>
+              <For each={[["nakshatra", "Nakshatra"], ["rasi", "Rasi"], ["other", "Other"]] as const}>
                 {([id, label]) => (
                   <button
                     class="rounded-full px-4 py-1 text-[0.78rem] font-semibold transition-colors duration-150"
@@ -273,7 +289,14 @@ export function DashaCard(p: {
                       "bg-accent text-white shadow-[var(--shadow)]": mode() === id,
                       "text-muted hover:text-fg": mode() !== id,
                     }}
-                    onClick={() => p.onConfig({ ...p.config, mode: id })}
+                    onClick={() =>
+                      p.onConfig({
+                        ...p.config,
+                        mode: id,
+                        // Settle a pre-Other card's system into the right tab.
+                        ...(savedOther() ? { otherSystem: otherSystem(), rasiSystem: rasiSystem() } : {}),
+                      })
+                    }
                   >
                     {label}
                   </button>
@@ -289,14 +312,24 @@ export function DashaCard(p: {
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                   <select
                     class={`font-semibold ${SELECT}`}
-                    onChange={(e) => p.onConfig({ ...p.config, rasiSystem: e.currentTarget.value })}
+                    onChange={(e) =>
+                      p.onConfig(
+                        mode() === "other"
+                          ? { ...p.config, mode: "other", otherSystem: e.currentTarget.value }
+                          : { ...p.config, rasiSystem: e.currentTarget.value },
+                      )
+                    }
                   >
-                    <For each={ctx.annualDays?.() ? ANNUAL_RASI_GROUPS : RASI_GROUPS}>
+                    <For
+                      each={
+                        mode() === "other" ? (ctx.annualDays?.() ? ANNUAL_OTHER_GROUPS : OTHER_GROUPS) : RASI_GROUPS
+                      }
+                    >
                       {(g) => (
                         <optgroup label={g.label}>
                           <For each={g.systems}>
                             {(s) => (
-                              <option value={s} selected={s === rasiSystem()}>
+                              <option value={s} selected={s === signSystem()}>
                                 {s}
                               </option>
                             )}
