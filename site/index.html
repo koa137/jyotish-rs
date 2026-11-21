@@ -414,6 +414,22 @@
     .first-launch summary::-webkit-details-marker { display: none; }
     .first-launch summary::after { content: " ▾"; }
     .first-launch p { margin-top: 10px; }
+
+    /* About the author */
+    .author {
+      margin-top: 110px; display: flex; align-items: center; gap: 28px;
+      border: 1px solid var(--line); border-radius: 22px; padding: 34px 38px; background: var(--bg-2);
+    }
+    .author .avatar {
+      flex-shrink: 0; width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center;
+      font: 400 34px/1 var(--serif); color: #140d2e;
+      background: linear-gradient(135deg, #e4d9ff, #a98bff 55%, #f0c27b);
+      box-shadow: 0 0 0 4px var(--bg), 0 0 0 5px var(--line-strong), 0 10px 40px -10px color-mix(in srgb, var(--accent) 60%, transparent);
+    }
+    .author h3 { margin: 6px 0 2px; font: 400 32px/1.1 var(--serif); letter-spacing: -0.01em; }
+    .author .role { font: 500 13px/1.4 var(--mono); color: var(--accent); letter-spacing: 0.04em; }
+    .author p { margin: 12px 0 0; color: var(--muted); max-width: 640px; }
+    @media (max-width: 700px) { .author { flex-direction: column; text-align: center; padding: 30px 22px; } }
   </style>
 </head>
 <body>
@@ -726,6 +742,17 @@
       <img class="shot" src="img/menu.jpg" loading="lazy" alt="The Calculation menu with JHora's preference groups and presets" />
     </section>
 
+    <section class="author reveal" id="author" aria-label="About the author">
+      <div class="avatar" aria-hidden="true">NB</div>
+      <div>
+        <div class="kicker">About the author</div>
+        <h3>Nathan Bernhardt</h3>
+        <div class="role">Software Engineer</div>
+        <p>jyotish-rs is designed and built by Nathan Bernhardt, from the Rust calculation engine to the
+          desktop app and this page.</p>
+      </div>
+    </section>
+
     <section class="thanks reveal" id="thanks">
       <div class="kicker">With gratitude</div>
       <h2>Thank you, <em>P.V.R. Narasimha Rao.</em></h2>
@@ -760,7 +787,7 @@
 
   <footer>
     <div class="wrap">
-      <span>© 2026 jyotish-rs · AGPL-3.0 · Built on the Swiss Ephemeris · City data © GeoNames, CC BY 4.0</span>
+      <span>© 2026 jyotish-rs · Built by Nathan Bernhardt · AGPL-3.0 · Built on the Swiss Ephemeris · City data © GeoNames, CC BY 4.0</span>
       <span>Made with gratitude to P.V.R. Narasimha Rao, creator of Jagannatha Hora · an independent project, not affiliated with JHora.</span>
     </div>
   </footer>
