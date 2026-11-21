@@ -44,6 +44,9 @@ export type ChartCtx = {
   outerPlanets: () => boolean;
   /** Special lagnas / upagrahas drawn on every chart, by name (Calculation menu). */
   specialPoints: () => string[];
+  /** Chart labels (View menu): nakshatras instead of signs; chara karakas. */
+  chartNakshatras: () => boolean;
+  chartKarakas: () => boolean;
   vargaMethods: () => Record<string, number>;
   nakshatras: () => string[];
   dashaList: () => DashaScheme[];

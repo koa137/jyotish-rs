@@ -307,6 +307,9 @@ function App() {
   // Special lagnas / upagrahas drawn on every chart, and their picker.
   const [specialPoints, setSpecialPoints] = createSignal<string[]>([]);
   const [pointsOpen, setPointsOpen] = createSignal(false);
+  // Chart labels (View menu): nakshatras instead of signs, chara karakas.
+  const [chartNakshatras, setChartNakshatras] = createSignal(false);
+  const [chartKarakas, setChartKarakas] = createSignal(false);
   // Per-varga calculation method (varga code → method number); default 1.
   const [vargaMethods, setVargaMethods] = createSignal<Record<string, number>>({});
   // varga code → { method number → label }, from list_varga_methods.
@@ -480,7 +483,7 @@ function App() {
   );
 
   const chartCtx: ChartCtx = {
-    chart, castBirth, place, style, arudhaMode, setArudhaMode: changeArudhaMode, outerPlanets, specialPoints,
+    chart, castBirth, place, style, arudhaMode, setArudhaMode: changeArudhaMode, outerPlanets, specialPoints, chartNakshatras, chartKarakas,
     vargaMethods, nakshatras, dashaList,
     vargaByCode, vargaMethodCustom, vargaMethodLabel, vargaMethodAbbr, editBirth,
     // A card's failure: the inline error only shows before a chart exists.
@@ -674,6 +677,8 @@ function App() {
           fontScale: fontScale(),
           outerPlanets: outerPlanets(),
           specialPoints: specialPoints(),
+          chartNakshatras: chartNakshatras(),
+          chartKarakas: chartKarakas(),
           karakaScheme: karakaScheme(),
           calcPrefs: calcPrefs(),
           workspaces: dashboard(),
@@ -855,6 +860,16 @@ function App() {
     listen("menu-open-chart", () => openPicker());
     listen("menu-save-chart", () => saveCurrentChart());
     listen("menu-special-points", () => setPointsOpen(true));
+    listen<boolean>("menu-label-nakshatras", (e) => {
+      setChartNakshatras(e.payload);
+      flush();
+      saveSettings();
+    });
+    listen<boolean>("menu-label-karakas", (e) => {
+      setChartKarakas(e.payload);
+      flush();
+      saveSettings();
+    });
     listen<string>("menu-style", (e) => {
       setStyle(e.payload as Style);
       flush(); // apply the setters before saving/re-casting reads them
@@ -967,6 +982,8 @@ function App() {
         fontScale?: number;
         outerPlanets?: boolean;
         specialPoints?: unknown;
+        chartNakshatras?: boolean;
+        chartKarakas?: boolean;
         karakaScheme?: number;
         calcPrefs?: Record<string, number>;
         workspaces?: unknown;
@@ -982,6 +999,8 @@ function App() {
       if (s.arudhaMode === "sign" || s.arudhaMode === "degree") setArudhaMode(s.arudhaMode);
       if (typeof s.fontScale === "number" && s.fontScale > 0) setFontScale(s.fontScale);
       setOuterPlanets(s.outerPlanets === true);
+      setChartNakshatras(s.chartNakshatras === true);
+      setChartKarakas(s.chartKarakas === true);
       if (Array.isArray(s.specialPoints)) setSpecialPoints(s.specialPoints.filter((n): n is string => typeof n === "string"));
       if ([2, 3, 7, 8].includes(s.karakaScheme ?? 0)) setKarakaScheme(s.karakaScheme!);
       if (s.calcPrefs && typeof s.calcPrefs === "object") setCalcPrefs(s.calcPrefs);
