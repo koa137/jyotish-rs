@@ -1,4 +1,6 @@
-import { batch, createSignal, createEffect, createMemo, createResource, on, onMount, onCleanup, Show, For, type JSX } from "solid-js";
+import { createSignal, createEffect, createMemo, flush, onSettled, Show, For } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createFetched } from "./lib/fetched";
 import { nowInZone } from "./lib/nowInZone";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -35,7 +37,7 @@ type SavedChart = {
 const UNCATEGORIZED = "Uncategorized";
 
 /** An annual-chart tab (Tithi Pravesha, Tajaka): a year bar that casts the
- * annual chart via `cast`, then the same card workspace as the Chart tab, fed
+ * annual chart with the backend `command`, then the same card workspace as the Chart tab, fed
  * by a chart context for the annual moment. Every card — wheels, positions,
  * the dasha with its conditional-dasha checks, deities — reads the annual
  * chart, and the dashas consolidate into the annual year. */
@@ -43,11 +45,13 @@ function AnnualView<T extends AnnualChart>(props: {
   label: string;
   natal: ChartCtx;
   dashboard: Dashboard;
-  onDashboard: (d: Dashboard) => void;
+  /** Takes an update of the current dashboard (a signal setter). */
+  onDashboard: (update: (d: Dashboard) => Dashboard) => void;
   paletteOpen: boolean;
-  cast: (birth: BirthPayload, year: number) => Promise<T>;
-  /** Further reactive inputs (calculation options) that force a recast. */
-  recastOn?: () => unknown;
+  /** The backend command that casts the annual chart from `{ birth, year }`. */
+  command: string;
+  /** Further arguments to it (calculation options); a change recasts. */
+  args?: () => Record<string, unknown>;
   /** Option controls shown in the year bar. */
   controls?: JSX.Element;
   /** The one-line description of the cast annual chart. */
@@ -72,13 +76,11 @@ function AnnualView<T extends AnnualChart>(props: {
   // A slower earlier cast (rapid rectification nudges) must not overwrite a
   // newer one when it resolves.
   let seq = 0;
-  async function calculate() {
-    const birth = natalBirth();
-    if (!birth) return;
+  async function calculate(request: Record<string, unknown>) {
     const mine = ++seq;
     setLoading(true);
     try {
-      const a = await props.cast(birth, year());
+      const a = await invoke<T>(props.command, request);
       if (mine === seq) setAnnual(() => a);
     } catch (err) {
       props.natal.setError(String(err));
@@ -86,15 +88,20 @@ function AnnualView<T extends AnnualChart>(props: {
       setLoading(false);
     }
   }
-  const stepYear = (d: number) => {
-    setYear(year() + d);
-    calculate();
-  };
+  const stepYear = (d: number) => setYear(year() + d);
 
   // Recast whenever the natal chart changes — a new chart, a rectification
   // nudge, or a varga-method / ayanamsa change (all re-cast, changing `birth`)
-  // — or an option changes. Tab switches change neither.
-  createEffect(on(() => [natalBirth(), props.recastOn?.()] as const, ([b]) => { if (b) calculate(); }));
+  // — or the year or an option changes. Tab switches change neither.
+  createEffect(
+    () => {
+      const birth = natalBirth();
+      return birth ? { birth, year: year(), ...props.args?.() } : null;
+    },
+    (request) => {
+      if (request) void calculate(request);
+    },
+  );
 
   const ctx: ChartCtx = {
     ...props.natal,
@@ -115,10 +122,7 @@ function AnnualView<T extends AnnualChart>(props: {
   const activeWs = () =>
     props.dashboard.workspaces.find((w) => w.id === props.dashboard.active)!;
   const updateWs = (ws: WS) =>
-    props.onDashboard({
-      ...props.dashboard,
-      workspaces: props.dashboard.workspaces.map((w) => (w.id === ws.id ? ws : w)),
-    });
+    props.onDashboard((d) => ({ ...d, workspaces: d.workspaces.map((w) => (w.id === ws.id ? ws : w)) }));
 
   const STEP = "rounded-md px-2 py-1 text-[0.85rem] text-muted hover:bg-panel-2 hover:text-fg disabled:opacity-40";
 
@@ -136,10 +140,7 @@ function AnnualView<T extends AnnualChart>(props: {
             value={year()}
             onChange={(e) => {
               const y = Number(e.currentTarget.value);
-              if (Number.isFinite(y)) {
-                setYear(y);
-                calculate();
-              }
+              if (Number.isFinite(y)) setYear(y);
             }}
           />
           <button class={STEP} title="Next year" disabled={loading()} onClick={() => stepYear(1)}>
@@ -152,14 +153,14 @@ function AnnualView<T extends AnnualChart>(props: {
           fallback={<span class="text-[0.82rem] text-faint">{loading() ? "Casting…" : "No annual chart yet."}</span>}
         >
           {(a) => (
-            <p class="text-[0.82rem] text-muted" classList={{ "opacity-60": loading() }}>
+            <p class={["text-[0.82rem] text-muted", { "opacity-60": loading() }]}>
               {props.summary(a())}
             </p>
           )}
         </Show>
       </div>
       <Show when={props.details && annual()}>
-        {(a) => <div classList={{ "opacity-60": loading() }}>{props.details!(a())}</div>}
+        {(a) => <div class={{ "opacity-60": loading() }}>{props.details!(a())}</div>}
       </Show>
 
       <Show when={annual()}>
@@ -220,11 +221,10 @@ function OfficeBearers(p: { t: Tajaka }) {
       <For each={items()}>
         {([label, graha, title]) => (
           <span
-            class="rounded-md px-2 py-1 text-[0.76rem]"
-            classList={{
+            class={["rounded-md px-2 py-1 text-[0.76rem]", {
               "bg-accent-soft text-accent ring-1 ring-accent": graha === p.t.yearLord,
               "bg-panel-2 text-muted": graha !== p.t.yearLord,
-            }}
+            }]}
             title={graha === p.t.yearLord ? `${title} — year lord` : title}
           >
             {label} <b class={graha === p.t.yearLord ? "text-accent" : "text-fg"}>{graha}</b>
@@ -255,7 +255,7 @@ function OfficeBearers(p: { t: Tajaka }) {
           <tbody>
             <For each={p.t.strengths}>
               {(s) => (
-                <tr classList={{ "font-semibold text-accent": s.graha === p.t.yearLord, "text-fg": s.graha !== p.t.yearLord }}>
+                <tr class={{ "font-semibold text-accent": s.graha === p.t.yearLord, "text-fg": s.graha !== p.t.yearLord }}>
                   <td class="pr-4">{s.graha}</td>
                   <td class="pr-4 text-right">{s.house}</td>
                   <td class="pr-4 text-right">{s.panchaVargeeya.toFixed(2)}</td>
@@ -338,10 +338,7 @@ function App() {
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   const activeWs = () => dashboard().workspaces.find((w) => w.id === dashboard().active)!;
   const updateWs = (ws: WS) =>
-    setDashboard({
-      ...dashboard(),
-      workspaces: dashboard().workspaces.map((w) => (w.id === ws.id ? ws : w)),
-    });
+    setDashboard((d) => ({ ...d, workspaces: d.workspaces.map((w) => (w.id === ws.id ? ws : w)) }));
   // The Tithi Pravesha tab's own card layout (same cards, annual chart).
   const [tpDashboard, setTpDashboard] = createSignal<Dashboard>(defaultTpDashboard());
   // The Tajaka tab's card layout and its calculation options (JHora's
@@ -355,30 +352,28 @@ function App() {
 
   // Scale all chart label fonts by setting the CSS variable the chart
   // component reads (custom properties inherit, so this covers every chart).
-  createEffect(() => {
-    document.documentElement.style.setProperty("--vedic-font-scale", String(fontScale()));
+  createEffect(fontScale, (s) => {
+    document.documentElement.style.setProperty("--vedic-font-scale", String(s));
   });
 
   // Persist layout/card edits without requiring an explicit save action.
   let loaded = false;
   let saveTimer: number | undefined;
-  createEffect(() => {
-    dashboard(); // track changes
-    tpDashboard();
-    tajakaDashboard();
-    tajakaOpts();
-    miscDashboard();
-    if (!loaded) return; // don't persist until the startup load has applied
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => saveSettings(), 400) as unknown as number;
-  });
+  createEffect(
+    () => [dashboard(), tpDashboard(), tajakaDashboard(), tajakaOpts(), miscDashboard()],
+    () => {
+      if (!loaded) return; // don't persist until the startup load has applied
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => saveSettings(), 400) as unknown as number;
+    },
+  );
 
   const [sheetOpen, setSheetOpen] = createSignal(false);
   // Whether the birth sheet is editing the current chart (vs. creating a new one).
   const [sheetEditing, setSheetEditing] = createSignal(false);
   // Live DST-ambiguity check for the birth sheet: re-runs as the date/time/zone
   // fields change. Null for reliable zones/eras and unparsable partial input.
-  const [dstWarning] = createResource(
+  const dstWarning = createFetched(
     () => (sheetOpen() ? { tz: timezone(), d: date(), t: time() } : null),
     async ({ tz, d, t }) => {
       const [year, month, day] = d.split("-").map(Number);
@@ -427,6 +422,7 @@ function App() {
 
   const changeArudhaMode = (m: ArudhaMode) => {
     setArudhaMode(m);
+    flush();
     saveSettings();
   };
   // --- Transit (gochara) state, shared by the Transit table + chart cards. ---
@@ -436,8 +432,8 @@ function App() {
   const [tZone, setTZone] = createSignal("+00:00");
   const [tDate, setTDate] = createSignal("");
   const [tTime, setTTime] = createSignal("");
-  const transitNow = () => {
-    const n = nowInZone(tZone());
+  const transitNow = (zone = tZone()) => {
+    const n = nowInZone(zone);
     setTDate(n.date);
     setTTime(n.time);
   };
@@ -445,22 +441,24 @@ function App() {
   // whenever a (new) chart is cast.
   // Keyed on place and day only, so nudging the birth time (rectification)
   // leaves the transit moment alone.
-  const transitKey = () => {
-    const b = castBirth();
-    return b && `${b.latitude},${b.longitude},${b.timezone},${b.year}-${b.month}-${b.day}`;
-  };
-  createEffect(
-    on(transitKey, () => {
+  const transitHome = createMemo(
+    () => {
       const b = castBirth();
-      if (!b) return;
-      setTPlace(place());
-      setTLat(b.latitude);
-      setTLon(b.longitude);
-      setTZone(b.timezone);
-      transitNow();
-    }),
+      if (!b) return null;
+      const key = `${b.latitude},${b.longitude},${b.timezone},${b.year}-${b.month}-${b.day}`;
+      return { key, place: place(), lat: b.latitude, lon: b.longitude, zone: b.timezone };
+    },
+    { equals: (a, b) => a?.key === b?.key },
   );
-  const [transitData] = createResource(
+  createEffect(transitHome, (h) => {
+    if (!h) return;
+    setTPlace(h.place);
+    setTLat(h.lat);
+    setTLon(h.lon);
+    setTZone(h.zone);
+    transitNow(h.zone); // the zone write isn't readable inside this effect
+  });
+  const transitData = createFetched(
     () => {
       const b = castBirth();
       return b ? { b, date: tDate(), time: tTime(), zone: tZone(), lat: tLat(), lon: tLon() } : null;
@@ -483,7 +481,7 @@ function App() {
     birthSummary: () => birthSummary(),
     rectify: {
       offset: rectOffset,
-      setOffset: setRectOffset,
+      setOffset: (offset) => nudgeOffset(offset),
       castMoment: () => `${castMoment().date} ${castMoment().time}`,
       apply: () => applyRectification(),
     },
@@ -493,7 +491,7 @@ function App() {
       setLocation: (lat, lon, zone) => { setTLat(lat); setTLon(lon); setTZone(zone); },
       date: tDate, setDate: setTDate,
       time: tTime, setTime: setTTime,
-      now: transitNow,
+      now: () => transitNow(),
       data: transitData,
     },
   };
@@ -527,24 +525,21 @@ function App() {
   function applyRectification() {
     if (!rectOffset()) return;
     const m = castMoment();
-    batch(() => {
-      setDate(m.date);
-      setTime(m.time);
-      setRectOffset(0);
-    });
+    setDate(m.date);
+    setTime(m.time);
+    setRectOffset(0);
     clearTimeout(rectTimer); // same moment — nothing to re-cast
   }
-  // Re-cast as the offset is nudged, debounced so a burst of clicks or key
-  // repeats casts once. Applying (offset → 0 with the time moved) also lands
-  // here; it cancels the timer itself.
+  // Nudge the rectification offset and re-cast, debounced so a burst of clicks
+  // or key repeats casts once. Applying or opening a chart sets the offset
+  // without this, as nothing needs re-casting.
   let rectTimer: number | undefined;
-  createEffect(
-    on(rectOffset, () => {
-      if (!chart()) return;
-      clearTimeout(rectTimer);
-      rectTimer = setTimeout(() => castChart({ rectify: true }), 120) as unknown as number;
-    }, { defer: true }),
-  );
+  const nudgeOffset = (offset: number) => {
+    setRectOffset(offset);
+    if (!chart()) return;
+    clearTimeout(rectTimer);
+    rectTimer = setTimeout(() => castChart({ rectify: true }), 120) as unknown as number;
+  };
 
   // `[ ]` nudge the birth time ±1s, `{ }` ±1m — on the chart tabs, outside
   // text fields. Bound here once, not per rectify card: both tabs' cards stay
@@ -556,10 +551,8 @@ function App() {
     const d = ({ "[": -1, "]": 1, "{": -60, "}": 60 } as Record<string, number>)[e.key];
     if (d === undefined) return;
     e.preventDefault();
-    setRectOffset(rectOffset() + d);
+    nudgeOffset(rectOffset() + d);
   };
-  window.addEventListener("keydown", onRectifyKey);
-  onCleanup(() => window.removeEventListener("keydown", onRectifyKey));
 
   // The ⏱ button adds/removes a rectify card in the visible layout.
   const currentDash = (): [Dashboard, (d: Dashboard) => void] =>
@@ -813,6 +806,7 @@ function App() {
     setPickerOpen(false);
     setRectOffset(0);
     clearTimeout(rectTimer); // the full cast below covers it
+    flush();
     castChart();
   }
 
@@ -825,25 +819,36 @@ function App() {
     }
   }
 
-  onMount(async () => {
+  onSettled(() => {
     // Animate discrete mouse-wheel scrolling (WKWebView jumps otherwise).
-    onCleanup(installSmoothWheel());
+    const stopWheel = installSmoothWheel();
+    window.addEventListener("keydown", onRectifyKey);
+    void startup();
+    return () => {
+      stopWheel();
+      window.removeEventListener("keydown", onRectifyKey);
+    };
+  });
 
+  async function startup() {
     // Native menu-bar actions.
     listen("menu-new-chart", () => newChart());
     listen("menu-open-chart", () => openPicker());
     listen("menu-save-chart", () => saveCurrentChart());
     listen<string>("menu-style", (e) => {
       setStyle(e.payload as Style);
+      flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
     });
     listen<string>("menu-ayanamsa", (e) => {
       setAyanamsa(e.payload);
+      flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
       if (chart()) castChart();
     });
     listen<string>("menu-node", (e) => {
       setNode(e.payload);
+      flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
       if (chart()) castChart();
     });
@@ -851,22 +856,26 @@ function App() {
       // payload "code:num", e.g. "D9:3".
       const [code, num] = e.payload.split(":");
       setVargaMethods({ ...vargaMethods(), [code]: parseInt(num, 10) });
+      flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
       if (chart()) castChart();
     });
     listen<boolean>("menu-outer-planets", (e) => {
       // Display only: the outer planets ride along in every chart response.
       setOuterPlanets(e.payload);
+      flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
     });
     listen<string>("menu-font-scale", (e) => {
       // Payload is the scale, e.g. "1.2". Only the display changes — no re-cast.
       setFontScale(Number(e.payload) || 1);
+      flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
     });
     listen<string>("menu-karaka-scheme", (e) => {
       // Payload is "7" or "8"; the karakas are computed backend-side, so re-cast.
       setKarakaScheme(Number(e.payload) || 8);
+      flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
       if (chart()) castChart();
     });
@@ -892,6 +901,7 @@ function App() {
       setTpDashboard(jhoraDashaPresets(tpDashboard(), p.taraParasara));
       setTajakaDashboard(jhoraDashaPresets(tajakaDashboard(), p.taraParasara));
       setMiscDashboard(jhoraDashaPresets(miscDashboard(), p.taraParasara));
+      flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
       if (chart()) castChart();
     });
@@ -899,6 +909,7 @@ function App() {
       // Payload "key:value" (e.g. "SunriseDefinition:2"); positions change, so re-cast.
       const [key, value] = e.payload.split(":");
       setCalcPrefs((p) => ({ ...p, [key]: Number(value) }));
+      flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
       if (chart()) castChart();
     });
@@ -965,10 +976,12 @@ function App() {
     } catch {
       /* defaults */
     } finally {
+      // Apply the restored settings before the save effect sees `loaded`.
+      flush();
       loaded = true;
     }
     castChart();
-  });
+  }
 
   const birthSummary = () => {
     const m = castMoment();
@@ -1001,11 +1014,10 @@ function App() {
               <For each={[["chart", "Chart"], ["tithi", "Tithi Pravesha"], ["tajaka", "Tajaka"], ["misc", "Progressions"], ["compare", "Compare"], ["ephemeris", "Ephemeris"]] as const}>
                 {([id, label]) => (
                   <button
-                    class="-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2 text-[0.88rem] font-semibold"
-                    classList={{
+                    class={["-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2 text-[0.88rem] font-semibold", {
                       "border-accent text-accent": tab() === id,
                       "border-transparent text-muted hover:text-fg": tab() !== id,
-                    }}
+                    }]}
                     onClick={() => setTab(id)}
                   >
                     {label}
@@ -1020,11 +1032,10 @@ function App() {
                     <For each={dashboard().workspaces}>
                       {(w) => (
                         <button
-                          class="rounded-md px-2.5 py-1 text-[0.8rem] font-medium transition-colors"
-                          classList={{
+                          class={["rounded-md px-2.5 py-1 text-[0.8rem] font-medium transition-colors", {
                             "bg-accent text-white shadow-[var(--shadow)]": dashboard().active === w.id,
                             "text-muted hover:text-fg": dashboard().active !== w.id,
-                          }}
+                          }]}
                           onClick={() => setDashboard({ ...dashboard(), active: w.id })}
                         >
                           {w.name}
@@ -1042,8 +1053,7 @@ function App() {
                     ✎
                   </button>
                   <button
-                    class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
-                    classList={{ "text-accent": hasRectifyCard() || rectOffset() !== 0 }}
+                    class={["-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg", { "text-accent": hasRectifyCard() || rectOffset() !== 0 }]}
                     title={`${hasRectifyCard() ? "Remove" : "Add"} the rectify card${rectOffset() ? ` (${formatOffset(rectOffset())})` : ""}`}
                     onClick={toggleRectifyCard}
                   >
@@ -1074,8 +1084,7 @@ function App() {
                 </Show>
                 <Show when={workspaceTab()}>
                   <button
-                    class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
-                    classList={{ "text-accent": paletteOpen() }}
+                    class={["-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg", { "text-accent": paletteOpen() }]}
                     title="Add cards"
                     onClick={() => setPaletteOpen(!paletteOpen())}
                   >
@@ -1087,20 +1096,20 @@ function App() {
 
             {/* Both tabs stay mounted (hidden, not unmounted) so their state
                 — computed TP charts, panel selections — persists across switches. */}
-            <div classList={{ hidden: tab() !== "chart" }}>
+            <div class={{ hidden: tab() !== "chart" }}>
               <Show when={chart()} fallback={<p class="p-6 text-faint">No chart yet — File → New.</p>}>
                 <Workspace workspace={activeWs()} onChange={updateWs} paletteOpen={paletteOpen()} />
               </Show>
             </div>
 
-            <div classList={{ hidden: tab() !== "tithi" }}>
+            <div class={{ hidden: tab() !== "tithi" }}>
               <AnnualView<TithiPravesha>
                 label="Tithi Pravesha"
                 natal={chartCtx}
                 dashboard={tpDashboard()}
                 onDashboard={setTpDashboard}
                 paletteOpen={paletteOpen()}
-                cast={(birth, year) => invoke<TithiPravesha>("tithi_pravesha", { birth, year })}
+                command="tithi_pravesha"
                 summary={(t) => (
                   <>
                     Entered <b class="text-fg">{t.moment}</b> · natal tithi{" "}
@@ -1111,16 +1120,15 @@ function App() {
               />
             </div>
 
-            <div classList={{ hidden: tab() !== "tajaka" }}>
+            <div class={{ hidden: tab() !== "tajaka" }}>
               <AnnualView<Tajaka>
                 label="Tajaka"
                 natal={chartCtx}
                 dashboard={tajakaDashboard()}
                 onDashboard={setTajakaDashboard}
                 paletteOpen={paletteOpen()}
-                cast={(birth, year) =>
-                  invoke<Tajaka>("tajaka_chart", { birth, year, opts: tajakaOpts(), month: tajakaMonth() })}
-                recastOn={() => [tajakaOpts(), tajakaMonth()]}
+                command="tajaka_chart"
+                args={() => ({ opts: tajakaOpts(), month: tajakaMonth() })}
                 controls={
                   <>
                     <select
@@ -1153,7 +1161,7 @@ function App() {
               />
             </div>
 
-            <div classList={{ hidden: tab() !== "misc" }}>
+            <div class={{ hidden: tab() !== "misc" }}>
               <ProgressionView
                 natal={chartCtx}
                 dashboard={miscDashboard()}
@@ -1162,14 +1170,14 @@ function App() {
               />
             </div>
 
-            <div classList={{ hidden: tab() !== "compare" }}>
+            <div class={{ hidden: tab() !== "compare" }}>
               <CompareView
                 categories={categories()}
                 settings={() => ({ ayanamsa: ayanamsa(), node: node(), varga_methods: vargaMethods(), calc: calcPrefs() })}
               />
             </div>
 
-            <div classList={{ hidden: tab() !== "ephemeris" }}>
+            <div class={{ hidden: tab() !== "ephemeris" }}>
               <EphemerisSearch ayanamsa={ayanamsa()} node={node()} nakshatras={nakshatras()} />
             </div>
           </div>

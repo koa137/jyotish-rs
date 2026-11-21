@@ -1,4 +1,5 @@
-import { createEffect, createMemo, createSignal, For, on, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
 import type { BirthPayload, Progression } from "../lib/types";
 import { SELECT } from "../lib/ui";
@@ -24,15 +25,16 @@ const SEG = "rounded-md px-3 py-1 text-[0.8rem] font-semibold transition-colors"
 export function ProgressionView(props: {
   natal: ChartCtx;
   dashboard: Dashboard;
-  onDashboard: (d: Dashboard) => void;
+  /** Takes an update of the current dashboard (a signal setter). */
+  onDashboard: (update: (d: Dashboard) => Dashboard) => void;
   paletteOpen: boolean;
 }): JSX.Element {
   const natalBirth = () => props.natal.castBirth();
-  const zone = () => natalBirth()?.timezone ?? "+00:00";
-  const now = nowInZone(zone());
+  const zone = createMemo(() => natalBirth()?.timezone ?? "+00:00");
   const [kind, setKind] = createSignal<Kind>("solar");
-  const [date, setDate] = createSignal(now.date);
-  const [time, setTime] = createSignal(now.time);
+  // "Now" in the natal zone; editable, and reset when a chart in another zone is cast.
+  const [date, setDate] = createSignal(() => nowInZone(zone()).date);
+  const [time, setTime] = createSignal(() => nowInZone(zone()).time);
   const [varga, setVarga] = createSignal("D1");
   const [dasha, setDasha] = createSignal("Yogini");
   const [seedBody, setSeedBody] = createSignal("Moon");
@@ -41,20 +43,24 @@ export function ProgressionView(props: {
 
   // A newer request supersedes a slower earlier one.
   let seq = 0;
-  async function calculate() {
+  // The backend request, built where its reads are tracked.
+  const request = () => {
     const birth = natalBirth();
-    if (!birth) return;
+    if (!birth) return null;
     const [year, month, day] = date().split("-").map(Number);
     const [hour, minute, second = 0] = time().split(":").map(Number);
-    if (![year, month, day, hour, minute].every(Number.isFinite)) return;
+    if (![year, month, day, hour, minute].every(Number.isFinite)) return null;
+    return {
+      birth,
+      at: { year, month, day, hour, minute, second, timezone: birth.timezone, latitude: birth.latitude, longitude: birth.longitude },
+      opts: { kind: kind(), varga: varga(), dasha: dasha(), seedBody: seedBody() },
+    };
+  };
+  async function calculate(req: NonNullable<ReturnType<typeof request>>) {
     const mine = ++seq;
     setLoading(true);
     try {
-      const p = await invoke<Progression>("progressed_chart", {
-        birth,
-        at: { year, month, day, hour, minute, second, timezone: birth.timezone, latitude: birth.latitude, longitude: birth.longitude },
-        opts: { kind: kind(), varga: varga(), dasha: dasha(), seedBody: seedBody() },
-      });
+      const p = await invoke<Progression>("progressed_chart", req);
       if (mine === seq) setProg(p);
     } catch (err) {
       if (mine === seq) props.natal.setError(String(err));
@@ -62,11 +68,9 @@ export function ProgressionView(props: {
       if (mine === seq) setLoading(false);
     }
   }
-  createEffect(
-    on(() => [natalBirth(), kind(), date(), time(), varga(), dasha(), seedBody()] as const, ([b]) => {
-      if (b) calculate();
-    }),
-  );
+  createEffect(request, (req) => {
+    if (req) void calculate(req);
+  });
 
   // Solar progressions are real moments; a nakshatra progression is the natal
   // chart rotated, so cards that recompute from a birth use the natal one.
@@ -88,10 +92,7 @@ export function ProgressionView(props: {
 
   const activeWs = () => props.dashboard.workspaces.find((w) => w.id === props.dashboard.active)!;
   const updateWs = (ws: WS) =>
-    props.onDashboard({
-      ...props.dashboard,
-      workspaces: props.dashboard.workspaces.map((w) => (w.id === ws.id ? ws : w)),
-    });
+    props.onDashboard((d) => ({ ...d, workspaces: d.workspaces.map((w) => (w.id === ws.id ? ws : w)) }));
   const dashaNames = () => props.natal.dashaList().map((d) => d.name);
 
   return (
@@ -109,8 +110,7 @@ export function ProgressionView(props: {
             {([id, label, title]) => (
               <button
                 title={title}
-                class={SEG}
-                classList={{ "bg-accent text-white": kind() === id, "text-muted hover:text-fg": kind() !== id }}
+                class={[SEG, { "bg-accent text-white": kind() === id, "text-muted hover:text-fg": kind() !== id }]}
                 onClick={() => setKind(id)}
               >
                 {label}
@@ -156,7 +156,7 @@ export function ProgressionView(props: {
 
       <Show when={prog()} fallback={<p class="text-[0.82rem] text-faint">{loading() ? "Progressing…" : "No progression yet."}</p>}>
         {(p) => (
-          <p class="text-[0.82rem] text-muted" classList={{ "opacity-60": loading() }}>
+          <p class={["text-[0.82rem] text-muted", { "opacity-60": loading() }]}>
             <b class="text-fg">{p().label}</b> · age <b class="text-fg">{p().ageYears.toFixed(2)}</b> yrs ·{" "}
             {kind() === "solar" ? (
               <>

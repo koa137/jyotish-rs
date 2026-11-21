@@ -1,4 +1,6 @@
-import { createResource, For, Show, type JSX } from "solid-js";
+import { For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createFetched } from "../lib/fetched";
 import { invoke } from "@tauri-apps/api/core";
 import { useChart } from "../chart/ChartContext";
 
@@ -71,7 +73,7 @@ export function ShadbalaCard(p: {
   onConfig: (c: { view?: View }) => void;
 }): JSX.Element {
   const ctx = useChart();
-  const [data] = createResource(
+  const data = createFetched(
     () => ctx.castBirth(),
     (birth) => invoke<ShadbalaData>("get_shadbala", { birth }).catch(() => null),
   );
@@ -97,8 +99,7 @@ export function ShadbalaCard(p: {
         >
           {([id, label]) => (
             <button
-              class="rounded-md px-3 py-0.5 text-[0.76rem] font-semibold"
-              classList={{ "bg-accent text-white": view() === id, "text-muted hover:text-fg": view() !== id }}
+              class={["rounded-md px-3 py-0.5 text-[0.76rem] font-semibold", { "bg-accent text-white": view() === id, "text-muted hover:text-fg": view() !== id }]}
               onClick={() => p.onConfig({ ...p.config, view: id })}
             >
               {label}
@@ -120,8 +121,7 @@ export function ShadbalaCard(p: {
                   <For each={cols()}>
                     {(c) => (
                       <th
-                        class="px-1 text-right font-semibold"
-                        classList={{ "text-accent": view() === "planets" && c.graha === strongest() }}
+                        class={["px-1 text-right font-semibold", { "text-accent": view() === "planets" && c.graha === strongest() }]}
                         title={view() === "planets" ? `${c.graha}${c.benefic ? " (benefic)" : " (malefic)"}` : view() === "houses" ? `House ${c.house}` : String(c.graha)}
                       >
                         {view() === "houses" ? String(c.house) : ABBR[c.graha as string]}
@@ -133,8 +133,8 @@ export function ShadbalaCard(p: {
               <tbody>
                 <For each={rows()}>
                   {([key, label, bold]) => (
-                    <tr class="border-t border-line/50" classList={{ "font-semibold text-fg": !!bold, "text-muted": !bold }}>
-                      <td class="sticky left-0 whitespace-nowrap bg-panel py-[0.15rem] pr-2" classList={{ "pl-3": !bold }}>
+                    <tr class={["border-t border-line/50", { "font-semibold text-fg": !!bold, "text-muted": !bold }]}>
+                      <td class={["sticky left-0 whitespace-nowrap bg-panel py-[0.15rem] pr-2", { "pl-3": !bold }]}>
                         {label}
                       </td>
                       <For each={cols()}>{(c) => <td class="px-1 text-right">{fmt(c[key])}</td>}</For>

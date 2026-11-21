@@ -1,4 +1,5 @@
-import { For, Show, type JSX } from "solid-js";
+import { For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { SELECT } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 import { DEITY_VARGAS, deityFor } from "../lib/deities";

@@ -1,4 +1,6 @@
-import { createResource, createSignal, For, Show, type JSX } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createFetched } from "../lib/fetched";
 import { invoke } from "@tauri-apps/api/core";
 import { useChart } from "../chart/ChartContext";
 
@@ -137,7 +139,7 @@ function FigureView(p: { f: FigureChakra; transit: boolean }): JSX.Element {
  * Chandra Kalanala, Tripataki), with the natal bodies and today's transits. */
 export function ChakraCard(p: { config: { view?: View }; onConfig: (c: { view?: View }) => void }): JSX.Element {
   const ctx = useChart();
-  const [data] = createResource(
+  const data = createFetched(
     () => ctx.castBirth(),
     (birth) => invoke<Chakras>("get_chakras", { birth }).catch(() => null),
   );

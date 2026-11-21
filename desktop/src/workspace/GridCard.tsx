@@ -1,4 +1,5 @@
-import { Show, type JSX } from "solid-js";
+import { Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { type Card, ROW_H, GAP, MIN_SIZE } from "./layout";
 import { ChartCard, type ChartCardConfig } from "../cards/ChartCard";
 import { DashaCard, type DashaCardConfig } from "../cards/DashaCard";
@@ -58,8 +59,7 @@ export function GridCard(p: {
     p.live?.mode === "move" ? `translate(${p.live.dx}px, ${p.live.dy}px)` : undefined;
   return (
     <div
-      class={`absolute overflow-hidden flex flex-col ${PANEL}`}
-      classList={{ "z-20 opacity-90 shadow-lg": p.dragging }}
+      class={[`absolute overflow-hidden flex flex-col ${PANEL}`, { "z-20 opacity-90 shadow-lg": p.dragging }]}
       style={{
         left: `${c().x * p.cellW}px`,
         top: `${c().y * ROW_H}px`,

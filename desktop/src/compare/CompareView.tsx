@@ -61,10 +61,9 @@ function CellList(props: {
       <ul class="flex flex-col gap-1">
         <For each={shown()}>
           {(c) => (
-            <li classList={{ "opacity-40": c.lowConfidence }}>
+            <li class={{ "opacity-40": c.lowConfidence }}>
             <div
-              class="grid grid-cols-[1fr_auto_auto] items-center gap-2 text-[0.8rem]"
-              classList={{ "cursor-pointer": !!membersOf(c.bucket) }}
+              class={["grid grid-cols-[1fr_auto_auto] items-center gap-2 text-[0.8rem]", { "cursor-pointer": !!membersOf(c.bucket) }]}
               onClick={() => membersOf(c.bucket) && toggle(c.bucket)}
             >
               <div class="flex items-center gap-2 min-w-0">
@@ -72,8 +71,7 @@ function CellList(props: {
                     label truncates, but the tooltip sits outside its overflow. */}
                 <span class="group relative w-24 shrink-0">
                   <span
-                    class="block truncate"
-                    classList={{ "cursor-help": !!props.describe?.(c.bucket) }}
+                    class={["block truncate", { "cursor-help": !!props.describe?.(c.bucket) }]}
                   >
                     {c.bucket}
                   </span>
@@ -92,8 +90,7 @@ function CellList(props: {
               </div>
               <span class="w-10 text-right tabular-nums">{pct(c.catPct)}</span>
               <span
-                class="w-24 text-right text-[0.72rem] tabular-nums"
-                classList={{ "text-accent": (c.ratio ?? 0) > 1 || c.onlyInGroup, "text-faint": (c.ratio ?? 1) <= 1 }}
+                class={["w-24 text-right text-[0.72rem] tabular-nums", { "text-accent": (c.ratio ?? 0) > 1 || c.onlyInGroup, "text-faint": (c.ratio ?? 1) <= 1 }]}
                 title={`${c.catCount}/${props.total} in group · baseline ${pct(c.basePct)}`}
               >
                 {ratioLabel(c)} · {c.catCount}/{props.total}
@@ -269,8 +266,7 @@ export function CompareView(props: {
                 <For each={METRICS}>
                   {([id, label]) => (
                     <button
-                      class="rounded-md border border-line px-3 py-1 text-[0.8rem]"
-                      classList={{ "bg-accent text-white border-transparent": metric() === id, "text-muted": metric() !== id }}
+                      class={["rounded-md border border-line px-3 py-1 text-[0.8rem]", { "bg-accent text-white border-transparent": metric() === id, "text-muted": metric() !== id }]}
                       onClick={() => setMetric(id)}
                     >
                       {label}
@@ -283,8 +279,7 @@ export function CompareView(props: {
                   <For each={[["whole", "Whole-sign"], ["chalit", "Bhava Chalit"]] as const}>
                     {([id, label]) => (
                       <button
-                        class="rounded-md border border-line px-3 py-1 text-[0.8rem]"
-                        classList={{ "bg-accent text-white border-transparent": houseSystem() === id, "text-muted": houseSystem() !== id }}
+                        class={["rounded-md border border-line px-3 py-1 text-[0.8rem]", { "bg-accent text-white border-transparent": houseSystem() === id, "text-muted": houseSystem() !== id }]}
                         onClick={() => setHouseSystem(id)}
                       >
                         {label}

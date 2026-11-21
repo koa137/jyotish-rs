@@ -1,4 +1,4 @@
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { dmsParts, fromDms } from "../lib/format";
 import { CONTROL } from "../lib/ui";
 

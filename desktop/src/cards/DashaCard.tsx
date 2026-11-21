@@ -1,4 +1,5 @@
-import { createSignal, createEffect, createMemo, on, Show, For, type JSX } from "solid-js";
+import { createSignal, createEffect, createMemo, Show, For } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
 import type { DashaSpan, DashaOpts, GrahaOptions, RasiMahaSpan, RasiOverrides, RasiStrengths, HouseRule } from "../lib/types";
 import { SELECT, PANEL } from "../lib/ui";
@@ -196,13 +197,13 @@ export function DashaCard(p: {
   const grahaOptions = () => (mode() === "other" ? (p.config.grahaOptions ?? {}) : {});
   const [strengths, setStrengths] = createSignal<RasiStrengths | null>(null);
   createEffect(
-    on(
-      () => [ctx.castBirth(), mode(), rasiSystem(), rasiVarga()] as const,
-      async ([birth, m, system, varga]) => {
-        if (!birth || m !== "rasi") return;
-        setStrengths(await invoke<RasiStrengths>("rasi_dasha_strengths", { birth, system, varga }).catch(() => null));
-      },
-    ),
+    () => [ctx.castBirth(), mode(), rasiSystem(), rasiVarga()] as const,
+    ([birth, m, system, varga]) => {
+      if (!birth || m !== "rasi") return;
+      invoke<RasiStrengths>("rasi_dasha_strengths", { birth, system, varga })
+        .catch(() => null)
+        .then((s) => setStrengths(s));
+    },
   );
 
   const seedSource = () => (ctx.mudda?.() ? (p.config.seedSource ?? "mudda") : "annual");
@@ -223,42 +224,30 @@ export function DashaCard(p: {
   };
   const condition = () => forType(dashaType())?.condition ?? "";
 
-  async function load() {
+  // The backend requests, built where the reads are tracked; the effects
+  // below only send them.
+  const nakshatraRequest = () => {
     const birth = ctx.castBirth();
-    if (!birth) return;
-    try {
-      setMahadashas(
-        await invoke<DashaSpan[]>("get_dasha", {
-          birth,
-          dasha: dashaType(),
-          opts: opts(),
-        }),
-      );
-    } catch {
-      setMahadashas([]);
-    }
-  }
-
-  async function loadRasi() {
+    return birth ? { birth, dasha: dashaType(), opts: opts() } : null;
+  };
+  const rasiRequest = () => {
     const birth = ctx.castBirth();
-    if (!birth) return;
-    try {
-      setRasiMahas(
-        signSystem() === "Patyayini"
-          ? await invoke<RasiMahaSpan[]>("get_patyayini", { birth, annualDays: ctx.annualDays?.() ?? null })
-          : await invoke<RasiMahaSpan[]>("get_rasi_dasha", {
-              birth,
-              system: signSystem(),
-              annualDays: ctx.annualDays?.() ?? null,
-              overrides: overrides() ?? null,
-              varga: rasiVarga(),
-              grahaOptions: grahaOptions(),
-            }),
-      );
-    } catch {
-      setRasiMahas([]);
-    }
-  }
+    if (!birth || mode() === "nakshatra") return null;
+    const annualDays = ctx.annualDays?.() ?? null;
+    return signSystem() === "Patyayini"
+      ? { cmd: "get_patyayini", args: { birth, annualDays } }
+      : {
+          cmd: "get_rasi_dasha",
+          args: {
+            birth,
+            system: signSystem(),
+            annualDays,
+            overrides: overrides() ?? null,
+            varga: rasiVarga(),
+            grahaOptions: grahaOptions(),
+          },
+        };
+  };
 
   function selectDasha(name: string, startingPoint?: string) {
     const d = forType(name);
@@ -272,49 +261,34 @@ export function DashaCard(p: {
   }
 
   // Recompute the rasi dasha when the chart or the selected system changes.
-  createEffect(
-    on(
-      () => [ctx.castBirth(), mode(), signSystem(), ctx.annualDays?.(), overrides(), rasiVarga(), grahaOptions()] as const,
-      () => {
-      if (mode() !== "nakshatra") loadRasi();
-    }),
-  );
+  createEffect(rasiRequest, (req) => {
+    if (!req) return;
+    invoke<RasiMahaSpan[]>(req.cmd, req.args)
+      .catch(() => [])
+      .then((m) => setRasiMahas(m));
+  });
 
   // Recompute whenever the birth (chart) or any dasha option changes —
   // including the initial load.
-  createEffect(
-    on(
-      () =>
-        [
-          ctx.castBirth(),
-          dashaType(),
-          start(),
-          varga(),
-          seed(),
-          backward(),
-          antarOrder(),
-          antizodiacal(),
-          ctx.annualDays?.(),
-          seedSource(),
-          ctx.mudda?.()?.years,
-        ] as const,
-      () => load(),
-    ),
-  );
+  createEffect(nakshatraRequest, (req) => {
+    if (!req) return;
+    invoke<DashaSpan[]>("get_dasha", req)
+      .catch(() => [])
+      .then((m) => setMahadashas(m));
+  });
   // If the scheme list arrives after mount, sync the seed/backward for the
   // current type (only if the card hasn't stored explicit values yet).
+  const filledConfig = createMemo(() => {
+    const d = forType(dashaType());
+    if (!d || (p.config.seed !== undefined && p.config.backward !== undefined)) return null;
+    return { ...p.config, seed: p.config.seed ?? d.seed, backward: p.config.backward ?? d.backward };
+  });
   createEffect(
-    on(
-      () => ctx.dashaList().length,
-      (len) => {
-        if (!len) return;
-        const d = forType(dashaType());
-        if (d && (p.config.seed === undefined || p.config.backward === undefined)) {
-          p.onConfig({ ...p.config, seed: p.config.seed ?? d.seed, backward: p.config.backward ?? d.backward });
-        }
-      },
-      { defer: true },
-    ),
+    filledConfig,
+    (c) => {
+      if (c) p.onConfig(c);
+    },
+    { defer: true },
   );
 
   return (
@@ -329,11 +303,10 @@ export function DashaCard(p: {
               <For each={[["nakshatra", "Nakshatra"], ["rasi", "Rasi"], ["other", "Other"]] as const}>
                 {([id, label]) => (
                   <button
-                    class="rounded-full px-4 py-1 text-[0.78rem] font-semibold transition-colors duration-150"
-                    classList={{
+                    class={["rounded-full px-4 py-1 text-[0.78rem] font-semibold transition-colors duration-150", {
                       "bg-accent text-white shadow-[var(--shadow)]": mode() === id,
                       "text-muted hover:text-fg": mode() !== id,
-                    }}
+                    }]}
                     onClick={() =>
                       p.onConfig({
                         ...p.config,
@@ -473,11 +446,10 @@ export function DashaCard(p: {
                 <For each={SEED_SOURCES}>
                   {([id, label, title]) => (
                     <button
-                      class="rounded-md px-2.5 py-0.5 text-[0.74rem] font-semibold"
-                      classList={{
+                      class={["rounded-md px-2.5 py-0.5 text-[0.74rem] font-semibold", {
                         "bg-accent text-white": seedSource() === id,
                         "text-muted hover:text-fg": seedSource() !== id,
-                      }}
+                      }]}
                       title={title}
                       onClick={() => p.onConfig({ ...p.config, seedSource: id })}
                     >
@@ -565,8 +537,7 @@ export function DashaCard(p: {
                 </select>
               </label>
               <label
-                class="col-span-2 flex items-center gap-2"
-                classList={{ "opacity-50": dashaType() !== "Vimshottari" }}
+                class={["col-span-2 flex items-center gap-2", { "opacity-50": dashaType() !== "Vimshottari" }]}
                 title="JHora applies this to Vimshottari only"
               >
                 <input

@@ -1,4 +1,4 @@
-import { createSignal, createEffect, on, Show, For } from "solid-js";
+import { createSignal, createEffect, Show, For } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import type { BirthPayload, ConditionalAssessment, HouseRule, StrengthFactor } from "../lib/types";
 import { CONTROL } from "../lib/ui";
@@ -20,8 +20,7 @@ function Factors(p: { factors: StrengthFactor[] }) {
           <li class="flex justify-between gap-3">
             <span>{f.label}</span>
             <span
-              class="tabular-nums"
-              classList={{ "text-accent": f.weight > 0, "text-error": f.weight < 0 }}
+              class={["tabular-nums", { "text-accent": f.weight > 0, "text-error": f.weight < 0 }]}
             >
               {fmt(f.weight)}
             </span>
@@ -46,22 +45,12 @@ export function ConditionalPanel(p: {
   const [a, setA] = createSignal<ConditionalAssessment | null>(null);
 
   createEffect(
-    on(
-      () => [p.birth, p.varga, p.houseRule] as const,
-      async () => {
-        try {
-          setA(
-            await invoke<ConditionalAssessment>("assess_conditional_dashas", {
-              birth: p.birth,
-              varga: p.varga,
-              houseRule: p.houseRule,
-            }),
-          );
-        } catch {
-          setA(null);
-        }
-      },
-    ),
+    () => [p.birth, p.varga, p.houseRule] as const,
+    ([birth, varga, houseRule]) => {
+      invoke<ConditionalAssessment>("assess_conditional_dashas", { birth, varga, houseRule })
+        .catch(() => null)
+        .then((r) => setA(r));
+    },
   );
 
   return (
@@ -103,21 +92,19 @@ export function ConditionalPanel(p: {
           <ul>
             <For each={r().checks}>
               {(k) => (
-                <li classList={{ "opacity-55": !k.applies }}>
+                <li class={{ "opacity-55": !k.applies }}>
                   <details>
                     <summary
-                      class="flex cursor-pointer items-baseline gap-2 rounded px-1 py-[3px] text-[0.76rem] select-none hover:bg-panel"
-                      classList={{ "ring-1 ring-accent": k.dasha === r().recommended }}
+                      class={["flex cursor-pointer items-baseline gap-2 rounded px-1 py-[3px] text-[0.76rem] select-none hover:bg-panel", { "ring-1 ring-accent": k.dasha === r().recommended }]}
                     >
                       <span class="w-3 text-accent">{k.applies ? "✓" : ""}</span>
                       <span class="flex-1 font-semibold text-fg">{k.dasha}</span>
                       <span class="text-faint">{k.controller}</span>
                       <span
-                        class="w-10 text-right font-semibold tabular-nums"
-                        classList={{
+                        class={["w-10 text-right font-semibold tabular-nums", {
                           "text-accent": k.strength >= r().threshold,
                           "text-muted": k.strength < r().threshold,
-                        }}
+                        }]}
                       >
                         {k.strength.toFixed(1)}
                       </span>
@@ -137,8 +124,7 @@ export function ConditionalPanel(p: {
                 <li>
                   <details>
                     <summary
-                      class="flex cursor-pointer items-baseline gap-2 rounded px-1 py-[3px] text-[0.76rem] select-none hover:bg-panel"
-                      classList={{ "ring-1 ring-accent": s.seed === r().recommendedSeed }}
+                      class={["flex cursor-pointer items-baseline gap-2 rounded px-1 py-[3px] text-[0.76rem] select-none hover:bg-panel", { "ring-1 ring-accent": s.seed === r().recommendedSeed }]}
                     >
                       <span class="flex-1 font-semibold text-fg">{s.seed}</span>
                       <span class="w-10 text-right font-semibold tabular-nums text-muted">

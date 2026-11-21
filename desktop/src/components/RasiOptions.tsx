@@ -1,4 +1,5 @@
-import { For, Show, type JSX } from "solid-js";
+import { For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import type { RasiOverrides, RasiStrengths } from "../lib/types";
 import { SELECT } from "../lib/ui";
 
@@ -114,7 +115,7 @@ export function RasiOptions(p: {
               </For>
             </select>
           </label>
-          <label class="flex flex-col gap-1" classList={{ "opacity-50": p.value.start === undefined }}>
+          <label class={["flex flex-col gap-1", { "opacity-50": p.value.start === undefined }]}>
             <span class="text-[0.68rem] text-faint">Does Saturn or Ketu exception apply?</span>
             <select
               class={selectClass}

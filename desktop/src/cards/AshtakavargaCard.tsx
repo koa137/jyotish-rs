@@ -1,4 +1,5 @@
-import { For, Show, type JSX } from "solid-js";
+import { For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { SELECT } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 
@@ -63,17 +64,17 @@ export function AshtakavargaCard(p: {
                 </tr>
               </thead>
               <tbody>
-                <For each={v().bav}>
+                {/* Rows and cells are positional (body × sign): update in place. */}
+                <For each={v().bav} keyed={false}>
                   {(row, r) => (
                     <tr class="[&>td]:border-t [&>td]:border-line [&>td]:px-1 [&>td]:py-1 hover:bg-panel-2">
-                      <td class="text-left font-semibold text-muted">{ROWS[r()]}</td>
-                      <For each={row}>
+                      <td class="text-left font-semibold text-muted">{ROWS[r]}</td>
+                      <For each={row()} keyed={false}>
                         {(b, s) => (
                           <td
-                            class={bavClass(b)}
-                            classList={{ "bg-accent-soft": s() === occupiedSign(r()) }}
+                            class={[bavClass(b()), { "bg-accent-soft": s === occupiedSign(r) }]}
                           >
-                            {b}
+                            {b()}
                           </td>
                         )}
                       </For>
@@ -82,7 +83,7 @@ export function AshtakavargaCard(p: {
                 </For>
                 <tr class="[&>td]:border-t [&>td]:border-line-strong [&>td]:px-1 [&>td]:py-1">
                   <td class="text-left font-semibold">SAV</td>
-                  <For each={v().sav}>{(s) => <td class={savClass(s)}>{s}</td>}</For>
+                  <For each={v().sav} keyed={false}>{(s) => <td class={savClass(s())}>{s()}</td>}</For>
                 </tr>
               </tbody>
             </table>

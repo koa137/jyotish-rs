@@ -1,4 +1,6 @@
-import { createMemo, createResource, For, Show, type JSX } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createFetched } from "../lib/fetched";
 import { invoke } from "@tauri-apps/api/core";
 import { useChart } from "../chart/ChartContext";
 
@@ -8,7 +10,7 @@ type YogaRow = { group: string; name: string; definition: string; result: string
  * each with the planets forming it, JHora's definition and its results. */
 export function YogaCard(p: { config: { group?: string }; onConfig: (c: { group?: string }) => void }): JSX.Element {
   const ctx = useChart();
-  const [rows] = createResource(
+  const rows = createFetched(
     () => ctx.castBirth(),
     (birth) => invoke<YogaRow[]>("get_yogas", { birth }).catch(() => null),
   );

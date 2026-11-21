@@ -1,4 +1,5 @@
-import { For, Show, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Show, createSignal, onSettled } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
 import { useChart } from "../chart/ChartContext";
 import type { TransitResponse } from "../lib/types";
@@ -21,13 +22,13 @@ export function TransitChartCard(): JSX.Element {
   // Size the (square) wheel to fill the card.
   let wheelWrap!: HTMLDivElement;
   const [wheelSize, setWheelSize] = createSignal(360);
-  onMount(() => {
+  onSettled(() => {
     const ro = new ResizeObserver(() => {
       const s = Math.max(220, Math.min(wheelWrap.clientWidth, wheelWrap.clientHeight));
       setWheelSize(Math.round(s));
     });
     ro.observe(wheelWrap);
-    onCleanup(() => ro.disconnect());
+    return () => ro.disconnect();
   });
 
   const refLongitude = (d: TransitResponse): number =>
@@ -42,12 +43,11 @@ export function TransitChartCard(): JSX.Element {
               <For each={REFS}>
                 {(r, i) => (
                   <button
-                    class="px-2.5 py-0.5"
-                    classList={{
+                    class={["px-2.5 py-0.5", {
                       "bg-accent text-white": ref() === r.key,
                       "text-muted": ref() !== r.key,
                       "border-l border-line-strong": i() > 0,
-                    }}
+                    }]}
                     title={`Wheel from the ${r.label}`}
                     onClick={() => setRef(r.key)}
                   >
