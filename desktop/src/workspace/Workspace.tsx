@@ -1,4 +1,4 @@
-import { Index, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createSignal, onSettled } from "solid-js";
 import { GridCard } from "./GridCard";
 import { type Workspace as WS, type Card, ROW_H, GAP, clampCard, applyDrag, colsFor, reflow } from "./layout";
 import { Palette } from "./Palette";
@@ -25,7 +25,7 @@ export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; palett
   const cell = () => (width() || 1472) / cols(); // pixel width of one grid column
   const [live, setLive] = createSignal<Live | null>(null);
 
-  onMount(() => {
+  onSettled(() => {
     const ro = new ResizeObserver(() => {
       setWidth(host.clientWidth);
       setFrame(outer.clientWidth);
@@ -34,17 +34,19 @@ export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; palett
     ro.observe(outer);
     setWidth(host.clientWidth);
     setFrame(outer.clientWidth);
-    onCleanup(() => ro.disconnect());
+    return () => ro.disconnect();
   });
 
   // A layout arranged at a different column count — another monitor, or a
   // resized window — is re-packed to this one. Sizes and reading order are
   // kept; only positions move. Skipped until the canvas has been measured.
-  createEffect(() => {
-    const c = cols();
-    if (!frame() || p.workspace.cols === c) return;
-    p.onChange({ ...p.workspace, cols: c, cards: reflow(p.workspace.cards, c) });
-  });
+  createEffect(
+    () => ({ c: cols(), ws: frame() ? p.workspace : null }),
+    ({ c, ws }) => {
+      if (!ws || ws.cols === c) return;
+      p.onChange({ ...ws, cols: c, cards: reflow(ws.cards, c) });
+    },
+  );
 
   const update = (id: string, fn: (c: Card) => Card) =>
     p.onChange({
@@ -102,7 +104,7 @@ export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; palett
             />
           )}
         </Show>
-        <Index each={p.workspace.cards}>
+        <For each={p.workspace.cards} keyed={false}>
           {(card) => (
             <GridCard
               card={card()} cellW={cell()}
@@ -114,7 +116,7 @@ export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; palett
               onConfig={(config) => update(card().id, (c) => ({ ...c, config }))}
             />
           )}
-        </Index>
+        </For>
       </div>
       <Palette open={p.paletteOpen} onAdd={addCard} existing={p.workspace.cards} cols={cols()} />
     </div>

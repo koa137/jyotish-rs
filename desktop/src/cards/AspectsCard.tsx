@@ -1,4 +1,5 @@
-import { For, Show, type JSX } from "solid-js";
+import { For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { SELECT } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 import type { Dignity } from "../lib/types";
@@ -84,8 +85,7 @@ export function AspectsCard(p: {
                   <For each={cols}>
                     {(c, i) => (
                       <th
-                        class="text-center"
-                        classList={{ "border-l border-line-strong": i() === 9 }}
+                        class={["text-center", { "border-l border-line-strong": i() === 9 }]}
                       >
                         <Show when={i() < 9} fallback={c}>
                           <PlanetLabel code={c} dignity={v().dignities?.[i()]} />
@@ -112,15 +112,14 @@ export function AspectsCard(p: {
                           const colored = () => val !== 0 && !blank();
                           return (
                             <td
-                              class="text-center"
-                              classList={{
+                              class={["text-center", {
                                 "border-l border-line-strong": ci() === 9,
                                 "text-faint": val === 0 && !blank(),
                                 "text-sky-500": colored() && rel() === 5,
                                 "text-emerald-500": colored() && (rel() === 3 || rel() === 4),
                                 "text-rose-500": colored() && (rel() === 0 || rel() === 1),
                                 "font-bold italic": colored() && (rel() === 0 || rel() === 4),
-                              }}
+                              }]}
                             >
                               {blank() ? "" : val}
                             </td>

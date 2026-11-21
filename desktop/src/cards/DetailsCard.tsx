@@ -1,4 +1,6 @@
-import { createResource, For, Show, type JSX } from "solid-js";
+import { For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createFetched } from "../lib/fetched";
 import { invoke } from "@tauri-apps/api/core";
 import { useChart } from "../chart/ChartContext";
 
@@ -28,7 +30,7 @@ const TD = "px-1.5 py-[0.15rem] whitespace-nowrap";
  * Baladi avastha and tara from the Moon. */
 export function DetailsCard(): JSX.Element {
   const ctx = useChart();
-  const [rows] = createResource(
+  const rows = createFetched(
     () => ctx.castBirth(),
     (birth) => invoke<DetailRow[]>("graha_details", { birth }).catch(() => null),
   );
@@ -70,11 +72,11 @@ export function DetailsCard(): JSX.Element {
                         <span class="text-faint">—</span>
                       )}
                     </td>
-                    <td class={TD} classList={{ "font-semibold text-accent": d.inPushkaraBhaga }}>
+                    <td class={[TD, { "font-semibold text-accent": d.inPushkaraBhaga }]}>
                       {d.pushkaraDistance.toFixed(2)}°{d.inPushkaraBhaga ? " ●" : ""}
                     </td>
                     <td class={TD}>{flag(d.inPushkaramsa, "yes", "bg-accent-soft text-accent")}</td>
-                    <td class={TD} classList={{ "font-semibold text-error": d.inMrityuBhaga }}>
+                    <td class={[TD, { "font-semibold text-error": d.inMrityuBhaga }]}>
                       {d.mrityuDistance.toFixed(2)}°{d.inMrityuBhaga ? " ●" : ""}
                     </td>
                     <td class={`${TD} text-muted`}>{d.baladi}</td>

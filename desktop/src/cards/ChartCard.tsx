@@ -1,5 +1,6 @@
-import { createSignal, createEffect, createMemo, on, onMount, onCleanup, Show, For, type JSX } from "solid-js";
-import { Portal } from "solid-js/web";
+import { createSignal, createEffect, createMemo, onSettled, Show, For } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { Portal } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
 import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
 import type { VargaChart, LagnaTransit, BhavaBody } from "../lib/types";
@@ -41,13 +42,13 @@ export function ChartCard(p: {
   // resize. The container is often much larger than the old fixed 400px.
   let wheelWrap!: HTMLDivElement;
   const [wheelSize, setWheelSize] = createSignal(400);
-  onMount(() => {
+  onSettled(() => {
     const ro = new ResizeObserver(() => {
       const s = Math.max(220, Math.min(wheelWrap.clientWidth, wheelWrap.clientHeight));
       setWheelSize(Math.round(s));
     });
     ro.observe(wheelWrap);
-    onCleanup(() => ro.disconnect());
+    return () => ro.disconnect();
   });
 
   // The resolved sub-divisional (mixed) chart, derived from `config.mixed` via a
@@ -57,8 +58,9 @@ export function ChartCard(p: {
   const [mixedOpen, setMixedOpen] = createSignal(false);
   // Show the bhava arudhas (A1..A12) as markers on the wheel (card-local).
   const [showArudhas, setShowArudhas] = createSignal(false);
-  const [mixedBase, setMixedBase] = createSignal(p.config.mixed?.base ?? "D9");
-  const [mixedSub, setMixedSub] = createSignal(p.config.mixed?.sub ?? "D10");
+  // The dialog's picks, following the card's saved mixed chart until edited.
+  const [mixedBase, setMixedBase] = createSignal(() => p.config.mixed?.base ?? "D9");
+  const [mixedSub, setMixedSub] = createSignal(() => p.config.mixed?.sub ?? "D10");
   const [lagnaMenu, setLagnaMenu] = createSignal<{
     x: number;
     y: number;
@@ -71,19 +73,16 @@ export function ChartCard(p: {
   // birth/chart) changes. Clearing `config.mixed` drops the resolved chart.
   const mixedSpec = createMemo<{ base: string; sub: string } | null>(
     () => p.config.mixed ?? null,
-    null,
     { equals: (a, b) => a?.base === b?.base && a?.sub === b?.sub },
   );
   createEffect(
-    on(
-      () => [mixedSpec(), ctx.castBirth(), ctx.chart()] as const,
-      ([spec, birth]) => {
-        if (!spec || !birth) { setMixedChart(null); return; }
-        invoke<VargaChart>("mixed_chart", { birth, base: spec.base, sub: spec.sub })
-          .then(setMixedChart)
-          .catch((e) => { ctx.setError(String(e)); setMixedChart(null); });
-      },
-    ),
+    () => [mixedSpec(), ctx.castBirth(), ctx.chart()] as const,
+    ([spec, birth]) => {
+      if (!spec || !birth) { setMixedChart(null); return; }
+      invoke<VargaChart>("mixed_chart", { birth, base: spec.base, sub: spec.sub })
+        .then(setMixedChart)
+        .catch((e) => { ctx.setError(String(e)); setMixedChart(null); });
+    },
   );
 
   // Effective chart: the resolved mixed chart overrides the plain varga.
@@ -96,13 +95,16 @@ export function ChartCard(p: {
   // wheel's own equal-house placement.
   const [bhava, setBhava] = createSignal<BhavaBody[] | null>(null);
   createEffect(
-    on(
-      () => [p.config.chalit, p.config.varga, p.config.mixed, ctx.castBirth()] as const,
-      async ([chalit, varga, mixed, birth]) => {
-        if (!chalit || mixed || !birth) return setBhava(null);
-        setBhava(await invoke<BhavaBody[]>("get_bhava_chalit", { birth, varga }).catch(() => null));
-      },
-    ),
+    () => [p.config.chalit, p.config.varga, p.config.mixed, ctx.castBirth()] as const,
+    ([chalit, varga, mixed, birth]) => {
+      if (!chalit || mixed || !birth) {
+        setBhava(null);
+        return;
+      }
+      invoke<BhavaBody[]>("get_bhava_chalit", { birth, varga })
+        .catch(() => null)
+        .then((b) => setBhava(b));
+    },
   );
   // A longitude moved into the given sign, keeping its degree.
   const inSign = (lon: number, sign: number) => sign * 30 + (((lon % 30) + 30) % 30);
@@ -213,22 +215,20 @@ export function ChartCard(p: {
                 </button>
               </Show>
               <button
-                class="rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold"
-                classList={{
+                class={["rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold", {
                   "bg-accent text-white border-transparent": p.config.chalit ?? false,
                   "text-muted": !(p.config.chalit ?? false),
-                }}
+                }]}
                 title="Toggle Bhava Chalit (house-cusp placement)"
                 onClick={() => p.onConfig({ ...p.config, chalit: !p.config.chalit })}
               >
                 {p.config.chalit ? "Chalit" : "Rasi"}
               </button>
               <button
-                class="rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold"
-                classList={{
+                class={["rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold", {
                   "bg-accent text-white border-transparent": showArudhas(),
                   "text-muted": !showArudhas(),
-                }}
+                }]}
                 title="Show bhava arudhas (A1..A12) on the wheel"
                 onClick={() => setShowArudhas(!showArudhas())}
               >

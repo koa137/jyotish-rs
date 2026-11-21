@@ -1,4 +1,5 @@
-import { createContext, useContext, type JSX } from "solid-js";
+import { createContext, useContext } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import type { ChartResponse, BirthPayload, Style, DashaScheme, VargaChart, ArudhaMode, TransitResponse } from "../lib/types";
 
 /** Shared transit (gochara) state — one source of truth so the Transit table
@@ -63,10 +64,9 @@ export type ChartCtx = {
 
 const Ctx = createContext<ChartCtx>();
 export const ChartProvider = (p: { value: ChartCtx; children: JSX.Element }) => (
-  <Ctx.Provider value={p.value}>{p.children}</Ctx.Provider>
+  <Ctx value={p.value}>{p.children}</Ctx>
 );
+/** The chart context; throws outside a ChartProvider. */
 export function useChart(): ChartCtx {
-  const c = useContext(Ctx);
-  if (!c) throw new Error("useChart must be used within ChartProvider");
-  return c;
+  return useContext(Ctx);
 }

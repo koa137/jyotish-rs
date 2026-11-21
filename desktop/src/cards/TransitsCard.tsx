@@ -1,4 +1,5 @@
-import { For, Show, createSignal, type JSX } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
 import { INPUT } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
@@ -102,7 +103,7 @@ export function TransitsCard(): JSX.Element {
                     <td class="tabular-nums text-muted">{ORDINAL[r.houseFromLagna - 1]}</td>
                     <td>
                       <span
-                        classList={{
+                        class={{
                           "text-emerald-500": r.favorable && !r.obstructed,
                           "text-faint": !r.favorable,
                           "line-through": r.obstructed,
@@ -114,10 +115,10 @@ export function TransitsCard(): JSX.Element {
                         <span class="text-faint"> vedha</span>
                       </Show>
                     </td>
-                    <td class="tabular-nums" classList={{ "font-semibold text-accent": r.sav >= 30, "text-faint": r.sav <= 22 }}>
+                    <td class={["tabular-nums", { "font-semibold text-accent": r.sav >= 30, "text-faint": r.sav <= 22 }]}>
                       {r.sav}
                     </td>
-                    <td class="tabular-nums" classList={{ "font-semibold": (r.bav ?? 0) >= 5, "text-faint": r.bav != null && r.bav <= 1 }}>
+                    <td class={["tabular-nums", { "font-semibold": (r.bav ?? 0) >= 5, "text-faint": r.bav != null && r.bav <= 1 }]}>
                       {r.bav ?? "—"}
                     </td>
                   </tr>

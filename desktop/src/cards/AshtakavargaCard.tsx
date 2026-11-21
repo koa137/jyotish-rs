@@ -1,4 +1,5 @@
-import { For, Show, type JSX } from "solid-js";
+import { For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { SELECT } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 
@@ -70,8 +71,7 @@ export function AshtakavargaCard(p: {
                       <For each={row}>
                         {(b, s) => (
                           <td
-                            class={bavClass(b)}
-                            classList={{ "bg-accent-soft": s() === occupiedSign(r()) }}
+                            class={[bavClass(b), { "bg-accent-soft": s() === occupiedSign(r()) }]}
                           >
                             {b}
                           </td>

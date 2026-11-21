@@ -1,4 +1,5 @@
-import { Show, For, type JSX } from "solid-js";
+import { Show, For } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import type { City, DstWarning } from "../lib/types";
 import { INPUT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL } from "../lib/ui";
 import { RODDEN_RATINGS, parseRoddenRating, type RoddenRating } from "../lib/rodden";

@@ -1,4 +1,5 @@
-import { Show, type JSX } from "solid-js";
+import { Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { useChart } from "../chart/ChartContext";
 import { dms, dmsParts, zodiacLine } from "../lib/format";
 
