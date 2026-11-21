@@ -84,6 +84,8 @@ export type DashaCardConfig = {
   mode?: "nakshatra" | "rasi" | "other";
   /** Selected dasha system in Other mode. */
   otherSystem?: string;
+  /** The divisional chart rasi dashas run on (default D1). */
+  rasiVarga?: string;
   /** Hand-set strengths per rasi dasha system (JHora's rasi dasa options). */
   rasiOverrides?: Record<string, RasiOverrides>;
   /** Selected rasi dasha system (Narayana / Chara) when `mode` is "rasi". */
@@ -169,13 +171,14 @@ export function DashaCard(p: {
   const signSystem = () => (mode() === "other" ? otherSystem() : rasiSystem());
   // Hand-set strengths apply to the Rasi tab's dashas only.
   const overrides = () => (mode() === "rasi" ? p.config.rasiOverrides?.[rasiSystem()] : undefined);
+  const rasiVarga = () => (mode() === "rasi" ? (p.config.rasiVarga ?? "D1") : "D1");
   const [strengths, setStrengths] = createSignal<RasiStrengths | null>(null);
   createEffect(
     on(
-      () => [ctx.castBirth(), mode(), rasiSystem()] as const,
-      async ([birth, m, system]) => {
+      () => [ctx.castBirth(), mode(), rasiSystem(), rasiVarga()] as const,
+      async ([birth, m, system, varga]) => {
         if (!birth || m !== "rasi") return;
-        setStrengths(await invoke<RasiStrengths>("rasi_dasha_strengths", { birth, system }).catch(() => null));
+        setStrengths(await invoke<RasiStrengths>("rasi_dasha_strengths", { birth, system, varga }).catch(() => null));
       },
     ),
   );
@@ -226,6 +229,7 @@ export function DashaCard(p: {
               system: signSystem(),
               annualDays: ctx.annualDays?.() ?? null,
               overrides: overrides() ?? null,
+              varga: rasiVarga(),
             }),
       );
     } catch {
@@ -246,7 +250,7 @@ export function DashaCard(p: {
 
   // Recompute the rasi dasha when the chart or the selected system changes.
   createEffect(
-    on(() => [ctx.castBirth(), mode(), signSystem(), ctx.annualDays?.(), overrides()] as const, () => {
+    on(() => [ctx.castBirth(), mode(), signSystem(), ctx.annualDays?.(), overrides(), rasiVarga()] as const, () => {
       if (mode() !== "nakshatra") loadRasi();
     }),
   );
@@ -354,6 +358,21 @@ export function DashaCard(p: {
                       )}
                     </For>
                   </select>
+                  <Show when={mode() === "rasi" && strengths()?.anyChart}>
+                    <select
+                      class={SELECT}
+                      title="The divisional chart the dasha runs on"
+                      onChange={(e) => p.onConfig({ ...p.config, rasiVarga: e.currentTarget.value })}
+                    >
+                      <For each={ctx.chart()?.vargas ?? []}>
+                        {(o) => (
+                          <option value={o.code} selected={o.code === rasiVarga()}>
+                            {o.code} · {o.name}
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                  </Show>
                   <span class="text-[0.7rem] text-faint">click a maha to drill down</span>
                 </div>
                 <Show when={mode() === "rasi" && strengths()}>
