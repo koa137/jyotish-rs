@@ -189,6 +189,57 @@ const CALC_PREFS: &[(&str, &str, &str, &[(u8, &str)], u8)] = &[
         &[(0, "360° − Dhuma"), (1, "Dhuma + 53°20′")],
         0,
     ),
+    (
+        "Houses",
+        "HouseTypeWanted",
+        "House system (bhava/chalit chakra)",
+        &[
+            (1, "Equal houses (30 deg each)"),
+            (0, "Each rasi is a house"),
+            (2, "Equal houses based on nakshatra padas (9 padas each)"),
+            (3, "Porphyry houses (Sripathi)"),
+            (4, "Placidus houses (KP/Krishnamoorthy)"),
+            (5, "Koch houses"),
+            (6, "Regiomontanus houses"),
+            (7, "Campanus houses"),
+            (8, "Axial rotation system houses"),
+            (9, "Polich/Page (topocentric system) houses"),
+            (10, "Alcabitus houses"),
+        ],
+        1,
+    ),
+    (
+        "Houses",
+        "HouseCuspsInMiddle",
+        "Lagna in the first house",
+        &[(1, "Lagna is in the middle of the first house"), (0, "Lagna is at the beginning of the first house")],
+        1,
+    ),
+    (
+        "Houses",
+        "HousesFromNodesReversed",
+        "Bhavas from Rahu and Ketu",
+        &[(1, "Reckoned anti-zodiacally"), (0, "Reckoned zodiacally")],
+        1,
+    ),
+    (
+        "Houses",
+        "BhavaChartRef",
+        "Reference for the bhava/chalit chakra",
+        &[
+            (0, "Lagna"),
+            (1, "Sun"),
+            (2, "Moon"),
+            (3, "Mars"),
+            (4, "Mercury"),
+            (5, "Jupiter"),
+            (6, "Venus"),
+            (7, "Saturn"),
+            (8, "Rahu"),
+            (9, "Ketu"),
+        ],
+        0,
+    ),
 ];
 
 /// One of JHora's two calculation presets — "Restore Default Calculation
@@ -2922,6 +2973,82 @@ fn get_yogas(birth: BirthInput) -> Result<Vec<YogaRow>, String> {
         .collect())
 }
 
+/// A body's place in the bhava (chalit) chakra.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BhavaBodyDto {
+    /// "Lagna" or a graha name.
+    body: String,
+    /// The sign (0 = Aries) it takes in the bhava chakra.
+    sign: usize,
+    /// Its house (1..12) from the reference.
+    house: usize,
+}
+
+/// The bhava (chalit) chakra of a chart in a divisional chart, as JHora's
+/// "Choose the reference for bhava/chalit chakra" and house-system options
+/// set it: from the lagna in the rasi chart by the house system; from any
+/// other reference, or in a divisional chart, by equal houses anchored on the
+/// reference's degree.
+#[tauri::command]
+fn get_bhava_chalit(birth: BirthInput, varga: String) -> Result<Vec<BhavaBodyDto>, String> {
+    use jyotish_core::bhava::{equal_bhava_sign, house_of, house_spans, HouseType};
+    let bd = birthdata_from(&birth)?;
+    let jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
+    check_jd_range(jd)?;
+    let settings = settings_for(&birth);
+    let chart = engine_cast(&bd, settings).map_err(|e| e.to_string())?;
+    let v = varga_from_code(&varga).ok_or_else(|| format!("Unknown chart: {varga}"))?;
+    let method = varga_method(&birth, v);
+    // Bodies in JHora's order: the lagna, then Sun..Ketu, with their longitudes
+    // in the chosen chart.
+    let mut bodies: Vec<(String, f64)> = vec![("Lagna".into(), chart.lagna.longitude)];
+    bodies.extend(chart.grahas.iter().map(|p| (p.graha.to_string(), p.longitude)));
+    let in_chart: Vec<(String, f64)> = bodies
+        .iter()
+        .map(|(n, lon)| (n.clone(), varga_position_with(*lon, v, method, varga_options(&birth)).longitude()))
+        .collect();
+    let middle = calc_pref(&birth, "HouseCuspsInMiddle") == 1;
+    let reference = (calc_pref(&birth, "BhavaChartRef") as usize).min(9);
+    let rows: Vec<(String, usize)> = if v == Varga::D1 && reference == 0 {
+        let kind = HouseType::from_jhora(calc_pref(&birth, "HouseTypeWanted"));
+        let lagna = chart.lagna.longitude;
+        let cusps = match kind {
+            HouseType::Swiss(letter) => {
+                jyotish_ephemeris::house_cusps(jd, birth.latitude, birth.longitude, letter, settings)
+                    .map_err(|e| e.to_string())?
+            }
+            _ => std::array::from_fn(|i| (lagna + 30.0 * i as f64).rem_euclid(360.0)),
+        };
+        let spans = house_spans(kind, lagna, &cusps, middle);
+        let lagna_sign = chart.lagna.rashi.index();
+        in_chart
+            .iter()
+            .enumerate()
+            .map(|(i, (n, lon))| (n.clone(), if i == 0 { lagna_sign } else { (lagna_sign + house_of(*lon, &spans)) % 12 }))
+            .collect()
+    } else {
+        let reversed = calc_pref(&birth, "HousesFromNodesReversed") == 1 && reference >= 8;
+        let ref_degree = in_chart[reference].1.rem_euclid(30.0);
+        in_chart
+            .iter()
+            .map(|(n, lon)| {
+                let sign = (lon.rem_euclid(360.0) / 30.0) as usize % 12;
+                (n.clone(), equal_bhava_sign(sign, lon.rem_euclid(30.0), ref_degree, middle, reversed))
+            })
+            .collect()
+    };
+    let ref_sign = rows[reference].1;
+    let backward = calc_pref(&birth, "HousesFromNodesReversed") == 1 && reference >= 8;
+    Ok(rows
+        .into_iter()
+        .map(|(body, sign)| {
+            let n = if backward { (ref_sign + 12 - sign) % 12 } else { (sign + 12 - ref_sign) % 12 };
+            BhavaBodyDto { body, sign, house: n + 1 }
+        })
+        .collect())
+}
+
 /// A cell of a chakra grid (9×9, row 0 at the top, east on the right).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -4628,6 +4755,42 @@ mod tests {
         let own = |v: Option<&str>| get_rasi_dasha(birth.clone(), "Paryaya (D-6)".into(), None, None, v.map(String::from), None).unwrap();
         assert_eq!(own(None)[0].lord, own(Some("D9"))[0].lord);
         assert!(!rasi_dasha_strengths(birth.clone(), "Kalachakra".into(), None).unwrap().any_chart);
+    }
+
+    #[test]
+    fn bhava_chalit_follows_the_options() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let mut birth = delhi_1990();
+        let sign_of = |rows: &[BhavaBodyDto], b: &str| rows.iter().find(|r| r.body == b).unwrap().sign;
+        // Defaults (equal houses, lagna mid-house): the lagna is house 1 and
+        // every body is within one sign of its own.
+        let rows = get_bhava_chalit(birth.clone(), "D1".into()).unwrap();
+        assert_eq!(rows.len(), 10);
+        assert_eq!(rows[0].house, 1);
+        let bd = birthdata_from(&birth).unwrap();
+        let chart = engine_cast(&bd, settings_for(&birth)).unwrap();
+        for p in &chart.grahas {
+            let d = (sign_of(&rows, &p.graha.to_string()) + 12 - p.rashi.index()) % 12;
+            assert!(d == 0 || d == 1 || d == 11);
+        }
+        // Each rasi a house: every body stays in its sign.
+        let set = |b: &mut BirthInput, k: &str, v: u8| {
+            b.calc.get_or_insert_with(Default::default).insert(k.into(), v);
+        };
+        set(&mut birth, "HouseTypeWanted", 0);
+        let rasi = get_bhava_chalit(birth.clone(), "D1".into()).unwrap();
+        for p in &chart.grahas {
+            assert_eq!(sign_of(&rasi, &p.graha.to_string()), p.rashi.index());
+        }
+        // Placidus and the other Swiss systems compute.
+        for t in 3..=10 {
+            set(&mut birth, "HouseTypeWanted", t);
+            assert_eq!(get_bhava_chalit(birth.clone(), "D1".into()).unwrap().len(), 10);
+        }
+        // From the Moon the Moon is house 1; a divisional chart works too.
+        set(&mut birth, "BhavaChartRef", 2);
+        let moon = get_bhava_chalit(birth.clone(), "D9".into()).unwrap();
+        assert_eq!(moon.iter().find(|r| r.body == "Moon").unwrap().house, 1);
     }
 
     #[test]
@@ -6429,6 +6592,7 @@ pub fn run() {
             get_shadbala,
             graha_details,
             get_chakras,
+            get_bhava_chalit,
             get_yogas,
             rasi_dasha_strengths,
             get_rasi_dasha,

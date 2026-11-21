@@ -2,7 +2,7 @@ import { createSignal, createEffect, createMemo, on, onMount, onCleanup, Show, F
 import { Portal } from "solid-js/web";
 import { invoke } from "@tauri-apps/api/core";
 import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
-import type { VargaChart, LagnaTransit } from "../lib/types";
+import type { VargaChart, LagnaTransit, BhavaBody } from "../lib/types";
 import { SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 
@@ -90,6 +90,36 @@ export function ChartCard(p: {
   const vc = () =>
     (p.config.mixed ? mixedChart() : undefined) ??
     ctx.vargaByCode(ctx.chart()!, p.config.varga);
+
+  // Bhava (chalit) chakra: each body's sign by house, from the backend (JHora's
+  // reference, house system and lagna-in-middle options). Mixed charts keep the
+  // wheel's own equal-house placement.
+  const [bhava, setBhava] = createSignal<BhavaBody[] | null>(null);
+  createEffect(
+    on(
+      () => [p.config.chalit, p.config.varga, p.config.mixed, ctx.castBirth()] as const,
+      async ([chalit, varga, mixed, birth]) => {
+        if (!chalit || mixed || !birth) return setBhava(null);
+        setBhava(await invoke<BhavaBody[]>("get_bhava_chalit", { birth, varga }).catch(() => null));
+      },
+    ),
+  );
+  // A longitude moved into the given sign, keeping its degree.
+  const inSign = (lon: number, sign: number) => sign * 30 + (((lon % 30) + 30) % 30);
+  const bhavaSign = (body: string) => bhava()?.find((b) => b.body === body)?.sign;
+  const shownPlanets = (c: VargaChart) => {
+    if (!bhava()) return c.planets;
+    return Object.fromEntries(
+      Object.entries(c.planets).map(([name, pl]) => {
+        const s = bhavaSign(name);
+        return [name, s === undefined ? pl : { ...pl, position: inSign(pl.position, s) }];
+      }),
+    );
+  };
+  const shownAscendant = (c: VargaChart) => {
+    const s = bhavaSign("Lagna");
+    return s === undefined ? c.ascendant : inSign(c.ascendant, s);
+  };
 
   const selectValue = () => (p.config.mixed ? "__mixed__" : p.config.varga);
 
@@ -226,11 +256,11 @@ export function ChartCard(p: {
               class="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden"
             >
             <VedicChart
-              planets={vcAcc().planets as unknown as VedicChartProps["planets"]}
-              ascendant={p.config.lagna ?? vcAcc().ascendant}
+              planets={shownPlanets(vcAcc()) as unknown as VedicChartProps["planets"]}
+              ascendant={p.config.lagna ?? shownAscendant(vcAcc())}
               // ASC marker always sits at the real natal ascendant, even when the
               // chart is rotated to another lagna.
-              lagnaMarker={vcAcc().ascendant}
+              lagnaMarker={shownAscendant(vcAcc())}
               ayanamsa={ctx.chart()!.ayanamsa}
               style={ctx.style()}
               planetDisplayMode="names"
@@ -241,8 +271,9 @@ export function ChartCard(p: {
               // Right-click a planet or house number to re-cast the chart from it
               // (view-from-any-lagna technique).
               onSelectLagna={(lon) => p.onConfig({ ...p.config, lagna: lon })}
-              // Bhava Chalit: place planets by house cusps instead of whole sign.
-              bhavaChalit={p.config.chalit ?? false}
+              // Bhava Chalit: placed by the backend (above); the wheel's own
+              // equal-house placement only for mixed charts.
+              bhavaChalit={(p.config.chalit ?? false) && !bhava()}
               // Bhava arudhas (A1..A12) as extra labelled markers on the wheel.
               customMarkers={
                 showArudhas()
