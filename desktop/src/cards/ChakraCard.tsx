@@ -89,7 +89,14 @@ function FigureView(p: { f: FigureChakra; transit: boolean }): JSX.Element {
   // Sign names shortened to three letters, nakshatras to five.
   const short = (s: string) => (p.f.id === "sudarsana" || p.f.id === "tripataki" ? s.slice(0, 3) : s.slice(0, 5));
   return (
-    <svg viewBox="-14 -20 172 192" class="w-full max-w-[36rem]" role="img" aria-label={p.f.name}>
+    <svg
+      viewBox="-14 -20 172 192"
+      class="mx-auto block"
+      // As large as the card allows, keeping the figure's 172:192 shape.
+      style={{ width: "min(100cqw, calc(100cqh * 172 / 192))" }}
+      role="img"
+      aria-label={p.f.name}
+    >
       <g class="stroke-line" stroke-width="0.8" fill="none">
         <For each={p.f.circles}>
           {([x1, y1, x2, y2]) => (
@@ -181,12 +188,24 @@ export function ChakraCard(p: { config: { view?: View }; onConfig: (c: { view?: 
               {(f) => (
                 <>
                   <p class="text-muted">{f().basis}</p>
-                  <FigureView f={f()} transit={showTransit()} />
+                  <div class="min-h-[220px] flex-1" style={{ "container-type": "size" }}>
+                    <FigureView f={f()} transit={showTransit()} />
+                  </div>
                 </>
               )}
             </Show>
             <Show when={!figure(d())}>
-              <div class="grid aspect-square w-full max-w-[36rem] grid-cols-9 grid-rows-9 gap-px rounded border border-line bg-line">
+              {/* The grid fills the card as a square (the smaller of its width and
+                  height), and its text grows with the cells. */}
+              <div class="min-h-[220px] flex-1" style={{ "container-type": "size" }}>
+              <div
+                class="mx-auto grid grid-cols-9 grid-rows-9 gap-px rounded border border-line bg-line"
+                style={{
+                  width: "min(100cqw, 100cqh)",
+                  height: "min(100cqw, 100cqh)",
+                  "font-size": "clamp(0.7rem, 1.5cqmin, 1.05rem)",
+                }}
+              >
                 <For each={Array.from({ length: 81 }, (_, i) => i)}>
                   {(i) => {
                     const r = Math.floor(i / 9);
@@ -201,7 +220,10 @@ export function ChakraCard(p: { config: { view?: View }; onConfig: (c: { view?: 
                         class={`flex flex-col items-center justify-center overflow-hidden p-[2px] text-center leading-tight ${TINT[cell()?.kind ?? ""] ?? "bg-panel"}`}
                         title={[cell()?.label, regionName()].filter(Boolean).join(" — ")}
                       >
-                        <span class="truncate text-[0.62rem] text-muted">{cell()?.label ?? ""}</span>
+                        {/* Long names (Purva Bhadrapada) wrap onto a second line. */}
+                        <span class="line-clamp-2 max-w-full break-words text-muted" style={{ "font-size": "clamp(0.62rem, 1.3cqmin, 0.92rem)" }}>
+                          {cell()?.label ?? ""}
+                        </span>
                         <span class="font-semibold text-fg">{at(natal(d()), r, c).map(tag).join(" ")}</span>
                         <Show when={showTransit()}>
                           <span class="text-accent">{at(transit(d()), r, c).map(tag).join(" ")}</span>
@@ -210,6 +232,7 @@ export function ChakraCard(p: { config: { view?: View }; onConfig: (c: { view?: 
                     );
                   }}
                 </For>
+              </div>
               </div>
             </Show>
             <p class="text-faint">
