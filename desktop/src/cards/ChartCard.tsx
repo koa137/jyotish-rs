@@ -108,9 +108,13 @@ export function ChartCard(p: {
   const inSign = (lon: number, sign: number) => sign * 30 + (((lon % 30) + 30) % 30);
   const bhavaSign = (body: string) => bhava()?.find((b) => b.body === body)?.sign;
   const shownPlanets = (c: VargaChart) => {
-    if (!bhava()) return c.planets;
+    // Uranus, Neptune and Pluto join the grahas when the View menu asks.
+    const all = ctx.outerPlanets()
+      ? { ...c.planets, ...Object.fromEntries((c.outer ?? []).map((o) => [o.name, { position: o.position, isRetrograde: o.isRetrograde }])) }
+      : c.planets;
+    if (!bhava()) return all;
     return Object.fromEntries(
-      Object.entries(c.planets).map(([name, pl]) => {
+      Object.entries(all).map(([name, pl]) => {
         const s = bhavaSign(name);
         return [name, s === undefined ? pl : { ...pl, position: inSign(pl.position, s) }];
       }),

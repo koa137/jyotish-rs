@@ -566,6 +566,35 @@ pub fn compute_grahas(jd_ut: f64, settings: Settings) -> Result<Vec<GrahaPositio
         .collect()
 }
 
+/// One of the outer planets (Uranus, Neptune, Pluto), which the jyotish
+/// grahas leave out but charts can show alongside them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OuterPlanet {
+    pub name: &'static str,
+    /// Longitude in the cast's zodiac, degrees `[0, 360)`.
+    pub longitude: f64,
+    /// Degrees per day; negative when retrograde.
+    pub speed: f64,
+}
+
+/// Uranus, Neptune and Pluto at a Julian Day (UT), reckoned like the grahas
+/// (same zodiac, position options and refraction).
+pub fn outer_planets(jd_ut: f64, settings: Settings) -> Result<Vec<OuterPlanet>> {
+    apply_sidereal_mode(settings.ayanamsa)?;
+    let flags = flags_for(settings);
+    [("Uranus", sweph_sys::SE_URANUS), ("Neptune", sweph_sys::SE_NEPTUNE), ("Pluto", sweph_sys::SE_PLUTO)]
+        .iter()
+        .map(|&(name, body)| {
+            let (lon, speed) = calc_raw(jd_ut, body as i32, flags)?;
+            let longitude = match refraction_for(settings) {
+                Some(o) => refracted(jd_ut, body as i32, flags, lon, o)?,
+                None => normalize_degrees(lon),
+            };
+            Ok(OuterPlanet { name, longitude, speed })
+        })
+        .collect()
+}
+
 /// The twelve house cusps (house 1 first) of a Swiss Ephemeris house system,
 /// given by its letter ('O' Porphyry, 'P' Placidus, 'X' axial rotation …), in
 /// the lagna's frame: JHora takes the tropical cusps less the ayanamsa that
@@ -841,6 +870,18 @@ mod tests {
     static SIDEREAL_LOCK: Mutex<()> = Mutex::new(());
     fn serial() -> MutexGuard<'static, ()> {
         SIDEREAL_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    #[test]
+    fn outer_planets_are_computed() {
+        let _g = serial();
+        let o = outer_planets(2_451_545.0, Settings::default()).unwrap();
+        assert_eq!(o.iter().map(|p| p.name).collect::<Vec<_>>(), ["Uranus", "Neptune", "Pluto"]);
+        // J2000 (Lahiri): Uranus in Capricorn, Neptune in Capricorn, Pluto in Scorpio.
+        let sign = |p: &OuterPlanet| (p.longitude / 30.0) as usize;
+        assert_eq!(sign(&o[0]), 9);
+        assert_eq!(sign(&o[1]), 9);
+        assert_eq!(sign(&o[2]), 7);
     }
 
     #[test]

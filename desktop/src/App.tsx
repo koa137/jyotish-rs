@@ -301,6 +301,7 @@ function App() {
   const [arudhaMode, setArudhaMode] = createSignal<ArudhaMode>("degree");
   // Chart text size multiplier (drives the --vedic-font-scale CSS variable).
   const [fontScale, setFontScale] = createSignal(1);
+  const [outerPlanets, setOuterPlanets] = createSignal(false);
   // Per-varga calculation method (varga code → method number); default 1.
   const [vargaMethods, setVargaMethods] = createSignal<Record<string, number>>({});
   // varga code → { method number → label }, from list_varga_methods.
@@ -476,7 +477,7 @@ function App() {
   );
 
   const chartCtx: ChartCtx = {
-    chart, castBirth, place, style, arudhaMode, setArudhaMode: changeArudhaMode,
+    chart, castBirth, place, style, arudhaMode, setArudhaMode: changeArudhaMode, outerPlanets,
     vargaMethods, nakshatras, dashaList,
     vargaByCode, vargaMethodCustom, vargaMethodLabel, vargaMethodAbbr, setError, editBirth,
     birthSummary: () => birthSummary(),
@@ -662,6 +663,7 @@ function App() {
           vargaMethods: vargaMethods(),
           arudhaMode: arudhaMode(),
           fontScale: fontScale(),
+          outerPlanets: outerPlanets(),
           karakaScheme: karakaScheme(),
           calcPrefs: calcPrefs(),
           workspaces: dashboard(),
@@ -852,6 +854,11 @@ function App() {
       saveSettings();
       if (chart()) castChart();
     });
+    listen<boolean>("menu-outer-planets", (e) => {
+      // Display only: the outer planets ride along in every chart response.
+      setOuterPlanets(e.payload);
+      saveSettings();
+    });
     listen<string>("menu-font-scale", (e) => {
       // Payload is the scale, e.g. "1.2". Only the display changes — no re-cast.
       setFontScale(Number(e.payload) || 1);
@@ -927,6 +934,7 @@ function App() {
         vargaMethods?: Record<string, number>;
         arudhaMode?: string;
         fontScale?: number;
+        outerPlanets?: boolean;
         karakaScheme?: number;
         calcPrefs?: Record<string, number>;
         workspaces?: unknown;
@@ -941,6 +949,7 @@ function App() {
       if (s.vargaMethods) setVargaMethods(s.vargaMethods);
       if (s.arudhaMode === "sign" || s.arudhaMode === "degree") setArudhaMode(s.arudhaMode);
       if (typeof s.fontScale === "number" && s.fontScale > 0) setFontScale(s.fontScale);
+      setOuterPlanets(s.outerPlanets === true);
       if ([2, 3, 7, 8].includes(s.karakaScheme ?? 0)) setKarakaScheme(s.karakaScheme!);
       if (s.calcPrefs && typeof s.calcPrefs === "object") setCalcPrefs(s.calcPrefs);
       setDashboard(parseDashboard(s.workspaces));
