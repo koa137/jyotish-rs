@@ -2,202 +2,229 @@
 
 A modern, native Vedic astrology (jyotish) application written in Rust.
 
-Existing jyotish software (Jagannatha Hora, Parashara's Light, and others) is
-capable but aging and closed-source. **jyotish-rs** aims to provide an
-accurate, fast, open, and cross-platform alternative — starting with a native
-macOS desktop app — built on a rigorously tested calculation engine.
+Existing jyotish software (Jagannatha Hora, Parashara's Light and others) is
+capable but aging and closed-source. **jyotish-rs** aims to be an accurate,
+fast, open and cross-platform alternative — starting with a native macOS
+desktop app — built on a rigorously tested calculation engine whose results
+are matched to **Jagannatha Hora (JHora)**, option for option.
 
 ## Status
 
-🚧 **Working alpha.** The calculation engine is broad and extensively tested,
-including verification suites against the VAIA handbook and Jagannatha Hora /
-PyJHora reference tables. It covers:
+🚧 **Working alpha.** The engine covers most of what JHora computes for a natal
+chart, its annual charts and its progressions, and the desktop app exposes it
+through a customizable card workspace. Calculations are verified against
+JHora reference charts, PyJHora and P.V.R. Narasimha Rao's *Vedic Astrology:
+An Integrated Approach* (VAIA). Where JHora and PyJHora disagree, the project
+follows JHora.
 
-- Grahas, rashis (with lords), nakshatras and padas, and seventeen ayanamsas —
-  plus the **tropical** zodiac, optionally with nakshatras kept sidereal
-  (anchored to Spica, True Chitra Paksha) so they don't follow the tropical signs.
-- The full Shodasavarga (D1–D60) with JHora-style per-varga method variants and
-  sub-divisional ("mixed", e.g. D10-of-D9) charts.
-- Eleven nakshatra dashas (Vimshottari plus conditional schemes) with unlimited
-  drill-down.
-- Degree-based Parasari **graha drishti** (aspect strength), planetary
-  **dignity** (exaltation, moolatrikona, own/friend/enemy, debilitation,
-  combustion), and compound **friendship**.
-- **Bhava arudhas** A1–A12 by both the sign-level (Jaimini) and degree-precise
-  (PVR reflection) methods.
-- **Jaimini chara karakas** (7- and 8-karaka schemes) and **rasi dashas**
-  (Narayana and Chara), on Jaimini planetary- and sign-strength primitives.
-- The **panchanga** (tithi, vara, nakshatra, yoga, karana) and 17 **upagrahas /
-  special lagnas** (Gulika, Maandi, and the solar upagrahas and special lagnas).
-- **Tithi Pravesha** annual charts and divisional-lagna transit windows.
-- **Ashtakavarga** — Bhinnashtakavarga for the seven grahas and the lagna, and
-  the Sarvashtakavarga, in every varga (verified against PyJHora).
-- **Gochara** (transits) — planet positions at any moment, related to the natal
-  chart: house from the Moon and lagna, the classical favorable/vedha verdict,
-  and the natal ashtakavarga support of each transited sign.
+## Features
 
-A native macOS desktop app renders charts, positions (with chara karakas),
-nakshatra and Jaimini rasi dashas, aspects, varga presiding deities,
-ashtakavarga bindu tables, a gochara (transit) view, a category-vs-baseline
-comparative-analysis view, and a customizable workspace dashboard. Full house cusps / bhava angles (the
-engine is whole-sign today), ashtakavarga reductions (shodhana / pindas), and
-a broader reference-chart verification suite are the next milestones.
+### Positions and the zodiac
 
-## Architecture
+- Grahas Sun–Ketu (mean or true nodes), with speed and retrograde state;
+  optionally **Uranus, Neptune and Pluto** for display (View menu).
+- **24 ayanamsas** — Lahiri, True Chitra, Pushya-Paksha, True Revati, True
+  Mula, Raman, KP, KP-Senthil, Fagan–Bradley, Usha–Shashi, Yukteshwar, Surya
+  Siddhanta and Aryabhata (true and mean Sun), SS Citra, SS Revati, J.N.
+  Bhasin, De Luce, Djwhal Khul, Aldebaran 15° Tau, Galactic Centre 0° Sag,
+  Hipparchos and Sassanian — plus the **tropical** zodiac, optionally with the
+  nakshatras kept sidereal.
+- JHora's planet calculation options: geocentric or topocentric, true or
+  apparent positions, annual aberration, gravitational deflection, nutation
+  and atmospheric refraction.
+- The lagna as JHora computes it (tropical ascendant less the planets'
+  ayanamsa, with nutation), or the Swiss Ephemeris sidereal ascendant.
+- Nakshatras and padas, the 28-nakshatra scheme (with Abhijit), and the
+  panchanga (tithi, vara, nakshatra, yoga, karana).
+- Sunrise/sunset by any of JHora's definitions; upagrahas (Gulika, Maandi,
+  Dhooma, Vyatipata, Parivesha, Indra Chapa, Upaketu, Kaala, Mrityu, …) and
+  special lagnas (Bhava, Hora, Ghati, Varnada, Sree, Pranapada, Indu, Bhrigu
+  Bindu); the 36 Tajaka sahamas.
 
-The project is a Cargo workspace. Computation is deliberately separated from
-presentation so the astrology can be verified in isolation against known
-reference charts.
+### Divisional charts
 
-```
-jyotish-rs/
-├── crates/
-│   ├── jyotish-core/       # Domain + calculation engine (no UI, no I/O) — source of truth
-│   │                       #   grahas · rashis (+lords) · nakshatras/padas · ayanamsas
-│   │                       #   vargas D1–D60 · 11 dashas · panchanga · graha drishti
-│   │                       #   dignity · friendship · bhava arudhas · Jaimini strength
-│   ├── jyotish-ephemeris/  # Swiss Ephemeris (sweph) wrapper — sidereal positions, lagna,
-│   │                       #   nodes, sunrise/sunset, ayanamsa value (UT in); Moshier fallback
-│   ├── jyotish-chart/      # Birth data (local time + tz → UT) → chart assembly,
-│   │                       #   panchanga, bhava arudhas, upagrahas & special lagnas
-│   └── jyotish-geo/        # Offline city search → coordinates + IANA time zone
-└── desktop/                # Tauri v2 + Solid.js + Tailwind desktop app (macOS)
-    └── src-tauri/          # Tauri backend crate (exposes the engine to the UI)
-```
+- **Every varga JHora offers** — D1–D12, D16, D20, D24, D27, D30, D40, D45,
+  D60, D81, D108, D144 and D150 — with each of JHora's calculation variants
+  (Parasara, parivritti, Somanatha, Jagannatha, Uma-Shambhu, Krishna Mishra,
+  Kalachakra, Raman and more).
+- **Mixed (sub-divisional) charts**, e.g. the D10 of the D9.
+- The **bhava / chalit chakra** with JHora's house systems (equal, each rasi a
+  house, nakshatra-pada equal, Porphyry/Sripathi, Placidus, Koch,
+  Regiomontanus, Campanus, axial rotation, Polich/Page, Alcabitus), lagna in
+  the middle or at the start of the first house, any planet as reference, and
+  in any divisional chart. The conditional-dasha assessment and the Compare
+  view reckon chalit houses the same way.
+- Divisional-lagna transit windows (when each varga's lagna changes sign).
 
-The engine crates build and test without the heavy Tauri crate: `cargo test`
-and `cargo build` target the four `crates/` members (see `default-members` in
-`Cargo.toml`), while the desktop app builds via `tauri dev`.
+### Dashas
 
-## Running the desktop app
+All with unlimited drill-down and JHora's actual-solar-motion years.
+
+- **Nakshatra dashas** — Vimshottari, Ashtottari, Yogini, Shodasottari,
+  Dwadasottari, Panchottari, Shatabdika, Chaturashiti Sama, Dwisaptati Sama,
+  Shashtihayani and Shattrimsa Sama, with JHora's options: 19 starting points
+  (the Janma, Utpanna, Kshema and Aadhaana taras, lagna, Maandi, Gulika,
+  Sookshma Trisphuta, any graha, Bhrigu Bindu, Indu Lagna, Pranapada), any
+  divisional chart, seed-nakshatra shift, six antardasa orders and
+  antizodiacal Vimshottari.
+- **Conditional-dasha assessment** — which of Parasara's conditional dashas
+  apply, with K. N. Rao's controller strengths and the dasha seed, by sign,
+  chalit or either.
+- **Rasi dashas** — Narayana, Chara (Parasara, K. N. Rao, Iranganti),
+  Lagnamsaka, Padanathamsa, Sudasa, Drig, Lagna and AK Kendradi, Paryaya,
+  Trikona, Yogardha, Kalachakra, Sudarsana Chakra, Shoola, Niryana Shoola,
+  Navamsa, Varnada, Brahma, Sthira and Mandooka — on any divisional chart,
+  with JHora's rasi dasa options (Aquarius/Scorpio co-lords, start sign, the
+  stronger of each sign pair and its Saturn/Ketu exception, Chara's tripod
+  seed).
+- **Other dashas** — the graha dashas (Naisargika, Moola, Tara by Rath or
+  Parasara, AK Kendradi Graha, Karaka, Kaala, Chakra) with JHora's Moola,
+  Naisargika and Tara options, and the tithi/yoga/karana dashas (Tithi
+  Ashtottari, Tithi Yogini, Yoga Vimsottari, Karana Chaturaseeti).
+- Annual-chart compression of every dasha into the year (Tithi Pravesha,
+  Tajaka), Mudda dasha and Patyayini.
+
+### Jaimini, strengths and analysis
+
+- Chara karakas (8, 7, 7 with PK merged into MK, and JHora's mixed scheme),
+  Jaimini sign and planet strength, co-lords of Scorpio and Aquarius.
+- Bhava arudhas A1–A12 by sign or by degree (PVR), with JHora's exceptions and
+  node options.
+- Degree-based Parasari **graha drishti**, dignity, compound friendship,
+  combustion and planetary war.
+- **Shadbala** and **Bhava bala**, rashmis (uchcha, cheshta, subha/asubha,
+  ishta/kashta), **Vimsopaka** and **Vaiseshikamsa**.
+- **Ashtakavarga** — BAV for the seven grahas and the lagna and the SAV, in
+  every varga, with JHora's ashtakavarga options.
+- Graha details: pushkara bhagas and navamsas, mrityu bhagas, drekkana
+  natures, baladi avasthas and taras.
+- **Yogas** — about 160 of JHora's yogas in its ten groups (Pancha
+  Mahapurusha, solar, lunar, Nabhasa, raja, raja sambandha, dhana, daridra,
+  pravrajya and others), each with its definition and results.
+- **Chakras** — Sarvatobhadra, Kota, Kalachakra, Sudarsana, Shoola, Surya and
+  Chandra Kalanala, and Tripataki, with natal planets and current transits.
+- Varga presiding deities (BPHS).
+
+### Annual charts, transits and progressions
+
+- **Tithi Pravesha** — the annual chart when the natal tithi recurs.
+- **Tajaka** — annual and monthly charts (mean or exact, tropical or sidereal
+  year), Muntha, the five office-bearers and year lord, Tajaka strengths,
+  sahamas, and Mudda dasha.
+- **Gochara** — transits at any moment and place: house from the Moon and
+  lagna, the favourable/vedha verdict and ashtakavarga support.
+- **Progressions** — solar, nakshatra/Yogini dasha, Sudarsana Chakra dasha and
+  Bhrigu progressions.
+- **Ephemeris search** — when a planet enters a sign or nakshatra.
+
+### Calculation preferences
+
+JHora's preferences live in the **Calculation** menu: planet positions,
+sunrise, upagrahas, arudhas, bhagas, ashtakavarga, divisional-chart variants,
+houses, chara karakas, ayanamsa and nodes. *Restore Default* and *Recommended
+by JHora's author* apply JHora's two presets, including the dasha options on
+every dasha card.
+
+## The desktop app
 
 ```sh
 cd desktop
 bun install
-bun run tauri dev     # launches the native window with live reload
+bun run tauri dev      # the native window with live reload
+bun run test           # frontend tests (vitest)
+bun run release        # build the .app and install it to /Applications
 ```
 
-The UI takes birth data (name, date, time, IANA time zone, and place via an
-offline city autocomplete with DMS coordinate entry) and renders North or South
-Indian charts via the [`vedic-astrology-chart-solid`](https://github.com/koa137/vedic-astrology-chart-solid)
-component.
+Birth data is entered with an offline city search (coordinates and IANA time
+zone, DMS entry, historical DST warnings) and a Rodden rating. Charts can be
+saved, categorized, searched, renamed and moved.
 
-Charts live on a customizable **workspace canvas** of draggable, resizable
-cards, with multiple named workspaces and a palette for adding cards. Card
-types:
+### Tabs
 
-- **Chart** — a divisional-chart wheel with a varga picker, Rasi/Bhava-Chalit
-  toggle, bhava-arudha (A1–A12) markers, per-card lagna rotation, sub-divisional
-  ("mixed") overlay, and lagna-transit info.
-- **Positions** — Lagna and each graha's rashi, degree (DMS), nakshatra, pada,
-  retrograde state, and Jaimini chara karaka (AK/AmK/…) for a chosen varga.
-- **Dasha** — a Nakshatra ↔ Rasi toggle: nakshatra dashas (system selector with
-  JHora-style options — starting point, divisional chart, seed nakshatra,
-  antizodiacal) or Jaimini **rasi dashas** (Narayana / Chara), each with an
-  unlimited drill-down tree.
-- **Aspects** — a graha-drishti strength table with dignity symbols
-  (exalted / debilitated / moolatrikona / own / combust) and friendship
-  coloring.
-- **Deities** — BPHS presiding deities of a chosen divisional chart, per body.
-- **Birth** — the panchanga, janma essentials, coordinates, sunrise / sunset /
-  Julian Day, and the ayanamsa line.
+- **Chart** — named workspaces of draggable, resizable cards.
+- **Tithi Pravesha** and **Tajaka** — the annual (and Tajaka monthly) charts,
+  with a year bar, the Tajaka calculation options and office-bearers, and
+  their own card workspaces.
+- **Progressions** — the progressed chart for a chosen date.
+- **Compare** — over- and under-represented placements in a category of saved
+  charts versus a baseline (all other charts, the whole library or another
+  category), per divisional chart: sign, element, house (whole-sign or
+  chalit), nakshatra, sign shift from D1 (vargottama), conjunctions and
+  retrogression.
+- **Ephemeris** — sign and nakshatra ingress search.
 
-Saved charts can be organized into categories, searched, renamed, and moved.
-Chart style, ayanamsa, node model, per-varga calculation methods, the arudha
-method (sign vs degree/PVR), the chara-karaka scheme (7/8), and chart text size
-are chosen from the native menu bar and persisted between sessions (as
-`settings.json`, `charts.json`, and `categories.json` in the app config
-directory), along with the workspace layout.
+### Cards
 
-The **Tithi Pravesha** tab casts the annual chart (the moment the natal tithi
-recurs), with divisional panels, sub-divisional (mixed) charts, a positions
-table, and the Vimshottari dasha computed from the annual moment.
+| Card | Shows |
+| --- | --- |
+| Chart | A divisional or mixed chart (North or South Indian), the chalit view, arudha markers, rotation to any lagna, lagna-change timing |
+| Positions | Lagna, grahas (and optionally the outer planets): sign, degree, nakshatra, pada, retrogression, chara karaka; badhaka; upagrahas, special lagnas and sahamas |
+| Dasha | Nakshatra · Rasi · Other tabs, each with its options, divisional chart and drill-down; the conditional-dasha panel |
+| Aspects | Graha drishti strengths with dignity and friendship |
+| Deities | Presiding deities of a divisional chart |
+| Ashtakavarga | BAV and SAV tables |
+| Shadbala | Shadbala, Bhava bala, rashmis, Vimsopaka, Vaiseshikamsa |
+| Graha details | Combustion, war, pushkara, mrityu bhaga, drekkana, baladi, tara |
+| Yogas | The yogas present, by group |
+| Chakras | The eight chakras |
+| Transit table / Transit chart | Gochara for a chosen moment and place |
+| Birth details | Panchanga, janma essentials, sunrise/sunset, ayanamsa |
+| Rectify time | Nudge the birth time and watch every card re-cast |
 
-The **Compare** tab scans every saved chart in a category and surfaces the sign,
-element, house, nakshatra, sign-shift, and conjunction placements that are over- and
-under-represented versus a chosen baseline (all other charts, the whole library,
-or another category), per divisional chart — with a whole-sign / bhava-chalit
-toggle for the house metric. **Element** regroups the same placements into the
-four tattvas (fire / earth / air / water). **Shift** counts how far each body moved from its
-rasi (D1) sign into the divisional chart, reckoned classically from the D1 sign,
-so the 1st is the same sign (vargottama) and the 7th is the opposite one —
-hovering a vargottama row breaks it down by the signs it happened in.
+Display options (chart style, chart text size, the outer planets) are in the
+**View** menu. Settings, saved charts, categories and workspace layouts are
+kept as `settings.json`, `charts.json` and `categories.json` in the app config
+directory.
 
-### Engine notes
+## Architecture
 
-- **Engine (`jyotish-core`)** — pure Rust with no I/O: sidereal zodiac math,
-  seventeen ayanamsas (Lahiri, True Chitra, Pushya-Paksha/True Pushya, True
-  Revati, True Mula, Raman, KP and KP-Senthil, Fagan–Bradley, Usha–Shashi,
-  Yukteshwar, Surya Siddhanta and Aryabhata with mean-Sun variants, SS Citra
-  and SS Revati), nakshatras/padas, the full Shodasavarga
-  (D1–D60) with JHora-style per-varga method variants, eleven nakshatra dashas
-  (with the actual-solar-motion method matching Jagannatha Hora), degree-based
-  Parasari graha drishti, dignity, compound friendship, bhava arudhas, the
-  panchanga, Jaimini chara karakas and rasi dashas (Narayana and Chara) with
-  planetary- and sign-strength, and category-vs-baseline comparative analysis.
-- **Ephemeris (`jyotish-ephemeris`)** — sidereal planetary positions, the lagna
-  (whole-sign houses), Rahu/Ketu (mean node by default, matching JHora; true
-  node optional), sunrise/sunset, and ayanamsa values from the
-  [Swiss Ephemeris](https://www.astro.com/swisseph/) via the `sweph` crate (with
-  raw `sweph-sys` FFI for the sidereal-mode selection). A transparent built-in
-  Moshier fallback is used until Swiss Ephemeris `.se1` data files are provided;
-  the desktop app bundles the full data set.
-- **Chart (`jyotish-chart`)** — turns birth data (local civil time + IANA/fixed
-  time zone, with historical DST handled via `chrono_tz`) into a cast chart, and
-  assembles the panchanga, bhava arudhas, and upagrahas / special lagnas.
-- **Geo (`jyotish-geo`)** — fully offline city search over an embedded,
-  gzip-compressed GeoNames extract (see Data attribution).
+The project is a Cargo workspace. Computation is separated from presentation so
+the astrology can be verified in isolation against reference charts.
 
-## Roadmap
+```
+jyotish-rs/
+├── crates/
+│   ├── jyotish-core/       # Domain + calculation engine (no UI, no I/O): zodiac, nakshatras,
+│   │                       #   vargas, dashas (nakshatra, rasi, graha), Jaimini, strengths,
+│   │                       #   ashtakavarga, yogas, chakras, bhavas, Tajaka, panchanga
+│   ├── jyotish-ephemeris/  # Swiss Ephemeris wrapper: positions, lagna, house cusps, outer
+│   │                       #   planets, refraction, sunrise/sunset, ayanamsas, solar-motion dashas
+│   ├── jyotish-chart/      # Birth data (local time + time zone → UT) → chart; upagrahas,
+│   │                       #   special lagnas, sahamas, Tajaka charts
+│   └── jyotish-geo/        # Offline city search → coordinates + IANA time zone
+├── desktop/                # Tauri v2 + Solid.js + Tailwind desktop app (macOS)
+│   └── src-tauri/          # Tauri backend: commands exposing the engine, menus, preferences
+└── ephe/                   # Swiss Ephemeris data files bundled with the app
+```
 
-- [x] Workspace + core domain primitives (grahas, rashis, nakshatras, ayanamsa)
-- [x] Swiss Ephemeris binding + sidereal pipeline (via `sweph`, Moshier fallback)
-- [x] Graha positions (D1 / Rashi): rashi, nakshatra/pada, speed, retrograde
-- [x] Ascendant (lagna) via sidereal whole-sign houses
-- [x] Local-time + timezone → UT birth-data handling (IANA + fixed offset, DST)
-- [x] Chart assembly from birth data (`jyotish-chart`: grahas + lagna)
-- [x] Tauri v2 + Solid.js desktop shell: birth-data form → chart + details table
-- [x] Offline city search: place name → coordinates + IANA time zone
-- [x] Divisional charts — full Shodasavarga (D1–D60), verified against VAIA,
-      with JHora-style per-varga method variants and sub-divisional charts
-- [x] Nakshatra dashas — Vimshottari plus ten conditional schemes, with
-      unlimited drill-down (Maha → Antar → …) and the actual-solar-motion
-      method matching Jagannatha Hora
-- [x] Panchanga (tithi, vara, nakshatra, yoga, karana)
-- [x] Graha drishti (degree-based Parasari aspect strength), with dignity and
-      compound friendship
-- [x] Bhava arudhas — A1–A12, sign-level and degree-precise (PVR) methods
-- [x] Upagrahas & special lagnas (Gulika, Maandi, and others)
-- [x] Varga presiding deities (BPHS)
-- [x] Tithi Pravesha annual charts and divisional-lagna transit windows
-- [x] Customizable workspace dashboard (draggable/resizable cards) with
-      persisted settings and saved charts (categories + search)
-- [x] Comparative analysis — category-vs-baseline enrichment of sign / element /
-      house / nakshatra / sign-shift / conjunction placements across all vargas
-- [x] Jaimini chara karakas (7 & 8 schemes) and rasi dashas (Narayana, Chara),
-      built on a Jaimini sign-strength primitive
-- [x] Ashtakavarga — BAV (7 grahas + lagna) and SAV per varga, on a dashboard
-      card (verified against PyJHora)
-- [x] Gochara (transits) — classical favorable/vedha from the Moon, house from
-      the lagna, and ashtakavarga transit support, on a dashboard card
-- [ ] Full house cusps + chart angles surfaced through the engine
-- [ ] Ashtakavarga reductions — trikona/ekadhipatya shodhana, shodya pindas
-- [ ] Broader verification suite against published reference charts
+- **`jyotish-core`** is pure Rust with no I/O and is the source of truth for
+  every rule.
+- **`jyotish-ephemeris`** uses the [Swiss Ephemeris](https://www.astro.com/swisseph/)
+  through the `sweph` crate, with raw `sweph-sys` FFI for what the safe
+  wrapper doesn't expose (sidereal modes, house systems, horizontal
+  coordinates). A built-in Moshier ephemeris is used until the `.se1` data
+  files are available; the desktop app bundles them.
+- **`jyotish-chart`** handles historical time zones and DST via `chrono-tz`.
+- **`jyotish-geo`** searches an embedded, gzip-compressed GeoNames extract.
 
-## Building
+## Building and testing
 
-Requires a recent stable Rust toolchain.
+Requires a recent stable Rust toolchain (1.90+) and, for the desktop app,
+[Bun](https://bun.sh).
 
 ```sh
-cargo test        # run the engine's unit, doc, and integration tests
-cargo build       # build the workspace
+cargo test                  # the engine crates: unit, doc and integration tests
+cargo test --workspace      # also the desktop backend's command tests
+cargo build
 ```
 
-Engine correctness is checked against two external references: **VAIA** (P.V.R.
-Narasimha Rao's *Vedic Astrology: An Integrated Approach*) for ephemeris, varga,
-and dasha results, and **Jagannatha Hora / PyJHora** for aspects, dignity,
-friendship, Jaimini strength, arudhas, chara karakas, rasi dashas, and special
-points.
+Plain `cargo build`/`test` target the four engine crates (`default-members`
+in `Cargo.toml`) to keep the loop fast; the desktop app builds through
+`tauri dev`.
+
+Correctness is checked against JHora reference charts
+(`crates/jyotish-chart/tests/jhora_reference.rs`), PyJHora's tables and VAIA's
+worked examples.
 
 ## Data attribution
 
@@ -205,8 +232,8 @@ City search uses data from [GeoNames](https://www.geonames.org/)
 (`cities500`, ~235k populated places), licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The embedded dataset
 (`crates/jyotish-geo/data/cities.tsv.gz`) is a reduced, reformatted extract
-(city, region, country, coordinates, IANA time zone, population) of that source,
-stored gzip-compressed and decompressed once at startup.
+(city, region, country, coordinates, IANA time zone, population) of that
+source, stored gzip-compressed and decompressed once at startup.
 
 ## Licensing note ⚠️
 
