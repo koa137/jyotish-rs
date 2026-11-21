@@ -35,3 +35,6 @@ dist-ssr
 # Scraper page cache (tools/devaguru_scrape.py)
 tools/.devaguru-cache/
 tools/*.json
+
+# Netlify CLI link state
+.netlify/
