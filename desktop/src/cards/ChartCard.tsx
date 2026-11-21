@@ -124,14 +124,18 @@ export function ChartCard(p: {
         .filter((sp) => chosen.has(sp.name))
         .map((sp) => [pointAbbr(sp.name), { position: pointLongitude(sp), isRetrograde: false }]),
     );
-    const all = { ...grahas, ...points };
-    if (!bhava()) return all;
-    return Object.fromEntries(
-      Object.entries(all).map(([name, pl]) => {
-        const s = bhavaSign(name);
-        return [name, s === undefined ? pl : { ...pl, position: inSign(pl.position, s) }];
-      }),
-    );
+    return { ...grahas, ...points };
+  };
+  // Bhava chalit: the sign whose house each body is drawn in, where it differs
+  // from its own. The wheel keeps each body's own sign and degree in its label.
+  const placements = (c: VargaChart): Record<string, number> | undefined => {
+    if (!bhava()) return undefined;
+    const out: Record<string, number> = {};
+    for (const [name, pl] of Object.entries(shownPlanets(c))) {
+      const s = bhavaSign(name);
+      if (s !== undefined && s !== Math.floor((((pl.position % 360) + 360) % 360) / 30)) out[name] = s;
+    }
+    return out;
   };
   const shownAscendant = (c: VargaChart) => {
     const s = bhavaSign("Lagna");
@@ -289,6 +293,7 @@ export function ChartCard(p: {
               // Bhava Chalit: placed by the backend (above); the wheel's own
               // equal-house placement only for mixed charts.
               bhavaChalit={(p.config.chalit ?? false) && !bhava()}
+              placements={placements(vcAcc())}
               // Bhava arudhas (A1..A12) as extra labelled markers on the wheel.
               customMarkers={
                 showArudhas()
