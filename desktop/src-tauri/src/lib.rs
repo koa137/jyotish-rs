@@ -6437,10 +6437,16 @@ fn list_varga_methods() -> Vec<VargaMethodInfo> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        // Updates: the frontend checks the release manifest, downloads and
+        // installs a signed update, then relaunches.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .menu(|handle| {
             // Config lives in the native menu bar, keeping the canvas for outputs.
+            let check_updates = MenuItemBuilder::with_id("check_updates", "Check for Updates…").build(handle)?;
             let app_menu = SubmenuBuilder::new(handle, "jyotish-rs")
                 .about(None)
+                .item(&check_updates)
                 .separator()
                 .hide()
                 .hide_others()
@@ -6751,6 +6757,9 @@ pub fn run() {
                 }
                 "save_chart" => {
                     let _ = app.emit("menu-save-chart", ());
+                }
+                "check_updates" => {
+                    let _ = app.emit("menu-check-updates", ());
                 }
                 "special-points" => {
                     let _ = app.emit("menu-special-points", ());
