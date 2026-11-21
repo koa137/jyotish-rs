@@ -38,6 +38,10 @@ export function TransitsCard(): JSX.Element {
         <input
           class={`${INPUT} w-full`}
           type="text"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
           value={t.place()}
           placeholder="Transit location (city)"
           onInput={(e) => onPlaceInput(e.currentTarget.value)}
