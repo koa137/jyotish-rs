@@ -50,9 +50,22 @@ export type Badhaka = {
   badhakesh: string;
 };
 
+/** Uranus, Neptune or Pluto within a divisional chart. */
+export type OuterRow = {
+  name: string;
+  position: number;
+  isRetrograde: boolean;
+  rashi: string;
+  degreeInSign: number;
+  nakshatra: string;
+  pada: number;
+};
+
 export type VargaChart = {
   code: string;
   name: string;
+  /** Uranus, Neptune and Pluto (shown when the View menu asks). */
+  outer: OuterRow[];
   divisions: number;
   planets: Record<string, PlanetDto>;
   ascendant: number;
@@ -364,6 +377,8 @@ export type TransitRow = {
 /** Gochara (transits) at a moment, related to a natal chart. */
 export type TransitResponse = {
   moment: string;
+  /** Transiting Uranus, Neptune and Pluto (shown when the View menu asks). */
+  outer: OuterRow[];
   jdUt: number;
   natalMoonRashi: string;
   natalLagnaRashi: string;

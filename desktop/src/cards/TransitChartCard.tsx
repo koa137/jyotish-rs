@@ -58,7 +58,16 @@ export function TransitChartCard(): JSX.Element {
             </div>
             <div ref={wheelWrap} class="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
               <VedicChart
-                planets={d().planets as unknown as VedicChartProps["planets"]}
+                planets={
+                  (ctx.outerPlanets()
+                    ? {
+                        ...d().planets,
+                        ...Object.fromEntries(
+                          (d().outer ?? []).map((o) => [o.name, { position: o.position, isRetrograde: o.isRetrograde }]),
+                        ),
+                      }
+                    : d().planets) as unknown as VedicChartProps["planets"]
+                }
                 ascendant={refLongitude(d())}
                 lagnaMarker={refLongitude(d())}
                 ayanamsa={d().ayanamsa}

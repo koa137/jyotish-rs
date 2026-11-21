@@ -883,6 +883,45 @@ struct VargaGrahaRow {
     karaka: Option<String>,
 }
 
+/// Uranus, Neptune or Pluto within a divisional chart (shown on request).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OuterRowDto {
+    name: String,
+    position: f64,
+    is_retrograde: bool,
+    rashi: String,
+    degree_in_sign: f64,
+    nakshatra: String,
+    pada: u8,
+}
+
+/// The outer planets of a chart (D1 longitudes, shifted by `delta` for a
+/// rotated chart), each placed by `place` in a divisional chart.
+fn outer_rows(
+    chart: &Chart,
+    delta: f64,
+    place: impl Fn(f64) -> jyotish_core::VargaPosition,
+) -> Result<Vec<OuterRowDto>, String> {
+    Ok(jyotish_ephemeris::outer_planets(chart.jd_ut, chart.settings)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|o| {
+            let vp = place((o.longitude + delta).rem_euclid(360.0));
+            let nak = chart.nakshatra_of(vp.longitude());
+            OuterRowDto {
+                name: o.name.into(),
+                position: vp.longitude(),
+                is_retrograde: o.speed < 0.0,
+                rashi: vp.rashi.to_string(),
+                degree_in_sign: vp.degree_in_sign,
+                nakshatra: nak.nakshatra.to_string(),
+                pada: nak.pada,
+            }
+        })
+        .collect())
+}
+
 /// The lagna within a divisional chart.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -961,6 +1000,8 @@ struct VargaChartDto {
     planets: BTreeMap<String, PlanetDto>,
     ascendant: f64,
     grahas: Vec<VargaGrahaRow>,
+    /// Uranus, Neptune and Pluto (the UI shows them on request).
+    outer: Vec<OuterRowDto>,
     lagna: VargaLagnaDto,
     special_points: Vec<SpecialPointRow>,
     arudhas: Vec<ArudhaRow>,
@@ -1212,6 +1253,22 @@ fn transit_chart(natal: BirthInput, at: TransitAt) -> Result<TransitResponse, St
         natal_lagna_rashi: lagna_rashi.to_string(),
         transit_lagna_rashi: transit_lagna.rashi.to_string(),
         transit_lagna_degree: transit_lagna.longitude.rem_euclid(30.0),
+        outer: jyotish_ephemeris::outer_planets(transit_jd, settings)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|o| {
+                let nak = jyotish_core::NakshatraPosition::from_longitude(o.longitude);
+                OuterRowDto {
+                    name: o.name.into(),
+                    position: o.longitude,
+                    is_retrograde: o.speed < 0.0,
+                    rashi: Rashi::from_longitude(o.longitude).to_string(),
+                    degree_in_sign: o.longitude.rem_euclid(30.0),
+                    nakshatra: nak.nakshatra.to_string(),
+                    pada: nak.pada,
+                }
+            })
+            .collect(),
         planets,
         natal_moon_longitude: moon_longitude,
         natal_lagna_longitude: natal_chart.lagna.longitude,
@@ -1243,6 +1300,8 @@ struct TransitResponse {
     transit_lagna_degree: f64,
     /// Transit planet longitudes (name → position/retrograde) for the wheel.
     planets: BTreeMap<String, PlanetDto>,
+    /// Transiting Uranus, Neptune and Pluto (shown on request).
+    outer: Vec<OuterRowDto>,
     /// Reference longitudes for the wheel's ascendant options.
     natal_moon_longitude: f64,
     natal_lagna_longitude: f64,
@@ -1483,6 +1542,10 @@ fn build_chart_response_rotated(
                 planets,
                 ascendant: vlagna.longitude(),
                 grahas: graha_rows,
+                outer: outer_rows(chart, rotation.map_or(0.0, |r| r.1), |lon| {
+                    varga_position_with(lon, v, method, varga_options(birth))
+                })
+                .unwrap_or_default(),
                 lagna: VargaLagnaDto {
                     rashi: vlagna.rashi.to_string(),
                     degree_in_sign: vlagna.degree_in_sign,
@@ -3006,14 +3069,17 @@ struct BhavaBodyDto {
 /// chakra of `chart` in varga `v`, by the configured method: from the lagna in
 /// the rasi chart by the house system; from any other reference, or in a
 /// divisional chart, by equal houses anchored on the reference's degree.
-fn bhava_signs(birth: &BirthInput, chart: &Chart, v: Varga) -> Result<[usize; 10], String> {
+/// `extra` D1 longitudes (the outer planets) are placed the same way, after.
+fn bhava_signs(birth: &BirthInput, chart: &Chart, v: Varga, extra: &[f64]) -> Result<Vec<usize>, String> {
     use jyotish_core::bhava::{equal_bhava_sign, house_of, house_spans, HouseType};
     let method = varga_method(birth, v);
-    let mut lons = [chart.lagna.longitude; 10];
+    let mut lons = vec![chart.lagna.longitude; 10];
     for p in &chart.grahas {
         lons[p.graha as usize + 1] = p.longitude;
     }
-    let in_chart = lons.map(|lon| varga_position_with(lon, v, method, varga_options(birth)).longitude());
+    lons.extend_from_slice(extra);
+    let in_chart: Vec<f64> =
+        lons.iter().map(|&lon| varga_position_with(lon, v, method, varga_options(birth)).longitude()).collect();
     let middle = calc_pref(birth, "HouseCuspsInMiddle") == 1;
     let reference = (calc_pref(birth, "BhavaChartRef") as usize).min(9);
     if v == Varga::D1 && reference == 0 {
@@ -3028,20 +3094,25 @@ fn bhava_signs(birth: &BirthInput, chart: &Chart, v: Varga) -> Result<[usize; 10
         };
         let spans = house_spans(kind, lagna, &cusps, middle);
         let lagna_sign = chart.lagna.rashi.index();
-        return Ok(std::array::from_fn(|i| if i == 0 { lagna_sign } else { (lagna_sign + house_of(in_chart[i], &spans)) % 12 }));
+        return Ok((0..in_chart.len())
+            .map(|i| if i == 0 { lagna_sign } else { (lagna_sign + house_of(in_chart[i], &spans)) % 12 })
+            .collect());
     }
     let reversed = calc_pref(birth, "HousesFromNodesReversed") == 1 && reference >= 8;
     let ref_degree = in_chart[reference].rem_euclid(30.0);
-    Ok(in_chart.map(|lon| {
-        let sign = (lon.rem_euclid(360.0) / 30.0) as usize % 12;
-        equal_bhava_sign(sign, lon.rem_euclid(30.0), ref_degree, middle, reversed)
-    }))
+    Ok(in_chart
+        .iter()
+        .map(|&lon| {
+            let sign = (lon.rem_euclid(360.0) / 30.0) as usize % 12;
+            equal_bhava_sign(sign, lon.rem_euclid(30.0), ref_degree, middle, reversed)
+        })
+        .collect())
 }
 
 /// Each graha's chalit house (0 = the first) from the lagna's bhava, by the
 /// configured method — equal houses from the lagna's middle if that fails.
 fn chalit_houses(birth: &BirthInput, chart: &Chart, v: Varga) -> [usize; 9] {
-    match bhava_signs(birth, chart, v) {
+    match bhava_signs(birth, chart, v, &[]) {
         Ok(signs) => std::array::from_fn(|g| (signs[g + 1] + 12 - signs[0]) % 12),
         Err(_) => {
             let method = varga_method(birth, v);
@@ -3062,11 +3133,14 @@ fn get_bhava_chalit(birth: BirthInput, varga: String) -> Result<Vec<BhavaBodyDto
     check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
     let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
     let v = varga_from_code(&varga).ok_or_else(|| format!("Unknown chart: {varga}"))?;
-    let signs = bhava_signs(&birth, &chart, v)?;
+    let outer = jyotish_ephemeris::outer_planets(chart.jd_ut, chart.settings).map_err(|e| e.to_string())?;
+    let signs = bhava_signs(&birth, &chart, v, &outer.iter().map(|o| o.longitude).collect::<Vec<_>>())?;
     let reference = (calc_pref(&birth, "BhavaChartRef") as usize).min(9);
     let backward = calc_pref(&birth, "HousesFromNodesReversed") == 1 && reference >= 8;
     let ref_sign = signs[reference];
-    let names = std::iter::once("Lagna".to_string()).chain(Graha::ALL.iter().map(|g| g.to_string()));
+    let names = std::iter::once("Lagna".to_string())
+        .chain(Graha::ALL.iter().map(|g| g.to_string()))
+        .chain(outer.iter().map(|o| o.name.to_string()));
     Ok(names
         .zip(signs)
         .map(|(body, sign)| {
@@ -3480,6 +3554,9 @@ struct AppSettings {
     /// Calculation preferences (see [`CALC_PREFS`]).
     #[serde(default)]
     calc_prefs: Option<BTreeMap<String, u8>>,
+    /// Show Uranus, Neptune and Pluto in the charts and tables.
+    #[serde(default)]
+    outer_planets: Option<bool>,
     /// Customizable dashboard workspaces, stored as an opaque JSON blob — the
     /// backend does not model the layout, the frontend validates it via
     /// `parseDashboard`.
@@ -4797,7 +4874,7 @@ mod tests {
         // Defaults (equal houses, lagna mid-house): the lagna is house 1 and
         // every body is within one sign of its own.
         let rows = get_bhava_chalit(birth.clone(), "D1".into()).unwrap();
-        assert_eq!(rows.len(), 10);
+        assert_eq!(rows.len(), 13); // the lagna, nine grahas, Uranus, Neptune, Pluto
         assert_eq!(rows[0].house, 1);
         let bd = birthdata_from(&birth).unwrap();
         let chart = engine_cast(&bd, settings_for(&birth)).unwrap();
@@ -4817,12 +4894,31 @@ mod tests {
         // Placidus and the other Swiss systems compute.
         for t in 3..=10 {
             set(&mut birth, "HouseTypeWanted", t);
-            assert_eq!(get_bhava_chalit(birth.clone(), "D1".into()).unwrap().len(), 10);
+            assert_eq!(get_bhava_chalit(birth.clone(), "D1".into()).unwrap().len(), 13);
         }
         // From the Moon the Moon is house 1; a divisional chart works too.
         set(&mut birth, "BhavaChartRef", 2);
         let moon = get_bhava_chalit(birth.clone(), "D9".into()).unwrap();
         assert_eq!(moon.iter().find(|r| r.body == "Moon").unwrap().house, 1);
+    }
+
+    #[test]
+    fn charts_carry_the_outer_planets() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let birth = delhi_1990();
+        let bd = birthdata_from(&birth).unwrap();
+        let chart = engine_cast(&bd, settings_for(&birth)).unwrap();
+        let resp = build_chart_response(&chart, &birth).unwrap();
+        for v in &resp.vargas {
+            assert_eq!(v.outer.iter().map(|o| o.name.as_str()).collect::<Vec<_>>(), ["Uranus", "Neptune", "Pluto"]);
+        }
+        // D1 rows are the planets' own longitudes.
+        let d1 = &resp.vargas[0].outer;
+        let raw = jyotish_ephemeris::outer_planets(chart.jd_ut, chart.settings).unwrap();
+        for (r, o) in d1.iter().zip(&raw) {
+            assert!((r.position - o.longitude).abs() < 1e-9);
+        }
+        assert_eq!(mixed_chart(birth, "D9".into(), "D10".into()).unwrap().outer.len(), 3);
     }
 
     #[test]
@@ -5420,6 +5516,8 @@ struct MenuChecks {
     /// Calculation-preference items, id `calc:<key>:<value>` (a radio group per
     /// key).
     calc: Vec<(String, CheckMenuItem<Wry>)>,
+    /// View → Uranus, Neptune and Pluto (a lone toggle).
+    outer: CheckMenuItem<Wry>,
 }
 
 /// Check exactly the item whose id equals `selected`, unchecking the rest.
@@ -6277,6 +6375,7 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
         code: format!("{sub} of {base}"),
         name: format!("{} of {}", sub_v.name(), base_v.name()),
         divisions: sub_v.divisions(),
+        outer: outer_rows(&chart, 0.0, map)?,
         planets,
         ascendant: vlagna.longitude(),
         grahas,
@@ -6525,6 +6624,11 @@ pub fn run() {
                     .build(handle)?;
             let calc_menu = calc_builder.separator().item(&preset_default).item(&preset_author).build()?;
 
+            // View → Uranus, Neptune and Pluto (shown alongside the grahas).
+            let outer_item = CheckMenuItemBuilder::with_id("outer-planets", "Uranus, Neptune and Pluto")
+                .checked(false)
+                .build(handle)?;
+
             handle.manage(MenuChecks {
                 style: style_items,
                 ayanamsa: ayan_items,
@@ -6533,11 +6637,17 @@ pub fn run() {
                 font: font_items,
                 karaka: karaka_items,
                 calc: calc_items,
+                outer: outer_item.clone(),
             });
 
             // View holds only display options; everything that changes the
             // calculation lives under Calculation.
-            let view_menu = SubmenuBuilder::new(handle, "View").item(&style_menu).item(&font_menu).build()?;
+            let view_menu = SubmenuBuilder::new(handle, "View")
+                .item(&style_menu)
+                .item(&font_menu)
+                .separator()
+                .item(&outer_item)
+                .build()?;
 
             let window_menu = SubmenuBuilder::new(handle, "Window")
                 .minimize()
@@ -6585,6 +6695,10 @@ pub fn run() {
                 let v = calc.get(*key).copied().unwrap_or(*default);
                 check_varga(&checks.calc, &format!("calc:{key}:{v}"));
             }
+            let saved: AppSettings = config_dir(app.handle())
+                .and_then(|d| read_json(&d.join("settings.json")))
+                .unwrap_or_default();
+            let _ = checks.outer.set_checked(saved.outer_planets.unwrap_or(false));
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -6615,6 +6729,10 @@ pub fn run() {
                     check_varga(&app.state::<MenuChecks>().varga, id);
                     // Payload "code:num" (e.g. "D9:3").
                     let _ = app.emit("menu-varga-method", &id["vm:".len()..]);
+                }
+                "outer-planets" => {
+                    let on = app.state::<MenuChecks>().outer.is_checked().unwrap_or(false);
+                    let _ = app.emit("menu-outer-planets", on);
                 }
                 _ if id.starts_with("font:") => {
                     check_only(&app.state::<MenuChecks>().font, id);

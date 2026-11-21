@@ -86,6 +86,21 @@ export function PositionsCard(p: {
                     </tr>
                   )}
                 </For>
+                <Show when={ctx.outerPlanets()}>
+                  <For each={v().outer}>
+                    {(o) => (
+                      <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
+                        <td class="font-semibold text-muted">{o.name}</td>
+                        <td>{o.rashi}</td>
+                        <td class="text-left tabular-nums">{dms(o.degreeInSign)}</td>
+                        <td>{o.nakshatra}</td>
+                        <td class="text-left tabular-nums">{o.pada}</td>
+                        <td class="text-center text-accent">{o.isRetrograde ? "℞" : ""}</td>
+                        <td></td>
+                      </tr>
+                    )}
+                  </For>
+                </Show>
                 <Show when={v().badhaka}>
                   {(b) => (
                     <>
