@@ -7,6 +7,7 @@ import type { VargaChart, LagnaTransit, BhavaBody } from "../lib/types";
 import { SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 import { pointAbbr, pointLongitude } from "../lib/specialPoints";
+import { nakshatraLabel } from "../lib/chartLabels";
 
 /** One divisional chart's persisted state. The resolved mixed `VargaChart` is
  * NOT part of this — it's derived from a backend call and kept in card-local
@@ -137,6 +138,20 @@ export function ChartCard(p: {
     }
     return out;
   };
+  // Label text (View menu): each body's nakshatra in place of its sign, and its
+  // chara karaka as a superscript. Keys match the bodies passed to the wheel.
+  const labelDetails = (c: VargaChart): Record<string, string> | undefined => {
+    if (!ctx.chartNakshatras()) return undefined;
+    const out: Record<string, string> = {};
+    for (const g of c.grahas) out[g.graha] = nakshatraLabel(g.degreeInSign, g.nakshatra);
+    for (const o of c.outer ?? []) out[o.name] = nakshatraLabel(o.degreeInSign, o.nakshatra);
+    for (const sp of c.specialPoints ?? []) out[pointAbbr(sp.name)] = nakshatraLabel(sp.degreeInSign, sp.nakshatra);
+    return out;
+  };
+  const labelTags = (c: VargaChart): Record<string, string> | undefined =>
+    ctx.chartKarakas()
+      ? Object.fromEntries(c.grahas.filter((g) => g.karaka).map((g) => [g.graha, g.karaka!]))
+      : undefined;
   const shownAscendant = (c: VargaChart) => {
     const s = bhavaSign("Lagna");
     return s === undefined ? c.ascendant : inSign(c.ascendant, s);
@@ -294,6 +309,11 @@ export function ChartCard(p: {
               // equal-house placement only for mixed charts.
               bhavaChalit={(p.config.chalit ?? false) && !bhava()}
               placements={placements(vcAcc())}
+              details={labelDetails(vcAcc())}
+              tags={labelTags(vcAcc())}
+              ascendantDetails={
+                ctx.chartNakshatras() ? nakshatraLabel(vcAcc().lagna.degreeInSign, vcAcc().lagna.nakshatra) : undefined
+              }
               // Bhava arudhas (A1..A12) as extra labelled markers on the wheel.
               customMarkers={
                 showArudhas()

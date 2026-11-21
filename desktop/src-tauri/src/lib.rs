@@ -3560,6 +3560,12 @@ struct AppSettings {
     /// Special lagnas / upagrahas drawn on every chart, by name ("Gulika", …).
     #[serde(default)]
     special_points: Option<Vec<String>>,
+    /// Chart labels show each body's nakshatra instead of its sign.
+    #[serde(default)]
+    chart_nakshatras: Option<bool>,
+    /// Chart labels carry each graha's chara karaka (AK, AmK, …).
+    #[serde(default)]
+    chart_karakas: Option<bool>,
     /// Customizable dashboard workspaces, stored as an opaque JSON blob — the
     /// backend does not model the layout, the frontend validates it via
     /// `parseDashboard`.
@@ -5521,6 +5527,9 @@ struct MenuChecks {
     calc: Vec<(String, CheckMenuItem<Wry>)>,
     /// View → Uranus, Neptune and Pluto (a lone toggle).
     outer: CheckMenuItem<Wry>,
+    /// View → chart labels: nakshatras instead of signs, chara karakas.
+    label_nakshatras: CheckMenuItem<Wry>,
+    label_karakas: CheckMenuItem<Wry>,
 }
 
 /// Check exactly the item whose id equals `selected`, unchecking the rest.
@@ -6636,6 +6645,13 @@ pub fn run() {
             let outer_item = CheckMenuItemBuilder::with_id("outer-planets", "Uranus, Neptune and Pluto")
                 .checked(false)
                 .build(handle)?;
+            // View → what the chart labels show besides each body's degree.
+            let label_nakshatras = CheckMenuItemBuilder::with_id("label-nakshatras", "Nakshatras Instead of Signs")
+                .checked(false)
+                .build(handle)?;
+            let label_karakas = CheckMenuItemBuilder::with_id("label-karakas", "Chara Karakas on Charts")
+                .checked(false)
+                .build(handle)?;
 
             handle.manage(MenuChecks {
                 style: style_items,
@@ -6646,6 +6662,8 @@ pub fn run() {
                 karaka: karaka_items,
                 calc: calc_items,
                 outer: outer_item.clone(),
+                label_nakshatras: label_nakshatras.clone(),
+                label_karakas: label_karakas.clone(),
             });
 
             // View holds only display options; everything that changes the
@@ -6655,6 +6673,9 @@ pub fn run() {
                 .item(&font_menu)
                 .separator()
                 .item(&outer_item)
+                .separator()
+                .item(&label_nakshatras)
+                .item(&label_karakas)
                 .build()?;
 
             let window_menu = SubmenuBuilder::new(handle, "Window")
@@ -6707,6 +6728,8 @@ pub fn run() {
                 .and_then(|d| read_json(&d.join("settings.json")))
                 .unwrap_or_default();
             let _ = checks.outer.set_checked(saved.outer_planets.unwrap_or(false));
+            let _ = checks.label_nakshatras.set_checked(saved.chart_nakshatras.unwrap_or(false));
+            let _ = checks.label_karakas.set_checked(saved.chart_karakas.unwrap_or(false));
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -6744,6 +6767,14 @@ pub fn run() {
                 "outer-planets" => {
                     let on = app.state::<MenuChecks>().outer.is_checked().unwrap_or(false);
                     let _ = app.emit("menu-outer-planets", on);
+                }
+                "label-nakshatras" => {
+                    let on = app.state::<MenuChecks>().label_nakshatras.is_checked().unwrap_or(false);
+                    let _ = app.emit("menu-label-nakshatras", on);
+                }
+                "label-karakas" => {
+                    let on = app.state::<MenuChecks>().label_karakas.is_checked().unwrap_or(false);
+                    let _ = app.emit("menu-label-karakas", on);
                 }
                 _ if id.starts_with("font:") => {
                     check_only(&app.state::<MenuChecks>().font, id);
