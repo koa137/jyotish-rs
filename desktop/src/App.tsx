@@ -45,7 +45,8 @@ function AnnualView<T extends AnnualChart>(props: {
   label: string;
   natal: ChartCtx;
   dashboard: Dashboard;
-  onDashboard: (d: Dashboard) => void;
+  /** Takes an update of the current dashboard (a signal setter). */
+  onDashboard: (update: (d: Dashboard) => Dashboard) => void;
   paletteOpen: boolean;
   /** The backend command that casts the annual chart from `{ birth, year }`. */
   command: string;
@@ -121,10 +122,7 @@ function AnnualView<T extends AnnualChart>(props: {
   const activeWs = () =>
     props.dashboard.workspaces.find((w) => w.id === props.dashboard.active)!;
   const updateWs = (ws: WS) =>
-    props.onDashboard({
-      ...props.dashboard,
-      workspaces: props.dashboard.workspaces.map((w) => (w.id === ws.id ? ws : w)),
-    });
+    props.onDashboard((d) => ({ ...d, workspaces: d.workspaces.map((w) => (w.id === ws.id ? ws : w)) }));
 
   const STEP = "rounded-md px-2 py-1 text-[0.85rem] text-muted hover:bg-panel-2 hover:text-fg disabled:opacity-40";
 
@@ -340,10 +338,7 @@ function App() {
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   const activeWs = () => dashboard().workspaces.find((w) => w.id === dashboard().active)!;
   const updateWs = (ws: WS) =>
-    setDashboard({
-      ...dashboard(),
-      workspaces: dashboard().workspaces.map((w) => (w.id === ws.id ? ws : w)),
-    });
+    setDashboard((d) => ({ ...d, workspaces: d.workspaces.map((w) => (w.id === ws.id ? ws : w)) }));
   // The Tithi Pravesha tab's own card layout (same cards, annual chart).
   const [tpDashboard, setTpDashboard] = createSignal<Dashboard>(defaultTpDashboard());
   // The Tajaka tab's card layout and its calculation options (JHora's
@@ -486,7 +481,7 @@ function App() {
     birthSummary: () => birthSummary(),
     rectify: {
       offset: rectOffset,
-      setOffset: setRectOffset,
+      setOffset: (offset) => nudgeOffset(offset),
       castMoment: () => `${castMoment().date} ${castMoment().time}`,
       apply: () => applyRectification(),
     },
@@ -533,19 +528,18 @@ function App() {
     setDate(m.date);
     setTime(m.time);
     setRectOffset(0);
-    flush(); // run the offset effect now, so the clear below cancels its re-cast
     clearTimeout(rectTimer); // same moment — nothing to re-cast
   }
-  // Re-cast as the offset is nudged, debounced so a burst of clicks or key
-  // repeats casts once. Applying (offset → 0 with the time moved) also lands
-  // here; it cancels the timer itself.
+  // Nudge the rectification offset and re-cast, debounced so a burst of clicks
+  // or key repeats casts once. Applying or opening a chart sets the offset
+  // without this, as nothing needs re-casting.
   let rectTimer: number | undefined;
-  createEffect(rectOffset, () => {
-      if (!chart()) return;
-      clearTimeout(rectTimer);
-      rectTimer = setTimeout(() => castChart({ rectify: true }), 120) as unknown as number;
-    }, { defer: true },
-  );
+  const nudgeOffset = (offset: number) => {
+    setRectOffset(offset);
+    if (!chart()) return;
+    clearTimeout(rectTimer);
+    rectTimer = setTimeout(() => castChart({ rectify: true }), 120) as unknown as number;
+  };
 
   // `[ ]` nudge the birth time ±1s, `{ }` ±1m — on the chart tabs, outside
   // text fields. Bound here once, not per rectify card: both tabs' cards stay
@@ -557,7 +551,7 @@ function App() {
     const d = ({ "[": -1, "]": 1, "{": -60, "}": 60 } as Record<string, number>)[e.key];
     if (d === undefined) return;
     e.preventDefault();
-    setRectOffset(rectOffset() + d);
+    nudgeOffset(rectOffset() + d);
   };
 
   // The ⏱ button adds/removes a rectify card in the visible layout.

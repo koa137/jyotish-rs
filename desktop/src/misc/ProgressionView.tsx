@@ -25,7 +25,8 @@ const SEG = "rounded-md px-3 py-1 text-[0.8rem] font-semibold transition-colors"
 export function ProgressionView(props: {
   natal: ChartCtx;
   dashboard: Dashboard;
-  onDashboard: (d: Dashboard) => void;
+  /** Takes an update of the current dashboard (a signal setter). */
+  onDashboard: (update: (d: Dashboard) => Dashboard) => void;
   paletteOpen: boolean;
 }): JSX.Element {
   const natalBirth = () => props.natal.castBirth();
@@ -91,10 +92,7 @@ export function ProgressionView(props: {
 
   const activeWs = () => props.dashboard.workspaces.find((w) => w.id === props.dashboard.active)!;
   const updateWs = (ws: WS) =>
-    props.onDashboard({
-      ...props.dashboard,
-      workspaces: props.dashboard.workspaces.map((w) => (w.id === ws.id ? ws : w)),
-    });
+    props.onDashboard((d) => ({ ...d, workspaces: d.workspaces.map((w) => (w.id === ws.id ? ws : w)) }));
   const dashaNames = () => props.natal.dashaList().map((d) => d.name);
 
   return (
