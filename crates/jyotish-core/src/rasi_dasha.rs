@@ -8,7 +8,7 @@
 //! onto a calendar using a year length and the birth instant.
 
 
-use crate::jaimini_strength::{CoLordRules, Placements};
+use crate::jaimini_strength::{start_or, CoLordRules, Placements};
 use crate::rashi::Rashi;
 
 /// An antardasha within a maha: the ruling rashi and its length in years.
@@ -107,7 +107,7 @@ pub(crate) fn chara_count(sign: usize, lord_sign: usize) -> i32 {
 }
 
 fn placements(signs: &[usize; 9], degrees: &[f64; 9]) -> Placements {
-    Placements { signs: *signs, degrees: *degrees }
+    Placements::new(*signs, *degrees)
 }
 
 /// **Chara dasa of K. N. Rao**, as JHora computes it: from the lagna, twelve
@@ -116,6 +116,7 @@ fn placements(signs: &[usize; 9], degrees: &[f64; 9]) -> Placements {
 /// rules). A mahadasha's antardasas start from the next sign in the dasha
 /// sign's own direction and end with the dasha sign, a twelfth each.
 pub fn chara(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize) -> Vec<RasiMaha> {
+    let lagna_sign = start_or(lagna_sign);
     let p = placements(signs, degrees);
     let step = |s: usize| if chara_forward(s) { 1 } else { 11 };
     let mut sign = lagna_sign;
@@ -153,6 +154,7 @@ pub fn chara_parasara(
         [0, 5, 10, 3, 8, 1, 6, 11, 4, 9, 2, 7],
         [0, 3, 6, 9, 1, 4, 7, 10, 2, 5, 8, 11],
     ];
+    let lagna_sign = start_or(lagna_sign);
     let p = placements(signs, degrees);
     let step = if chara_forward(lagna_sign) { 1 } else { 11 };
     let first: Vec<(usize, i32)> = (0..12)

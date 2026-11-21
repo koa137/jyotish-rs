@@ -1,11 +1,12 @@
 import { createSignal, createEffect, createMemo, on, Show, For, type JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import type { DashaSpan, DashaOpts, RasiMahaSpan, HouseRule } from "../lib/types";
+import type { DashaSpan, DashaOpts, RasiMahaSpan, RasiOverrides, RasiStrengths, HouseRule } from "../lib/types";
 import { SELECT, PANEL } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 import { DashaNode } from "../components/DashaNode";
 import { RasiDashaNode } from "../components/RasiDashaNode";
 import { ConditionalPanel } from "../components/ConditionalPanel";
+import { RasiOptions } from "../components/RasiOptions";
 
 /** The Jaimini rasi (sign-based) dasha systems, shown when the card is in Rasi
  * mode, grouped as JHora does. With [`OTHER_GROUPS`] this mirrors the backend
@@ -83,6 +84,8 @@ export type DashaCardConfig = {
   mode?: "nakshatra" | "rasi" | "other";
   /** Selected dasha system in Other mode. */
   otherSystem?: string;
+  /** Hand-set strengths per rasi dasha system (JHora's rasi dasa options). */
+  rasiOverrides?: Record<string, RasiOverrides>;
   /** Selected rasi dasha system (Narayana / Chara) when `mode` is "rasi". */
   rasiSystem?: string;
   /** How the conditional-dasha assessment reckons house-based conditions. */
@@ -164,6 +167,18 @@ export function DashaCard(p: {
   const otherSystem = createMemo(() => p.config.otherSystem ?? (savedOther() ? p.config.rasiSystem! : "Naisargika"));
   // The system shown by the two-level (rasi/other) display.
   const signSystem = () => (mode() === "other" ? otherSystem() : rasiSystem());
+  // Hand-set strengths apply to the Rasi tab's dashas only.
+  const overrides = () => (mode() === "rasi" ? p.config.rasiOverrides?.[rasiSystem()] : undefined);
+  const [strengths, setStrengths] = createSignal<RasiStrengths | null>(null);
+  createEffect(
+    on(
+      () => [ctx.castBirth(), mode(), rasiSystem()] as const,
+      async ([birth, m, system]) => {
+        if (!birth || m !== "rasi") return;
+        setStrengths(await invoke<RasiStrengths>("rasi_dasha_strengths", { birth, system }).catch(() => null));
+      },
+    ),
+  );
 
   const seedSource = () => (ctx.mudda?.() ? (p.config.seedSource ?? "mudda") : "annual");
   const opts = (): DashaOpts => {
@@ -210,6 +225,7 @@ export function DashaCard(p: {
               birth,
               system: signSystem(),
               annualDays: ctx.annualDays?.() ?? null,
+              overrides: overrides() ?? null,
             }),
       );
     } catch {
@@ -230,7 +246,7 @@ export function DashaCard(p: {
 
   // Recompute the rasi dasha when the chart or the selected system changes.
   createEffect(
-    on(() => [ctx.castBirth(), mode(), signSystem(), ctx.annualDays?.()] as const, () => {
+    on(() => [ctx.castBirth(), mode(), signSystem(), ctx.annualDays?.(), overrides()] as const, () => {
       if (mode() !== "nakshatra") loadRasi();
     }),
   );
@@ -340,6 +356,17 @@ export function DashaCard(p: {
                   </select>
                   <span class="text-[0.7rem] text-faint">click a maha to drill down</span>
                 </div>
+                <Show when={mode() === "rasi" && strengths()}>
+                  {(s) => (
+                    <RasiOptions
+                      computed={s()}
+                      value={overrides() ?? {}}
+                      onChange={(o) =>
+                        p.onConfig({ ...p.config, rasiOverrides: { ...p.config.rasiOverrides, [rasiSystem()]: o } })
+                      }
+                    />
+                  )}
+                </Show>
                 <ul>
                   <For each={rasiMahas()}>{(m) => <RasiDashaNode node={m} level={0} />}</For>
                 </ul>
