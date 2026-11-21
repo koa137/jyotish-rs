@@ -24,6 +24,7 @@ pub mod compare;
 pub mod conditional;
 pub mod ayanamsa;
 pub mod badhaka;
+pub mod bhava;
 pub mod dasha;
 pub mod details;
 pub mod dignity;

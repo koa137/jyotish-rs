@@ -209,6 +209,9 @@ export type RasiStrengths = {
   anyChart: boolean;
 };
 
+/** A body's place in the bhava (chalit) chakra: its sign there and house. */
+export type BhavaBody = { body: string; sign: number; house: number };
+
 /** When the (divisional) lagna changes sign around the birth moment. */
 export type LagnaTransit = {
   varga: string;

@@ -495,6 +495,25 @@ pub fn compute_grahas(jd_ut: f64, settings: Settings) -> Result<Vec<GrahaPositio
         .collect()
 }
 
+/// The twelve house cusps (house 1 first) of a Swiss Ephemeris house system,
+/// given by its letter ('O' Porphyry, 'P' Placidus, 'X' axial rotation …), in
+/// the lagna's frame: JHora takes the tropical cusps less the ayanamsa that
+/// puts the ascendant on its lagna, so the ascendant here is [`lagna`] (the
+/// first cusp too, except in systems such as axial rotation).
+pub fn house_cusps(jd_ut: f64, latitude: f64, longitude: f64, system: u8, settings: Settings) -> Result<[f64; 12]> {
+    let first = lagna(jd_ut, latitude, longitude, settings)?.longitude;
+    let _guard = swe_lock();
+    let mut cusps = [0.0f64; 13];
+    let mut ascmc = [0.0f64; 10];
+    // SAFETY: 13 cusp slots and 10 ascmc slots, as swe_houses writes for any
+    // 12-house system.
+    unsafe {
+        sweph_sys::swe_houses(jd_ut, latitude, longitude, system as i32, cusps.as_mut_ptr(), ascmc.as_mut_ptr());
+    }
+    let shift = ascmc[0] - first;
+    Ok(std::array::from_fn(|i| normalize_degrees(cusps[i + 1] - shift)))
+}
+
 /// Compute the ascendant (lagna) for a Julian Day (UT) and geographic position
 /// (degrees; north and east positive).
 ///
