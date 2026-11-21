@@ -186,6 +186,8 @@ export type RasiStrengths = {
   stronger: number[];
   exceptions: string[];
   startable: boolean;
+  /** Whether the dasha can run on another divisional chart. */
+  anyChart: boolean;
 };
 
 /** When the (divisional) lagna changes sign around the birth moment. */
