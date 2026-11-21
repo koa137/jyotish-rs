@@ -63,6 +63,13 @@ const CALC_PREFS: &[(&str, &str, &str, &[(u8, &str)], u8)] = &[
     ("Planet Positions", "Nutation", "Nutation", &[(1, "Use nutation"), (0, "Don't use nutation")], 1),
     (
         "Planet Positions",
+        "ApparentRefraction",
+        "Refraction (apparent positions)",
+        &[(0, "Don't use refraction"), (1, "Use refraction")],
+        0,
+    ),
+    (
+        "Planet Positions",
         "AscendantMethod",
         "Lagna",
         &[(0, "As JHora (tropical ascendant, planets' ayanamsa, nutation)"), (1, "Swiss Ephemeris sidereal ascendant")],
@@ -262,6 +269,7 @@ const PRESET_COMMON: &[(&str, u8)] = &[
     ("TopocentricPositions", 0),
     ("TruePositions", 1),
     ("Nutation", 1),
+    ("ApparentRefraction", 0),
     ("AscendantMethod", 0),
     ("Aberration", 1),
     ("GravDeflection", 1),
@@ -673,6 +681,8 @@ fn settings_for(birth: &BirthInput) -> Settings {
             aberration: calc_pref(birth, "Aberration") == 1,
             deflection: calc_pref(birth, "GravDeflection") == 1,
             topocentric: (calc_pref(birth, "TopocentricPositions") == 1)
+                .then(|| jyotish_ephemeris::Observer::new(birth.latitude, birth.longitude, 0.0)),
+            refraction: (calc_pref(birth, "ApparentRefraction") == 1)
                 .then(|| jyotish_ephemeris::Observer::new(birth.latitude, birth.longitude, 0.0)),
         },
         ascendant: if calc_pref(birth, "AscendantMethod") == 1 {
@@ -4813,6 +4823,27 @@ mod tests {
         set(&mut birth, "BhavaChartRef", 2);
         let moon = get_bhava_chalit(birth.clone(), "D9".into()).unwrap();
         assert_eq!(moon.iter().find(|r| r.body == "Moon").unwrap().house, 1);
+    }
+
+    #[test]
+    fn refraction_moves_apparent_positions_only() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let lon = |calc: &[(&str, u8)]| {
+            let mut b = delhi_1990();
+            b.calc = Some(calc.iter().map(|(k, v)| (k.to_string(), *v)).collect());
+            let bd = birthdata_from(&b).unwrap();
+            engine_cast(&bd, settings_for(&b)).unwrap().grahas.iter().map(|p| p.longitude).collect::<Vec<_>>()
+        };
+        let true_pos = lon(&[("ApparentRefraction", 1)]);
+        assert_eq!(true_pos, lon(&[]), "refraction ignores true positions");
+        let apparent = lon(&[("TruePositions", 0)]);
+        let refracted = lon(&[("TruePositions", 0), ("ApparentRefraction", 1)]);
+        // Refraction is at most ~35′ (on the horizon) and moves something.
+        assert!(apparent.iter().zip(&refracted).any(|(a, r)| (a - r).abs() > 1e-6));
+        for (a, r) in apparent.iter().zip(&refracted) {
+            let d = (a - r + 540.0).rem_euclid(360.0) - 180.0;
+            assert!(d.abs() < 1.0, "{a} vs {r}");
+        }
     }
 
     #[test]

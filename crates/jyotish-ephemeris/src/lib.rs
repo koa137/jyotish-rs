@@ -119,11 +119,21 @@ pub struct PositionOptions {
     pub deflection: bool,
     /// Reckon from this observer instead of the Earth's centre.
     pub topocentric: Option<Observer>,
+    /// Apply atmospheric refraction to apparent positions, as seen by this
+    /// observer (JHora's `ApparentRefraction`; no effect on true positions).
+    pub refraction: Option<Observer>,
 }
 
 impl Default for PositionOptions {
     fn default() -> Self {
-        PositionOptions { true_positions: true, nutation: true, aberration: true, deflection: true, topocentric: None }
+        PositionOptions {
+            true_positions: true,
+            nutation: true,
+            aberration: true,
+            deflection: true,
+            topocentric: None,
+            refraction: None,
+        }
     }
 }
 
@@ -433,6 +443,56 @@ fn make_position(graha: Graha, longitude: f64, speed: f64, offset: f64) -> Graha
     }
 }
 
+// Swiss Ephemeris horizontal coordinates and refraction (in the linked C
+// library; `sweph-sys` doesn't bind them).
+extern "C" {
+    fn swe_azalt(
+        tjd_ut: f64,
+        calc_flag: std::os::raw::c_int,
+        geopos: *mut f64,
+        atpress: f64,
+        attemp: f64,
+        xin: *mut f64,
+        xaz: *mut f64,
+    );
+    fn swe_azalt_rev(tjd_ut: f64, calc_flag: std::os::raw::c_int, geopos: *mut f64, xin: *mut f64, xout: *mut f64);
+    fn swe_refrac(inalt: f64, atpress: f64, attemp: f64, calc_flag: std::os::raw::c_int) -> f64;
+}
+
+/// JHora's atmosphere for refraction: 1013.25 mbar at 20 °C.
+const REFRACTION_PRESSURE: f64 = 1013.25;
+const REFRACTION_TEMPERATURE: f64 = 20.0;
+
+/// A body's apparent longitude with atmospheric refraction, as JHora finds it:
+/// the tropical ecliptic position turned to the observer's horizon, its
+/// altitude refracted, and turned back; returned in the zodiac of `flags`
+/// (whose own position is `longitude`).
+fn refracted(jd_ut: f64, body: i32, flags: i32, longitude: f64, observer: Observer) -> Result<f64> {
+    let tropical = flags & !(sweph_sys::SEFLG_SIDEREAL as i32);
+    let mut xx = [0.0f64; 6];
+    let mut serr = [0 as std::os::raw::c_char; 256];
+    let _guard = swe_lock();
+    // SAFETY: buffers sized as the Swiss Ephemeris requires (6 doubles out, 3
+    // in/out for the horizontal routines, 256 bytes of error text).
+    let ret = unsafe { sweph_sys::swe_calc_ut(jd_ut, body, tropical, xx.as_mut_ptr(), serr.as_mut_ptr()) };
+    if ret < 0 {
+        let msg = unsafe { std::ffi::CStr::from_ptr(serr.as_ptr()) }.to_string_lossy().into_owned();
+        return Err(EphemerisError::Backend(msg));
+    }
+    let (lat, lon, alt) = observer.degrees();
+    let mut geopos = [lon, lat, alt];
+    let mut xin = [xx[0], xx[1], xx[2]];
+    let mut xaz = [0.0f64; 3];
+    let mut out = [0.0f64; 3];
+    unsafe {
+        swe_azalt(jd_ut, 0, geopos.as_mut_ptr(), REFRACTION_PRESSURE, REFRACTION_TEMPERATURE, xin.as_mut_ptr(), xaz.as_mut_ptr());
+        xaz[1] = swe_refrac(xaz[1], REFRACTION_PRESSURE, REFRACTION_TEMPERATURE, 0);
+        swe_azalt_rev(jd_ut, 0, geopos.as_mut_ptr(), xaz.as_mut_ptr(), out.as_mut_ptr());
+    }
+    // Back into the cast's zodiac by the same frame difference.
+    Ok(normalize_degrees(out[0] + (longitude - xx[0])))
+}
+
 /// Compute one graha, assuming the sidereal mode has already been set.
 fn calc_graha(
     jd_ut: f64,
@@ -440,8 +500,14 @@ fn calc_graha(
     node: NodeModel,
     flags: i32,
     offset: f64,
+    refraction: Option<Observer>,
 ) -> Result<GrahaPosition> {
-    let (longitude, speed) = calc_raw(jd_ut, body_id(graha, node), flags)?;
+    let body = body_id(graha, node);
+    let (longitude, speed) = calc_raw(jd_ut, body, flags)?;
+    let longitude = match refraction {
+        Some(o) => refracted(jd_ut, body, flags, longitude, o)?,
+        None => longitude,
+    };
     // Ketu: opposite Rahu, sharing its speed (they move together).
     let longitude = if graha == Graha::Ketu { longitude + 180.0 } else { longitude };
     Ok(make_position(graha, longitude, speed, offset))
@@ -460,7 +526,12 @@ fn sun_longitude_in(jd_ut: f64, settings: Settings) -> Result<f64> {
 pub fn graha_position(jd_ut: f64, graha: Graha, settings: Settings) -> Result<GrahaPosition> {
     let offset = nakshatra_offset(jd_ut, settings)?;
     apply_sidereal_mode(settings.ayanamsa)?;
-    calc_graha(jd_ut, graha, settings.node, flags_for(settings), offset)
+    calc_graha(jd_ut, graha, settings.node, flags_for(settings), offset, refraction_for(settings))
+}
+
+/// The observer to refract for: only for apparent positions.
+fn refraction_for(settings: Settings) -> Option<Observer> {
+    settings.positions.refraction.filter(|_| !settings.positions.true_positions)
 }
 
 /// How far the nakshatra frame sits behind the sign frame at a moment, in
@@ -491,7 +562,7 @@ pub fn compute_grahas(jd_ut: f64, settings: Settings) -> Result<Vec<GrahaPositio
     let flags = flags_for(settings);
     Graha::ALL
         .iter()
-        .map(|&g| calc_graha(jd_ut, g, settings.node, flags, offset))
+        .map(|&g| calc_graha(jd_ut, g, settings.node, flags, offset, refraction_for(settings)))
         .collect()
 }
 
