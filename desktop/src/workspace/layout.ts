@@ -182,7 +182,7 @@ const annualDashboard = (prefix: string, name: string): Dashboard => ({
 });
 export const defaultTpDashboard = (): Dashboard => annualDashboard("tp", "Tithi Pravesha");
 export const defaultTajakaDashboard = (): Dashboard => annualDashboard("tj", "Tajaka");
-/** The Miscellany tab (progressions): the progressed D1/D9/D10 and positions. */
+/** The Progressions tab: the progressed D1/D9/D10 and positions. */
 export const defaultMiscDashboard = (): Dashboard => ({
   active: "pg1",
   workspaces: [

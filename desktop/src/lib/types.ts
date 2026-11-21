@@ -347,7 +347,7 @@ export type AnnualChart = {
 
 export type TithiPravesha = AnnualChart & { natalTithi: string };
 
-/** A progressed chart (Miscellany → Progressions). */
+/** A progressed chart (the Progressions tab). */
 export type Progression = {
   /** JHora-style title, e.g. "Progressed (30 deg)". */
   label: string;
