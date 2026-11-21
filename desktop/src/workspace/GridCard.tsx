@@ -64,7 +64,7 @@ export function GridCard(p: {
   return (
     <div
       data-card-id={c().id}
-      class={[`group absolute overflow-hidden flex flex-col ${PANEL}`, { "z-20 opacity-90 shadow-lg": p.dragging, "card-new": p.fresh }]}
+      class={[`absolute overflow-hidden flex flex-col ${PANEL}`, { "z-20 opacity-90 shadow-lg": p.dragging, "card-new": p.fresh }]}
       style={{
         left: `${c().x * p.cellW}px`,
         top: `${c().y * ROW_H}px`,
@@ -82,7 +82,7 @@ export function GridCard(p: {
         onPointerDown={p.onMoveStart}
       >
         <span>{title()}</span>
-        <button class="rounded px-1 text-faint opacity-0 hover:text-error group-hover:opacity-100 focus-visible:opacity-100" title="Remove card" onPointerDown={(e) => e.stopPropagation()} onClick={p.onRemove}>✕</button>
+        <button class="rounded px-1 text-faint opacity-60 hover:text-error hover:opacity-100" title="Remove card" onPointerDown={(e) => e.stopPropagation()} onClick={p.onRemove}>✕</button>
       </div>
       <div class="min-h-0 flex-1 overflow-auto p-2">
         <Show when={c().type === "chart"}>
