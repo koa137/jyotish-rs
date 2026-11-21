@@ -18,7 +18,7 @@
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "solid-js": "^2.0.3",
-    "vedic-astrology-chart-solid": "2.0.3"
+    "vedic-astrology-chart-solid": "2.0.4"
   },
   "devDependencies": {
     "@solidjs/vite-plugin": "^3.0.1",
