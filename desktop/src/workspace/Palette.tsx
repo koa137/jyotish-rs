@@ -35,7 +35,8 @@ export function Palette(p: { open: boolean; existing: Card[]; cols: number; onAd
   };
   return (
     <Show when={p.open}>
-      <div class="ml-3 w-48 shrink-0 rounded-panel border border-line bg-panel p-3">
+      {/* Sticks to the top while scrolling, so cards can be added one after another. */}
+      <div class="sticky top-4 ml-3 max-h-[calc(100vh-2rem)] w-48 shrink-0 self-start overflow-y-auto rounded-panel border border-line bg-panel p-3">
         <h3 class="mb-2 text-[0.72rem] font-semibold uppercase tracking-[0.04em] text-faint">Add card</h3>
         <div class="flex flex-col gap-2">
           <For each={ITEMS}>

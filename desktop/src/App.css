@@ -62,3 +62,71 @@
   }
 }
 
+
+/* --- Interaction feedback --------------------------------------------------- */
+@layer base {
+  /* Buttons ease their colours and press in slightly when clicked. */
+  button {
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease,
+      border-color 0.15s ease,
+      box-shadow 0.15s ease,
+      opacity 0.15s ease,
+      transform 0.08s ease;
+  }
+  button:not(:disabled):active {
+    transform: scale(0.96);
+  }
+  /* A visible ring for keyboard focus only (not on mouse clicks). */
+  :where(button, select, input, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Toasts slide up in, fade down out. */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes toast-out {
+  to { opacity: 0; transform: translateY(6px) scale(0.98); }
+}
+.toast { animation: toast-in 0.2s ease-out; }
+.toast-leave { animation: toast-out 0.18s ease-in forwards; }
+
+/* A newly added card pops in and glows briefly. */
+@keyframes card-enter {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes card-glow {
+  0%, 60% { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+  100% { box-shadow: 0 0 0 0 transparent, var(--shadow); }
+}
+.card-new {
+  animation:
+    card-enter 0.22s ease-out,
+    card-glow 1.6s ease-out;
+}
+
+/* An indeterminate bar across the top while a chart is being cast. */
+@keyframes busy-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+.busy-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: var(--accent);
+  border-radius: 2px;
+  animation: busy-slide 1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):active { transform: none; }
+  .toast, .toast-leave, .card-new, .busy-bar::after { animation: none; }
+}

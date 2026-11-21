@@ -14,7 +14,8 @@ import { parseRoddenRating, roddenLabel, type RoddenRating } from "./lib/rodden"
 import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
 import { BirthSheet } from "./components/BirthSheet";
 import { DEFAULT_SIZE, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, defaultMiscDashboard, jhoraDashaPresets, nextFreeSlot, parseDashboard, uid, type Dashboard, type Workspace as WS } from "./workspace/layout";
-import { Workspace } from "./workspace/Workspace";
+import { Workspace, revealCard } from "./workspace/Workspace";
+import { toast, Toaster } from "./lib/toast";
 import { CompareView } from "./compare/CompareView";
 import { ProgressionView } from "./misc/ProgressionView";
 import { EphemerisSearch } from "./EphemerisSearch";
@@ -477,7 +478,12 @@ function App() {
   const chartCtx: ChartCtx = {
     chart, castBirth, place, style, arudhaMode, setArudhaMode: changeArudhaMode, outerPlanets,
     vargaMethods, nakshatras, dashaList,
-    vargaByCode, vargaMethodCustom, vargaMethodLabel, vargaMethodAbbr, setError, editBirth,
+    vargaByCode, vargaMethodCustom, vargaMethodLabel, vargaMethodAbbr, editBirth,
+    // A card's failure: the inline error only shows before a chart exists.
+    setError: (e) => {
+      setError(e);
+      if (e) toast(e, { kind: "error" });
+    },
     birthSummary: () => birthSummary(),
     rectify: {
       offset: rectOffset,
@@ -569,6 +575,8 @@ function App() {
   };
   function toggleRectifyCard() {
     const [d, set] = currentDash();
+    const adding = !hasRectifyCard();
+    const id = uid();
     set({
       ...d,
       workspaces: d.workspaces.map((w) => {
@@ -577,9 +585,11 @@ function App() {
           return { ...w, cards: w.cards.filter((c) => c.type !== "rectify") };
         const size = DEFAULT_SIZE.rectify;
         const slot = nextFreeSlot(w.cards, size.w, size.h, w.cols);
-        return { ...w, cards: [...w.cards, { id: uid(), type: "rectify", ...slot, ...size, config: {} }] };
+        return { ...w, cards: [...w.cards, { id, type: "rectify", ...slot, ...size, config: {} }] };
       }),
     });
+    if (adding) revealCard(id);
+    toast(adding ? "Added Rectify card" : "Removed Rectify card", { kind: adding ? "success" : "info" });
   }
 
   // Each cast takes a ticket; a slower earlier cast (rapid rectification
@@ -641,6 +651,8 @@ function App() {
       setSheetOpen(false);
     } catch (err) {
       setError(String(err));
+      // The birth sheet shows its own errors; otherwise nothing on screen would.
+      if (!sheetOpen()) toast(`Couldn't cast the chart: ${err}`, { kind: "error" });
     } finally {
       setLoading(false);
     }
@@ -712,8 +724,10 @@ function App() {
         );
       }
       setSavedCharts(await invoke<SavedChart[]>("save_chart", { chart: record }));
+      toast(`Saved “${record.name}”`, { kind: "success" });
     } catch (err) {
       setError(String(err));
+      toast(`Couldn't save the chart: ${err}`, { kind: "error" });
     }
   }
 
@@ -992,6 +1006,16 @@ function App() {
   return (
     <ChartProvider value={chartCtx}>
     <div class="min-h-screen">
+      {/* Casting progress, across the top of the window. */}
+      <div
+        class={["fixed inset-x-0 top-0 z-[150] h-[2px] overflow-hidden transition-opacity duration-300", { "opacity-0": !loading() }]}
+        aria-hidden="true"
+      >
+        <Show when={loading()}>
+          <div class="busy-bar relative h-full w-full" />
+        </Show>
+      </div>
+      <Toaster />
       <Show
         when={chart() || tab() === "ephemeris"}
         fallback={
