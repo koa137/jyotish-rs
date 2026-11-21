@@ -8,7 +8,7 @@
 //! As in [`crate::rasi_dasha`], every function takes each graha's sign and
 //! degree in sign (Sun..Ketu) and returns mahadashas in years.
 
-use crate::jaimini_strength::{joins_or_aspects, CoLordRules, Placements};
+use crate::jaimini_strength::{joins_or_aspects, start_or, CoLordRules, Placements};
 use crate::rashi::Rashi;
 use crate::rasi_dasha::{chara_count, RasiAntar, RasiMaha, DEBILITATION_SIGN, EXALTATION_SIGN};
 
@@ -99,7 +99,7 @@ fn build(first: Vec<(usize, f64)>, residual: bool, antars: impl Fn(usize, f64) -
 }
 
 fn placements(signs: &[usize; 9], degrees: &[f64; 9]) -> Placements {
-    Placements { signs: *signs, degrees: *degrees }
+    Placements::new(*signs, *degrees)
 }
 
 /// **Shoola dasa**: from the stronger of the lagna and its 7th, twelve signs
@@ -116,7 +116,7 @@ pub fn shoola(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> Vec<RasiM
 /// an odd sign and backward from an even one; 7/8/9 years by sign nature.
 pub fn niryana_shoola(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> Vec<RasiMaha> {
     let p = placements(signs, degrees);
-    let seed = p.stronger_of_axis((lagna + 1) % 12);
+    let seed = start_or(p.stronger_of_axis((lagna + 1) % 12));
     let dir = directed(&p, odd(seed), seed);
     let first = (0..12).map(|i| step(seed, i, dir)).map(|s| (s, sthira_years(s))).collect();
     build(first, false, |s, y| lord_antars(&p, s, y))
@@ -135,7 +135,7 @@ pub fn navamsa(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> Vec<Rasi
         let x = p.stronger_of_axis(s);
         if odd(x) { x } else { NAVAMSA_EVEN_START[x] }
     };
-    let seed = start(lagna);
+    let seed = start_or(start(lagna));
     let first = (0..12).map(|i| ((seed + i) % 12, 9.0)).collect();
     build(first, false, |s, y| antars_of(twelve(start(s), 1), y))
 }
@@ -205,6 +205,7 @@ pub fn brahma(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> Vec<RasiM
     if !odd(seed) {
         seed = (seed + 6) % 12;
     }
+    seed = start_or(seed);
     let years = |s: usize| {
         let g = p.lord((s + if odd(s) { 5 } else { 7 }) % 12, CoLordRules::Brahma);
         let gs = signs[g];
@@ -330,7 +331,7 @@ pub fn sudasa(signs: &[usize; 9], degrees: &[f64; 9], sree_lagna: f64) -> Vec<Ra
 /// years and a second cycle.
 pub fn lagna_kendradi(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> Vec<RasiMaha> {
     let p = placements(signs, degrees);
-    let seed = p.stronger_of_axis(lagna);
+    let seed = start_or(p.stronger_of_axis(lagna));
     let dir = directed(&p, odd(seed), seed);
     let first = KENDRADI.iter().map(|&k| step(seed, k, dir)).map(|s| (s, narayana_years(&p, s) as f64)).collect();
     build(first, true, |s, y| lord_antars(&p, s, y))
@@ -341,7 +342,7 @@ pub fn lagna_kendradi(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> V
 /// strongest first; Narayana years and a second cycle.
 pub fn ak_kendradi(signs: &[usize; 9], degrees: &[f64; 9], atmakaraka: usize) -> Vec<RasiMaha> {
     let p = placements(signs, degrees);
-    let seed = p.stronger_of_axis(signs[atmakaraka]);
+    let seed = start_or(p.stronger_of_axis(signs[atmakaraka]));
     let mut order: Vec<usize> = (0..12).map(|i| (seed + (i % 4) * 3 + i / 4) % 12).collect();
     for group in order.chunks_mut(4) {
         // JHora's insertion: each sign goes before the first it outranks.
@@ -390,7 +391,7 @@ pub fn trikona(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> Vec<Rasi
 /// second cycle of the remainder.
 pub fn yogardha(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> Vec<RasiMaha> {
     let p = placements(signs, degrees);
-    let seed = p.stronger_of_axis(lagna);
+    let seed = start_or(p.stronger_of_axis(lagna));
     let dir = directed(&p, odd(seed), seed);
     let first = (0..12)
         .map(|i| step(seed, i, dir))

@@ -35,11 +35,57 @@ pub enum CoLordRules {
     Brahma,
 }
 
-/// A chart as the Jaimini rules see it: each body's sign and degrees in sign.
+/// A sign's Saturn/Ketu exception: whether Saturn (count forward) or Ketu
+/// (reverse the count) there changes the direction counted from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exception {
+    None,
+    Saturn,
+    Ketu,
+}
+
+/// Strengths set by hand, as in JHora's rasi dasa options dialog: the ruler of
+/// Aquarius and of Scorpio, the sign the dasas start from, the stronger sign of
+/// each pair of opposite signs, and each sign's Saturn/Ketu exception. Unset
+/// entries keep the computed values.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StrengthOverrides {
+    /// Saturn or Rahu.
+    pub aquarius_lord: Option<usize>,
+    /// Mars or Ketu.
+    pub scorpio_lord: Option<usize>,
+    /// The sign the dasas start from (dashas that take a start sign).
+    pub start: Option<usize>,
+    /// The stronger of each pair, indexed by its sign among Aries..Virgo.
+    pub stronger: [Option<usize>; 6],
+    pub exception: [Option<Exception>; 12],
+}
+
+thread_local! {
+    static OVERRIDES: std::cell::Cell<StrengthOverrides> = std::cell::Cell::new(StrengthOverrides::default());
+}
+
+/// Compute `f` (a rasi dasha) with these strengths set by hand: every
+/// [`Placements::new`] inside it carries them.
+pub fn with_overrides<R>(overrides: StrengthOverrides, f: impl FnOnce() -> R) -> R {
+    let before = OVERRIDES.with(|o| o.replace(overrides));
+    let out = f();
+    OVERRIDES.with(|o| o.set(before));
+    out
+}
+
+/// The dasha's start sign: the hand-set one if any, else `computed`.
+pub fn start_or(computed: usize) -> usize {
+    OVERRIDES.with(|o| o.get().start).unwrap_or(computed)
+}
+
+/// A chart as the Jaimini rules see it: each body's sign and degrees in sign,
+/// with any strengths set by hand.
 #[derive(Debug, Clone, Copy)]
 pub struct Placements {
     pub signs: [usize; 9],
     pub degrees: [f64; 9],
+    pub overrides: StrengthOverrides,
 }
 
 /// Jaimini rasi drishti, counting conjunction: a movable sign aspects the fixed
@@ -58,6 +104,11 @@ pub fn joins_or_aspects(a: usize, b: usize) -> bool {
 }
 
 impl Placements {
+    /// The placements, carrying the strengths set by [`with_overrides`].
+    pub fn new(signs: [usize; 9], degrees: [f64; 9]) -> Self {
+        Placements { signs, degrees, overrides: OVERRIDES.with(|o| o.get()) }
+    }
+
     fn planets_in(&self, sign: usize) -> usize {
         self.signs.iter().filter(|&&s| s == sign).count()
     }
@@ -158,8 +209,23 @@ impl Placements {
         }
     }
 
-    /// The lord of a sign under a rule set (Scorpio and Aquarius by co-lord).
+    /// The lord of a sign under a rule set (Scorpio and Aquarius by co-lord, or
+    /// as set by hand — except under Brahma's rules, which JHora's dialog
+    /// doesn't reach).
     pub fn lord(&self, sign: usize, rules: CoLordRules) -> usize {
+        let set = match sign {
+            AQUARIUS => self.overrides.aquarius_lord,
+            SCORPIO => self.overrides.scorpio_lord,
+            _ => None,
+        };
+        match set {
+            Some(l) if rules != CoLordRules::Brahma => l,
+            _ => self.computed_lord(sign, rules),
+        }
+    }
+
+    /// The lord by the rules alone (the sign comparison always uses these).
+    fn computed_lord(&self, sign: usize, rules: CoLordRules) -> usize {
         match sign {
             AQUARIUS => self.co_lord(SATURN, RAHU, rules),
             SCORPIO => self.co_lord(MARS, KETU, rules),
@@ -173,6 +239,11 @@ impl Placements {
     /// 5. its lord in a sign of the opposite oddity; 6. dual over fixed over
     /// movable; 7. its lord further advanced in its sign (nodes counted back).
     pub fn stronger(&self, a: usize, b: usize) -> usize {
+        if (a + 6) % 12 == b {
+            if let Some(w) = self.overrides.stronger[a % 6] {
+                return w;
+            }
+        }
         self.stronger_ordered(a, b, true)
     }
 
@@ -213,7 +284,7 @@ impl Placements {
                 return w;
             }
         }
-        let (la, lb) = (self.lord(a, CoLordRules::General), self.lord(b, CoLordRules::General));
+        let (la, lb) = (self.computed_lord(a, CoLordRules::General), self.computed_lord(b, CoLordRules::General));
         let odd_placed = |lord: usize, sign: usize| (self.signs[lord] % 2 != sign % 2) as usize;
         if let Some(w) = by(odd_placed(la, a), odd_placed(lb, b), true) {
             return w;
@@ -258,6 +329,18 @@ impl Placements {
     /// forced forward (Saturn there), `Some(false)` — reversed (Ketu there,
     /// or both with Ketu the stronger), `None` — no override.
     pub fn direction_override(&self, sign: usize) -> Option<bool> {
+        if let Some(e) = self.overrides.exception[sign] {
+            return match e {
+                Exception::None => None,
+                Exception::Saturn => Some(true),
+                Exception::Ketu => Some(false),
+            };
+        }
+        self.computed_direction_override(sign)
+    }
+
+    /// The Saturn/Ketu exception from the chart alone.
+    pub fn computed_direction_override(&self, sign: usize) -> Option<bool> {
         match (self.signs[SATURN] == sign, self.signs[KETU] == sign) {
             (false, false) => None,
             (false, true) => Some(false),
@@ -280,7 +363,7 @@ mod tests {
     const SUN: usize = 0;
 
     fn chart(signs: [usize; 9]) -> Placements {
-        Placements { signs, degrees: [15.0; 9] }
+        Placements::new(signs, [15.0; 9])
     }
 
     #[test]

@@ -116,7 +116,7 @@ fn moola_seed(p: &Placements, lagna: usize) -> (usize, usize) {
 /// first): conjoined ½, trines ⅓, 4th/8th ¼, 7th 1/7, the rest a full share;
 /// the lord itself takes none (JHora's defaults).
 pub fn naisargika(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> Vec<GrahaMaha> {
-    let p = Placements { signs: *signs, degrees: *degrees };
+    let p = Placements::new(*signs, *degrees);
     let order: [(DashaLord, f64); 8] = [
         (DashaLord::Graha(1), 1.0),
         (DashaLord::Graha(2), 2.0),
@@ -177,7 +177,7 @@ fn moola_years(signs: &[usize; 9], g: usize) -> f64 {
 /// second cycle of the remainder. Sub-periods run from the dasha lord through
 /// the same order, in Vimsottari proportions.
 pub fn moola(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> Vec<GrahaMaha> {
-    let p = Placements { signs: *signs, degrees: *degrees };
+    let p = Placements::new(*signs, *degrees);
     let (_, seed) = moola_seed(&p, lagna);
     let order = planets_from(&p, seed, odd(seed));
     let first: Vec<(usize, usize, f64)> =
@@ -204,7 +204,7 @@ pub fn tara(
     lagna: usize,
     nakshatra_fraction: [f64; 3],
 ) -> (f64, Vec<GrahaMaha>) {
-    let p = Placements { signs: *signs, degrees: *degrees };
+    let p = Placements::new(*signs, *degrees);
     let (which, _) = moola_seed(&p, lagna);
     let forward = match p.direction_override(lagna) {
         Some(true) => true,
@@ -249,7 +249,7 @@ fn kendradi_graha_years(signs: &[usize; 9], g: usize) -> f64 {
 /// dasha's sub-periods run through the same eight from the start, in
 /// proportion to their years.
 pub fn ak_kendradi_graha(signs: &[usize; 9], degrees: &[f64; 9], atmakaraka: usize) -> Vec<GrahaMaha> {
-    let p = Placements { signs: *signs, degrees: *degrees };
+    let p = Placements::new(*signs, *degrees);
     let s = signs[atmakaraka];
     let forward = match p.direction_override(s) {
         Some(true) => true,

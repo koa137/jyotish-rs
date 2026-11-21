@@ -7,7 +7,7 @@
 //! moved to the 10th from there (an arudha never sits in its own or 7th house).
 
 use crate::graha::Graha;
-use crate::jaimini_strength::{CoLordRules, Placements};
+use crate::jaimini_strength::{CoLordRules, Placements, StrengthOverrides};
 use crate::rashi::Rashi;
 
 /// JHora's arudha options: the exceptions (an arudha never in its own house
@@ -29,7 +29,8 @@ impl Default for ArudhaOptions {
 /// co-lord rules; otherwise every sign has its classical single lord.
 fn acting_lord(sign: usize, signs: &[usize; 9], degrees: &[f64; 9], nodes_as_lords: bool) -> Graha {
     if nodes_as_lords && (sign == 7 || sign == 10) {
-        let p = Placements { signs: *signs, degrees: *degrees };
+        // Arudhas never take the rasi dasa dialog's hand-set strengths.
+        let p = Placements { signs: *signs, degrees: *degrees, overrides: StrengthOverrides::default() };
         return Graha::ALL[p.lord(sign, CoLordRules::Brahma)];
     }
     Rashi::ALL[sign].lord()

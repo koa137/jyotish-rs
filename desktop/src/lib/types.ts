@@ -166,6 +166,28 @@ export type RasiSpan = { lord: string; startJd: number; endJd: number };
 /** A rasi mahadasha with its precomputed antardashas. */
 export type RasiMahaSpan = RasiSpan & { antars: RasiSpan[] };
 
+/** Strengths set by hand for a rasi dasha (JHora's rasi dasa options); unset
+ * fields keep the computed values. Signs are 0 = Aries. */
+export type RasiOverrides = {
+  aquariusLord?: string;
+  scorpioLord?: string;
+  start?: number;
+  startException?: string;
+  /** The stronger of each pair Ar/Li … Vi/Pi. */
+  stronger?: (number | null)[];
+  /** The exception of each pair's stronger sign: "none" | "saturn" | "ketu". */
+  exceptions?: (string | null)[];
+};
+
+/** The computed strengths behind a rasi dasha. */
+export type RasiStrengths = {
+  aquariusLord: string;
+  scorpioLord: string;
+  stronger: number[];
+  exceptions: string[];
+  startable: boolean;
+};
+
 /** When the (divisional) lagna changes sign around the birth moment. */
 export type LagnaTransit = {
   varga: string;
