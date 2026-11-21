@@ -72,7 +72,7 @@
     /* Hero */
     .hero { position: relative; padding: 96px 0 40px; text-align: center; }
     /* Keep the decorative glows from widening the page on small screens. */
-    .hero, .closing { overflow-x: clip; }
+    .hero, .closing, main { overflow-x: clip; }
     .eyebrow {
       display: inline-flex; align-items: center; gap: 8px;
       padding: 6px 14px; border-radius: 999px;
@@ -531,9 +531,36 @@
           <li>Lift and counts for every placement, <span>sorted over- or under-represented</span></li>
         </ul>
       </div>
-      <div class="reveal">
-        <img class="shot" src="img/compare.jpg" width="2200" height="1236" loading="lazy"
-             alt="The Compare view: each planet's most common signs in a category of 121 charts against a baseline of 75, with percentages and lift" />
+      <div class="tour reveal">
+        <div class="tour-tabs" role="tablist" aria-label="Compare views">
+          <button role="tab" aria-selected="true">Sign</button>
+          <button role="tab" aria-selected="false">Element</button>
+          <button role="tab" aria-selected="false">House</button>
+          <button role="tab" aria-selected="false">Nakshatra</button>
+          <button role="tab" aria-selected="false">Shift</button>
+          <button role="tab" aria-selected="false">Conjunctions</button>
+          <button role="tab" aria-selected="false">Deity</button>
+        </div>
+        <div class="tour-stage" style="aspect-ratio: 2200 / 1236">
+          <img class="shot active" src="img/compare.jpg" width="2200" height="1236" loading="lazy" data-cap="<b>Sign.</b> Each body's most common signs in the category, with its lift over the baseline."
+               alt="The Compare view, Sign tab, for a category of 121 charts against a baseline of 75" />
+          <img class="shot" src="img/compare-element.jpg" width="2200" height="1236" loading="lazy" data-cap="<b>Element.</b> Fire, earth, air and water, body by body."
+               alt="The Compare view, Element tab, for a category of 121 charts against a baseline of 75" />
+          <img class="shot" src="img/compare-house.jpg" width="2200" height="1236" loading="lazy" data-cap="<b>House.</b> Whole-sign or Bhava Chalit houses from the lagna."
+               alt="The Compare view, House tab, for a category of 121 charts against a baseline of 75" />
+          <img class="shot" src="img/compare-nakshatra.jpg" width="2200" height="1236" loading="lazy" data-cap="<b>Nakshatra.</b> All 27 for every body, including placements found only in the group."
+               alt="The Compare view, Nakshatra tab, for a category of 121 charts against a baseline of 75" />
+          <img class="shot" src="img/compare-shift.jpg" width="2200" height="1236" loading="lazy" data-cap="<b>Shift.</b> How far each body moves from its D1 sign into a varga (here the D9); the 1st is vargottama."
+               alt="The Compare view, Shift tab, for a category of 121 charts against a baseline of 75" />
+          <img class="shot" src="img/compare-conjunctions.jpg" width="2200" height="1236" loading="lazy" data-cap="<b>Conjunctions.</b> Every pair, ranked, in any varga (here the D10)."
+               alt="The Compare view, Conjunctions tab, for a category of 121 charts against a baseline of 75" />
+          <img class="shot" src="img/compare-deity.jpg" width="2200" height="1236" loading="lazy" data-cap="<b>Deity.</b> Presiding deities per body (here the D60's shashtiamsa deities)."
+               alt="The Compare view, Deity tab, for a category of 121 charts against a baseline of 75" />
+        </div>
+        <div class="tour-foot">
+          <p class="tour-cap" aria-live="polite"></p>
+          <div class="dashes"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
       </div>
     </section>
 
@@ -700,9 +727,8 @@
       if (still) addEventListener("scroll", () => requestAnimationFrame(draw), { passive: true });
     })();
 
-    // Hero tour: cycles the screenshots, pauses on hover, jumps on a tab.
-    (() => {
-      const tour = document.getElementById("tour");
+    // Tours (the hero, Compare): cycle the screenshots, pause on hover, jump on a tab.
+    document.querySelectorAll(".tour").forEach((tour) => {
       const tabs = [...tour.querySelectorAll('[role="tab"]')];
       const imgs = [...tour.querySelectorAll(".tour-stage img")];
       const dashes = [...tour.querySelectorAll(".dashes i")];
@@ -727,7 +753,7 @@
       tour.addEventListener("mouseenter", () => { tour.classList.add("paused"); clearTimeout(timer); left -= Date.now() - started; });
       tour.addEventListener("mouseleave", () => { tour.classList.remove("paused"); arm(); });
       show(0);
-    })();
+    });
 
     // At-a-glance tabs.
     document.querySelectorAll(".panel").forEach((panel) => {
