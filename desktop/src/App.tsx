@@ -1292,6 +1292,10 @@ function App() {
               type="search"
               class={INPUT}
               placeholder="Search by name or place…"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
               value={chartSearch()}
               onInput={(e) => setChartSearch(e.currentTarget.value)}
             />
@@ -1321,6 +1325,10 @@ function App() {
                           >
                             <input
                               class={`${INPUT} h-7 flex-1 py-0`}
+                              autocomplete="off"
+                              autocorrect="off"
+                              autocapitalize="off"
+                              spellcheck="false"
                               value={editCatName()}
                               onClick={(e) => e.preventDefault()}
                               onInput={(e) => setEditCatName(e.currentTarget.value)}
@@ -1465,6 +1473,10 @@ function App() {
               <input
                 class={`flex-1 ${INPUT}`}
                 placeholder="New category…"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false"
                 value={newCategory()}
                 onInput={(e) => setNewCategory(e.currentTarget.value)}
               />
