@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
+import { TH_ROW } from "../lib/ui";
 import { createFetched } from "../lib/fetched";
 import { invoke } from "@tauri-apps/api/core";
 import { useChart } from "../chart/ChartContext";
@@ -41,8 +42,8 @@ export function DetailsCard(): JSX.Element {
       <Show when={rows()} fallback={<p class="text-faint">{rows.loading ? "Computing…" : "Unavailable."}</p>}>
         {(r) => (
           <table class="w-full tabular-nums">
-            <thead class="text-[0.68rem] text-faint">
-              <tr>
+            <thead>
+              <tr class={`${TH_ROW} [&>th]:py-1.5`}>
                 <th class={`${TH} sticky left-0 bg-panel`}>Body</th>
                 <th class={TH} title="Degrees per day">Speed</th>
                 <th class={TH} title="Combust (JHora: Mars–Saturn within 6° of the Sun)">Comb.</th>

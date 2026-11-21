@@ -2,7 +2,7 @@ import { createSignal, createEffect, createMemo, Show, For } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
 import type { DashaSpan, DashaOpts, GrahaOptions, RasiMahaSpan, RasiOverrides, RasiStrengths, HouseRule } from "../lib/types";
-import { SELECT, PANEL } from "../lib/ui";
+import { SELECT } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 import { DashaNode } from "../components/DashaNode";
 import { RasiDashaNode } from "../components/RasiDashaNode";
@@ -295,7 +295,7 @@ export function DashaCard(p: {
     <Show when={ctx.castBirth()}>
       {(birth) => (
         <section
-          class={`min-w-[320px] flex-[1_1_340px] max-h-[620px] overflow-y-auto px-[1.1rem] pt-[1.1rem] pb-5 ${PANEL}`}
+          class="px-1.5 pt-1.5 pb-3"
         >
           {/* Nakshatra / Rasi (Jaimini) / Other dasha mode — segmented pill toggle. */}
           <div class="mb-3 flex justify-center">

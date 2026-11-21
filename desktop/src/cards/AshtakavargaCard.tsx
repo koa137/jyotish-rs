@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { SELECT } from "../lib/ui";
+import { SELECT, TH_ROW } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 
 const SIGNS = ["Ari", "Tau", "Gem", "Can", "Leo", "Vir", "Lib", "Sco", "Sag", "Cap", "Aqu", "Pis"];
@@ -58,7 +58,7 @@ export function AshtakavargaCard(p: {
             </div>
             <table class="w-full border-collapse text-center text-[0.74rem] tabular-nums">
               <thead>
-                <tr class="[&>th]:px-1 [&>th]:py-1 [&>th]:font-semibold [&>th]:text-faint">
+                <tr class={`${TH_ROW} [&>th]:px-1 [&>th]:py-1.5`}>
                   <th class="text-left">Body</th>
                   <For each={SIGNS}>{(s) => <th>{s}</th>}</For>
                 </tr>

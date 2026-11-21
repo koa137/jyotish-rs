@@ -1,6 +1,6 @@
 import { Show, For } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { SELECT } from "../lib/ui";
+import { SELECT, TH_ROW } from "../lib/ui";
 import { dms } from "../lib/format";
 import { useChart } from "../chart/ChartContext";
 
@@ -52,7 +52,7 @@ export function PositionsCard(p: {
             </div>
             <table class="w-full border-collapse text-[0.9rem]">
               <thead>
-                <tr class="[&>th]:border-b [&>th]:border-line [&>th]:px-[0.8rem] [&>th]:py-2 [&>th]:text-left [&>th]:text-[0.7rem] [&>th]:font-semibold [&>th]:uppercase [&>th]:tracking-[0.04em] [&>th]:text-faint">
+                <tr class={`${TH_ROW} [&>th]:px-[0.8rem] [&>th]:py-2 [&>th]:text-left`}>
                   <th>Graha</th>
                   <th>Rashi</th>
                   <th>Degree</th>

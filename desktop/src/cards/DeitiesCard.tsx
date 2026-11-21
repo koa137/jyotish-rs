@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { SELECT } from "../lib/ui";
+import { SELECT, TH_ROW } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 import { DEITY_VARGAS, deityFor } from "../lib/deities";
 
@@ -76,7 +76,7 @@ export function DeitiesCard(p: {
         </div>
         <table class="w-full border-collapse text-[0.74rem]">
           <thead>
-            <tr class="[&>th]:px-1.5 [&>th]:py-1 [&>th]:text-left [&>th]:font-semibold [&>th]:text-faint">
+            <tr class={`${TH_ROW} [&>th]:px-1.5 [&>th]:py-1.5 [&>th]:text-left`}>
               <th>Body</th>
               <th>D1</th>
               <th>Deity</th>
