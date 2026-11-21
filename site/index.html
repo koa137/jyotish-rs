@@ -363,6 +363,22 @@
       .dashes i.run::after { animation: none; width: 100%; }
       .tour-stage img { transition: none; }
     }
+
+    /* Dedication */
+    .thanks {
+      margin-top: 130px; position: relative; text-align: center;
+      border: 1px solid var(--line); border-radius: 26px; padding: 64px 40px;
+      background:
+        radial-gradient(70% 90% at 50% 0%, color-mix(in srgb, var(--gold) 14%, transparent), transparent 70%),
+        var(--bg-2);
+    }
+    .thanks .kicker { color: var(--gold); }
+    .thanks .kicker::before { background: var(--gold); box-shadow: 0 0 10px var(--gold), 0 0 22px color-mix(in srgb, var(--gold) 60%, transparent); }
+    .thanks .kicker::after { border-color: color-mix(in srgb, var(--gold) 55%, transparent); }
+    .thanks h2 { max-width: 18ch; margin-left: auto; margin-right: auto; }
+    .thanks p { color: var(--muted); max-width: 680px; margin: 0 auto 16px; }
+    .thanks .sig { margin-top: 26px; font-family: var(--serif); font-style: italic; font-size: 22px; color: var(--fg); }
+    @media (max-width: 700px) { .thanks { padding: 44px 22px; } }
   </style>
 </head>
 <body>
@@ -670,6 +686,18 @@
       <img class="shot" src="img/menu.jpg" loading="lazy" alt="The Calculation menu with JHora's preference groups and presets" />
     </section>
 
+    <section class="thanks reveal" id="thanks">
+      <div class="kicker">With gratitude</div>
+      <h2>Thank you, <em>P.&nbsp;V.&nbsp;R. Narasimha Rao.</em></h2>
+      <p>jyotish-rs would not exist without Pt. Narasimha Rao. He created <b style="color:var(--fg)">Jagannatha Hora</b>
+        and gave it to the world for free — the most complete, careful and generous piece of jyotish software ever made,
+        and the reference this project measures itself against, option for option.</p>
+      <p>His book, <em>Vedic Astrology: An Integrated Approach</em>, and its worked examples are how the engine is
+        checked; his teaching has shaped how a generation of astrologers reads a chart. Every calculation here
+        stands on his work.</p>
+      <p class="sig">With deep respect and thanks.</p>
+    </section>
+
     <section class="closing reveal">
       <div class="glow" style="width:560px;height:360px;left:50%;top:40px;transform:translateX(-50%);background:#4b32b8"></div>
       <h2>Your charts deserve a <em>modern</em> home.</h2>
@@ -686,7 +714,7 @@
   <footer>
     <div class="wrap">
       <span>© 2026 jyotish-rs · AGPL-3.0 · Built on the Swiss Ephemeris · City data © GeoNames, CC BY 4.0</span>
-      <span>Not affiliated with Jagannatha Hora or Parasara's Light.</span>
+      <span>Made with gratitude to P.&nbsp;V.&nbsp;R. Narasimha Rao, creator of Jagannatha Hora · an independent project, not affiliated with JHora or Parasara's Light.</span>
     </div>
   </footer>
 
