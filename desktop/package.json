@@ -14,18 +14,18 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-opener": "^2",
-    "solid-js": "^1.9.3",
+    "@tauri-apps/api": "^2.12.5",
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "solid-js": "^1.9.20",
     "vedic-astrology-chart-solid": "1.2.3"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.3.2",
-    "@tauri-apps/cli": "^2",
-    "tailwindcss": "^4.3.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.12.6",
+    "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
-    "vite": "^8.1.3",
-    "vite-plugin-solid": "^2.11.0",
-    "vitest": "^4.1.10"
+    "vite": "^8.3.8",
+    "vite-plugin-solid": "^2.11.17",
+    "vitest": "^5.1.1"
   }
 }
