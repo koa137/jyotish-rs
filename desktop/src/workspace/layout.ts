@@ -122,6 +122,24 @@ export const reflow = (cards: Card[], cols: number): Card[] => {
 const chart = (id: string, x: number, y: number, varga: string): Card =>
   ({ id, type: "chart", x, y, ...DEFAULT_SIZE.chart, config: { varga, chalit: false } });
 
+/** What JHora's calculation presets (Restore Default and the author's
+ * recommended options alike) do to the dasha options, on every dasha card:
+ * nakshatra dashas start from the Janma tara (the Moon) with the standard
+ * seed, the default antardasa order and no antizodiacal reckoning; rasi
+ * dashas drop any hand-set strengths. The divisional chart is kept, as in
+ * JHora. */
+export const jhoraDashaPresets = (d: Dashboard): Dashboard => ({
+  ...d,
+  workspaces: d.workspaces.map((w) => ({
+    ...w,
+    cards: w.cards.map((c) => {
+      if (c.type !== "dasha") return c;
+      const { startingPoint: _s, seed: _seed, antarOrder: _a, antizodiacal: _z, rasiOverrides: _r, ...config } = c.config;
+      return { ...c, config };
+    }),
+  })),
+});
+
 export const defaultDashboard = (): Dashboard => ({
   active: "chart1",
   workspaces: [

@@ -11,7 +11,7 @@ import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY } from "./lib/ui";
 import { parseRoddenRating, roddenLabel, type RoddenRating } from "./lib/rodden";
 import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
 import { BirthSheet } from "./components/BirthSheet";
-import { DEFAULT_SIZE, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, defaultMiscDashboard, nextFreeSlot, parseDashboard, uid, type Dashboard, type Workspace as WS } from "./workspace/layout";
+import { DEFAULT_SIZE, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, defaultMiscDashboard, jhoraDashaPresets, nextFreeSlot, parseDashboard, uid, type Dashboard, type Workspace as WS } from "./workspace/layout";
 import { Workspace } from "./workspace/Workspace";
 import { CompareView } from "./compare/CompareView";
 import { ProgressionView } from "./misc/ProgressionView";
@@ -879,6 +879,11 @@ function App() {
       setKarakaScheme(p.karakaScheme);
       if (p.arudhaMode === "sign" || p.arudhaMode === "degree") setArudhaMode(p.arudhaMode);
       setVargaMethods(p.vargaMethods);
+      // JHora's presets also reset the dasha options (on every dasha card).
+      setDashboard(jhoraDashaPresets(dashboard()));
+      setTpDashboard(jhoraDashaPresets(tpDashboard()));
+      setTajakaDashboard(jhoraDashaPresets(tajakaDashboard()));
+      setMiscDashboard(jhoraDashaPresets(miscDashboard()));
       saveSettings();
       if (chart()) castChart();
     });
