@@ -379,6 +379,18 @@
     .thanks p { color: var(--muted); max-width: 680px; margin: 0 auto 16px; }
     .thanks .sig { margin-top: 26px; font-family: var(--serif); font-style: italic; font-size: 22px; color: var(--fg); }
     @media (max-width: 700px) { .thanks { padding: 44px 22px; } }
+
+    /* Thank-you at the top of the hero, linking to the full dedication. */
+    .dedication {
+      display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 10px;
+      width: fit-content; max-width: 100%; margin: 0 auto 18px; padding: 8px 16px; border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
+      background: color-mix(in srgb, var(--gold) 8%, var(--bg-2));
+      color: var(--muted); font-size: 14px; text-decoration: none; transition: border-color .2s, background .2s;
+    }
+    .dedication:hover { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, var(--bg-2)); }
+    .dedication b { color: var(--gold); font-weight: 600; }
+    .dedication .arrow { color: var(--gold); }
   </style>
 </head>
 <body>
@@ -408,6 +420,10 @@
     <div class="glow" style="width:520px;height:520px;left:-160px;top:-120px;background:#5a3ccf"></div>
     <div class="glow" style="width:420px;height:420px;right:-140px;top:120px;background:#3d2a8a"></div>
     <div class="wrap">
+      <a class="dedication reveal" href="#thanks">
+        <span>🙏 With heartfelt thanks to <b>P.&nbsp;V.&nbsp;R. Narasimha Rao</b>, creator of Jagannatha Hora — this project wouldn't exist without him</span>
+        <span class="arrow">→</span>
+      </a>
       <span class="eyebrow reveal"><span class="dot"></span> Vedic astrology for macOS &amp; Windows</span>
       <h1 class="reveal">Jyotish, <em>rebuilt</em> for the desktop.</h1>
       <p class="lede reveal">
