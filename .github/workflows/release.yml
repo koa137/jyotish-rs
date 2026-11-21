@@ -36,10 +36,15 @@ jobs:
         run: |
           # A draft until every platform has uploaded, so the app never sees a
           # half-finished release.
-          gh release create "$TAG" --repo "$RELEASES_REPO" --draft \
-            --title "jyotish-rs ${TAG#v}" \
-            --notes "Download the installer for your system below. Existing installs update themselves (or use Check for Updates… in the app menu)."
-          id=$(gh api "repos/$RELEASES_REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -1)
+          # The API returns the new release's id directly (a draft's tag isn't
+          # listed yet, so it can't be looked up afterwards); the tag itself is
+          # made on the releases repo's main when the release is published.
+          id=$(gh api -X POST "repos/$RELEASES_REPO/releases" \
+            -f tag_name="$TAG" -f target_commitish=main \
+            -f name="jyotish-rs ${TAG#v}" \
+            -f body="Download the installer for your system below. Existing installs update themselves (or use Check for Updates… in the app menu)." \
+            -F draft=true --jq .id)
+          test -n "$id"
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
   build:
@@ -54,7 +59,7 @@ jobs:
             args: ""
     runs-on: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.create-release.outputs.tag }}
       - uses: oven-sh/setup-bun@v2
