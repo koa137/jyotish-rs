@@ -17,6 +17,7 @@ import { SpecialPointsDialog } from "./components/SpecialPointsDialog";
 import { DEFAULT_SIZE, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, defaultMiscDashboard, jhoraDashaPresets, nextFreeSlot, parseDashboard, uid, type Dashboard, type Workspace as WS } from "./workspace/layout";
 import { Workspace, revealCard } from "./workspace/Workspace";
 import { toast, Toaster } from "./lib/toast";
+import { checkForUpdates } from "./lib/updates";
 import { CompareView } from "./compare/CompareView";
 import { ProgressionView } from "./misc/ProgressionView";
 import { EphemerisSearch } from "./EphemerisSearch";
@@ -860,6 +861,9 @@ function App() {
     listen("menu-open-chart", () => openPicker());
     listen("menu-save-chart", () => saveCurrentChart());
     listen("menu-special-points", () => setPointsOpen(true));
+    listen("menu-check-updates", () => void checkForUpdates());
+    // A quiet check a few seconds after launch (not in development builds).
+    if (!import.meta.env.DEV) setTimeout(() => void checkForUpdates(true), 4000);
     listen<boolean>("menu-label-nakshatras", (e) => {
       setChartNakshatras(e.payload);
       flush();

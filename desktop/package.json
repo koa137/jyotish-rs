@@ -17,6 +17,8 @@
     "@solidjs/web": "^2.0.3",
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-opener": "^2.7.3",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "solid-js": "^2.0.3",
     "vedic-astrology-chart-solid": "2.0.5"
   },

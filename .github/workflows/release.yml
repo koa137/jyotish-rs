@@ -1,0 +1,90 @@
+# Build the macOS and Windows installers for a version tag (v1.2.3) and
+# publish them, with the updater manifest (latest.json), to the public
+# koa137/jyotish-rs-releases repo, where the app checks for updates.
+#
+# Secrets:
+#   RELEASES_TOKEN                      fine-grained PAT: Contents read/write on jyotish-rs-releases
+#   TAURI_SIGNING_PRIVATE_KEY           the updater signing key (~/.tauri/jyotish-rs.key)
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release (e.g. v0.2.0); must already exist"
+        required: true
+
+env:
+  RELEASES_REPO: koa137/jyotish-rs-releases
+
+jobs:
+  create-release:
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.create.outputs.id }}
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        run: echo "tag=${{ github.event.inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
+      - id: create
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          # A draft until every platform has uploaded, so the app never sees a
+          # half-finished release.
+          gh release create "$TAG" --repo "$RELEASES_REPO" --draft \
+            --title "jyotish-rs ${TAG#v}" \
+            --notes "Download the installer for your system below. Existing installs update themselves (or use Check for Updates… in the app menu)."
+          id=$(gh api "repos/$RELEASES_REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -1)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: create-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: --target universal-apple-darwin
+          - platform: windows-latest
+            args: ""
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.create-release.outputs.tag }}
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: swatinem/rust-cache@v2
+      - name: Install frontend dependencies
+        working-directory: desktop
+        run: bun install --frozen-lockfile
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: desktop
+          tauriScript: bun run tauri
+          args: ${{ matrix.args }}
+          owner: koa137
+          repo: jyotish-rs-releases
+          releaseId: ${{ needs.create-release.outputs.id }}
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+
+  publish:
+    needs: [create-release, build]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: gh release edit "$TAG" --repo "$RELEASES_REPO" --draft=false --latest
