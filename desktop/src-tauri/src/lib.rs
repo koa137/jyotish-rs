@@ -2004,9 +2004,10 @@ struct RasiMahaDto {
     antars: Vec<RasiSpanDto>,
 }
 
-/// The rasi (sign-based) dasha systems: JHora's phalita (general) dashas,
-/// then its ayur (longevity) dashas, then its graha dashas (planet-ruled but
-/// not nakshatra-seeded, with the time-based Chakra dasa).
+/// The two-level dasha systems: JHora's phalita (general) and ayur
+/// (longevity) rasi dashas, then the graha dashas (planet-ruled but not
+/// nakshatra-seeded, with the time-based Chakra dasa) and the tithi, yoga and
+/// karana dashas, which the dasha card lists under Other.
 const RASI_DASHAS: [&str; 35] = [
     "Narayana",
     "Chara",
