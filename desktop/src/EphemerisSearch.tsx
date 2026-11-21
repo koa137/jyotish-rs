@@ -1,6 +1,6 @@
 import { For, Show, createSignal } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import { BTN_PRIMARY, FIELD_LABEL, INPUT, PANEL, SELECT } from "./lib/ui";
+import { BTN_PRIMARY, FIELD_LABEL, INPUT, PANEL, SELECT_FIELD } from "./lib/ui";
 import { zodiacSettingLabel } from "./lib/format";
 
 type PlacementKind = "sign" | "nakshatra";
@@ -64,13 +64,13 @@ export function EphemerisSearch(props: { ayanamsa: string; node: string; nakshat
       <form class={`grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6 ${PANEL}`} onSubmit={search}>
         <label>
           <span class={FIELD_LABEL}>Planet</span>
-          <select class={`w-full ${SELECT}`} value={body()} onChange={(e) => setBody(e.currentTarget.value)}>
+          <select class={`w-full ${SELECT_FIELD}`} value={body()} onChange={(e) => setBody(e.currentTarget.value)}>
             <For each={PLANETS}>{(planet) => <option value={planet}>{planet}</option>}</For>
           </select>
         </label>
         <label>
           <span class={FIELD_LABEL}>Placement</span>
-          <select class={`w-full ${SELECT}`} value={kind()}
+          <select class={`w-full ${SELECT_FIELD}`} value={kind()}
             onChange={(e) => changeKind(e.currentTarget.value as PlacementKind)}>
             <option value="sign">Sign</option>
             <option value="nakshatra">Nakshatra</option>
@@ -78,7 +78,7 @@ export function EphemerisSearch(props: { ayanamsa: string; node: string; nakshat
         </label>
         <label>
           <span class={FIELD_LABEL}>{kind() === "sign" ? "Sign" : "Nakshatra"}</span>
-          <select class={`w-full ${SELECT}`} value={target()} onChange={(e) => setTarget(e.currentTarget.value)}>
+          <select class={`w-full ${SELECT_FIELD}`} value={target()} onChange={(e) => setTarget(e.currentTarget.value)}>
             <Show when={kind() === "sign"}
               fallback={<For each={props.nakshatras}>{(name) => <option value={name}>{name}</option>}</For>}>
               <For each={SIGNS}>{([english, sanskrit]) =>

@@ -12,7 +12,7 @@ import type {
 } from "../lib/types";
 import { sortCells, ratioLabel, pct, deityBodyCells, memberKey } from "./analysis";
 import { DEITY_VARGAS } from "../lib/deities";
-import { INPUT, SELECT, BTN_PRIMARY, FIELD_LABEL, PANEL } from "../lib/ui";
+import { INPUT, SELECT, SELECT_FIELD, BTN_PRIMARY, FIELD_LABEL, PANEL } from "../lib/ui";
 
 const METRICS: [AnalysisMetric, string][] = [
   ["sign", "Sign"],
@@ -201,7 +201,7 @@ export function CompareView(props: {
       <div class={`flex flex-wrap items-end gap-3 p-[0.9rem] ${PANEL}`}>
         <label class="block">
           <span class={FIELD_LABEL}>Compare category</span>
-          <select class={`w-56 ${SELECT}`} value={category()} onChange={(e) => setCategory(e.currentTarget.value)}>
+          <select class={`w-56 ${SELECT_FIELD}`} value={category()} onChange={(e) => setCategory(e.currentTarget.value)}>
             <option value="">Select a category…</option>
             <For each={props.categories}>{(c) => <option value={c}>{c}</option>}</For>
           </select>
@@ -209,7 +209,7 @@ export function CompareView(props: {
         <label class="block">
           <span class={FIELD_LABEL}>Against</span>
           <select
-            class={`w-48 ${SELECT}`}
+            class={`w-48 ${SELECT_FIELD}`}
             value={baselineMode()}
             onChange={(e) => setBaselineMode(e.currentTarget.value as "allOthers" | "whole" | "category")}
           >
@@ -221,7 +221,7 @@ export function CompareView(props: {
         <Show when={baselineMode() === "category"}>
           <label class="block">
             <span class={FIELD_LABEL}>Baseline category</span>
-            <select class={`w-48 ${SELECT}`} value={baselineCategory()} onChange={(e) => setBaselineCategory(e.currentTarget.value)}>
+            <select class={`w-48 ${SELECT_FIELD}`} value={baselineCategory()} onChange={(e) => setBaselineCategory(e.currentTarget.value)}>
               <option value="">Select…</option>
               <For each={props.categories.filter((c) => c !== category())}>{(c) => <option value={c}>{c}</option>}</For>
             </select>

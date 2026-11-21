@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
+import { TH_ROW } from "../lib/ui";
 import { createFetched } from "../lib/fetched";
 import { invoke } from "@tauri-apps/api/core";
 import { useChart } from "../chart/ChartContext";
@@ -116,12 +117,12 @@ export function ShadbalaCard(p: {
           return (
             <table class="w-full tabular-nums">
               <thead>
-                <tr class="text-[0.7rem] text-faint">
+                <tr class={`${TH_ROW} [&>th]:py-1.5`}>
                   <th class="sticky left-0 bg-panel pr-2 text-left font-semibold" />
                   <For each={cols()}>
                     {(c) => (
                       <th
-                        class={["px-1 text-right font-semibold", { "text-accent": view() === "planets" && c.graha === strongest() }]}
+                        class={["px-1 text-right font-semibold", { "!text-accent": view() === "planets" && c.graha === strongest() }]}
                         title={view() === "planets" ? `${c.graha}${c.benefic ? " (benefic)" : " (malefic)"}` : view() === "houses" ? `House ${c.house}` : String(c.graha)}
                       >
                         {view() === "houses" ? String(c.house) : ABBR[c.graha as string]}

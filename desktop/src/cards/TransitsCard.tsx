@@ -1,7 +1,7 @@
 import { For, Show, createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
-import { INPUT } from "../lib/ui";
+import { INPUT, TH_ROW } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 import type { City } from "../lib/types";
 
@@ -80,7 +80,7 @@ export function TransitsCard(): JSX.Element {
         {(d) => (
           <table class="w-full border-collapse text-[0.74rem]">
             <thead>
-              <tr class="[&>th]:px-1.5 [&>th]:py-1 [&>th]:text-left [&>th]:font-semibold [&>th]:text-faint">
+              <tr class={`${TH_ROW} [&>th]:px-1.5 [&>th]:py-1.5 [&>th]:text-left`}>
                 <th>Graha</th>
                 <th>Sign</th>
                 <th title="House from the natal Moon">Moon</th>
