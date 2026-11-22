@@ -6648,13 +6648,19 @@ pub fn run() {
             let save_chart = MenuItemBuilder::with_id("save_chart", "Save Chart")
                 .accelerator("CmdOrCtrl+S")
                 .build(handle)?;
-            let file_menu = SubmenuBuilder::new(handle, "File")
+            #[allow(unused_mut)]
+            let mut file_builder = SubmenuBuilder::new(handle, "File")
                 .item(&new_chart)
                 .item(&open_chart)
-                .item(&save_chart)
-                .separator()
-                .close_window()
-                .build()?;
+                .item(&save_chart);
+            // Off macOS there's no app menu to hold Check for Updates (the
+            // in-app menu bar shows File, View and Calculation), so File does.
+            #[cfg(not(target_os = "macos"))]
+            {
+                let check = MenuItemBuilder::with_id("check_updates", "Check for Updates…").build(handle)?;
+                file_builder = file_builder.separator().item(&check);
+            }
+            let file_menu = file_builder.separator().close_window().build()?;
 
             let edit_menu = SubmenuBuilder::new(handle, "Edit")
                 .undo()
