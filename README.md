@@ -239,12 +239,14 @@ To cut a release:
 ```sh
 cd desktop
 bun scripts/bump-version.mjs 0.2.0   # tauri.conf.json, package.json, Cargo.toml
+# add a "## [0.2.0] - YYYY-MM-DD" section to CHANGELOG.md (required)
 # commit on a branch, open a PR and merge it, then tag main:
 git checkout main && git pull
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
-The tag starts the workflow: it creates a draft release, builds both platforms, uploads the
+The tag starts the workflow: it takes the version's section of `CHANGELOG.md` as the release
+notes (and the in-app update's notes), refusing to release without one, creates a draft release, builds both platforms, uploads the
 installers and `latest.json`, then publishes the release. It can also be re-run for an existing
 tag from the Actions tab.
 
