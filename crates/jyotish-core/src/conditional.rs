@@ -268,6 +268,13 @@ impl Chart<'_> {
         drishti_percent(normalize_degrees(self.lon(to) - self.lon(from)), from)
     }
 
+    /// Rasi parivartana: each sits in a sign the other owns.
+    fn sign_exchange(&self, a: Graha, b: Graha) -> bool {
+        a != b
+            && Rashi::ALL[self.signs[a.index()]].lord() == b
+            && Rashi::ALL[self.signs[b.index()]].lord() == a
+    }
+
     fn conjunct(&self, a: Graha, b: Graha) -> bool {
         a != b && self.signs[a.index()] == self.signs[b.index()]
     }
@@ -399,6 +406,8 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
         };
         let cand = if c.conjunct(g, p) {
             Some((format!("Conjunct the {which} lord {p}"), 2.0))
+        } else if !node && c.sign_exchange(g, p) {
+            Some((format!("Rasi parivartana with the {which} lord {p}"), 2.0))
         } else if !node && c.chalit_house_lord(lon) == p && c.chalit_house_lord(c.lon(p)) == g {
             Some((
                 format!("Chalit house exchange with the {which} lord {p}"),
@@ -423,8 +432,10 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
     }
     f.extend(best);
 
-    // Parivartana with any of the seven grahas: a chalit house exchange counts
-    // for more than a sign-only exchange, and a feeble partner lends half.
+    // Parivartana with any other of the seven grahas (the 9th and 10th lords
+    // count above, as association). Rao leaves a plain rasi exchange out of his
+    // judgement (Example 29), so it counts for less than a chalit house
+    // exchange; a feeble partner lends half.
     if !node {
         for q in Graha::ALL
             .iter()
@@ -433,15 +444,13 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
             .filter(|&q| q != g && !partners.contains(&q))
         {
             let scale = if c.feeble(q) { 0.5 } else { 1.0 };
-            if c.chalit_house_lord(lon) == q && c.chalit_house_lord(c.lon(q)) == g {
+            if c.sign_exchange(g, q) {
+                f.push(factor(format!("Rasi parivartana with {q}"), 0.75 * scale));
+            } else if c.chalit_house_lord(lon) == q && c.chalit_house_lord(c.lon(q)) == g {
                 f.push(factor(
                     format!("Chalit house parivartana with {q}"),
                     1.5 * scale,
                 ));
-            } else if Rashi::ALL[c.signs[i]].lord() == q
-                && Rashi::ALL[c.signs[q.index()]].lord() == g
-            {
-                f.push(factor(format!("Sign parivartana with {q}"), 0.75 * scale));
             }
         }
     }
@@ -981,6 +990,30 @@ mod tests {
             .any(|f| f.label == "Within 1° of the sign's edge"));
         assert!(saturn.strength < STRONG_THRESHOLD);
         assert_eq!(a.recommended.name, "Ashtottari");
+    }
+
+    #[test]
+    fn rasi_parivartana_with_the_9th_lord_counts_as_association() {
+        // Aries lagna: Mars in Sagittarius and the 9th lord Jupiter in Aries
+        // exchange signs.
+        let p = chart(
+            "10 Ar 00",
+            [
+                "10 Ta 00", "10 Cn 00", "15 Sg 00", "10 Ge 00", "15 Ar 00", "10 Pi 00", "10 Li 00",
+                "10 Vi 00", "10 Pi 00",
+            ],
+            &[],
+        );
+        let a = assess(&p, HouseRule::Rao);
+        let mars = a
+            .checks
+            .iter()
+            .find(|k| k.controller == Graha::Mars)
+            .unwrap();
+        assert!(mars
+            .factors
+            .iter()
+            .any(|f| f.label == "Rasi parivartana with the 9th lord Jupiter" && f.weight == 2.0));
     }
 
     #[test]
