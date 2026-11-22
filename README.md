@@ -22,7 +22,7 @@ follows JHora.
 ### Positions and the zodiac
 
 - Grahas Sun–Ketu (mean or true nodes), with speed and retrograde state;
-  optionally **Uranus, Neptune and Pluto** for display (View menu).
+  optionally **Uranus, Neptune and Pluto** for display (Calculation menu).
 - **24 ayanamsas** — Lahiri, True Chitra, Pushya-Paksha, True Revati, True
   Mula, Raman, KP, KP-Senthil, Fagan–Bradley, Usha–Shashi, Yukteshwar, Surya
   Siddhanta and Aryabhata (true and mean Sun), SS Citra, SS Revati, J.N.
@@ -171,8 +171,8 @@ saved, categorized, searched, renamed and moved.
 | Birth details | Panchanga, janma essentials, sunrise/sunset, ayanamsa |
 | Rectify time | Nudge the birth time and watch every card re-cast |
 
-Display options (chart style, chart text size, the outer planets) are in the
-**View** menu. Settings, saved charts, categories and workspace layouts are
+Display options (chart style, chart text size, chart labels) are in the **View**
+menu; the outer planets are under **Calculation**. Settings, saved charts, categories and workspace layouts are
 kept as `settings.json`, `charts.json` and `categories.json` in the app config
 directory.
 
