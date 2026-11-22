@@ -332,18 +332,18 @@ select:disabled {
   --ct-asc: #ffffff;
   --ct-marker: #c8c5f0;
   --ct-point: #cfcdf3;
-  --ct-sun: #ffffff;
+  --ct-sun: #ffb48c;
   --ct-moon: #ffffff;
-  --ct-mars: #ffffff;
-  --ct-mercury: #ffffff;
-  --ct-jupiter: #ffffff;
-  --ct-venus: #ffffff;
-  --ct-saturn: #ffffff;
-  --ct-rahu: #ffffff;
-  --ct-ketu: #ffffff;
-  --ct-uranus: #ffffff;
-  --ct-neptune: #ffffff;
-  --ct-pluto: #ffffff;
+  --ct-mars: #ff9e9e;
+  --ct-mercury: #8ff0b6;
+  --ct-jupiter: #ffe08a;
+  --ct-venus: #ffb6dd;
+  --ct-saturn: #c9d1ff;
+  --ct-rahu: #e4c6ff;
+  --ct-ketu: #f4cfa6;
+  --ct-uranus: #8ff0dc;
+  --ct-neptune: #b8dcff;
+  --ct-pluto: #d3d7e4;
 }
 :root[data-chart-theme] .vedic-chart svg {
   background-color: var(--ct-bg);
