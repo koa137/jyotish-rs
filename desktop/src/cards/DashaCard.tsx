@@ -64,7 +64,7 @@ const OTHER_GROUPS: { label: string; systems: string[] }[] = [
   },
 ];
 const ANNUAL_OTHER_GROUPS = [...OTHER_GROUPS, { label: "Annual", systems: ["Patyayini"] }];
-const OTHER_SYSTEMS = new Set([...ANNUAL_OTHER_GROUPS.flatMap((g) => g.systems)]);
+const OTHER_SYSTEMS = new Set(ANNUAL_OTHER_GROUPS.flatMap((g) => g.systems));
 /** Other dashas reckoned from time rather than a chart (no divisional chart). */
 const TIME_BASED = new Set(["Kaala", "Tithi Ashtottari", "Tithi Yogini", "Yoga Vimsottari", "Karana Chaturaseeti", "Patyayini"]);
 
