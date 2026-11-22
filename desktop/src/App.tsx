@@ -14,6 +14,7 @@ import { parseRoddenRating, roddenLabel, type RoddenRating } from "./lib/rodden"
 import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
 import { BirthSheet } from "./components/BirthSheet";
 import { SpecialPointsDialog } from "./components/SpecialPointsDialog";
+import { MenuBar } from "./components/MenuBar";
 import { defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, defaultMiscDashboard, jhoraDashaPresets, parseDashboard, type Dashboard, type Workspace as WS } from "./workspace/layout";
 import { Workspace } from "./workspace/Workspace";
 import { WorkspaceMenu } from "./workspace/WorkspaceMenu";
@@ -1087,7 +1088,8 @@ function App() {
 
   return (
     <ChartProvider value={chartCtx}>
-    <div class="min-h-screen">
+    <div class="flex min-h-screen flex-col">
+      <MenuBar />
       {/* Casting progress, across the top of the window. */}
       <div
         class={["fixed inset-x-0 top-0 z-[150] h-[2px] overflow-hidden transition-opacity duration-300", { "opacity-0": !loading() }]}
@@ -1112,7 +1114,7 @@ function App() {
       <Show
         when={chart() || tab() === "ephemeris"}
         fallback={
-          <div class="flex h-screen flex-col items-center justify-center gap-4 text-faint">
+          <div class="flex flex-1 flex-col items-center justify-center gap-4 text-faint">
             <p>{loading() ? "Casting…" : "No chart yet."}</p>
             <div class="flex gap-2">
               <button class={BTN_PRIMARY} onClick={newChart}>New chart</button>

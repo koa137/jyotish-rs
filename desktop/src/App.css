@@ -245,3 +245,13 @@ select:disabled {
 :root[data-chart-theme] .vedic-chart .planet-kal,
 :root[data-chart-theme] .vedic-chart .planet-mri,
 :root[data-chart-theme] .vedic-chart .planet-mun { fill: var(--ct-point); }
+
+/* Cards scrolled into view stop below the sticky menu bar. */
+html {
+  scroll-padding-top: 3.5rem;
+}
+
+/* In-app menu bar dropdowns fade in once placed. */
+.nav-menu {
+  transition: opacity 90ms ease-out;
+}

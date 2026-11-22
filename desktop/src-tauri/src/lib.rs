@@ -17,7 +17,7 @@ use jyotish_ephemeris::{
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use tauri::menu::{CheckMenuItem, CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+use tauri::menu::{CheckMenuItem, CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, Submenu, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
 /// Birth data sent from the UI. Local wall-clock components plus an IANA time
@@ -5546,6 +5546,185 @@ struct MenuChecks {
 }
 
 /// Check exactly the item whose id equals `selected`, unchecking the rest.
+/// The File, View and Calculation menus, also opened from the in-app menu bar
+/// (`nav_menu_model`, `activate_nav_item`), so both share one set of items and checkmarks.
+struct NavMenus {
+    file: Submenu<Wry>,
+    view: Submenu<Wry>,
+    calc: Submenu<Wry>,
+}
+
+/// One entry of a menu, for the in-app menu bar to draw.
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+enum NavItem {
+    Item { id: String, text: String, enabled: bool },
+    Check { id: String, text: String, enabled: bool, checked: bool },
+    Submenu { text: String, enabled: bool, items: Vec<NavItem> },
+    Separator,
+}
+
+fn nav_items(items: Vec<tauri::menu::MenuItemKind<Wry>>) -> Vec<NavItem> {
+    use tauri::menu::MenuItemKind as K;
+    items
+        .into_iter()
+        .filter_map(|it| {
+            Some(match it {
+                K::MenuItem(m) => NavItem::Item {
+                    id: m.id().0.clone(),
+                    text: m.text().ok()?,
+                    enabled: m.is_enabled().unwrap_or(true),
+                },
+                K::Check(m) => NavItem::Check {
+                    id: m.id().0.clone(),
+                    text: m.text().ok()?,
+                    enabled: m.is_enabled().unwrap_or(true),
+                    checked: m.is_checked().unwrap_or(false),
+                },
+                K::Submenu(m) => NavItem::Submenu {
+                    text: m.text().ok()?,
+                    enabled: m.is_enabled().unwrap_or(true),
+                    items: nav_items(m.items().ok()?),
+                },
+                // Of the predefined items these menus hold only separators and
+                // Close Window.
+                K::Predefined(m) => match m.text().ok().filter(|t| !t.is_empty()) {
+                    None => NavItem::Separator,
+                    Some(text) => NavItem::Item { id: "__close_window".into(), text, enabled: true },
+                },
+                K::Icon(_) => return None,
+            })
+        })
+        .collect()
+}
+
+fn nav_menu(menus: &NavMenus, name: &str) -> Result<Submenu<Wry>, String> {
+    Ok(match name {
+        "file" => menus.file.clone(),
+        "view" => menus.view.clone(),
+        "calculation" => menus.calc.clone(),
+        _ => return Err(format!("no menu named {name}")),
+    })
+}
+
+/// One of the File, View and Calculation menus, with its current checkmarks,
+/// for the in-app menu bar.
+#[tauri::command]
+fn nav_menu_model(menus: tauri::State<NavMenus>, name: String) -> Result<Vec<NavItem>, String> {
+    Ok(nav_items(nav_menu(&menus, &name)?.items().map_err(|e| e.to_string())?))
+}
+
+/// Pick a menu item from the in-app menu bar: a checkbox flips as it would in
+/// the native menu, then the item acts exactly as if picked there.
+#[tauri::command]
+fn activate_nav_item(app: AppHandle, window: tauri::Window, menus: tauri::State<NavMenus>, id: String) -> Result<(), String> {
+    if id == "__close_window" {
+        return window.close().map_err(|e| e.to_string());
+    }
+    fn find(items: Vec<tauri::menu::MenuItemKind<Wry>>, id: &str) -> Option<tauri::menu::MenuItemKind<Wry>> {
+        items.into_iter().find_map(|it| match &it {
+            tauri::menu::MenuItemKind::Submenu(m) => find(m.items().ok()?, id),
+            _ if it.id().0 == id => Some(it),
+            _ => None,
+        })
+    }
+    let all: Vec<_> = [&menus.file, &menus.view, &menus.calc]
+        .into_iter()
+        .flat_map(|m| m.items().unwrap_or_default())
+        .collect();
+    let item = find(all, &id).ok_or_else(|| format!("no menu item {id}"))?;
+    if let tauri::menu::MenuItemKind::Check(c) = &item {
+        let _ = c.set_checked(!c.is_checked().unwrap_or(false));
+    }
+    handle_menu(&app, &id);
+    Ok(())
+}
+
+/// What a menu item does, whether it was picked in the native menu bar or in
+/// the in-app menu bar.
+fn handle_menu(app: &AppHandle, id: &str) {
+    match id {
+        "new_chart" => {
+            let _ = app.emit("menu-new-chart", ());
+        }
+        "open_chart" => {
+            let _ = app.emit("menu-open-chart", ());
+        }
+        "save_chart" => {
+            let _ = app.emit("menu-save-chart", ());
+        }
+        "check_updates" => {
+            let _ = app.emit("menu-check-updates", ());
+        }
+        "special-points" => {
+            let _ = app.emit("menu-special-points", ());
+        }
+        "style_north" | "style_south" => {
+            check_only(&app.state::<MenuChecks>().style, id);
+            let _ = app.emit("menu-style", id.trim_start_matches("style_"));
+        }
+        _ if id.starts_with("ayan:") => {
+            check_only(&app.state::<MenuChecks>().ayanamsa, id);
+            let _ = app.emit("menu-ayanamsa", &id["ayan:".len()..]);
+        }
+        _ if id.starts_with("node:") => {
+            check_only(&app.state::<MenuChecks>().node, id);
+            let _ = app.emit("menu-node", &id["node:".len()..]);
+        }
+        _ if id.starts_with("vm:") => {
+            check_varga(&app.state::<MenuChecks>().varga, id);
+            // Payload "code:num" (e.g. "D9:3").
+            let _ = app.emit("menu-varga-method", &id["vm:".len()..]);
+        }
+        "outer-planets" => {
+            let on = app.state::<MenuChecks>().outer.is_checked().unwrap_or(false);
+            let _ = app.emit("menu-outer-planets", on);
+        }
+        "label-nakshatras" => {
+            let on = app.state::<MenuChecks>().label_nakshatras.is_checked().unwrap_or(false);
+            let _ = app.emit("menu-label-nakshatras", on);
+        }
+        "label-karakas" => {
+            let on = app.state::<MenuChecks>().label_karakas.is_checked().unwrap_or(false);
+            let _ = app.emit("menu-label-karakas", on);
+        }
+        _ if id.starts_with("theme:") => {
+            check_only(&app.state::<MenuChecks>().chart_theme, id);
+            let _ = app.emit("menu-chart-theme", &id["theme:".len()..]);
+        }
+        _ if id.starts_with("font:") => {
+            check_only(&app.state::<MenuChecks>().font, id);
+            // Payload is the scale, e.g. "1.2".
+            let _ = app.emit("menu-font-scale", &id["font:".len()..]);
+        }
+        "preset:default" | "preset:author" => {
+            let p = preset_payload(if id == "preset:author" { &PRESET_AUTHOR } else { &PRESET_DEFAULT });
+            let checks = app.state::<MenuChecks>();
+            check_only(&checks.ayanamsa, &format!("ayan:{}", p.ayanamsa));
+            check_only(&checks.node, &format!("node:{}", p.node));
+            check_only(&checks.karaka, &format!("karaka:{}", p.karaka_scheme));
+            for (code, m) in &p.varga_methods {
+                check_varga(&checks.varga, &format!("vm:{code}:{m}"));
+            }
+            for (key, v) in &p.calc {
+                check_varga(&checks.calc, &format!("calc:{key}:{v}"));
+            }
+            let _ = app.emit("menu-calc-preset", &p);
+        }
+        _ if id.starts_with("calc:") => {
+            check_varga(&app.state::<MenuChecks>().calc, id);
+            // Payload "key:value" (e.g. "SunriseDefinition:2").
+            let _ = app.emit("menu-calc-pref", &id["calc:".len()..]);
+        }
+        _ if id.starts_with("karaka:") => {
+            check_only(&app.state::<MenuChecks>().karaka, id);
+            // Payload is the scheme count, "7" or "8".
+            let _ = app.emit("menu-karaka-scheme", &id["karaka:".len()..]);
+        }
+        _ => {}
+    }
+}
+
 fn check_only(group: &[(String, CheckMenuItem<Wry>)], selected: &str) {
     for (id, item) in group {
         let _ = item.set_checked(id == selected);
@@ -6710,6 +6889,8 @@ pub fn run() {
                 .item(&label_karakas)
                 .build()?;
 
+            handle.manage(NavMenus { file: file_menu.clone(), view: view_menu.clone(), calc: calc_menu.clone() });
+
             let window_menu = SubmenuBuilder::new(handle, "Window")
                 .minimize()
                 .separator()
@@ -6736,6 +6917,14 @@ pub fn run() {
                     dir.display()
                 ),
                 Err(e) => eprintln!("[ephemeris] resource dir unresolved ({e}) — using Moshier fallback"),
+            }
+
+            // The in-app menu bar replaces the in-window menu bar on Windows;
+            // hidden, its keyboard shortcuts still work. (macOS keeps its
+            // menu bar at the top of the screen, as Mac apps do.)
+            #[cfg(not(target_os = "macos"))]
+            for w in app.webview_windows().values() {
+                let _ = w.hide_menu();
             }
 
             // Path resolver is ready here, so apply the persisted selection to
@@ -6765,90 +6954,10 @@ pub fn run() {
             check_only(&checks.chart_theme, &format!("theme:{}", saved.chart_theme.as_deref().unwrap_or("light")));
             Ok(())
         })
-        .on_menu_event(|app, event| {
-            let id = event.id().as_ref();
-            match id {
-                "new_chart" => {
-                    let _ = app.emit("menu-new-chart", ());
-                }
-                "open_chart" => {
-                    let _ = app.emit("menu-open-chart", ());
-                }
-                "save_chart" => {
-                    let _ = app.emit("menu-save-chart", ());
-                }
-                "check_updates" => {
-                    let _ = app.emit("menu-check-updates", ());
-                }
-                "special-points" => {
-                    let _ = app.emit("menu-special-points", ());
-                }
-                "style_north" | "style_south" => {
-                    check_only(&app.state::<MenuChecks>().style, id);
-                    let _ = app.emit("menu-style", id.trim_start_matches("style_"));
-                }
-                _ if id.starts_with("ayan:") => {
-                    check_only(&app.state::<MenuChecks>().ayanamsa, id);
-                    let _ = app.emit("menu-ayanamsa", &id["ayan:".len()..]);
-                }
-                _ if id.starts_with("node:") => {
-                    check_only(&app.state::<MenuChecks>().node, id);
-                    let _ = app.emit("menu-node", &id["node:".len()..]);
-                }
-                _ if id.starts_with("vm:") => {
-                    check_varga(&app.state::<MenuChecks>().varga, id);
-                    // Payload "code:num" (e.g. "D9:3").
-                    let _ = app.emit("menu-varga-method", &id["vm:".len()..]);
-                }
-                "outer-planets" => {
-                    let on = app.state::<MenuChecks>().outer.is_checked().unwrap_or(false);
-                    let _ = app.emit("menu-outer-planets", on);
-                }
-                "label-nakshatras" => {
-                    let on = app.state::<MenuChecks>().label_nakshatras.is_checked().unwrap_or(false);
-                    let _ = app.emit("menu-label-nakshatras", on);
-                }
-                "label-karakas" => {
-                    let on = app.state::<MenuChecks>().label_karakas.is_checked().unwrap_or(false);
-                    let _ = app.emit("menu-label-karakas", on);
-                }
-                _ if id.starts_with("theme:") => {
-                    check_only(&app.state::<MenuChecks>().chart_theme, id);
-                    let _ = app.emit("menu-chart-theme", &id["theme:".len()..]);
-                }
-                _ if id.starts_with("font:") => {
-                    check_only(&app.state::<MenuChecks>().font, id);
-                    // Payload is the scale, e.g. "1.2".
-                    let _ = app.emit("menu-font-scale", &id["font:".len()..]);
-                }
-                "preset:default" | "preset:author" => {
-                    let p = preset_payload(if id == "preset:author" { &PRESET_AUTHOR } else { &PRESET_DEFAULT });
-                    let checks = app.state::<MenuChecks>();
-                    check_only(&checks.ayanamsa, &format!("ayan:{}", p.ayanamsa));
-                    check_only(&checks.node, &format!("node:{}", p.node));
-                    check_only(&checks.karaka, &format!("karaka:{}", p.karaka_scheme));
-                    for (code, m) in &p.varga_methods {
-                        check_varga(&checks.varga, &format!("vm:{code}:{m}"));
-                    }
-                    for (key, v) in &p.calc {
-                        check_varga(&checks.calc, &format!("calc:{key}:{v}"));
-                    }
-                    let _ = app.emit("menu-calc-preset", &p);
-                }
-                _ if id.starts_with("calc:") => {
-                    check_varga(&app.state::<MenuChecks>().calc, id);
-                    // Payload "key:value" (e.g. "SunriseDefinition:2").
-                    let _ = app.emit("menu-calc-pref", &id["calc:".len()..]);
-                }
-                _ if id.starts_with("karaka:") => {
-                    check_only(&app.state::<MenuChecks>().karaka, id);
-                    // Payload is the scheme count, "7" or "8".
-                    let _ = app.emit("menu-karaka-scheme", &id["karaka:".len()..]);
-                }
-                _ => {}
-            }
-        })
+        .on_menu_event(|app, event| handle_menu(app, event.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
+            nav_menu_model,
+            activate_nav_item,
             cast_chart,
             transit_chart,
             check_dst_warning,
