@@ -5,6 +5,24 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [0.2.0] - 2026-11-22
+
+### Added
+- **Up to 10 chart workspaces.** The Chart 1 / 2 / 3 buttons are now a dropdown where you can
+  switch workspaces, rename them, delete them (with Undo) and add new ones.
+- **Save layout** button in the toolbar. A dot on it, and on the tab's name, shows when the
+  layout has unsaved changes.
+
+### Changed
+- Card layouts no longer save automatically. Save them with **Save layout**; **Reset** now
+  returns to your last saved layout (with Undo) instead of the default.
+- The app opens on a chart of the current moment in New Delhi.
+- Cleaner toolbar icons, with hover and press feedback.
+
+### Removed
+- The ⏱ rectify button in the toolbar. Add the **Rectify time** card from the card palette
+  instead; the `[` `]` `{` `}` keys still nudge the birth time.
+
 ## [0.1.1] - 2026-11-21
 
 ### Changed
