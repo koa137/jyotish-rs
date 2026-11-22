@@ -372,6 +372,10 @@ select:disabled {
 :root[data-chart-theme] .vedic-chart .wheel-asc-line {
   stroke: var(--ct-asc);
 }
+:root[data-chart-theme] .vedic-chart .wheel-axis-degree,
+:root[data-chart-theme] .vedic-chart .wheel-axis-name {
+  fill: var(--ct-asc);
+}
 :root[data-chart-theme] .vedic-chart .wheel-body {
   color: var(--ct-details);
 }
