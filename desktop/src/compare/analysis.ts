@@ -1,10 +1,4 @@
-import type {
-  AnalysisBodyCells,
-  AnalysisCell,
-  AnalysisResponse,
-  ChartRef,
-  SortMode,
-} from "../lib/types";
+import type { AnalysisBodyCells, AnalysisCell, AnalysisResponse, ChartRef, SortMode } from "../lib/types";
 import { deityFor } from "../lib/deities";
 
 /** Sort a copy of the cells for display; never mutates the input. */
@@ -39,7 +33,7 @@ export function computeCell(
   const catPct = catN > 0 ? catCount / catN : 0;
   const basePct = baseN > 0 ? baseCount / baseN : 0;
   // Add-one (Laplace) smoothing on both proportions for a stable sort key.
-  const score = ((catCount + 1) / (catN + 2)) / ((baseCount + 1) / (baseN + 2));
+  const score = (catCount + 1) / (catN + 2) / ((baseCount + 1) / (baseN + 2));
   return {
     bucket,
     catCount,
@@ -64,7 +58,10 @@ export const memberKey = (body: string, deity: string) => `${body}|${deity}`;
 /** Per-body presiding-deity distribution for `varga`, computed client-side from
  * the sent D1 longitudes; also collects each deity's description for tooltips,
  * and which category charts sit under each deity so a bucket can name them. */
-export function deityBodyCells(res: AnalysisResponse, varga: string): {
+export function deityBodyCells(
+  res: AnalysisResponse,
+  varga: string,
+): {
   bodies: AnalysisBodyCells[];
   desc: Record<string, string>;
   members: Record<string, ChartRef[]>;

@@ -62,57 +62,62 @@ function CellList(props: {
         <For each={shown()}>
           {(c) => (
             <li class={{ "opacity-40": c.lowConfidence }}>
-            <div
-              class={["grid grid-cols-[1fr_auto_auto] items-center gap-2 text-[0.8rem]", { "cursor-pointer": !!membersOf(c.bucket) }]}
-              onClick={() => membersOf(c.bucket) && toggle(c.bucket)}
-            >
-              <div class="flex items-center gap-2 min-w-0">
-                {/* A real hover tooltip — WKWebView doesn't render `title`. The
+              <div
+                class={[
+                  "grid grid-cols-[1fr_auto_auto] items-center gap-2 text-[0.8rem]",
+                  { "cursor-pointer": !!membersOf(c.bucket) },
+                ]}
+                onClick={() => membersOf(c.bucket) && toggle(c.bucket)}
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  {/* A real hover tooltip — WKWebView doesn't render `title`. The
                     label truncates, but the tooltip sits outside its overflow. */}
-                <span class="group relative w-24 shrink-0">
-                  <span
-                    class={["block truncate", { "cursor-help": !!props.describe?.(c.bucket) }]}
-                  >
-                    {c.bucket}
+                  <span class="group relative w-24 shrink-0">
+                    <span class={["block truncate", { "cursor-help": !!props.describe?.(c.bucket) }]}>{c.bucket}</span>
+                    <Show when={props.describe?.(c.bucket)}>
+                      {(desc) => (
+                        <span class="pointer-events-none invisible absolute left-0 top-full z-50 mt-1 w-60 whitespace-normal rounded-md border border-line-strong bg-panel p-2 text-[0.72rem] leading-snug text-fg opacity-0 shadow-[var(--shadow)] group-hover:visible group-hover:opacity-100">
+                          <b>{c.bucket}</b> — {desc()}
+                        </span>
+                      )}
+                    </Show>
                   </span>
-                  <Show when={props.describe?.(c.bucket)}>
-                    {(desc) => (
-                      <span class="pointer-events-none invisible absolute left-0 top-full z-50 mt-1 w-60 whitespace-normal rounded-md border border-line-strong bg-panel p-2 text-[0.72rem] leading-snug text-fg opacity-0 shadow-[var(--shadow)] group-hover:visible group-hover:opacity-100">
-                        <b>{c.bucket}</b> — {desc()}
-                      </span>
-                    )}
-                  </Show>
-                </span>
-                <span class="relative h-2 flex-1 rounded bg-panel-2">
-                  <span class="absolute inset-y-0 left-0 rounded bg-line-strong opacity-50" style={{ width: pct(c.basePct) }} />
-                  <span class="absolute inset-y-0 left-0 rounded bg-accent" style={{ width: pct(c.catPct) }} />
+                  <span class="relative h-2 flex-1 rounded bg-panel-2">
+                    <span
+                      class="absolute inset-y-0 left-0 rounded bg-line-strong opacity-50"
+                      style={{ width: pct(c.basePct) }}
+                    />
+                    <span class="absolute inset-y-0 left-0 rounded bg-accent" style={{ width: pct(c.catPct) }} />
+                  </span>
+                </div>
+                <span class="w-10 text-right tabular-nums">{pct(c.catPct)}</span>
+                <span
+                  class={[
+                    "w-24 text-right text-[0.72rem] tabular-nums",
+                    { "text-accent": (c.ratio ?? 0) > 1 || c.onlyInGroup, "text-faint": (c.ratio ?? 1) <= 1 },
+                  ]}
+                  title={`${c.catCount}/${props.total} in group · baseline ${pct(c.basePct)}`}
+                >
+                  {ratioLabel(c)} · {c.catCount}/{props.total}
                 </span>
               </div>
-              <span class="w-10 text-right tabular-nums">{pct(c.catPct)}</span>
-              <span
-                class={["w-24 text-right text-[0.72rem] tabular-nums", { "text-accent": (c.ratio ?? 0) > 1 || c.onlyInGroup, "text-faint": (c.ratio ?? 1) <= 1 }]}
-                title={`${c.catCount}/${props.total} in group · baseline ${pct(c.basePct)}`}
-              >
-                {ratioLabel(c)} · {c.catCount}/{props.total}
-              </span>
-            </div>
-            <Show when={openBucket() === c.bucket && membersOf(c.bucket)}>
-              {(charts) => (
-                <ul class="mt-1 mb-2 max-h-56 overflow-y-auto rounded-md border border-line bg-panel-2 px-2 py-1.5">
-                  <For each={charts()}>
-                    {(chart) => (
-                      <li class="flex flex-wrap items-baseline gap-x-2 py-0.5 text-[0.72rem] leading-snug">
-                        <span class="font-medium text-fg">{chart.name}</span>
-                        <span class="tabular-nums text-muted">
-                          {chart.date} {chart.time}
-                        </span>
-                        <span class="min-w-0 truncate text-faint">{chart.place}</span>
-                      </li>
-                    )}
-                  </For>
-                </ul>
-              )}
-            </Show>
+              <Show when={openBucket() === c.bucket && membersOf(c.bucket)}>
+                {(charts) => (
+                  <ul class="mt-1 mb-2 max-h-56 overflow-y-auto rounded-md border border-line bg-panel-2 px-2 py-1.5">
+                    <For each={charts()}>
+                      {(chart) => (
+                        <li class="flex flex-wrap items-baseline gap-x-2 py-0.5 text-[0.72rem] leading-snug">
+                          <span class="font-medium text-fg">{chart.name}</span>
+                          <span class="tabular-nums text-muted">
+                            {chart.date} {chart.time}
+                          </span>
+                          <span class="min-w-0 truncate text-faint">{chart.place}</span>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                )}
+              </Show>
             </li>
           )}
         </For>
@@ -128,7 +133,12 @@ function CellList(props: {
 
 export function CompareView(props: {
   categories: string[];
-  settings: () => { ayanamsa: string; node: string; varga_methods: Record<string, number>; calc: Record<string, number> };
+  settings: () => {
+    ayanamsa: string;
+    node: string;
+    varga_methods: Record<string, number>;
+    calc: Record<string, number>;
+  };
 }) {
   const [category, setCategory] = createSignal("");
   const [baselineMode, setBaselineMode] = createSignal<"allOthers" | "whole" | "category">("allOthers");
@@ -149,7 +159,11 @@ export function CompareView(props: {
     const r = result();
     return r
       ? deityBodyCells(r, deityVarga())
-      : { bodies: [] as AnalysisBodyCells[], desc: {} as Record<string, string>, members: {} as Record<string, ChartRef[]> };
+      : {
+          bodies: [] as AnalysisBodyCells[],
+          desc: {} as Record<string, string>,
+          members: {} as Record<string, ChartRef[]>,
+        };
   });
 
   // The per-body tables for the active body-metric (House honours the chalit
@@ -201,7 +215,11 @@ export function CompareView(props: {
       <div class={`flex flex-wrap items-end gap-3 p-[0.9rem] ${PANEL}`}>
         <label class="block">
           <span class={FIELD_LABEL}>Compare category</span>
-          <select class={`w-56 ${SELECT_FIELD}`} value={category()} onChange={(e) => setCategory(e.currentTarget.value)}>
+          <select
+            class={`w-56 ${SELECT_FIELD}`}
+            value={category()}
+            onChange={(e) => setCategory(e.currentTarget.value)}
+          >
             <option value="">Select a category…</option>
             <For each={props.categories}>{(c) => <option value={c}>{c}</option>}</For>
           </select>
@@ -221,7 +239,11 @@ export function CompareView(props: {
         <Show when={baselineMode() === "category"}>
           <label class="block">
             <span class={FIELD_LABEL}>Baseline category</span>
-            <select class={`w-48 ${SELECT_FIELD}`} value={baselineCategory()} onChange={(e) => setBaselineCategory(e.currentTarget.value)}>
+            <select
+              class={`w-48 ${SELECT_FIELD}`}
+              value={baselineCategory()}
+              onChange={(e) => setBaselineCategory(e.currentTarget.value)}
+            >
               <option value="">Select…</option>
               <For each={props.categories.filter((c) => c !== category())}>{(c) => <option value={c}>{c}</option>}</For>
             </select>
@@ -229,7 +251,13 @@ export function CompareView(props: {
         </Show>
         <label class="block">
           <span class={FIELD_LABEL}>Min charts</span>
-          <input class={`w-20 ${INPUT}`} type="number" min="1" value={minSupport()} onInput={(e) => setMinSupport(Number(e.currentTarget.value) || 1)} />
+          <input
+            class={`w-20 ${INPUT}`}
+            type="number"
+            min="1"
+            value={minSupport()}
+            onInput={(e) => setMinSupport(Number(e.currentTarget.value) || 1)}
+          />
         </label>
         <button class={BTN_PRIMARY} disabled={!category() || loading()} onClick={analyze}>
           {loading() ? "Analyzing…" : "Analyze"}
@@ -240,18 +268,18 @@ export function CompareView(props: {
         <p class="px-2 text-[0.84rem] text-error">{error()}</p>
       </Show>
 
-      <Show
-        when={result()}
-        fallback={<p class="p-4 text-[0.9rem] text-faint">Choose a category and press Analyze.</p>}
-      >
+      <Show when={result()} fallback={<p class="p-4 text-[0.9rem] text-faint">Choose a category and press Analyze.</p>}>
         {(res) => (
           <>
             <div class="flex flex-wrap items-center gap-3 text-[0.85rem]">
               <span class="text-muted">
-                <b class="text-fg">{res().category}</b> · {res().nCategory} charts vs {res().nBaseline} baseline ({res().baselineLabel})
+                <b class="text-fg">{res().category}</b> · {res().nCategory} charts vs {res().nBaseline} baseline (
+                {res().baselineLabel})
               </span>
               <Show when={res().nCategory < 10}>
-                <span class="rounded bg-accent-soft px-2 py-0.5 text-[0.72rem] text-accent">⚠ small sample — treat with caution</span>
+                <span class="rounded bg-accent-soft px-2 py-0.5 text-[0.72rem] text-accent">
+                  ⚠ small sample — treat with caution
+                </span>
               </Show>
             </div>
 
@@ -259,14 +287,23 @@ export function CompareView(props: {
               {/* Chart-level metrics have no divisional chart to pick. */}
               <Show when={!CHART_LEVEL.includes(metric())}>
                 <select class={SELECT} value={varga()} onChange={(e) => setVarga(e.currentTarget.value)}>
-                  <For each={res().vargas}>{(v) => <option value={v.code}>{v.code} · {v.name}</option>}</For>
+                  <For each={res().vargas}>
+                    {(v) => (
+                      <option value={v.code}>
+                        {v.code} · {v.name}
+                      </option>
+                    )}
+                  </For>
                 </select>
               </Show>
               <div class="flex gap-1">
                 <For each={METRICS}>
                   {([id, label]) => (
                     <button
-                      class={["rounded-md border border-line px-3 py-1 text-[0.8rem]", { "bg-accent text-white border-transparent": metric() === id, "text-muted": metric() !== id }]}
+                      class={[
+                        "rounded-md border border-line px-3 py-1 text-[0.8rem]",
+                        { "bg-accent text-white border-transparent": metric() === id, "text-muted": metric() !== id },
+                      ]}
                       onClick={() => setMetric(id)}
                     >
                       {label}
@@ -276,10 +313,23 @@ export function CompareView(props: {
               </div>
               <Show when={metric() === "house"}>
                 <div class="flex gap-1">
-                  <For each={[["whole", "Whole-sign"], ["chalit", "Bhava Chalit"]] as const}>
+                  <For
+                    each={
+                      [
+                        ["whole", "Whole-sign"],
+                        ["chalit", "Bhava Chalit"],
+                      ] as const
+                    }
+                  >
                     {([id, label]) => (
                       <button
-                        class={["rounded-md border border-line px-3 py-1 text-[0.8rem]", { "bg-accent text-white border-transparent": houseSystem() === id, "text-muted": houseSystem() !== id }]}
+                        class={[
+                          "rounded-md border border-line px-3 py-1 text-[0.8rem]",
+                          {
+                            "bg-accent text-white border-transparent": houseSystem() === id,
+                            "text-muted": houseSystem() !== id,
+                          },
+                        ]}
                         onClick={() => setHouseSystem(id)}
                       >
                         {label}
@@ -296,11 +346,19 @@ export function CompareView(props: {
                   onChange={(e) => setDeityVarga(e.currentTarget.value)}
                 >
                   <For each={DEITY_VARGAS}>
-                    {(o) => <option value={o.code}>{o.code} · {o.name}</option>}
+                    {(o) => (
+                      <option value={o.code}>
+                        {o.code} · {o.name}
+                      </option>
+                    )}
                   </For>
                 </select>
               </Show>
-              <select class={`ml-auto ${SELECT}`} value={sort()} onChange={(e) => setSort(e.currentTarget.value as SortMode)}>
+              <select
+                class={`ml-auto ${SELECT}`}
+                value={sort()}
+                onChange={(e) => setSort(e.currentTarget.value as SortMode)}
+              >
                 <For each={SORTS}>{([id, label]) => <option value={id}>{label}</option>}</For>
               </select>
             </div>
@@ -323,9 +381,9 @@ export function CompareView(props: {
                   </Match>
                   <Match when={metric() === "retrograde"}>
                     <p class="mb-3 text-[0.72rem] text-faint">
-                      Natal retrograde vs direct (Mars–Saturn); Sun/Moon never and Rahu/Ketu always
-                      retrograde are excluded. A planet's retrograde state is the same in every
-                      divisional chart, so there's no chart to pick.
+                      Natal retrograde vs direct (Mars–Saturn); Sun/Moon never and Rahu/Ketu always retrograde are
+                      excluded. A planet's retrograde state is the same in every divisional chart, so there's no chart
+                      to pick.
                     </p>
                     <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
                       <For each={res().retrograde}>
@@ -340,9 +398,8 @@ export function CompareView(props: {
                   </Match>
                   <Match when={metric() === "deity"}>
                     <p class="mb-3 text-[0.72rem] text-faint">
-                      Presiding deity per body for the selected divisional chart. Hover a deity for
-                      its meaning, or click a row to list the {res().category} charts with that
-                      placement.
+                      Presiding deity per body for the selected divisional chart. Hover a deity for its meaning, or
+                      click a row to list the {res().category} charts with that placement.
                     </p>
                     <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
                       <For each={deityData().bodies}>
@@ -364,14 +421,14 @@ export function CompareView(props: {
                   <Match when={true}>
                     <Show when={metric() === "shift"}>
                       <p class="mb-3 text-[0.72rem] text-faint">
-                        How far each body moved from its rasi (D1) sign into the selected divisional
-                        chart, counted classically from the D1 sign — the 1st is the same sign
-                        (vargottama), the 7th is the opposite one.
+                        How far each body moved from its rasi (D1) sign into the selected divisional chart, counted
+                        classically from the D1 sign — the 1st is the same sign (vargottama), the 7th is the opposite
+                        one.
                         <Show when={varga() === "D1"}>
-                          {" "}D1 is its own reference, so every body is vargottama here — pick
-                          another divisional chart.
-                        </Show>
-                        {" "}Hover a vargottama row for the signs it happened in.
+                          {" "}
+                          D1 is its own reference, so every body is vargottama here — pick another divisional chart.
+                        </Show>{" "}
+                        Hover a vargottama row for the signs it happened in.
                       </p>
                     </Show>
                     <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">

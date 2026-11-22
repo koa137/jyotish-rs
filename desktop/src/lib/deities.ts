@@ -4,8 +4,18 @@
 // varga. Ported from the d60_deities reference dataset (BPHS ch. 6–7).
 
 const ZODIAC = [
-  "Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo",
-  "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces",
+  "Aries",
+  "Taurus",
+  "Gemini",
+  "Cancer",
+  "Leo",
+  "Virgo",
+  "Libra",
+  "Scorpio",
+  "Sagittarius",
+  "Capricorn",
+  "Aquarius",
+  "Pisces",
 ];
 
 /** A presiding deity, with optional division number and a short meta line. */
@@ -133,11 +143,23 @@ const D10_ODD = [
   { name: "Indra", meta: "East · Sun", description: "King of gods — power, peace and government service" },
   { name: "Agni", meta: "South East · Venus", description: "Prosperity and burnt-away sorrow — fire, police, army" },
   { name: "Yama", meta: "South · Mars", description: "Lord of death and law — judges, lawyers, bureaucrats" },
-  { name: "Rakshasha", meta: "South West · Rahu", description: "Instinct over intellect — law-breakers or those who handle them" },
+  {
+    name: "Rakshasha",
+    meta: "South West · Rahu",
+    description: "Instinct over intellect — law-breakers or those who handle them",
+  },
   { name: "Varuna", meta: "West · Saturn", description: "God of water — foreign travel, depth of thought, shipping" },
   { name: "Vayu", meta: "North West · Moon", description: "Ever-wandering — writers, teachers and restless thinkers" },
-  { name: "Kubera", meta: "North · Mercury", description: "Lord of money — unshakable, tax and accounting professions" },
-  { name: "Ishana", meta: "North East · Jupiter", description: "Divine blessing and peace — priests, consultants, bankers" },
+  {
+    name: "Kubera",
+    meta: "North · Mercury",
+    description: "Lord of money — unshakable, tax and accounting professions",
+  },
+  {
+    name: "Ishana",
+    meta: "North East · Jupiter",
+    description: "Divine blessing and peace — priests, consultants, bankers",
+  },
   { name: "Brahma", meta: "Downward · 4th House", description: "The creator — roots, wisdom and inner contentment" },
   { name: "Ananta", meta: "Upward · 10th House", description: "The immeasurable zenith — fame that spreads worldwide" },
 ];
@@ -222,51 +244,161 @@ const D24_ODD: D[] = [
 
 // ─── D27 Nakshatramsa (single list; each part = one nakshatra) ────────────────
 const D27: (D & { nak: string })[] = [
-  { name: "Ashwini Kumar", nak: "Ashwini", description: "Twin physicians of the gods — swift healing, but can prescribe two ailments" },
+  {
+    name: "Ashwini Kumar",
+    nak: "Ashwini",
+    description: "Twin physicians of the gods — swift healing, but can prescribe two ailments",
+  },
   { name: "Yama", nak: "Bharani", description: "God of death and dharma — right conduct and judgment of karma" },
-  { name: "Agni", nak: "Krittika", description: "Fire god — energy and activity; when afflicted, the life force is lost" },
-  { name: "Brahma", nak: "Rohini", description: "Celestial father — protection and care when well-placed, genetic disease when afflicted" },
-  { name: "Soma", nak: "Mrigashira", description: "Moon, lord of medicine — restless search for worldly things, multiple ailments" },
-  { name: "Rudra", nak: "Ardra", description: "Fierce healer form of Shiva — suffering turned to healing, leader of the nervous system" },
-  { name: "Aditi", nak: "Punarvasu", description: "Mother of the Sun — great activity and vitality, repetition of health issues" },
+  {
+    name: "Agni",
+    nak: "Krittika",
+    description: "Fire god — energy and activity; when afflicted, the life force is lost",
+  },
+  {
+    name: "Brahma",
+    nak: "Rohini",
+    description: "Celestial father — protection and care when well-placed, genetic disease when afflicted",
+  },
+  {
+    name: "Soma",
+    nak: "Mrigashira",
+    description: "Moon, lord of medicine — restless search for worldly things, multiple ailments",
+  },
+  {
+    name: "Rudra",
+    nak: "Ardra",
+    description: "Fierce healer form of Shiva — suffering turned to healing, leader of the nervous system",
+  },
+  {
+    name: "Aditi",
+    nak: "Punarvasu",
+    description: "Mother of the Sun — great activity and vitality, repetition of health issues",
+  },
   { name: "Jiva", nak: "Pushya", description: "Guru of the gods — wise counsel and protection from disease" },
-  { name: "Sarpa", nak: "Ashlesha", description: "Serpent deities — waterborne and deep-seated disease, freedom from poison when well-placed" },
-  { name: "Pitra", nak: "Magha", description: "Departed ancestors — inherited strength or ailments handed down from forefathers" },
-  { name: "Bhaga", nak: "Purva Phalguni", description: "Enjoyment and beauty — self-centred care of the body, intolerant of ugliness or disease" },
-  { name: "Aryama", nak: "Uttara Phalguni", description: "Helper — maintains strength and shape, shows the way to cure a disease" },
-  { name: "Ravi", nak: "Hasta", description: "First ray of the Sun — curative power, end of night and start of a new day" },
-  { name: "Tvashta", nak: "Chitra", description: "Divine architect — creates with the five elements, careless of the final result" },
+  {
+    name: "Sarpa",
+    nak: "Ashlesha",
+    description: "Serpent deities — waterborne and deep-seated disease, freedom from poison when well-placed",
+  },
+  {
+    name: "Pitra",
+    nak: "Magha",
+    description: "Departed ancestors — inherited strength or ailments handed down from forefathers",
+  },
+  {
+    name: "Bhaga",
+    nak: "Purva Phalguni",
+    description: "Enjoyment and beauty — self-centred care of the body, intolerant of ugliness or disease",
+  },
+  {
+    name: "Aryama",
+    nak: "Uttara Phalguni",
+    description: "Helper — maintains strength and shape, shows the way to cure a disease",
+  },
+  {
+    name: "Ravi",
+    nak: "Hasta",
+    description: "First ray of the Sun — curative power, end of night and start of a new day",
+  },
+  {
+    name: "Tvashta",
+    nak: "Chitra",
+    description: "Divine architect — creates with the five elements, careless of the final result",
+  },
   { name: "Vayu", nak: "Swati", description: "Life-breath — restless wandering mind, unsteady health" },
-  { name: "Shakragni", nak: "Vishakha", description: "Indra and Agni combined — ruin through overindulgence and forbidden acts" },
-  { name: "Mitra", nak: "Anuradha", description: "Friend — root of both cure and illness; uncontrolled friendship can harm body and mind" },
-  { name: "Indra", nak: "Jyeshtha", description: "King of the gods — sound health when unafflicted, self-inflicted harm when afflicted" },
-  { name: "Nirriti", nak: "Moola", description: "Goddess of death — destroys worldly attachment, careless indifference to the body" },
+  {
+    name: "Shakragni",
+    nak: "Vishakha",
+    description: "Indra and Agni combined — ruin through overindulgence and forbidden acts",
+  },
+  {
+    name: "Mitra",
+    nak: "Anuradha",
+    description: "Friend — root of both cure and illness; uncontrolled friendship can harm body and mind",
+  },
+  {
+    name: "Indra",
+    nak: "Jyeshtha",
+    description: "King of the gods — sound health when unafflicted, self-inflicted harm when afflicted",
+  },
+  {
+    name: "Nirriti",
+    nak: "Moola",
+    description: "Goddess of death — destroys worldly attachment, careless indifference to the body",
+  },
   { name: "Jal", nak: "Purva Ashadha", description: "Water — deep, hidden water-related ailments; cure by water" },
-  { name: "Vishvedeva", nak: "Uttara Ashadha", description: "Universal gods — protector and provider of the whole body; weak body when afflicted" },
+  {
+    name: "Vishvedeva",
+    nak: "Uttara Ashadha",
+    description: "Universal gods — protector and provider of the whole body; weak body when afflicted",
+  },
   { name: "Vishnu", nak: "Shravana", description: "The preserver — nourishes the body, normally enjoys good health" },
   { name: "Asht Vasu", nak: "Dhanishtha", description: "The eight Vasus — protection, good health and long life" },
-  { name: "Varuna", nak: "Shatabhisha", description: "Lord of water — nectar of life; water-related problems when afflicted" },
-  { name: "Ajapaat", nak: "Purva Bhadrapada", description: "One-footed goat form of Shiva — destruction of disease or of the body itself" },
-  { name: "Ahirbudhnya", nak: "Uttara Bhadrapada", description: "Serpent of the depths — both protective and destructive" },
-  { name: "Pushan", nak: "Revati", description: "Prosperer, lord of light — dispeller of darkness; cure through change of treatment" },
+  {
+    name: "Varuna",
+    nak: "Shatabhisha",
+    description: "Lord of water — nectar of life; water-related problems when afflicted",
+  },
+  {
+    name: "Ajapaat",
+    nak: "Purva Bhadrapada",
+    description: "One-footed goat form of Shiva — destruction of disease or of the body itself",
+  },
+  {
+    name: "Ahirbudhnya",
+    nak: "Uttara Bhadrapada",
+    description: "Serpent of the depths — both protective and destructive",
+  },
+  {
+    name: "Pushan",
+    nak: "Revati",
+    description: "Prosperer, lord of light — dispeller of darkness; cure through change of treatment",
+  },
 ];
 
 // ─── D30 Trimsamsa (unequal planetary bands) ─────────────────────────────────
 type Band = { end: number; planet: string };
 const D30_ODD_BANDS: Band[] = [
-  { end: 5, planet: "Mars" }, { end: 10, planet: "Saturn" }, { end: 18, planet: "Jupiter" },
-  { end: 25, planet: "Mercury" }, { end: 30, planet: "Venus" },
+  { end: 5, planet: "Mars" },
+  { end: 10, planet: "Saturn" },
+  { end: 18, planet: "Jupiter" },
+  { end: 25, planet: "Mercury" },
+  { end: 30, planet: "Venus" },
 ];
 const D30_EVEN_BANDS: Band[] = [
-  { end: 5, planet: "Venus" }, { end: 12, planet: "Mercury" }, { end: 20, planet: "Jupiter" },
-  { end: 25, planet: "Saturn" }, { end: 30, planet: "Mars" },
+  { end: 5, planet: "Venus" },
+  { end: 12, planet: "Mercury" },
+  { end: 20, planet: "Jupiter" },
+  { end: 25, planet: "Saturn" },
+  { end: 30, planet: "Mars" },
 ];
 const D30_BY_PLANET: Record<string, D & { element: string }> = {
-  Mars: { name: "Agni", element: "Fire", description: "Impulsive action, physical vitality and the body's own judgment of health" },
-  Saturn: { name: "Vayu", element: "Air", description: "Nervous system strain, chronic conditions and how one adapts to adversity" },
-  Jupiter: { name: "Indra", element: "Ether", description: "Spiritual protection, big-picture understanding and recovery from illness or sorrow" },
-  Mercury: { name: "Kubera", element: "Earth", description: "Worldly wisdom, stress management and organizing life through material hardship" },
-  Venus: { name: "Varuna", element: "Water", description: "Emotional regulation, reproductive health and overall comfort" },
+  Mars: {
+    name: "Agni",
+    element: "Fire",
+    description: "Impulsive action, physical vitality and the body's own judgment of health",
+  },
+  Saturn: {
+    name: "Vayu",
+    element: "Air",
+    description: "Nervous system strain, chronic conditions and how one adapts to adversity",
+  },
+  Jupiter: {
+    name: "Indra",
+    element: "Ether",
+    description: "Spiritual protection, big-picture understanding and recovery from illness or sorrow",
+  },
+  Mercury: {
+    name: "Kubera",
+    element: "Earth",
+    description: "Worldly wisdom, stress management and organizing life through material hardship",
+  },
+  Venus: {
+    name: "Varuna",
+    element: "Water",
+    description: "Emotional regulation, reproductive health and overall comfort",
+  },
 };
 
 // ─── D40 Khavedamsa (single list, cycles) ────────────────────────────────────
@@ -276,7 +408,10 @@ const D40: D[] = [
   { name: "Marichi", description: "One of the Sapt Rishis, son of Brahma — created to create the universe" },
   { name: "Twashta", description: "One of the eleven Rudras — born of anger, and springs anger in his lordship" },
   { name: "Dhata", description: "The giver — provides what is desired, large-hearted; opposite when afflicted" },
-  { name: "Shiva", description: "The Mahadev — religious guru and preceptor, bestows spiritual blessings when well placed" },
+  {
+    name: "Shiva",
+    description: "The Mahadev — religious guru and preceptor, bestows spiritual blessings when well placed",
+  },
   { name: "Ravi", description: "Giver of light, strength and energy — king of the planetary cabinet" },
   { name: "Yama", description: "Lord of death — protector of right conduct" },
   { name: "Yakshish", description: "Warriors of nature — move across the universe, granting movement" },
@@ -356,7 +491,7 @@ const D60_ODD: D[] = [
   { name: "Indurekha", description: "Digit of moon. Fisherman, trader of pearl, owner of gardens" },
 ];
 
-const reversed = <T,>(a: T[]): T[] => [...a].reverse();
+const reversed = <T>(a: T[]): T[] => [...a].reverse();
 
 /** Clamp `i` into `[0, len)`. */
 const clamp = (i: number, len: number) => Math.max(0, Math.min(len - 1, i));
@@ -446,8 +581,7 @@ export function deityFor(code: string, d1Longitude: number): Deity | null {
     case "D45": {
       // Deity by the quality (movable/fixed/dual) of the resulting D45 sign.
       // Count starts from Aries/Leo/Sagittarius for movable/fixed/dual rasis.
-      const startIndex =
-        [0, 3, 6, 9].includes(signIndex) ? 0 : [1, 4, 7, 10].includes(signIndex) ? 4 : 8;
+      const startIndex = [0, 3, 6, 9].includes(signIndex) ? 0 : [1, 4, 7, 10].includes(signIndex) ? 4 : 8;
       const resultSign = cyclicStart(startIndex, 45);
       return { ...D45[resultSign % 3], division: divOf(45) };
     }

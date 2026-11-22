@@ -37,18 +37,24 @@ export function TransitChartCard(): JSX.Element {
 
   return (
     <div class="flex h-full w-full flex-col items-center">
-      <Show when={ctx.transit.data()} fallback={<p class="p-2 text-[0.78rem] text-faint">Cast a chart to see transits.</p>}>
+      <Show
+        when={ctx.transit.data()}
+        fallback={<p class="p-2 text-[0.78rem] text-faint">Cast a chart to see transits.</p>}
+      >
         {(d) => (
           <>
             <div class="mb-2 flex overflow-hidden rounded-md border border-line-strong text-[0.72rem]">
               <For each={REFS}>
                 {(r, i) => (
                   <button
-                    class={["px-2.5 py-0.5", {
-                      "bg-accent text-white": ref() === r.key,
-                      "text-muted": ref() !== r.key,
-                      "border-l border-line-strong": i() > 0,
-                    }]}
+                    class={[
+                      "px-2.5 py-0.5",
+                      {
+                        "bg-accent text-white": ref() === r.key,
+                        "text-muted": ref() !== r.key,
+                        "border-l border-line-strong": i() > 0,
+                      },
+                    ]}
                     title={`Wheel from the ${r.label}`}
                     onClick={() => setRef(r.key)}
                   >
@@ -64,7 +70,10 @@ export function TransitChartCard(): JSX.Element {
                     ? {
                         ...d().planets,
                         ...Object.fromEntries(
-                          (d().outer ?? []).map((o) => [o.name, { position: o.position, isRetrograde: o.isRetrograde }]),
+                          (d().outer ?? []).map((o) => [
+                            o.name,
+                            { position: o.position, isRetrograde: o.isRetrograde },
+                          ]),
                         ),
                       }
                     : d().planets) as unknown as VedicChartProps["planets"]

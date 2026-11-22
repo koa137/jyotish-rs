@@ -9,8 +9,7 @@ export const BTN_PRIMARY =
   "px-4 py-2 text-[0.9rem] font-semibold text-white bg-accent rounded-[9px] cursor-pointer disabled:opacity-60 disabled:cursor-default";
 export const BTN_SECONDARY =
   "px-4 py-2 text-[0.9rem] font-semibold text-fg bg-panel-2 border border-line-strong rounded-[9px] cursor-pointer";
-export const FIELD_LABEL =
-  "block text-[0.72rem] font-semibold uppercase tracking-[0.04em] text-faint mb-[0.3rem]";
+export const FIELD_LABEL = "block text-[0.72rem] font-semibold uppercase tracking-[0.04em] text-faint mb-[0.3rem]";
 /** A table's header row: small spaced capitals over a rule (per-table padding
  * and alignment go alongside it on the <tr>). */
 export const TH_ROW =

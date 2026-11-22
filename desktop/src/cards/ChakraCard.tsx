@@ -198,41 +198,44 @@ export function ChakraCard(p: { config: { view?: View }; onConfig: (c: { view?: 
               {/* The grid fills the card as a square (the smaller of its width and
                   height), and its text grows with the cells. */}
               <div class="min-h-[220px] flex-1" style={{ "container-type": "size" }}>
-              <div
-                class="mx-auto grid grid-cols-9 grid-rows-9 gap-px rounded border border-line bg-line"
-                style={{
-                  width: "min(100cqw, 100cqh)",
-                  height: "min(100cqw, 100cqh)",
-                  "font-size": "clamp(0.7rem, 1.5cqmin, 1.05rem)",
-                }}
-              >
-                <For each={Array.from({ length: 81 }, (_, i) => i)}>
-                  {(i) => {
-                    const r = Math.floor(i / 9);
-                    const c = i % 9;
-                    const cell = () => cells(d()).find((x) => x.row === r && x.col === c);
-                    const regionName = () => {
-                      const k = cell()?.kind ?? "";
-                      return k.startsWith("region") ? d().kotaRegions[Number(k.slice(6))] : "";
-                    };
-                    return (
-                      <div
-                        class={`flex flex-col items-center justify-center overflow-hidden p-[2px] text-center leading-tight ${TINT[cell()?.kind ?? ""] ?? "bg-panel"}`}
-                        title={[cell()?.label, regionName()].filter(Boolean).join(" — ")}
-                      >
-                        {/* Long names (Purva Bhadrapada) wrap onto a second line. */}
-                        <span class="line-clamp-2 max-w-full break-words text-muted" style={{ "font-size": "clamp(0.62rem, 1.3cqmin, 0.92rem)" }}>
-                          {cell()?.label ?? ""}
-                        </span>
-                        <span class="font-semibold text-fg">{at(natal(d()), r, c).map(tag).join(" ")}</span>
-                        <Show when={showTransit()}>
-                          <span class="text-accent">{at(transit(d()), r, c).map(tag).join(" ")}</span>
-                        </Show>
-                      </div>
-                    );
+                <div
+                  class="mx-auto grid grid-cols-9 grid-rows-9 gap-px rounded border border-line bg-line"
+                  style={{
+                    width: "min(100cqw, 100cqh)",
+                    height: "min(100cqw, 100cqh)",
+                    "font-size": "clamp(0.7rem, 1.5cqmin, 1.05rem)",
                   }}
-                </For>
-              </div>
+                >
+                  <For each={Array.from({ length: 81 }, (_, i) => i)}>
+                    {(i) => {
+                      const r = Math.floor(i / 9);
+                      const c = i % 9;
+                      const cell = () => cells(d()).find((x) => x.row === r && x.col === c);
+                      const regionName = () => {
+                        const k = cell()?.kind ?? "";
+                        return k.startsWith("region") ? d().kotaRegions[Number(k.slice(6))] : "";
+                      };
+                      return (
+                        <div
+                          class={`flex flex-col items-center justify-center overflow-hidden p-[2px] text-center leading-tight ${TINT[cell()?.kind ?? ""] ?? "bg-panel"}`}
+                          title={[cell()?.label, regionName()].filter(Boolean).join(" — ")}
+                        >
+                          {/* Long names (Purva Bhadrapada) wrap onto a second line. */}
+                          <span
+                            class="line-clamp-2 max-w-full break-words text-muted"
+                            style={{ "font-size": "clamp(0.62rem, 1.3cqmin, 0.92rem)" }}
+                          >
+                            {cell()?.label ?? ""}
+                          </span>
+                          <span class="font-semibold text-fg">{at(natal(d()), r, c).map(tag).join(" ")}</span>
+                          <Show when={showTransit()}>
+                            <span class="text-accent">{at(transit(d()), r, c).map(tag).join(" ")}</span>
+                          </Show>
+                        </div>
+                      );
+                    }}
+                  </For>
+                </div>
               </div>
             </Show>
             <p class="text-faint">

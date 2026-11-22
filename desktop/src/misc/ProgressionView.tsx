@@ -10,7 +10,24 @@ import type { Dashboard, Workspace as WS } from "../workspace/layout";
 
 type Kind = "solar" | "nakshatra" | "scd" | "bhrigu";
 const SEED_BODIES = ["Moon", "Lagna", "Sun", "Mars", "Mercury", "Jupiter", "Venus", "Saturn"];
-const SOLAR_VARGAS = ["D1", "D2", "D3", "D4", "D7", "D9", "D10", "D12", "D16", "D20", "D24", "D27", "D30", "D40", "D45", "D60"];
+const SOLAR_VARGAS = [
+  "D1",
+  "D2",
+  "D3",
+  "D4",
+  "D7",
+  "D9",
+  "D10",
+  "D12",
+  "D16",
+  "D20",
+  "D24",
+  "D27",
+  "D30",
+  "D40",
+  "D45",
+  "D60",
+];
 const SEG = "rounded-md px-3 py-1 text-[0.8rem] font-semibold transition-colors";
 
 /** The Progressions tab, after JHora (its Miscellany → Progressions): the natal chart progressed to a
@@ -52,7 +69,17 @@ export function ProgressionView(props: {
     if (![year, month, day, hour, minute].every(Number.isFinite)) return null;
     return {
       birth,
-      at: { year, month, day, hour, minute, second, timezone: birth.timezone, latitude: birth.latitude, longitude: birth.longitude },
+      at: {
+        year,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+        timezone: birth.timezone,
+        latitude: birth.latitude,
+        longitude: birth.longitude,
+      },
       opts: { kind: kind(), varga: varga(), dasha: dasha(), seedBody: seedBody() },
     };
   };
@@ -100,12 +127,26 @@ export function ProgressionView(props: {
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div class="inline-flex rounded-lg bg-panel-2 p-0.5">
           <For
-            each={[
-              ["solar", "Solar", "Solar progression: the chart for when the Sun had moved 30°/D a year"],
-              ["nakshatra", "Nakshatra dasa", "Nakshatra dasa progression: the natal chart rotated to where the running dasha puts the seed"],
-              ["scd", "Sudarsana Chakra", "Sudarsana Chakra dasa progression: the natal chart rotated one sign per year"],
-              ["bhrigu", "Bhrigu Pada", "Bhrigu Pada progression: each planet advanced at its own cycle (Sun 19, Moon 45, Mars 14, Mercury 46, Jupiter 83, Venus 27, Saturn 30 years); lagna and nodes stay natal"],
-            ] as const}
+            each={
+              [
+                ["solar", "Solar", "Solar progression: the chart for when the Sun had moved 30°/D a year"],
+                [
+                  "nakshatra",
+                  "Nakshatra dasa",
+                  "Nakshatra dasa progression: the natal chart rotated to where the running dasha puts the seed",
+                ],
+                [
+                  "scd",
+                  "Sudarsana Chakra",
+                  "Sudarsana Chakra dasa progression: the natal chart rotated one sign per year",
+                ],
+                [
+                  "bhrigu",
+                  "Bhrigu Pada",
+                  "Bhrigu Pada progression: each planet advanced at its own cycle (Sun 19, Moon 45, Mars 14, Mercury 46, Jupiter 83, Venus 27, Saturn 30 years); lagna and nodes stay natal",
+                ],
+              ] as const
+            }
           >
             {([id, label, title]) => (
               <button
@@ -134,27 +175,56 @@ export function ProgressionView(props: {
           </button>
         </div>
         <Show when={kind() === "solar" || kind() === "nakshatra"}>
-        <Show
-          when={kind() === "solar"}
-          fallback={
-            <div class="flex items-center gap-1.5">
-              <select class={SELECT} title="Dasha whose running periods move the seed" onChange={(e) => setDasha(e.currentTarget.value)}>
-                <For each={dashaNames()}>{(n) => <option value={n} selected={n === dasha()}>{n}</option>}</For>
-              </select>
-              <select class={SELECT} title="Seed body" onChange={(e) => setSeedBody(e.currentTarget.value)}>
-                <For each={SEED_BODIES}>{(b) => <option value={b} selected={b === seedBody()}>{b === "Moon" ? "Moon (seed)" : b}</option>}</For>
-              </select>
-            </div>
-          }
-        >
-          <select class={SELECT} title="The varga whose Sun moves one sign a year" onChange={(e) => setVarga(e.currentTarget.value)}>
-            <For each={SOLAR_VARGAS}>{(v) => <option value={v} selected={v === varga()}>1 sign/yr in {v}</option>}</For>
-          </select>
-        </Show>
+          <Show
+            when={kind() === "solar"}
+            fallback={
+              <div class="flex items-center gap-1.5">
+                <select
+                  class={SELECT}
+                  title="Dasha whose running periods move the seed"
+                  onChange={(e) => setDasha(e.currentTarget.value)}
+                >
+                  <For each={dashaNames()}>
+                    {(n) => (
+                      <option value={n} selected={n === dasha()}>
+                        {n}
+                      </option>
+                    )}
+                  </For>
+                </select>
+                <select class={SELECT} title="Seed body" onChange={(e) => setSeedBody(e.currentTarget.value)}>
+                  <For each={SEED_BODIES}>
+                    {(b) => (
+                      <option value={b} selected={b === seedBody()}>
+                        {b === "Moon" ? "Moon (seed)" : b}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </div>
+            }
+          >
+            <select
+              class={SELECT}
+              title="The varga whose Sun moves one sign a year"
+              onChange={(e) => setVarga(e.currentTarget.value)}
+            >
+              <For each={SOLAR_VARGAS}>
+                {(v) => (
+                  <option value={v} selected={v === varga()}>
+                    1 sign/yr in {v}
+                  </option>
+                )}
+              </For>
+            </select>
+          </Show>
         </Show>
       </div>
 
-      <Show when={prog()} fallback={<p class="text-[0.82rem] text-faint">{loading() ? "Progressing…" : "No progression yet."}</p>}>
+      <Show
+        when={prog()}
+        fallback={<p class="text-[0.82rem] text-faint">{loading() ? "Progressing…" : "No progression yet."}</p>}
+      >
         {(p) => (
           <p class={["text-[0.82rem] text-muted", { "opacity-60": loading() }]}>
             <b class="text-fg">{p().label}</b> · age <b class="text-fg">{p().ageYears.toFixed(2)}</b> yrs ·{" "}

@@ -21,11 +21,20 @@ export type ChartCardConfig = {
 };
 
 const RASHIS = [
-  "Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo",
-  "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces",
+  "Aries",
+  "Taurus",
+  "Gemini",
+  "Cancer",
+  "Leo",
+  "Virgo",
+  "Libra",
+  "Scorpio",
+  "Sagittarius",
+  "Capricorn",
+  "Aquarius",
+  "Pisces",
 ];
-const rashiOf = (longitude: number) =>
-  RASHIS[Math.floor((((longitude % 360) + 360) % 360) / 30)];
+const rashiOf = (longitude: number) => RASHIS[Math.floor((((longitude % 360) + 360) % 360) / 30)];
 
 const fmtMinutes = (min: number) => {
   const s = Math.round(min * 60);
@@ -35,10 +44,7 @@ const fmtMinutes = (min: number) => {
 
 /** A self-contained divisional-chart wheel plus its controls. Driven by a
  * per-card `config` object (persisted) and the shared `ChartContext`. */
-export function ChartCard(p: {
-  config: ChartCardConfig;
-  onConfig: (c: ChartCardConfig) => void;
-}): JSX.Element {
+export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardConfig) => void }): JSX.Element {
   const ctx = useChart();
 
   // Size the (square) wheel to fill the available card space, remeasured on
@@ -75,24 +81,27 @@ export function ChartCard(p: {
 
   // (Re)generate the mixed chart whenever `config.mixed` (or the underlying
   // birth/chart) changes. Clearing `config.mixed` drops the resolved chart.
-  const mixedSpec = createMemo<{ base: string; sub: string } | null>(
-    () => p.config.mixed ?? null,
-    { equals: (a, b) => a?.base === b?.base && a?.sub === b?.sub },
-  );
+  const mixedSpec = createMemo<{ base: string; sub: string } | null>(() => p.config.mixed ?? null, {
+    equals: (a, b) => a?.base === b?.base && a?.sub === b?.sub,
+  });
   createEffect(
     () => [mixedSpec(), ctx.castBirth(), ctx.chart()] as const,
     ([spec, birth]) => {
-      if (!spec || !birth) { setMixedChart(null); return; }
+      if (!spec || !birth) {
+        setMixedChart(null);
+        return;
+      }
       invoke<VargaChart>("mixed_chart", { birth, base: spec.base, sub: spec.sub })
         .then(setMixedChart)
-        .catch((e) => { ctx.setError(String(e)); setMixedChart(null); });
+        .catch((e) => {
+          ctx.setError(String(e));
+          setMixedChart(null);
+        });
     },
   );
 
   // Effective chart: the resolved mixed chart overrides the plain varga.
-  const vc = () =>
-    (p.config.mixed ? mixedChart() : undefined) ??
-    ctx.vargaByCode(ctx.chart()!, p.config.varga);
+  const vc = () => (p.config.mixed ? mixedChart() : undefined) ?? ctx.vargaByCode(ctx.chart()!, p.config.varga);
 
   // Bhava (chalit) chakra: each body's sign by house, from the backend (JHora's
   // reference, house system and lagna-in-middle options). Mixed charts keep the
@@ -116,7 +125,12 @@ export function ChartCard(p: {
   const shownPlanets = (c: VargaChart) => {
     // Uranus, Neptune and Pluto join the grahas when the View menu asks.
     const grahas = ctx.outerPlanets()
-      ? { ...c.planets, ...Object.fromEntries((c.outer ?? []).map((o) => [o.name, { position: o.position, isRetrograde: o.isRetrograde }])) }
+      ? {
+          ...c.planets,
+          ...Object.fromEntries(
+            (c.outer ?? []).map((o) => [o.name, { position: o.position, isRetrograde: o.isRetrograde }]),
+          ),
+        }
       : c.planets;
     // The special lagnas / upagrahas chosen in the Calculation menu, drawn as
     // bodies under their abbreviation.
@@ -246,20 +260,26 @@ export function ChartCard(p: {
                 </button>
               </Show>
               <button
-                class={["rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold", {
-                  "bg-accent text-white border-transparent": p.config.chalit ?? false,
-                  "text-muted": !(p.config.chalit ?? false),
-                }]}
+                class={[
+                  "rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold",
+                  {
+                    "bg-accent text-white border-transparent": p.config.chalit ?? false,
+                    "text-muted": !(p.config.chalit ?? false),
+                  },
+                ]}
                 title="Toggle Bhava Chalit (house-cusp placement)"
                 onClick={() => p.onConfig({ ...p.config, chalit: !p.config.chalit })}
               >
                 {p.config.chalit ? "Chalit" : "Rasi"}
               </button>
               <button
-                class={["rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold", {
-                  "bg-accent text-white border-transparent": showArudhas(),
-                  "text-muted": !showArudhas(),
-                }]}
+                class={[
+                  "rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold",
+                  {
+                    "bg-accent text-white border-transparent": showArudhas(),
+                    "text-muted": !showArudhas(),
+                  },
+                ]}
                 title="Show bhava arudhas (A1..A12) on the wheel"
                 onClick={() => setShowArudhas(!showArudhas())}
               >
@@ -269,9 +289,7 @@ export function ChartCard(p: {
                 <button
                   class="rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold text-muted"
                   title="Arudha method: sign-based counting vs degree-precise (PVR)"
-                  onClick={() =>
-                    ctx.setArudhaMode(ctx.arudhaMode() === "sign" ? "degree" : "sign")
-                  }
+                  onClick={() => ctx.setArudhaMode(ctx.arudhaMode() === "sign" ? "degree" : "sign")}
                 >
                   {ctx.arudhaMode() === "sign" ? "Sign" : "Deg"}
                 </button>
@@ -286,48 +304,47 @@ export function ChartCard(p: {
                 </span>
               </Show>
             </div>
-            <div
-              ref={wheelWrap}
-              class="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden"
-            >
-            <VedicChart
-              planets={shownPlanets(vcAcc()) as unknown as VedicChartProps["planets"]}
-              ascendant={p.config.lagna ?? shownAscendant(vcAcc())}
-              // ASC marker always sits at the real natal ascendant, even when the
-              // chart is rotated to another lagna.
-              lagnaMarker={shownAscendant(vcAcc())}
-              ayanamsa={ctx.chart()!.ayanamsa}
-              style={ctx.style()}
-              planetDisplayMode="names"
-              showRetrograde={true}
-              // Honor the Ketu position we compute per varga (nodes aren't always
-              // opposite in divisional charts) instead of forcing Ketu = Rahu + 180°.
-              allowKetuOverride={true}
-              // Right-click a planet or house number to re-cast the chart from it
-              // (view-from-any-lagna technique).
-              onSelectLagna={(lon) => p.onConfig({ ...p.config, lagna: lon })}
-              // Bhava Chalit: placed by the backend (above); the wheel's own
-              // equal-house placement only for mixed charts.
-              bhavaChalit={(p.config.chalit ?? false) && !bhava()}
-              placements={placements(vcAcc())}
-              details={labelDetails(vcAcc())}
-              tags={labelTags(vcAcc())}
-              rowSpacing={CHART_ROW_SPACING}
-              ascendantDetails={
-                ctx.chartNakshatras() ? nakshatraLabel(vcAcc().lagna.degreeInSign, vcAcc().lagna.nakshatra) : undefined
-              }
-              // Bhava arudhas (A1..A12) as extra labelled markers on the wheel.
-              customMarkers={
-                showArudhas()
-                  ? (vcAcc().arudhas ?? []).map((a) => ({
-                      label: a.name,
-                      position: ctx.arudhaMode() === "sign" ? a.signLongitude : a.longitude,
-                    }))
-                  : undefined
-              }
-              width={wheelSize()}
-              height={wheelSize()}
-            />
+            <div ref={wheelWrap} class="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
+              <VedicChart
+                planets={shownPlanets(vcAcc()) as unknown as VedicChartProps["planets"]}
+                ascendant={p.config.lagna ?? shownAscendant(vcAcc())}
+                // ASC marker always sits at the real natal ascendant, even when the
+                // chart is rotated to another lagna.
+                lagnaMarker={shownAscendant(vcAcc())}
+                ayanamsa={ctx.chart()!.ayanamsa}
+                style={ctx.style()}
+                planetDisplayMode="names"
+                showRetrograde={true}
+                // Honor the Ketu position we compute per varga (nodes aren't always
+                // opposite in divisional charts) instead of forcing Ketu = Rahu + 180°.
+                allowKetuOverride={true}
+                // Right-click a planet or house number to re-cast the chart from it
+                // (view-from-any-lagna technique).
+                onSelectLagna={(lon) => p.onConfig({ ...p.config, lagna: lon })}
+                // Bhava Chalit: placed by the backend (above); the wheel's own
+                // equal-house placement only for mixed charts.
+                bhavaChalit={(p.config.chalit ?? false) && !bhava()}
+                placements={placements(vcAcc())}
+                details={labelDetails(vcAcc())}
+                tags={labelTags(vcAcc())}
+                rowSpacing={CHART_ROW_SPACING}
+                ascendantDetails={
+                  ctx.chartNakshatras()
+                    ? nakshatraLabel(vcAcc().lagna.degreeInSign, vcAcc().lagna.nakshatra)
+                    : undefined
+                }
+                // Bhava arudhas (A1..A12) as extra labelled markers on the wheel.
+                customMarkers={
+                  showArudhas()
+                    ? (vcAcc().arudhas ?? []).map((a) => ({
+                        label: a.name,
+                        position: ctx.arudhaMode() === "sign" ? a.signLongitude : a.longitude,
+                      }))
+                    : undefined
+                }
+                width={wheelSize()}
+                height={wheelSize()}
+              />
             </div>
 
             {/* Right-click "when will lagna change sign" menu / result popover. */}
@@ -348,8 +365,7 @@ export function ChartCard(p: {
                           class="w-full rounded-md px-2 py-1 text-left font-semibold text-fg hover:bg-panel-2"
                           onClick={computeLagnaTransit}
                         >
-                          ⏱ When will the {m().base ? `${m().code} of ${m().base}` : m().code} lagna
-                          change sign?
+                          ⏱ When will the {m().base ? `${m().code} of ${m().base}` : m().code} lagna change sign?
                         </button>
                       </Show>
                       <Show when={m().result === "loading"}>
@@ -364,8 +380,7 @@ export function ChartCard(p: {
                                 {r.currentSign} lagna · {r.varga}
                               </div>
                               <div class="text-muted">
-                                Entered <b class="text-fg">{fmtMinutes(r.minutesBefore)}</b> ago
-                                (from {r.prevSign})
+                                Entered <b class="text-fg">{fmtMinutes(r.minutesBefore)}</b> ago (from {r.prevSign})
                               </div>
                               <div class="text-muted">
                                 → {r.nextSign} in <b class="text-fg">{fmtMinutes(r.minutesAfter)}</b>
@@ -391,10 +406,7 @@ export function ChartCard(p: {
                     </p>
                     <label class="block">
                       <span class={FIELD_LABEL}>Base chart</span>
-                      <select
-                        class={`w-full ${SELECT}`}
-                        onChange={(e) => setMixedBase(e.currentTarget.value)}
-                      >
+                      <select class={`w-full ${SELECT}`} onChange={(e) => setMixedBase(e.currentTarget.value)}>
                         <For each={ctx.chart()?.vargas ?? []}>
                           {(o) => (
                             <option value={o.code} selected={o.code === mixedBase()}>
@@ -406,10 +418,7 @@ export function ChartCard(p: {
                     </label>
                     <label class="block">
                       <span class={FIELD_LABEL}>Sub-division to generate</span>
-                      <select
-                        class={`w-full ${SELECT}`}
-                        onChange={(e) => setMixedSub(e.currentTarget.value)}
-                      >
+                      <select class={`w-full ${SELECT}`} onChange={(e) => setMixedSub(e.currentTarget.value)}>
                         <For each={ctx.chart()?.vargas ?? []}>
                           {(o) => (
                             <option value={o.code} selected={o.code === mixedSub()}>
@@ -423,11 +432,7 @@ export function ChartCard(p: {
                       {mixedSub()} of {mixedBase()}
                     </p>
                     <div class="mt-[0.4rem] flex justify-end gap-[0.65rem]">
-                      <button
-                        type="button"
-                        class={BTN_SECONDARY}
-                        onClick={() => setMixedOpen(false)}
-                      >
+                      <button type="button" class={BTN_SECONDARY} onClick={() => setMixedOpen(false)}>
                         Cancel
                       </button>
                       <button type="button" class={BTN_PRIMARY} onClick={generateMixed}>

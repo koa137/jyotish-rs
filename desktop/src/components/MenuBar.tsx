@@ -67,9 +67,15 @@ export function MenuBar(): JSX.Element {
   });
 
   return (
-    <nav ref={bar} class="sticky top-0 z-[90] flex h-11 shrink-0 items-center gap-1 border-b border-line bg-panel/85 px-3 backdrop-blur-md">
+    <nav
+      ref={bar}
+      class="sticky top-0 z-[90] flex h-11 shrink-0 items-center gap-1 border-b border-line bg-panel/85 px-3 backdrop-blur-md"
+    >
       <span class="mr-3 flex items-center gap-2 pl-1 text-[0.86rem] font-semibold tracking-tight text-fg">
-        <span class="grid h-6 w-6 place-items-center rounded-md bg-accent-soft text-[0.8rem] text-accent" aria-hidden="true">
+        <span
+          class="grid h-6 w-6 place-items-center rounded-md bg-accent-soft text-[0.8rem] text-accent"
+          aria-hidden="true"
+        >
           ✦
         </span>
         jyotish-rs
@@ -79,7 +85,9 @@ export function MenuBar(): JSX.Element {
           <button
             class={[
               "rounded-md px-2.5 py-1 text-[0.82rem] font-medium transition-colors",
-              open()?.name === id ? "bg-accent-soft text-accent" : "text-muted hover:bg-panel-2 hover:text-fg active:bg-line",
+              open()?.name === id
+                ? "bg-accent-soft text-accent"
+                : "text-muted hover:bg-panel-2 hover:text-fg active:bg-line",
             ]}
             aria-haspopup="menu"
             aria-expanded={open()?.name === id ? "true" : "false"}
@@ -111,7 +119,13 @@ export function MenuBar(): JSX.Element {
 
 /** One dropdown, or a submenu's flyout beside its row (`flip` is the x to
  * open at instead when there's no room on the right). */
-function Panel(p: { items: NavItem[]; x: number; y: number; flip?: number; onPick: (id: string) => void }): JSX.Element {
+function Panel(p: {
+  items: NavItem[];
+  x: number;
+  y: number;
+  flip?: number;
+  onPick: (id: string) => void;
+}): JSX.Element {
   // The open submenu: its row's index and where to put it.
   const [sub, setSub] = createSignal<{ i: number; x: number; y: number; flip: number } | null>(null);
   let timer: number | undefined;
@@ -124,7 +138,8 @@ function Panel(p: { items: NavItem[]; x: number; y: number; flip?: number; onPic
   const place = (el: HTMLDivElement) =>
     requestAnimationFrame(() => {
       const r = el.getBoundingClientRect();
-      if (r.right > window.innerWidth - 8) el.style.left = `${Math.max(8, (p.flip ?? window.innerWidth - 8) - r.width)}px`;
+      if (r.right > window.innerWidth - 8)
+        el.style.left = `${Math.max(8, (p.flip ?? window.innerWidth - 8) - r.width)}px`;
       if (r.bottom > window.innerHeight - 8) el.style.top = `${Math.max(8, window.innerHeight - 8 - r.height)}px`;
       el.style.opacity = "1";
     });
@@ -150,7 +165,11 @@ function Panel(p: { items: NavItem[]; x: number; y: number; flip?: number; onPic
                   role="menuitem"
                   aria-haspopup="menu"
                   disabled={!it.enabled}
-                  class={[ROW, sub()?.i === i() ? "bg-accent-soft text-accent" : "text-fg hover:bg-panel-2", "disabled:text-faint"]}
+                  class={[
+                    ROW,
+                    sub()?.i === i() ? "bg-accent-soft text-accent" : "text-fg hover:bg-panel-2",
+                    "disabled:text-faint",
+                  ]}
                   onPointerEnter={(e) => {
                     const r = e.currentTarget.getBoundingClientRect();
                     const at = { i: i(), x: r.right + 2, y: r.top - 5, flip: r.left - 2 };
@@ -165,7 +184,13 @@ function Panel(p: { items: NavItem[]; x: number; y: number; flip?: number; onPic
                   <span class="w-3.5 shrink-0" />
                   <span class="flex-1 truncate">{it.text}</span>
                   <svg width="6" height="10" viewBox="0 0 6 10" class="shrink-0 text-faint" aria-hidden="true">
-                    <path d="M1 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                    <path
+                      d="M1 1l4 4-4 4"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                    />
                   </svg>
                 </button>
               );
@@ -174,11 +199,16 @@ function Panel(p: { items: NavItem[]; x: number; y: number; flip?: number; onPic
                 role={it.kind === "check" ? "menuitemcheckbox" : "menuitem"}
                 aria-checked={it.kind === "check" ? (it.checked ? "true" : "false") : undefined}
                 disabled={!it.enabled}
-                class={[ROW, "text-fg hover:bg-accent-soft hover:text-accent disabled:text-faint disabled:hover:bg-transparent"]}
+                class={[
+                  ROW,
+                  "text-fg hover:bg-accent-soft hover:text-accent disabled:text-faint disabled:hover:bg-transparent",
+                ]}
                 onPointerEnter={() => later(() => setSub(null))}
                 onClick={() => p.onPick(it.id)}
               >
-                <span class="w-3.5 shrink-0 text-center text-[0.75rem]">{it.kind === "check" && it.checked ? "✓" : ""}</span>
+                <span class="w-3.5 shrink-0 text-center text-[0.75rem]">
+                  {it.kind === "check" && it.checked ? "✓" : ""}
+                </span>
                 <span class="flex-1 truncate">{it.text}</span>
                 <Show when={shortcut(it.id)}>
                   <span class="pl-4 text-[0.74rem] opacity-60">{shortcut(it.id)}</span>
@@ -191,7 +221,9 @@ function Panel(p: { items: NavItem[]; x: number; y: number; flip?: number; onPic
       <Show when={sub()} keyed>
         {(s) => {
           const it = p.items[s.i];
-          return it.kind === "submenu" ? <Panel items={it.items} x={s.x} y={s.y} flip={s.flip} onPick={p.onPick} /> : null;
+          return it.kind === "submenu" ? (
+            <Panel items={it.items} x={s.x} y={s.y} flip={s.flip} onPick={p.onPick} />
+          ) : null;
         }}
       </Show>
     </>

@@ -60,9 +60,7 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
           props.onCast();
         }}
       >
-        <h2 class="mb-1 text-[1.15rem] font-semibold">
-          {props.editing() ? "Edit birth data" : "New chart"}
-        </h2>
+        <h2 class="mb-1 text-[1.15rem] font-semibold">{props.editing() ? "Edit birth data" : "New chart"}</h2>
 
         <div class="flex gap-[0.7rem]">
           <label class="min-w-0 flex-1">
@@ -152,7 +150,12 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
         <div class="flex gap-[0.7rem]">
           <label class="min-w-0 flex-1">
             <span class={FIELD_LABEL}>Date</span>
-            <input class={INPUT} type="date" value={props.date()} onInput={(e) => props.setDate(e.currentTarget.value)} />
+            <input
+              class={INPUT}
+              type="date"
+              value={props.date()}
+              onInput={(e) => props.setDate(e.currentTarget.value)}
+            />
           </label>
           <label class="min-w-0 flex-1">
             <span class={FIELD_LABEL}>Time</span>
@@ -189,8 +192,8 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
           {(w) => (
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-line bg-panel-2 px-2.5 py-1.5 text-[0.76rem] text-muted">
               <span>
-                ⚠️ DST uncertain: IANA assumes {w.ianaOffset}, but observance was local
-                before standardization. Verify against a historical source.
+                ⚠️ DST uncertain: IANA assumes {w.ianaOffset}, but observance was local before standardization. Verify
+                against a historical source.
               </span>
               <button
                 type="button"

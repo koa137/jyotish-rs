@@ -7,11 +7,7 @@ const pad = (n: number, w = 2) => String(n).padStart(w, "0");
 
 /** `date` is "YYYY-MM-DD", `time` "HH:MM" or "HH:MM:SS". Returns the shifted
  * pair in the same shapes (time always with seconds), or null when unparsable. */
-export function shiftBirthTime(
-  date: string,
-  time: string,
-  seconds: number,
-): { date: string; time: string } | null {
+export function shiftBirthTime(date: string, time: string, seconds: number): { date: string; time: string } | null {
   const [y, mo, d] = date.split("-").map(Number);
   const [h, mi, s = 0] = time.split(":").map(Number);
   if (![y, mo, d, h, mi, s].every(Number.isFinite)) return null;

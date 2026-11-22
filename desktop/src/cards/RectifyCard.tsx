@@ -31,7 +31,10 @@ export function RectifyCard(): JSX.Element {
               <div class="mx-1.5 flex min-w-[10.5rem] flex-col items-center leading-tight">
                 <span class="text-[0.88rem] font-semibold tabular-nums text-fg">{r().castMoment()}</span>
                 <span
-                  class={["text-[0.7rem] font-semibold tabular-nums", { "text-accent": r().offset() !== 0, "text-faint": r().offset() === 0 }]}
+                  class={[
+                    "text-[0.7rem] font-semibold tabular-nums",
+                    { "text-accent": r().offset() !== 0, "text-faint": r().offset() === 0 },
+                  ]}
                 >
                   {formatOffset(r().offset())}
                 </span>

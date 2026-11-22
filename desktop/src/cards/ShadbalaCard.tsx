@@ -65,14 +65,19 @@ const VAISESHIKAMSA_ROWS: [string, string, boolean?][] = [
   ["shodasavarga", "Shodasavarga (16)", true],
 ];
 const ABBR: Record<string, string> = {
-  Sun: "Su", Moon: "Mo", Mars: "Ma", Mercury: "Me", Jupiter: "Ju", Venus: "Ve", Saturn: "Sa", Rahu: "Ra", Ketu: "Ke",
+  Sun: "Su",
+  Moon: "Mo",
+  Mars: "Ma",
+  Mercury: "Me",
+  Jupiter: "Ju",
+  Venus: "Ve",
+  Saturn: "Sa",
+  Rahu: "Ra",
+  Ketu: "Ke",
 };
 
 /** Shadbala (and Bhava bala) of the shared chart, computed as JHora does. */
-export function ShadbalaCard(p: {
-  config: { view?: View };
-  onConfig: (c: { view?: View }) => void;
-}): JSX.Element {
+export function ShadbalaCard(p: { config: { view?: View }; onConfig: (c: { view?: View }) => void }): JSX.Element {
   const ctx = useChart();
   const data = createFetched(
     () => ctx.castBirth(),
@@ -100,7 +105,10 @@ export function ShadbalaCard(p: {
         >
           {([id, label]) => (
             <button
-              class={["rounded-md px-3 py-0.5 text-[0.76rem] font-semibold", { "bg-accent text-white": view() === id, "text-muted hover:text-fg": view() !== id }]}
+              class={[
+                "rounded-md px-3 py-0.5 text-[0.76rem] font-semibold",
+                { "bg-accent text-white": view() === id, "text-muted hover:text-fg": view() !== id },
+              ]}
               onClick={() => p.onConfig({ ...p.config, view: id })}
             >
               {label}
@@ -108,12 +116,22 @@ export function ShadbalaCard(p: {
           )}
         </For>
       </div>
-      <Show when={data()} fallback={<p class="text-faint">{data.loading ? "Computing…" : "Unavailable for this chart."}</p>}>
+      <Show
+        when={data()}
+        fallback={<p class="text-faint">{data.loading ? "Computing…" : "Unavailable for this chart."}</p>}
+      >
         {(d) => {
           const cols = () =>
-            ({ planets: d().planets, houses: d().houses, vimsopaka: d().vimsopaka, vaiseshikamsa: d().vaiseshikamsa })[view()];
+            ({ planets: d().planets, houses: d().houses, vimsopaka: d().vimsopaka, vaiseshikamsa: d().vaiseshikamsa })[
+              view()
+            ];
           const rows = () =>
-            ({ planets: PLANET_ROWS, houses: HOUSE_ROWS, vimsopaka: VIMSOPAKA_ROWS, vaiseshikamsa: VAISESHIKAMSA_ROWS })[view()];
+            ({
+              planets: PLANET_ROWS,
+              houses: HOUSE_ROWS,
+              vimsopaka: VIMSOPAKA_ROWS,
+              vaiseshikamsa: VAISESHIKAMSA_ROWS,
+            })[view()];
           return (
             <table class="w-full tabular-nums">
               <thead>
@@ -122,8 +140,17 @@ export function ShadbalaCard(p: {
                   <For each={cols()}>
                     {(c) => (
                       <th
-                        class={["px-1 text-right font-semibold", { "!text-accent": view() === "planets" && c.graha === strongest() }]}
-                        title={view() === "planets" ? `${c.graha}${c.benefic ? " (benefic)" : " (malefic)"}` : view() === "houses" ? `House ${c.house}` : String(c.graha)}
+                        class={[
+                          "px-1 text-right font-semibold",
+                          { "!text-accent": view() === "planets" && c.graha === strongest() },
+                        ]}
+                        title={
+                          view() === "planets"
+                            ? `${c.graha}${c.benefic ? " (benefic)" : " (malefic)"}`
+                            : view() === "houses"
+                              ? `House ${c.house}`
+                              : String(c.graha)
+                        }
                       >
                         {view() === "houses" ? String(c.house) : ABBR[c.graha as string]}
                       </th>

@@ -18,10 +18,7 @@ const BODIES: { key: string; label: string }[] = [
   { key: "Ketu", label: "Ketu" },
 ];
 
-const RASHIS = [
-  "Ari", "Tau", "Gem", "Can", "Leo", "Vir",
-  "Lib", "Sco", "Sag", "Cap", "Aqu", "Pis",
-];
+const RASHIS = ["Ari", "Tau", "Gem", "Can", "Leo", "Vir", "Lib", "Sco", "Sag", "Cap", "Aqu", "Pis"];
 const fmtPos = (lon: number): string => {
   const l = ((lon % 360) + 360) % 360;
   const s = Math.floor(l / 30);
@@ -36,10 +33,7 @@ export type DeitiesCardConfig = { varga: string };
 
 /** Presiding deities (BPHS) of a chosen Parasari varga, per planet — derived
  * from each body's D1 longitude. */
-export function DeitiesCard(p: {
-  config: DeitiesCardConfig;
-  onConfig: (c: DeitiesCardConfig) => void;
-}): JSX.Element {
+export function DeitiesCard(p: { config: DeitiesCardConfig; onConfig: (c: DeitiesCardConfig) => void }): JSX.Element {
   const ctx = useChart();
   const d1 = () => (ctx.chart() ? ctx.vargaByCode(ctx.chart()!, "D1") : undefined);
   const vargaName = () => DEITY_VARGAS.find((v) => v.code === p.config.varga)?.name ?? "";
@@ -60,10 +54,7 @@ export function DeitiesCard(p: {
     <div class="flex h-full w-full flex-col overflow-auto">
       <Show when={d1()}>
         <div class="mb-2 flex items-center gap-3">
-          <select
-            class={SELECT}
-            onChange={(e) => p.onConfig({ ...p.config, varga: e.currentTarget.value })}
-          >
+          <select class={SELECT} onChange={(e) => p.onConfig({ ...p.config, varga: e.currentTarget.value })}>
             <For each={DEITY_VARGAS}>
               {(v) => (
                 <option value={v.code} selected={v.code === p.config.varga}>
