@@ -6619,12 +6619,17 @@ pub fn run() {
             // special lagnas and upagrahas drawn on the charts.
             let special_points_item = MenuItemBuilder::with_id("special-points", "Special Points on Charts…")
                 .build(handle)?;
+            // Calculation → Uranus, Neptune and Pluto (shown alongside the grahas).
+            let outer_item = CheckMenuItemBuilder::with_id("outer-planets", "Uranus, Neptune and Pluto")
+                .checked(false)
+                .build(handle)?;
             let mut calc_builder = SubmenuBuilder::new(handle, "Calculation")
                 .item(&ayan_menu)
                 .item(&node_menu)
                 .item(&karaka_menu)
                 .item(&varga_menu)
                 .item(&special_points_item)
+                .item(&outer_item)
                 .separator();
             let mut groups: Vec<&str> = Vec::new();
             for p in CALC_PREFS {
@@ -6655,10 +6660,6 @@ pub fn run() {
                     .build(handle)?;
             let calc_menu = calc_builder.separator().item(&preset_default).item(&preset_author).build()?;
 
-            // View → Uranus, Neptune and Pluto (shown alongside the grahas).
-            let outer_item = CheckMenuItemBuilder::with_id("outer-planets", "Uranus, Neptune and Pluto")
-                .checked(false)
-                .build(handle)?;
             // View → what the chart labels show besides each body's degree.
             let label_nakshatras = CheckMenuItemBuilder::with_id("label-nakshatras", "Nakshatras Instead of Signs")
                 .checked(false)
@@ -6685,8 +6686,6 @@ pub fn run() {
             let view_menu = SubmenuBuilder::new(handle, "View")
                 .item(&style_menu)
                 .item(&font_menu)
-                .separator()
-                .item(&outer_item)
                 .separator()
                 .item(&label_nakshatras)
                 .item(&label_karakas)
