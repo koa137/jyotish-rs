@@ -365,6 +365,33 @@ select:disabled {
 :root[data-chart-theme] .vedic-chart .house-label {
   fill: var(--ct-num);
 }
+/* The circular wheel's signs, ascendant axis and degree pointers. */
+:root[data-chart-theme] .vedic-chart .sign-label {
+  fill: var(--ct-num);
+}
+:root[data-chart-theme] .vedic-chart .wheel-asc-line {
+  stroke: var(--ct-asc);
+}
+:root[data-chart-theme] .vedic-chart .wheel-axis-degree,
+:root[data-chart-theme] .vedic-chart .wheel-axis-name {
+  fill: var(--ct-asc);
+}
+:root[data-chart-theme] .vedic-chart .wheel-body {
+  color: var(--ct-details);
+}
+/* The wheel's signs by element, in the theme's planet colours. */
+:root[data-chart-theme] .vedic-chart .sign-fire {
+  fill: var(--ct-mars);
+}
+:root[data-chart-theme] .vedic-chart .sign-earth {
+  fill: var(--ct-mercury);
+}
+:root[data-chart-theme] .vedic-chart .sign-air {
+  fill: var(--ct-jupiter);
+}
+:root[data-chart-theme] .vedic-chart .sign-water {
+  fill: var(--ct-neptune);
+}
 :root[data-chart-theme] .vedic-chart .planet-details,
 :root[data-chart-theme] .vedic-chart .planet-tag {
   fill: var(--ct-details);

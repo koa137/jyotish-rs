@@ -82,7 +82,7 @@ export function TransitChartCard(): JSX.Element {
                 lagnaMarker={refLongitude(d())}
                 ayanamsa={d().ayanamsa}
                 style={ctx.style()}
-                planetDisplayMode="names"
+                planetDisplayMode={ctx.planetSymbols() ? "symbols" : "names"}
                 showRetrograde={true}
                 allowKetuOverride={true}
                 rowSpacing={CHART_ROW_SPACING}

@@ -10,7 +10,7 @@
     "serve": "vite preview",
     "tauri": "tauri",
     "test": "vitest run",
-    "release": "tauri build && rm -rf '/Applications/jyotish-rs.app' && cp -R ../target/release/bundle/macos/jyotish-rs.app '/Applications/' && echo '\n\u2713 Installed jyotish-rs.app to /Applications'",
+    "release": "tauri build && rm -rf '/Applications/jyotish-rs.app' && cp -R ../target/release/bundle/macos/jyotish-rs.app '/Applications/' && echo '\n✓ Installed jyotish-rs.app to /Applications'",
     "lint": "oxlint --deny-warnings",
     "fmt": "oxfmt src",
     "fmt:check": "oxfmt --check src",
@@ -24,7 +24,7 @@
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
     "solid-js": "^2.0.3",
-    "vedic-astrology-chart-solid": "2.0.10"
+    "vedic-astrology-chart-solid": "2.1.0"
   },
   "devDependencies": {
     "@solidjs/vite-plugin": "^3.0.1",

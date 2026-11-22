@@ -55,6 +55,8 @@ export type ChartCtx = {
   /** Chart labels (View menu): nakshatras instead of signs; chara karakas. */
   chartNakshatras: () => boolean;
   chartKarakas: () => boolean;
+  /** Charts draw planet (and wheel sign) glyphs instead of names (View menu). */
+  planetSymbols: () => boolean;
   vargaMethods: () => Record<string, number>;
   nakshatras: () => string[];
   dashaList: () => DashaScheme[];

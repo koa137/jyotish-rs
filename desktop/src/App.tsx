@@ -375,6 +375,8 @@ function App() {
   // Chart labels (View menu): nakshatras instead of signs, chara karakas.
   const [chartNakshatras, setChartNakshatras] = createSignal(false);
   const [chartKarakas, setChartKarakas] = createSignal(false);
+  // Planet glyphs instead of two-letter names (View menu).
+  const [planetSymbols, setPlanetSymbols] = createSignal(false);
   // Per-varga calculation method (varga code → method number); default 1.
   const [vargaMethods, setVargaMethods] = createSignal<Record<string, number>>({});
   // varga code → { method number → label }, from list_varga_methods.
@@ -567,6 +569,7 @@ function App() {
     specialPoints,
     chartNakshatras,
     chartKarakas,
+    planetSymbols,
     vargaMethods,
     nakshatras,
     dashaList,
@@ -788,6 +791,7 @@ function App() {
           specialPoints: specialPoints(),
           chartNakshatras: chartNakshatras(),
           chartKarakas: chartKarakas(),
+          planetSymbols: planetSymbols(),
           karakaScheme: karakaScheme(),
           calcPrefs: calcPrefs(),
           workspaces: savedLayouts().chart,
@@ -978,6 +982,11 @@ function App() {
       flush();
       saveSettings();
     });
+    listen<boolean>("menu-planet-symbols", (e) => {
+      setPlanetSymbols(e.payload);
+      flush();
+      saveSettings();
+    });
     listen<string>("menu-style", (e) => {
       setStyle(e.payload as Style);
       flush(); // apply the setters before saving/re-casting reads them
@@ -1103,6 +1112,7 @@ function App() {
         specialPoints?: unknown;
         chartNakshatras?: boolean;
         chartKarakas?: boolean;
+        planetSymbols?: boolean;
         karakaScheme?: number;
         calcPrefs?: Record<string, number>;
         workspaces?: unknown;
@@ -1111,7 +1121,7 @@ function App() {
         tajakaOpts?: Partial<TajakaOpts>;
         miscWorkspaces?: unknown;
       }>("load_settings");
-      if (s.style === "north" || s.style === "south") setStyle(s.style);
+      if (s.style === "north" || s.style === "south" || s.style === "circle") setStyle(s.style);
       if (s.ayanamsa) setAyanamsa(s.ayanamsa);
       if (s.node) setNode(s.node);
       if (s.vargaMethods) setVargaMethods(s.vargaMethods);
@@ -1121,6 +1131,7 @@ function App() {
       setOuterPlanets(s.outerPlanets === true);
       setChartNakshatras(s.chartNakshatras === true);
       setChartKarakas(s.chartKarakas === true);
+      setPlanetSymbols(s.planetSymbols === true);
       if (Array.isArray(s.specialPoints))
         setSpecialPoints(s.specialPoints.filter((n): n is string => typeof n === "string"));
       if ([2, 3, 7, 8].includes(s.karakaScheme ?? 0)) setKarakaScheme(s.karakaScheme!);

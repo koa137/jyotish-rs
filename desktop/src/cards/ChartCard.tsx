@@ -259,19 +259,23 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
                   ⟲ {rashiOf(vcAcc().ascendant)} lagna
                 </button>
               </Show>
-              <button
-                class={[
-                  "rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold",
-                  {
-                    "bg-accent text-white border-transparent": p.config.chalit ?? false,
-                    "text-muted": !(p.config.chalit ?? false),
-                  },
-                ]}
-                title="Toggle Bhava Chalit (house-cusp placement)"
-                onClick={() => p.onConfig({ ...p.config, chalit: !p.config.chalit })}
-              >
-                {p.config.chalit ? "Chalit" : "Rasi"}
-              </button>
+              {/* The circular wheel is whole-sign with bodies at their degrees,
+                  so Bhava Chalit doesn't apply to it. */}
+              <Show when={ctx.style() !== "circle"}>
+                <button
+                  class={[
+                    "rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold",
+                    {
+                      "bg-accent text-white border-transparent": p.config.chalit ?? false,
+                      "text-muted": !(p.config.chalit ?? false),
+                    },
+                  ]}
+                  title="Toggle Bhava Chalit (house-cusp placement)"
+                  onClick={() => p.onConfig({ ...p.config, chalit: !p.config.chalit })}
+                >
+                  {p.config.chalit ? "Chalit" : "Rasi"}
+                </button>
+              </Show>
               <button
                 class={[
                   "rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold",
@@ -313,7 +317,7 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
                 lagnaMarker={shownAscendant(vcAcc())}
                 ayanamsa={ctx.chart()!.ayanamsa}
                 style={ctx.style()}
-                planetDisplayMode="names"
+                planetDisplayMode={ctx.planetSymbols() ? "symbols" : "names"}
                 showRetrograde={true}
                 // Honor the Ketu position we compute per varga (nodes aren't always
                 // opposite in divisional charts) instead of forcing Ketu = Rahu + 180°.
