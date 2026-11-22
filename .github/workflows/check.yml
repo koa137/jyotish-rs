@@ -1,4 +1,4 @@
-# Lint, typecheck and test the desktop frontend on every PR and push to main.
+# Lint, format-check, typecheck and test the desktop frontend on every PR and push to main.
 name: Check
 
 on:
@@ -17,5 +17,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run lint
+      - run: bun run fmt:check
       - run: bun run typecheck
       - run: bun run test
