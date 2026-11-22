@@ -348,7 +348,7 @@ select:disabled {
 :root[data-chart-theme] .vedic-chart svg {
   background-color: var(--ct-bg);
 }
-/* Cosmic: a soft indigo wash, heavy cream lines and italic details. */
+/* Cosmic: a soft indigo wash and heavy cream lines. */
 :root[data-chart-theme="cosmic"] .vedic-chart svg {
   background-image: linear-gradient(160deg, #4446a4, #5257c0);
 }
@@ -357,9 +357,6 @@ select:disabled {
 }
 :root[data-chart-theme="cosmic"] .vedic-chart .chart-border {
   stroke-width: 4;
-}
-:root[data-chart-theme="cosmic"] .vedic-chart .planet-details {
-  font-style: italic;
 }
 :root[data-chart-theme] .vedic-chart .chart-lines,
 :root[data-chart-theme] .vedic-chart .chart-border {
