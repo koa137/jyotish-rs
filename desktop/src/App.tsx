@@ -310,6 +310,13 @@ function App() {
   const [arudhaMode, setArudhaMode] = createSignal<ArudhaMode>("degree");
   // Chart text size multiplier (drives the --vedic-font-scale CSS variable).
   const [fontScale, setFontScale] = createSignal(1);
+  // Chart colours (View → Chart Theme): applied through a data attribute that
+  // App.css keys the themes on. "light" keeps the chart's own colours.
+  const [chartTheme, setChartTheme] = createSignal("light");
+  createEffect(chartTheme, (t) => {
+    if (t === "light") delete document.documentElement.dataset.chartTheme;
+    else document.documentElement.dataset.chartTheme = t;
+  });
   const [outerPlanets, setOuterPlanets] = createSignal(false);
   // Special lagnas / upagrahas drawn on every chart, and their picker.
   const [specialPoints, setSpecialPoints] = createSignal<string[]>([]);
@@ -699,6 +706,7 @@ function App() {
           vargaMethods: vargaMethods(),
           arudhaMode: arudhaMode(),
           fontScale: fontScale(),
+          chartTheme: chartTheme(),
           outerPlanets: outerPlanets(),
           specialPoints: specialPoints(),
           chartNakshatras: chartNakshatras(),
@@ -928,6 +936,11 @@ function App() {
       flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
     });
+    listen<string>("menu-chart-theme", (e) => {
+      setChartTheme(e.payload);
+      flush();
+      saveSettings();
+    });
     listen<string>("menu-font-scale", (e) => {
       // Payload is the scale, e.g. "1.2". Only the display changes — no re-cast.
       setFontScale(Number(e.payload) || 1);
@@ -1014,6 +1027,7 @@ function App() {
         vargaMethods?: Record<string, number>;
         arudhaMode?: string;
         fontScale?: number;
+        chartTheme?: string;
         outerPlanets?: boolean;
         specialPoints?: unknown;
         chartNakshatras?: boolean;
@@ -1032,6 +1046,7 @@ function App() {
       if (s.vargaMethods) setVargaMethods(s.vargaMethods);
       if (s.arudhaMode === "sign" || s.arudhaMode === "degree") setArudhaMode(s.arudhaMode);
       if (typeof s.fontScale === "number" && s.fontScale > 0) setFontScale(s.fontScale);
+      if (["light", "dark", "midnight", "ink"].includes(s.chartTheme ?? "")) setChartTheme(s.chartTheme!);
       setOuterPlanets(s.outerPlanets === true);
       setChartNakshatras(s.chartNakshatras === true);
       setChartKarakas(s.chartKarakas === true);
