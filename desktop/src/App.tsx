@@ -1117,7 +1117,7 @@ function App() {
       if (s.vargaMethods) setVargaMethods(s.vargaMethods);
       if (s.arudhaMode === "sign" || s.arudhaMode === "degree") setArudhaMode(s.arudhaMode);
       if (typeof s.fontScale === "number" && s.fontScale > 0) setFontScale(s.fontScale);
-      if (["light", "dark", "midnight", "ink"].includes(s.chartTheme ?? "")) setChartTheme(s.chartTheme!);
+      if (["light", "dark", "midnight", "ink", "cosmic"].includes(s.chartTheme ?? "")) setChartTheme(s.chartTheme!);
       setOuterPlanets(s.outerPlanets === true);
       setChartNakshatras(s.chartNakshatras === true);
       setChartKarakas(s.chartKarakas === true);

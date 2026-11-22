@@ -3566,7 +3566,7 @@ struct AppSettings {
     /// Chart labels carry each graha's chara karaka (AK, AmK, …).
     #[serde(default)]
     chart_karakas: Option<bool>,
-    /// Chart colours: "light" (default), "dark", "midnight" or "ink".
+    /// Chart colours: "light" (default), "dark", "midnight", "ink" or "cosmic".
     #[serde(default)]
     chart_theme: Option<String>,
     /// Customizable dashboard workspaces, stored as an opaque JSON blob — the
@@ -6787,7 +6787,7 @@ pub fn run() {
             // chart colours by a data attribute on the document).
             let mut theme_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             let mut theme_builder = SubmenuBuilder::new(handle, "Chart Theme");
-            for (key, label) in [("light", "Light"), ("dark", "Dark"), ("midnight", "Midnight"), ("ink", "Ink")] {
+            for (key, label) in [("light", "Light"), ("dark", "Dark"), ("midnight", "Midnight"), ("ink", "Ink"), ("cosmic", "Cosmic")] {
                 let id = format!("theme:{key}");
                 let item = CheckMenuItemBuilder::with_id(&id, label).checked(key == "light").build(handle)?;
                 theme_builder = theme_builder.item(&item);

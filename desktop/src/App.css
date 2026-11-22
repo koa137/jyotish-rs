@@ -324,8 +324,39 @@ select:disabled {
   --ct-neptune: #7ab8ff;
   --ct-pluto: #b6bcc6;
 }
+:root[data-chart-theme="cosmic"] {
+  --ct-bg: #4a4dae;
+  --ct-line: #f3ebc6;
+  --ct-num: #e6e4ff;
+  --ct-details: #dedcf7;
+  --ct-asc: #ffffff;
+  --ct-marker: #c8c5f0;
+  --ct-point: #cfcdf3;
+  --ct-sun: #ffb48c;
+  --ct-moon: #ffffff;
+  --ct-mars: #ff9e9e;
+  --ct-mercury: #8ff0b6;
+  --ct-jupiter: #ffe08a;
+  --ct-venus: #ffb6dd;
+  --ct-saturn: #c9d1ff;
+  --ct-rahu: #e4c6ff;
+  --ct-ketu: #f4cfa6;
+  --ct-uranus: #8ff0dc;
+  --ct-neptune: #b8dcff;
+  --ct-pluto: #d3d7e4;
+}
 :root[data-chart-theme] .vedic-chart svg {
   background-color: var(--ct-bg);
+}
+/* Cosmic: a soft indigo wash and heavy cream lines. */
+:root[data-chart-theme="cosmic"] .vedic-chart svg {
+  background-image: linear-gradient(160deg, #4446a4, #5257c0);
+}
+:root[data-chart-theme="cosmic"] .vedic-chart .chart-lines {
+  stroke-width: 3;
+}
+:root[data-chart-theme="cosmic"] .vedic-chart .chart-border {
+  stroke-width: 4;
 }
 :root[data-chart-theme] .vedic-chart .chart-lines,
 :root[data-chart-theme] .vedic-chart .chart-border {
