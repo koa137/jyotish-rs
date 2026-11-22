@@ -5,6 +5,12 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [0.4.1] - 2026-11-22
+
+### Fixed
+- **Windows:** **Check for Updates…** is back, at the bottom of the **File** menu. (The app
+  still checks by itself each time it starts.)
+
 ## [0.4.0] - 2026-11-22
 
 ### Added
