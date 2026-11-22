@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { Portal } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
 import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
+import { CHART_ROW_SPACING } from "../lib/platform";
 import type { VargaChart, LagnaTransit, BhavaBody } from "../lib/types";
 import { SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
@@ -311,6 +312,7 @@ export function ChartCard(p: {
               placements={placements(vcAcc())}
               details={labelDetails(vcAcc())}
               tags={labelTags(vcAcc())}
+              rowSpacing={CHART_ROW_SPACING}
               ascendantDetails={
                 ctx.chartNakshatras() ? nakshatraLabel(vcAcc().lagna.degreeInSign, vcAcc().lagna.nakshatra) : undefined
               }
