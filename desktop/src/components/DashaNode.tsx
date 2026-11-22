@@ -1,39 +1,57 @@
-import { createSignal, Show, For } from "solid-js";
+import { createSignal, createEffect, untrack, Show, For } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import type { DashaSpan, DashaOpts, BirthPayload } from "../lib/types";
 import { fmtDate, isActive } from "../lib/format";
+import { childPath, type OpenPaths } from "../lib/openPaths";
 
 /** Vimshottari level names, deepest last. A node at level `i` can be drilled
  * into while `i < DASHA_LEVELS.length - 1`. */
 export const DASHA_LEVELS = ["Maha", "Antar", "Pratyantar", "Sookshma", "Prana", "Deha"];
 
-/** A recursive dasha row that lazily fetches its sub-periods on expand. */
+/** A recursive dasha row that fetches its sub-periods while it is open, and
+ * fetches them again when the birth or options change (e.g. while rectifying). */
 export function DashaNode(props: {
   node: DashaSpan;
   level: number;
+  /** This row's key in `openPaths`. */
+  path: string;
+  openPaths: OpenPaths;
   birth: BirthPayload;
   dasha: string;
   opts: DashaOpts;
 }) {
-  const [open, setOpen] = createSignal(false);
-  const [children, setChildren] = createSignal<DashaSpan[] | null>(null);
+  const [children, setChildren] = createSignal<DashaSpan[] | null>(
+    untrack(() => (props.openPaths.lastChildren.get(props.path) as DashaSpan[] | undefined) ?? null),
+  );
   const canExpand = () => props.level < DASHA_LEVELS.length - 1;
+  const open = () => canExpand() && props.openPaths.isOpen(props.path);
 
-  async function toggle() {
-    if (!canExpand()) return;
-    if (children() === null) {
-      const kids = await invoke<DashaSpan[]>("expand_dasha", {
-        birth: props.birth,
-        dasha: props.dasha,
-        opts: props.opts,
-        spanStart: props.node.spanStart,
-        spanEnd: props.node.spanEnd,
-        lord: props.node.lord,
-      });
-      setChildren(kids);
-    }
-    setOpen(!open());
-  }
+  // Only the latest request may land, so quick rectify steps can't arrive out of order.
+  let seq = 0;
+  createEffect(
+    () =>
+      open()
+        ? {
+            birth: props.birth,
+            dasha: props.dasha,
+            opts: props.opts,
+            spanStart: props.node.spanStart,
+            spanEnd: props.node.spanEnd,
+            lord: props.node.lord,
+          }
+        : null,
+    (req) => {
+      if (!req) return;
+      const n = ++seq;
+      invoke<DashaSpan[]>("expand_dasha", req)
+        .catch(() => null)
+        .then((kids) => {
+          if (n !== seq || !kids) return;
+          props.openPaths.lastChildren.set(props.path, kids);
+          setChildren(kids);
+        });
+    },
+  );
 
   const running = () => isActive(props.node.startJd, props.node.endJd);
   return (
@@ -44,7 +62,7 @@ export function DashaNode(props: {
           { "bg-accent-soft": running() },
         ]}
         style={{ "padding-left": `${0.4 + props.level * 0.85}rem` }}
-        onClick={toggle}
+        onClick={() => canExpand() && props.openPaths.toggle(props.path)}
       >
         <span class="w-3 shrink-0 text-[0.7rem] text-faint">{canExpand() ? (open() ? "▾" : "▸") : "·"}</span>
         <span class={["min-w-[4.5rem] text-[0.85rem] font-semibold", { "text-accent": running() }]}>
@@ -60,10 +78,12 @@ export function DashaNode(props: {
       <Show when={open() && children()}>
         <ul>
           <For each={children()!}>
-            {(child) => (
+            {(child, i) => (
               <DashaNode
                 node={child}
                 level={props.level + 1}
+                path={childPath(props.path, i(), child.lord)}
+                openPaths={props.openPaths}
                 birth={props.birth}
                 dasha={props.dasha}
                 opts={props.opts}
