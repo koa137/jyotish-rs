@@ -26,14 +26,38 @@ jobs:
     outputs:
       id: ${{ steps.create.outputs.id }}
       tag: ${{ steps.tag.outputs.tag }}
+      notes: ${{ steps.notes.outputs.notes }}
     steps:
       - id: tag
         run: echo "tag=${{ github.event.inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+      - id: notes
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          # This version's section of CHANGELOG.md (between its heading and the
+          # next); no section, no release.
+          section=$(awk -v v="${TAG#v}" '
+            /^## \[/ { if (found) exit; if (index($0, "## [" v "]") == 1) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md | sed -e '/./,$!d')
+          if [ -z "$(echo "$section" | tr -d '[:space:]')" ]; then
+            echo "::error::CHANGELOG.md has no section for ${TAG#v}"; exit 1
+          fi
+          {
+            echo "notes<<CHANGELOG_EOF"
+            echo "$section"
+            echo "CHANGELOG_EOF"
+          } >> "$GITHUB_OUTPUT"
       - id: create
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
+          NOTES: ${{ steps.notes.outputs.notes }}
         run: |
+          body=$(printf '%s\n\n---\n\nDownload the installer for your system below. Installed apps update themselves (or use **Check for Updates…** in the app menu).' "$NOTES")
           # A draft until every platform has uploaded, so the app never sees a
           # half-finished release.
           # The API returns the new release's id directly (a draft's tag isn't
@@ -42,7 +66,7 @@ jobs:
           id=$(gh api -X POST "repos/$RELEASES_REPO/releases" \
             -f tag_name="$TAG" -f target_commitish=main \
             -f name="jyotish-rs ${TAG#v}" \
-            -f body="Download the installer for your system below. Existing installs update themselves (or use Check for Updates… in the app menu)." \
+            -f body="$body" \
             -F draft=true --jq .id)
           test -n "$id"
           echo "id=$id" >> "$GITHUB_OUTPUT"
@@ -82,6 +106,8 @@ jobs:
           owner: koa137
           repo: jyotish-rs-releases
           releaseId: ${{ needs.create-release.outputs.id }}
+          # The changelog section becomes the update's notes in latest.json.
+          releaseBody: ${{ needs.create-release.outputs.notes }}
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
 
