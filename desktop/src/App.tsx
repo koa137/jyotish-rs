@@ -14,8 +14,9 @@ import { parseRoddenRating, roddenLabel, type RoddenRating } from "./lib/rodden"
 import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
 import { BirthSheet } from "./components/BirthSheet";
 import { SpecialPointsDialog } from "./components/SpecialPointsDialog";
-import { DEFAULT_SIZE, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, defaultMiscDashboard, jhoraDashaPresets, nextFreeSlot, parseDashboard, uid, type Dashboard, type Workspace as WS } from "./workspace/layout";
+import { DEFAULT_SIZE, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, defaultMiscDashboard, jhoraDashaPresets, resetWorkspace, nextFreeSlot, parseDashboard, uid, type Dashboard, type Workspace as WS } from "./workspace/layout";
 import { Workspace, revealCard } from "./workspace/Workspace";
+import { WorkspaceMenu } from "./workspace/WorkspaceMenu";
 import { toast, Toaster } from "./lib/toast";
 import { checkForUpdates } from "./lib/updates";
 import { CompareView } from "./compare/CompareView";
@@ -1094,21 +1095,7 @@ function App() {
                 {/* Workspace (layout) switcher — sub-navigation of the Chart tab,
                     grouped with the actions that operate on the current layout. */}
                 <Show when={tab() === "chart"}>
-                  <div class="mr-1 flex items-center gap-0.5 self-center rounded-lg bg-panel-2 p-0.5">
-                    <For each={dashboard().workspaces}>
-                      {(w) => (
-                        <button
-                          class={["rounded-md px-2.5 py-1 text-[0.8rem] font-medium transition-colors", {
-                            "bg-accent text-white shadow-[var(--shadow)]": dashboard().active === w.id,
-                            "text-muted hover:text-fg": dashboard().active !== w.id,
-                          }]}
-                          onClick={() => setDashboard({ ...dashboard(), active: w.id })}
-                        >
-                          {w.name}
-                        </button>
-                      )}
-                    </For>
-                  </div>
+                  <WorkspaceMenu dashboard={dashboard()} onChange={setDashboard} />
                 </Show>
                 <Show when={workspaceTab()}>
                   <button
@@ -1141,8 +1128,7 @@ function App() {
                         setMiscDashboard(defaultMiscDashboard());
                         return;
                       }
-                      const def = defaultDashboard().workspaces.find((w) => w.id === dashboard().active)!;
-                      updateWs(def);
+                      updateWs(resetWorkspace(activeWs()));
                     }}
                   >
                     ⟲
