@@ -5,6 +5,23 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [0.4.0] - 2026-11-22
+
+### Added
+- **A menu bar inside the app** for **File**, **View** and **Calculation**, styled like the rest
+  of the app, with submenus that open to the side. On Windows it replaces the old menu bar
+  (the keyboard shortcuts still work); on macOS the system menu bar stays too.
+
+### Changed
+- **Degrees line up** in each house: every planet's degree starts at the same point, and
+  chara karaka labels sit evenly over them.
+- **Windows:** roomier planet rows in the charts, and slim rounded scrollbars that match the
+  app.
+
+### Fixed
+- **Windows:** the underline marking a retrograde planet is a straight line instead of a
+  jagged wave.
+
 ## [0.3.1] - 2026-11-22
 
 ### Fixed
