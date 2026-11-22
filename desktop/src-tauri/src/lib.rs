@@ -3566,6 +3566,9 @@ struct AppSettings {
     /// Chart labels carry each graha's chara karaka (AK, AmK, …).
     #[serde(default)]
     chart_karakas: Option<bool>,
+    /// Charts draw planet (and, on the wheel, sign) glyphs instead of names.
+    #[serde(default)]
+    planet_symbols: Option<bool>,
     /// Chart colours: "light" (default), "dark", "midnight", "ink" or "cosmic".
     #[serde(default)]
     chart_theme: Option<String>,
@@ -5541,6 +5544,8 @@ struct MenuChecks {
     /// View → chart labels: nakshatras instead of signs, chara karakas.
     label_nakshatras: CheckMenuItem<Wry>,
     label_karakas: CheckMenuItem<Wry>,
+    /// View → Planet Symbols (glyphs instead of two-letter names).
+    planet_symbols: CheckMenuItem<Wry>,
     /// View → Chart Theme (a radio group).
     chart_theme: Vec<(String, CheckMenuItem<Wry>)>,
 }
@@ -5659,7 +5664,7 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "special-points" => {
             let _ = app.emit("menu-special-points", ());
         }
-        "style_north" | "style_south" => {
+        "style_north" | "style_south" | "style_circle" => {
             check_only(&app.state::<MenuChecks>().style, id);
             let _ = app.emit("menu-style", id.trim_start_matches("style_"));
         }
@@ -5683,6 +5688,10 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "label-nakshatras" => {
             let on = app.state::<MenuChecks>().label_nakshatras.is_checked().unwrap_or(false);
             let _ = app.emit("menu-label-nakshatras", on);
+        }
+        "planet-symbols" => {
+            let on = app.state::<MenuChecks>().planet_symbols.is_checked().unwrap_or(false);
+            let _ = app.emit("menu-planet-symbols", on);
         }
         "label-karakas" => {
             let on = app.state::<MenuChecks>().label_karakas.is_checked().unwrap_or(false);
@@ -6674,11 +6683,15 @@ pub fn run() {
 
             // Default checkmarks; the persisted selection is applied in `setup`
             // (the path resolver isn't available yet here).
-            // View → Chart Style → North / South (checkable radio group).
+            // View → Chart Style → North / South / Circle (checkable radio group).
             let mut style_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             let mut style_builder = SubmenuBuilder::new(handle, "Chart Style");
-            for (id, label) in [("style_north", "North Indian"), ("style_south", "South Indian")] {
-                let value = id.trim_start_matches("style_"); // "north" / "south"
+            for (id, label) in [
+                ("style_north", "North Indian"),
+                ("style_south", "South Indian"),
+                ("style_circle", "Circle (Western)"),
+            ] {
+                let value = id.trim_start_matches("style_"); // "north" / "south" / "circle"
                 let item = CheckMenuItemBuilder::with_id(id, label)
                     .checked(value == "north")
                     .build(handle)?;
@@ -6869,6 +6882,9 @@ pub fn run() {
             let label_karakas = CheckMenuItemBuilder::with_id("label-karakas", "Chara Karakas on Charts")
                 .checked(false)
                 .build(handle)?;
+            let planet_symbols = CheckMenuItemBuilder::with_id("planet-symbols", "Planet Symbols")
+                .checked(false)
+                .build(handle)?;
 
             handle.manage(MenuChecks {
                 style: style_items,
@@ -6881,6 +6897,7 @@ pub fn run() {
                 outer: outer_item.clone(),
                 label_nakshatras: label_nakshatras.clone(),
                 label_karakas: label_karakas.clone(),
+                planet_symbols: planet_symbols.clone(),
                 chart_theme: theme_items,
             });
 
@@ -6893,6 +6910,7 @@ pub fn run() {
                 .separator()
                 .item(&label_nakshatras)
                 .item(&label_karakas)
+                .item(&planet_symbols)
                 .build()?;
 
             handle.manage(NavMenus { file: file_menu.clone(), view: view_menu.clone(), calc: calc_menu.clone() });
@@ -6957,6 +6975,7 @@ pub fn run() {
             let _ = checks.outer.set_checked(saved.outer_planets.unwrap_or(false));
             let _ = checks.label_nakshatras.set_checked(saved.chart_nakshatras.unwrap_or(false));
             let _ = checks.label_karakas.set_checked(saved.chart_karakas.unwrap_or(false));
+            let _ = checks.planet_symbols.set_checked(saved.planet_symbols.unwrap_or(false));
             check_only(&checks.chart_theme, &format!("theme:{}", saved.chart_theme.as_deref().unwrap_or("light")));
             Ok(())
         })

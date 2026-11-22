@@ -365,6 +365,16 @@ select:disabled {
 :root[data-chart-theme] .vedic-chart .house-label {
   fill: var(--ct-num);
 }
+/* The circular wheel's signs, ascendant axis and degree pointers. */
+:root[data-chart-theme] .vedic-chart .sign-label {
+  fill: var(--ct-num);
+}
+:root[data-chart-theme] .vedic-chart .wheel-asc-line {
+  stroke: var(--ct-asc);
+}
+:root[data-chart-theme] .vedic-chart .wheel-body {
+  color: var(--ct-details);
+}
 :root[data-chart-theme] .vedic-chart .planet-details,
 :root[data-chart-theme] .vedic-chart .planet-tag {
   fill: var(--ct-details);

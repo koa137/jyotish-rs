@@ -170,7 +170,7 @@ export type City = {
   timezone: string;
 };
 
-export type Style = "north" | "south";
+export type Style = "north" | "south" | "circle";
 
 export type DashaScheme = { name: string; condition: string; seed: string; backward: boolean };
 
