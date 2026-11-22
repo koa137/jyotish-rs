@@ -7,9 +7,7 @@ import { dms, dmsParts, zodiacLine } from "../lib/format";
 function Field(p: { label: string; value: JSX.Element }): JSX.Element {
   return (
     <div class="flex flex-col gap-[0.1rem]">
-      <span class="text-[0.62rem] font-semibold uppercase tracking-[0.04em] text-faint">
-        {p.label}
-      </span>
+      <span class="text-[0.62rem] font-semibold uppercase tracking-[0.04em] text-faint">{p.label}</span>
       <span class="text-[0.82rem] text-fg tabular-nums">{p.value}</span>
     </div>
   );
@@ -56,16 +54,11 @@ export function BirthCard(p: { config: Record<string, never> }): JSX.Element {
           <div class="grid grid-cols-2 gap-x-4 gap-y-[0.55rem] sm:grid-cols-3">
             <Field label="Tithi" value={c().panchanga.tithi} />
             <Field label="Vara" value={`${c().panchanga.vara} · ${c().panchanga.varaLord}`} />
-            <Field
-              label="Nakshatra"
-              value={`${c().panchanga.nakshatra} (${c().panchanga.pada})`}
-            />
+            <Field label="Nakshatra" value={`${c().panchanga.nakshatra} (${c().panchanga.pada})`} />
             <Field label="Yoga" value={c().panchanga.yoga} />
             <Field label="Karana" value={c().panchanga.karana} />
             <Field label="Janma Rashi" value={moonSign()} />
-            <Show when={lagna()}>
-              {(l) => <Field label="Lagna" value={`${l().rashi} ${dms(l().degreeInSign)}`} />}
-            </Show>
+            <Show when={lagna()}>{(l) => <Field label="Lagna" value={`${l().rashi} ${dms(l().degreeInSign)}`} />}</Show>
             <Field label="Latitude" value={latLabel()} />
             <Field label="Longitude" value={lonLabel()} />
             <Field label="Sunrise" value={c().panchanga.sunrise ?? "—"} />

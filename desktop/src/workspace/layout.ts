@@ -10,8 +10,30 @@ export const TARGET_CELL = 123;
  * into cells too fine to aim at while dragging. */
 export const MAX_COLS = 32;
 
-export type CardType = "chart" | "dasha" | "positions" | "birth" | "aspects" | "deities" | "ashtakavarga" | "transits" | "transitChart" | "rectify" | "shadbala" | "details" | "chakras" | "yogas";
-export type Card = { id: string; type: CardType; x: number; y: number; w: number; h: number; config: Record<string, unknown> };
+export type CardType =
+  | "chart"
+  | "dasha"
+  | "positions"
+  | "birth"
+  | "aspects"
+  | "deities"
+  | "ashtakavarga"
+  | "transits"
+  | "transitChart"
+  | "rectify"
+  | "shadbala"
+  | "details"
+  | "chakras"
+  | "yogas";
+export type Card = {
+  id: string;
+  type: CardType;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  config: Record<string, unknown>;
+};
 /** `cols` is the column count this arrangement was last laid out at. A canvas
  * of a different width re-packs the cards (see [`reflow`]) rather than
  * stretching them, so a layout moves between monitors without distorting. */
@@ -21,10 +43,24 @@ export type Dashboard = { workspaces: Workspace[]; active: string };
 /** Columns for a canvas `width` px wide. Cells stay ~TARGET_CELL, so a wider
  * screen fits MORE cards at their designed size instead of stretching the same
  * cards — the whole point on an ultrawide. */
-export const colsFor = (width: number): number =>
-  Math.min(MAX_COLS, Math.max(COLS, Math.round(width / TARGET_CELL)));
+export const colsFor = (width: number): number => Math.min(MAX_COLS, Math.max(COLS, Math.round(width / TARGET_CELL)));
 
-const TYPES: CardType[] = ["chart", "dasha", "positions", "birth", "aspects", "deities", "ashtakavarga", "transits", "transitChart", "rectify", "shadbala", "details", "chakras", "yogas"];
+const TYPES: CardType[] = [
+  "chart",
+  "dasha",
+  "positions",
+  "birth",
+  "aspects",
+  "deities",
+  "ashtakavarga",
+  "transits",
+  "transitChart",
+  "rectify",
+  "shadbala",
+  "details",
+  "chakras",
+  "yogas",
+];
 
 export const MIN_SIZE: Record<CardType, { w: number; h: number }> = {
   chart: { w: 4, h: 5 },
@@ -77,13 +113,7 @@ export const clampCard = (c: Card, cols = COLS): Card => {
 // card's geometry at the moment the drag started. The caller must pass the
 // ORIGINAL card and the cumulative delta since press — never re-anchor per
 // pointermove, or sub-cell remainders round to 0 every event and nothing moves.
-export const applyDrag = (
-  orig: Card,
-  mode: "move" | "resize",
-  dCols: number,
-  dRows: number,
-  cols = COLS,
-): Card => {
+export const applyDrag = (orig: Card, mode: "move" | "resize", dCols: number, dRows: number, cols = COLS): Card => {
   if (mode === "move") return clampCard({ ...orig, x: orig.x + dCols, y: orig.y + dRows }, cols);
   const min = MIN_SIZE[orig.type];
   return clampCard({ ...orig, w: Math.max(min.w, orig.w + dCols), h: Math.max(min.h, orig.h + dRows) }, cols);
@@ -119,8 +149,14 @@ export const reflow = (cards: Card[], cols: number): Card[] => {
 // Default cards use STABLE ids (not uid()) so defaultDashboard() is
 // deterministic — two calls are deep-equal, which the fallback/round-trip
 // tests rely on. uid() is only for cards the user adds at runtime.
-const chart = (id: string, x: number, y: number, varga: string): Card =>
-  ({ id, type: "chart", x, y, ...DEFAULT_SIZE.chart, config: { varga, chalit: false } });
+const chart = (id: string, x: number, y: number, varga: string): Card => ({
+  id,
+  type: "chart",
+  x,
+  y,
+  ...DEFAULT_SIZE.chart,
+  config: { varga, chalit: false },
+});
 
 /** What JHora's calculation presets (Restore Default and the author's
  * recommended options) do to the dasha options, on every dasha card:
@@ -166,7 +202,14 @@ export const defaultDashboard = (): Dashboard => ({
         chart("w1-d1", 0, 0, "D1"),
         chart("w1-d9", 4, 0, "D9"),
         chart("w1-d10", 8, 0, "D10"),
-        { id: "w1-pos", type: "positions", x: 0, y: DEFAULT_SIZE.chart.h, ...DEFAULT_SIZE.positions, config: { varga: "D1" } },
+        {
+          id: "w1-pos",
+          type: "positions",
+          x: 0,
+          y: DEFAULT_SIZE.chart.h,
+          ...DEFAULT_SIZE.positions,
+          config: { varga: "D1" },
+        },
         { id: "w1-dasha", type: "dasha", x: 6, y: DEFAULT_SIZE.chart.h, ...DEFAULT_SIZE.dasha, config: {} },
       ],
     },
@@ -207,7 +250,14 @@ const annualDashboard = (prefix: string, name: string): Dashboard => ({
         chart(`${prefix}-d1`, 0, 0, "D1"),
         chart(`${prefix}-d9`, 4, 0, "D9"),
         chart(`${prefix}-d10`, 8, 0, "D10"),
-        { id: `${prefix}-pos`, type: "positions", x: 0, y: DEFAULT_SIZE.chart.h, ...DEFAULT_SIZE.positions, config: { varga: "D1" } },
+        {
+          id: `${prefix}-pos`,
+          type: "positions",
+          x: 0,
+          y: DEFAULT_SIZE.chart.h,
+          ...DEFAULT_SIZE.positions,
+          config: { varga: "D1" },
+        },
         { id: `${prefix}-dasha`, type: "dasha", x: 6, y: DEFAULT_SIZE.chart.h, ...DEFAULT_SIZE.dasha, config: {} },
       ],
     },
@@ -252,8 +302,11 @@ export const newWorkspace = (d: Dashboard): Workspace => {
 };
 
 const isCard = (v: any): v is Card =>
-  v && TYPES.includes(v.type) && ["x", "y", "w", "h"].every((k) => typeof v[k] === "number") &&
-  typeof v.id === "string" && typeof v.config === "object";
+  v &&
+  TYPES.includes(v.type) &&
+  ["x", "y", "w", "h"].every((k) => typeof v[k] === "number") &&
+  typeof v.id === "string" &&
+  typeof v.config === "object";
 
 /** Validate a persisted dashboard, falling back to `fallback()` (the natal
  * defaults unless told otherwise) when it is missing or malformed. */
@@ -268,7 +321,13 @@ export const parseDashboard = (raw: unknown, fallback: () => Dashboard = default
       // arranged in the 12-column base, so that's the honest default.
       cols: typeof w.cols === "number" && w.cols >= COLS ? Math.min(MAX_COLS, Math.round(w.cols)) : COLS,
       cards: (Array.isArray(w.cards) ? w.cards : []).filter(isCard).map((c: Card) => ({
-        id: c.id, type: c.type, x: c.x, y: c.y, w: c.w, h: c.h, config: c.config ?? {},
+        id: c.id,
+        type: c.type,
+        x: c.x,
+        y: c.y,
+        w: c.w,
+        h: c.h,
+        config: c.config ?? {},
       })),
     }));
     if (workspaces.length === 0) return fallback();

@@ -37,10 +37,7 @@ export function PositionsCard(p: {
         {(v) => (
           <>
             <div class="mb-[0.9rem] flex items-center gap-4">
-              <select
-                class={SELECT}
-                onChange={(e) => p.onConfig({ ...p.config, varga: e.currentTarget.value })}
-              >
+              <select class={SELECT} onChange={(e) => p.onConfig({ ...p.config, varga: e.currentTarget.value })}>
                 <For each={ctx.chart()?.vargas ?? []}>
                   {(o) => (
                     <option value={o.code} selected={o.code === p.config.varga}>

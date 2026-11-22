@@ -7,7 +7,21 @@ import { listen } from "@tauri-apps/api/event";
 import "vedic-astrology-chart-solid/styles";
 import "./App.css";
 import { shiftBirthTime, formatOffset } from "./lib/rectify";
-import type { VargaChart, BirthPayload, ChartResponse, City, Style, DashaScheme, TithiPravesha, Tajaka, TajakaOpts, AnnualChart, ArudhaMode, DstWarning, TransitResponse } from "./lib/types";
+import type {
+  VargaChart,
+  BirthPayload,
+  ChartResponse,
+  City,
+  Style,
+  DashaScheme,
+  TithiPravesha,
+  Tajaka,
+  TajakaOpts,
+  AnnualChart,
+  ArudhaMode,
+  DstWarning,
+  TransitResponse,
+} from "./lib/types";
 import { installSmoothWheel } from "./lib/smoothWheel";
 import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY } from "./lib/ui";
 import { parseRoddenRating, roddenLabel, type RoddenRating } from "./lib/rodden";
@@ -15,7 +29,16 @@ import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
 import { BirthSheet } from "./components/BirthSheet";
 import { SpecialPointsDialog } from "./components/SpecialPointsDialog";
 import { MenuBar } from "./components/MenuBar";
-import { defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, defaultMiscDashboard, jhoraDashaPresets, parseDashboard, type Dashboard, type Workspace as WS } from "./workspace/layout";
+import {
+  defaultDashboard,
+  defaultTpDashboard,
+  defaultTajakaDashboard,
+  defaultMiscDashboard,
+  jhoraDashaPresets,
+  parseDashboard,
+  type Dashboard,
+  type Workspace as WS,
+} from "./workspace/layout";
 import { Workspace } from "./workspace/Workspace";
 import { WorkspaceMenu } from "./workspace/WorkspaceMenu";
 import { toast, Toaster } from "./lib/toast";
@@ -127,8 +150,7 @@ function AnnualView<T extends AnnualChart>(props: {
     },
   };
 
-  const activeWs = () =>
-    props.dashboard.workspaces.find((w) => w.id === props.dashboard.active)!;
+  const activeWs = () => props.dashboard.workspaces.find((w) => w.id === props.dashboard.active)!;
   const updateWs = (ws: WS) =>
     props.onDashboard((d) => ({ ...d, workspaces: d.workspaces.map((w) => (w.id === ws.id ? ws : w)) }));
 
@@ -160,11 +182,7 @@ function AnnualView<T extends AnnualChart>(props: {
           when={annual()}
           fallback={<span class="text-[0.82rem] text-faint">{loading() ? "Casting…" : "No annual chart yet."}</span>}
         >
-          {(a) => (
-            <p class={["text-[0.82rem] text-muted", { "opacity-60": loading() }]}>
-              {props.summary(a())}
-            </p>
-          )}
+          {(a) => <p class={["text-[0.82rem] text-muted", { "opacity-60": loading() }]}>{props.summary(a())}</p>}
         </Show>
       </div>
       <Show when={props.details && annual()}>
@@ -199,12 +217,30 @@ function TajakaControls(p: { opts: TajakaOpts; onOpts: (o: TajakaOpts) => void }
   );
   return (
     <div class="flex flex-wrap items-center gap-1.5">
-      {pick("solarYear", [["tropical", "Tropical year · 365.24219 d"], ["sidereal", "Sidereal year · 365.25636 d"]],
-        "Which return starts the year: the Sun's tropical or sidereal longitude")}
-      {pick("motion", [["exact", "Exact solar motion"], ["mean", "Mean solar motion"]],
-        "Exact: the true Sun's return. Mean: birth plus whole mean years")}
-      {pick("muntha", [["varga", "Muntha per varga"], ["rasi", "Rasi Muntha in all vargas"]],
-        "Muntha from each varga chart's own lagna, or the rasi Muntha's sign in every varga")}
+      {pick(
+        "solarYear",
+        [
+          ["tropical", "Tropical year · 365.24219 d"],
+          ["sidereal", "Sidereal year · 365.25636 d"],
+        ],
+        "Which return starts the year: the Sun's tropical or sidereal longitude",
+      )}
+      {pick(
+        "motion",
+        [
+          ["exact", "Exact solar motion"],
+          ["mean", "Mean solar motion"],
+        ],
+        "Exact: the true Sun's return. Mean: birth plus whole mean years",
+      )}
+      {pick(
+        "muntha",
+        [
+          ["varga", "Muntha per varga"],
+          ["rasi", "Rasi Muntha in all vargas"],
+        ],
+        "Muntha from each varga chart's own lagna, or the rasi Muntha's sign in every varga",
+      )}
     </div>
   );
 }
@@ -218,8 +254,11 @@ function OfficeBearers(p: { t: Tajaka }) {
     ["Janma lagna lord", ob().janmaLagnaLord, "Lord of the natal lagna"],
     ["Varsha lagna lord", ob().varshaLagnaLord, "Lord of the annual lagna"],
     ["Tri-rasi lord", ob().triRasiLord, `Tri-rasi lord of the annual lagna (${ob().day ? "day" : "night"})`],
-    [ob().day ? "Dina lord" : "Ratri lord", ob().dinaRatriLord,
-      ob().day ? "Day chart: lord of the Sun's sign" : "Night chart: lord of the Moon's sign"],
+    [
+      ob().day ? "Dina lord" : "Ratri lord",
+      ob().dinaRatriLord,
+      ob().day ? "Day chart: lord of the Sun's sign" : "Night chart: lord of the Moon's sign",
+    ],
   ];
   return (
     <div class="flex flex-wrap items-center gap-1.5">
@@ -229,10 +268,13 @@ function OfficeBearers(p: { t: Tajaka }) {
       <For each={items()}>
         {([label, graha, title]) => (
           <span
-            class={["rounded-md px-2 py-1 text-[0.76rem]", {
-              "bg-accent-soft text-accent ring-1 ring-accent": graha === p.t.yearLord,
-              "bg-panel-2 text-muted": graha !== p.t.yearLord,
-            }]}
+            class={[
+              "rounded-md px-2 py-1 text-[0.76rem]",
+              {
+                "bg-accent-soft text-accent ring-1 ring-accent": graha === p.t.yearLord,
+                "bg-panel-2 text-muted": graha !== p.t.yearLord,
+              },
+            ]}
             title={graha === p.t.yearLord ? `${title} — year lord` : title}
           >
             {label} <b class={graha === p.t.yearLord ? "text-accent" : "text-fg"}>{graha}</b>
@@ -246,24 +288,32 @@ function OfficeBearers(p: { t: Tajaka }) {
         {p.t.month ? "Month lord" : "Year lord"} {p.t.yearLord}
       </span>
       <details class="w-full">
-        <summary class="cursor-pointer text-[0.72rem] font-semibold text-faint select-none">
-          Tajaka strengths
-        </summary>
+        <summary class="cursor-pointer text-[0.72rem] font-semibold text-faint select-none">Tajaka strengths</summary>
         <table class="mt-1.5 text-[0.78rem] tabular-nums">
           <thead class="text-[0.68rem] uppercase tracking-[0.04em] text-faint">
             <tr>
               <th class="pr-4 text-left font-semibold">Planet</th>
-              <th class="pr-4 text-right font-semibold" title="House from the annual lagna">House</th>
-              <th class="pr-4 text-right font-semibold" title="Pancha Vargeeya Bala (0–20)">Pancha-vargeeya</th>
+              <th class="pr-4 text-right font-semibold" title="House from the annual lagna">
+                House
+              </th>
+              <th class="pr-4 text-right font-semibold" title="Pancha Vargeeya Bala (0–20)">
+                Pancha-vargeeya
+              </th>
               <th class="pr-4 text-left font-semibold">Class</th>
-              <th class="pr-4 text-right font-semibold" title="Harsha Bala (0–20)">Harsha</th>
-              <th class="text-left font-semibold" title="Tajaka aspect on the annual lagna">Aspects lagna</th>
+              <th class="pr-4 text-right font-semibold" title="Harsha Bala (0–20)">
+                Harsha
+              </th>
+              <th class="text-left font-semibold" title="Tajaka aspect on the annual lagna">
+                Aspects lagna
+              </th>
             </tr>
           </thead>
           <tbody>
             <For each={p.t.strengths}>
               {(s) => (
-                <tr class={{ "font-semibold text-accent": s.graha === p.t.yearLord, "text-fg": s.graha !== p.t.yearLord }}>
+                <tr
+                  class={{ "font-semibold text-accent": s.graha === p.t.yearLord, "text-fg": s.graha !== p.t.yearLord }}
+                >
                   <td class="pr-4">{s.graha}</td>
                   <td class="pr-4 text-right">{s.house}</td>
                   <td class="pr-4 text-right">{s.panchaVargeeya.toFixed(2)}</td>
@@ -328,20 +378,14 @@ function App() {
   // Per-varga calculation method (varga code → method number); default 1.
   const [vargaMethods, setVargaMethods] = createSignal<Record<string, number>>({});
   // varga code → { method number → label }, from list_varga_methods.
-  const [vargaMethodNames, setVargaMethodNames] = createSignal<
-    Record<string, Record<number, string>>
-  >({});
+  const [vargaMethodNames, setVargaMethodNames] = createSignal<Record<string, Record<number, string>>>({});
   // varga code → { method number → short badge code }, from list_varga_methods.
-  const [vargaMethodAbbrs, setVargaMethodAbbrs] = createSignal<
-    Record<string, Record<number, string>>
-  >({});
+  const [vargaMethodAbbrs, setVargaMethodAbbrs] = createSignal<Record<string, Record<number, string>>>({});
   // A varga shows a method badge only when a non-default (≠ 1) method is active.
   const vargaMethodCustom = (code: string) => (vargaMethods()[code] ?? 1) !== 1;
-  const vargaMethodLabel = (code: string) =>
-    vargaMethodNames()[code]?.[vargaMethods()[code] ?? 1] ?? "";
+  const vargaMethodLabel = (code: string) => vargaMethodNames()[code]?.[vargaMethods()[code] ?? 1] ?? "";
   // The short badge code for the active method (full name lives in the tooltip).
-  const vargaMethodAbbr = (code: string) =>
-    vargaMethodAbbrs()[code]?.[vargaMethods()[code] ?? 1] ?? "";
+  const vargaMethodAbbr = (code: string) => vargaMethodAbbrs()[code]?.[vargaMethods()[code] ?? 1] ?? "";
   // Available dasha schemes (name + condition + default seed) and the nakshatra
   // list for the seed dropdown; the DashaPanel component owns per-chart state.
   const [dashaList, setDashaList] = createSignal<DashaScheme[]>([]);
@@ -353,8 +397,7 @@ function App() {
   // held apart from the birth data until applied.
   const [rectOffset, setRectOffset] = createSignal(0);
   // The wall-clock date/time actually cast (recorded time + rectification).
-  const castMoment = () =>
-    shiftBirthTime(date(), time(), rectOffset()) ?? { date: date(), time: time() };
+  const castMoment = () => shiftBirthTime(date(), time(), rectOffset()) ?? { date: date(), time: time() };
 
   // Chart-tab workspace canvas: a set of draggable cards per workspace.
   const [dashboard, setDashboard] = createSignal<Dashboard>(defaultDashboard());
@@ -367,7 +410,11 @@ function App() {
   // The Tajaka tab's card layout and its calculation options (JHora's
   // defaults: exact solar motion, tropical year, Muntha per varga).
   const [tajakaDashboard, setTajakaDashboard] = createSignal<Dashboard>(defaultTajakaDashboard());
-  const [tajakaOpts, setTajakaOpts] = createSignal<TajakaOpts>({ motion: "exact", solarYear: "tropical", muntha: "varga" });
+  const [tajakaOpts, setTajakaOpts] = createSignal<TajakaOpts>({
+    motion: "exact",
+    solarYear: "tropical",
+    muntha: "varga",
+  });
   // The Progressions tab's card layout.
   const [miscDashboard, setMiscDashboard] = createSignal<Dashboard>(defaultMiscDashboard());
   // 0 = the annual chart; 1–11 = that year's monthly charts.
@@ -411,7 +458,13 @@ function App() {
       const [hour, minute, second = 0] = t.split(":").map(Number);
       if (![year, month, day, hour, minute].every(Number.isFinite)) return null;
       return await invoke<DstWarning | null>("check_dst_warning", {
-        timezone: tz, year, month, day, hour, minute, second: second || 0,
+        timezone: tz,
+        year,
+        month,
+        day,
+        hour,
+        minute,
+        second: second || 0,
       });
     },
   );
@@ -435,8 +488,7 @@ function App() {
     message: string;
     onConfirm: () => void;
   } | null>(null);
-  const askConfirm = (message: string, onConfirm: () => void) =>
-    setConfirmAction({ message, onConfirm });
+  const askConfirm = (message: string, onConfirm: () => void) => setConfirmAction({ message, onConfirm });
   const [currentChartId, setCurrentChartId] = createSignal<string | null>(null);
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
   const [chart, setChart] = createSignal<ChartResponse | null>(null);
@@ -448,8 +500,7 @@ function App() {
 
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const vargaByCode = (c: ChartResponse, code: string): VargaChart | undefined =>
-    c.vargas.find((v) => v.code === code);
+  const vargaByCode = (c: ChartResponse, code: string): VargaChart | undefined => c.vargas.find((v) => v.code === code);
 
   const changeArudhaMode = (m: ArudhaMode) => {
     setArudhaMode(m);
@@ -506,9 +557,24 @@ function App() {
   );
 
   const chartCtx: ChartCtx = {
-    chart, castBirth, place, style, arudhaMode, setArudhaMode: changeArudhaMode, outerPlanets, specialPoints, chartNakshatras, chartKarakas,
-    vargaMethods, nakshatras, dashaList,
-    vargaByCode, vargaMethodCustom, vargaMethodLabel, vargaMethodAbbr, editBirth,
+    chart,
+    castBirth,
+    place,
+    style,
+    arudhaMode,
+    setArudhaMode: changeArudhaMode,
+    outerPlanets,
+    specialPoints,
+    chartNakshatras,
+    chartKarakas,
+    vargaMethods,
+    nakshatras,
+    dashaList,
+    vargaByCode,
+    vargaMethodCustom,
+    vargaMethodLabel,
+    vargaMethodAbbr,
+    editBirth,
     // A card's failure: the inline error only shows before a chart exists.
     setError: (e) => {
       setError(e);
@@ -522,11 +588,20 @@ function App() {
       apply: () => applyRectification(),
     },
     transit: {
-      place: tPlace, setPlace: setTPlace,
-      lat: tLat, lon: tLon, zone: tZone,
-      setLocation: (lat, lon, zone) => { setTLat(lat); setTLon(lon); setTZone(zone); },
-      date: tDate, setDate: setTDate,
-      time: tTime, setTime: setTTime,
+      place: tPlace,
+      setPlace: setTPlace,
+      lat: tLat,
+      lon: tLon,
+      zone: tZone,
+      setLocation: (lat, lon, zone) => {
+        setTLat(lat);
+        setTLon(lon);
+        setTZone(zone);
+      },
+      date: tDate,
+      setDate: setTDate,
+      time: tTime,
+      setTime: setTTime,
       now: () => transitNow(),
       data: transitData,
     },
@@ -601,8 +676,7 @@ function App() {
           : [dashboard(), setDashboard];
   // ⟲: reset the visible layout to its default, with an Undo.
   const [spinning, setSpinning] = createSignal(false);
-  const TOOL =
-    "grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-panel-2 hover:text-fg active:bg-line";
+  const TOOL = "grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-panel-2 hover:text-fg active:bg-line";
   // The visible workspace tab's key into the saved layouts.
   const layoutTab = (): LayoutTab =>
     tab() === "tithi" ? "tithi" : tab() === "tajaka" ? "tajaka" : tab() === "misc" ? "misc" : "chart";
@@ -610,7 +684,8 @@ function App() {
     k === "tithi" ? tpDashboard() : k === "tajaka" ? tajakaDashboard() : k === "misc" ? miscDashboard() : dashboard();
   // Unsaved: the workspaces differ from the last save (switching between
   // workspaces doesn't count).
-  const unsaved = (k: LayoutTab) => JSON.stringify(liveLayout(k).workspaces) !== JSON.stringify(savedLayouts()[k].workspaces);
+  const unsaved = (k: LayoutTab) =>
+    JSON.stringify(liveLayout(k).workspaces) !== JSON.stringify(savedLayouts()[k].workspaces);
   function saveLayout() {
     const k = layoutTab();
     setSavedLayouts((sv) => ({ ...sv, [k]: liveLayout(k) }));
@@ -684,7 +759,8 @@ function App() {
           cards: ws.cards.map((c) =>
             c.type === "chart" && (c.config as { lagna?: number | null }).lagna != null
               ? { ...c, config: { ...c.config, lagna: null } }
-              : c),
+              : c,
+          ),
         })),
       }));
       setSheetOpen(false);
@@ -762,9 +838,7 @@ function App() {
       // Register a brand-new category (e.g. typed on the birth sheet) so it
       // shows up as its own group and survives.
       if (cat && !categories().includes(cat)) {
-        setCategories(
-          await invoke<string[]>("save_categories", { categories: [...categories(), cat] }),
-        );
+        setCategories(await invoke<string[]>("save_categories", { categories: [...categories(), cat] }));
       }
       setSavedCharts(await invoke<SavedChart[]>("save_chart", { chart: record }));
       toast(`Saved “${record.name}”`, { kind: "success" });
@@ -793,9 +867,7 @@ function App() {
 
   async function moveChartToCategory(chart: SavedChart, category: string | null) {
     try {
-      setSavedCharts(
-        await invoke<SavedChart[]>("save_chart", { chart: { ...chart, category } }),
-      );
+      setSavedCharts(await invoke<SavedChart[]>("save_chart", { chart: { ...chart, category } }));
     } catch (err) {
       setError(String(err));
     }
@@ -1004,9 +1076,7 @@ function App() {
       setNakshatras(await invoke<string[]>("list_nakshatras"));
       setCategories(await invoke<string[]>("list_categories"));
       // Per-varga method labels (varga code → { number → label }).
-      const vm = await invoke<{ varga: string; methods: [number, string, string][] }[]>(
-        "list_varga_methods",
-      );
+      const vm = await invoke<{ varga: string; methods: [number, string, string][] }[]>("list_varga_methods");
       const names: Record<string, Record<number, string>> = {};
       const abbrs: Record<string, Record<number, string>> = {};
       for (const v of vm) {
@@ -1051,7 +1121,8 @@ function App() {
       setOuterPlanets(s.outerPlanets === true);
       setChartNakshatras(s.chartNakshatras === true);
       setChartKarakas(s.chartKarakas === true);
-      if (Array.isArray(s.specialPoints)) setSpecialPoints(s.specialPoints.filter((n): n is string => typeof n === "string"));
+      if (Array.isArray(s.specialPoints))
+        setSpecialPoints(s.specialPoints.filter((n): n is string => typeof n === "string"));
       if ([2, 3, 7, 8].includes(s.karakaScheme ?? 0)) setKarakaScheme(s.karakaScheme!);
       if (s.calcPrefs && typeof s.calcPrefs === "object") setCalcPrefs(s.calcPrefs);
       setDashboard(parseDashboard(s.workspaces));
@@ -1088,472 +1159,562 @@ function App() {
 
   return (
     <ChartProvider value={chartCtx}>
-    <div class="flex min-h-screen flex-col">
-      <MenuBar />
-      {/* Casting progress, across the top of the window. */}
-      <div
-        class={["fixed inset-x-0 top-0 z-[150] h-[2px] overflow-hidden transition-opacity duration-300", { "opacity-0": !loading() }]}
-        aria-hidden="true"
-      >
-        <Show when={loading()}>
-          <div class="busy-bar relative h-full w-full" />
+      <div class="flex min-h-screen flex-col">
+        <MenuBar />
+        {/* Casting progress, across the top of the window. */}
+        <div
+          class={[
+            "fixed inset-x-0 top-0 z-[150] h-[2px] overflow-hidden transition-opacity duration-300",
+            { "opacity-0": !loading() },
+          ]}
+          aria-hidden="true"
+        >
+          <Show when={loading()}>
+            <div class="busy-bar relative h-full w-full" />
+          </Show>
+        </div>
+        <Toaster />
+        <Show when={pointsOpen()}>
+          <SpecialPointsDialog
+            chosen={specialPoints()}
+            onChange={(points) => {
+              setSpecialPoints(points);
+              flush();
+              saveSettings();
+            }}
+            onClose={() => setPointsOpen(false)}
+          />
         </Show>
-      </div>
-      <Toaster />
-      <Show when={pointsOpen()}>
-        <SpecialPointsDialog
-          chosen={specialPoints()}
-          onChange={(points) => {
-            setSpecialPoints(points);
-            flush();
-            saveSettings();
-          }}
-          onClose={() => setPointsOpen(false)}
-        />
-      </Show>
-      <Show
-        when={chart() || tab() === "ephemeris"}
-        fallback={
-          <div class="flex flex-1 flex-col items-center justify-center gap-4 text-faint">
-            <p>{loading() ? "Casting…" : "No chart yet."}</p>
-            <div class="flex gap-2">
-              <button class={BTN_PRIMARY} onClick={newChart}>New chart</button>
-              <button class={BTN_SECONDARY} onClick={() => setTab("ephemeris")}>Ephemeris search</button>
-            </div>
-            <Show when={error()}>
-              <p class="text-[0.84rem] text-error">{error()}</p>
-            </Show>
-          </div>
-        }
-      >
-        {(_chart) => (
-          <div class="flex flex-col gap-5 p-5">
-            {/* Top-level content tabs. */}
-            <div class="flex gap-1 overflow-x-auto border-b border-line">
-              <For each={[["chart", "Chart"], ["tithi", "Tithi Pravesha"], ["tajaka", "Tajaka"], ["misc", "Progressions"], ["compare", "Compare"], ["ephemeris", "Ephemeris"]] as const}>
-                {([id, label]) => (
-                  <button
-                    class={["-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2 text-[0.88rem] font-semibold", {
-                      "border-accent text-accent": tab() === id,
-                      "border-transparent text-muted hover:text-fg": tab() !== id,
-                    }]}
-                    onClick={() => setTab(id)}
-                  >
-                    {label}
-                    <Show when={(id === "chart" || id === "tithi" || id === "tajaka" || id === "misc") && unsaved(id)}>
-                      <span class="ml-1.5 inline-block h-1.5 w-1.5 -translate-y-0.5 rounded-full bg-accent align-middle" title="Unsaved layout" />
-                    </Show>
-                  </button>
-                )}
-              </For>
-              <div class="ml-auto flex items-center gap-1">
-                {/* Workspace (layout) switcher — sub-navigation of the Chart tab,
-                    grouped with the actions that operate on the current layout. */}
-                <Show when={tab() === "chart"}>
-                  <WorkspaceMenu dashboard={dashboard()} onChange={setDashboard} />
-                </Show>
-                <Show when={workspaceTab()}>
-                  <div class="flex items-center gap-0.5 self-center">
-                    <button class={TOOL} title="Edit birth data" aria-label="Edit birth data" onClick={() => editBirth()}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.8 2.8 0 00-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>
-                    </button>
-                    <button
-                      class={[TOOL, "relative", { "!text-accent": unsaved(layoutTab()) }]}
-                      title={unsaved(layoutTab()) ? "Save layout (unsaved changes)" : "Layout saved"}
-                      aria-label="Save layout"
-                      onClick={saveLayout}
-                    >
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/></svg>
-                      <Show when={unsaved(layoutTab())}>
-                        <span class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent" />
-                      </Show>
-                    </button>
-                    <button
-                      class={[TOOL, "disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-muted", { "tool-spin": spinning() }]}
-                      title={unsaved(layoutTab()) ? "Reset to the saved layout" : "No unsaved changes"}
-                      aria-label="Reset to the saved layout"
-                      disabled={!unsaved(layoutTab())}
-                      onClick={resetLayout}
-                    >
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8"/><path d="M3 3v5h5"/></svg>
-                    </button>
-                    <button
-                      class={[TOOL, { "!bg-accent-soft !text-accent": paletteOpen() }]}
-                      title={paletteOpen() ? "Close the card palette" : "Add cards"}
-                      aria-label="Add cards"
-                      aria-pressed={paletteOpen() ? "true" : "false"}
-                      onClick={() => setPaletteOpen(!paletteOpen())}
-                    >
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>
-                    </button>
-                  </div>
-                </Show>
+        <Show
+          when={chart() || tab() === "ephemeris"}
+          fallback={
+            <div class="flex flex-1 flex-col items-center justify-center gap-4 text-faint">
+              <p>{loading() ? "Casting…" : "No chart yet."}</p>
+              <div class="flex gap-2">
+                <button class={BTN_PRIMARY} onClick={newChart}>
+                  New chart
+                </button>
+                <button class={BTN_SECONDARY} onClick={() => setTab("ephemeris")}>
+                  Ephemeris search
+                </button>
               </div>
-            </div>
-
-            {/* Both tabs stay mounted (hidden, not unmounted) so their state
-                — computed TP charts, panel selections — persists across switches. */}
-            <div class={{ hidden: tab() !== "chart" }}>
-              <Show when={chart()} fallback={<p class="p-6 text-faint">No chart yet — File → New.</p>}>
-                <Workspace workspace={activeWs()} onChange={updateWs} paletteOpen={paletteOpen()} />
+              <Show when={error()}>
+                <p class="text-[0.84rem] text-error">{error()}</p>
               </Show>
             </div>
-
-            <div class={{ hidden: tab() !== "tithi" }}>
-              <AnnualView<TithiPravesha>
-                label="Tithi Pravesha"
-                natal={chartCtx}
-                dashboard={tpDashboard()}
-                onDashboard={setTpDashboard}
-                paletteOpen={paletteOpen()}
-                command="tithi_pravesha"
-                summary={(t) => (
-                  <>
-                    Entered <b class="text-fg">{t.moment}</b> · natal tithi{" "}
-                    <b class="text-fg">{t.natalTithi}</b> · year of{" "}
-                    <b class="text-fg">{Math.round(t.yearLengthDays)} days</b>
-                  </>
-                )}
-              />
-            </div>
-
-            <div class={{ hidden: tab() !== "tajaka" }}>
-              <AnnualView<Tajaka>
-                label="Tajaka"
-                natal={chartCtx}
-                dashboard={tajakaDashboard()}
-                onDashboard={setTajakaDashboard}
-                paletteOpen={paletteOpen()}
-                command="tajaka_chart"
-                args={() => ({ opts: tajakaOpts(), month: tajakaMonth() })}
-                controls={
-                  <>
-                    <select
-                      class={`font-semibold ${SELECT}`}
-                      title="The annual chart, or one of that year's monthly charts"
-                      onChange={(e) => setTajakaMonth(Number(e.currentTarget.value))}
+          }
+        >
+          {(_chart) => (
+            <div class="flex flex-col gap-5 p-5">
+              {/* Top-level content tabs. */}
+              <div class="flex gap-1 overflow-x-auto border-b border-line">
+                <For
+                  each={
+                    [
+                      ["chart", "Chart"],
+                      ["tithi", "Tithi Pravesha"],
+                      ["tajaka", "Tajaka"],
+                      ["misc", "Progressions"],
+                      ["compare", "Compare"],
+                      ["ephemeris", "Ephemeris"],
+                    ] as const
+                  }
+                >
+                  {([id, label]) => (
+                    <button
+                      class={[
+                        "-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2 text-[0.88rem] font-semibold",
+                        {
+                          "border-accent text-accent": tab() === id,
+                          "border-transparent text-muted hover:text-fg": tab() !== id,
+                        },
+                      ]}
+                      onClick={() => setTab(id)}
                     >
-                      <For each={Array.from({ length: 12 }, (_, m) => m)}>
-                        {(m) => (
-                          <option value={m} selected={tajakaMonth() === m}>
-                            {m === 0 ? "Annual chart" : `Month ${m + 1}`}
-                          </option>
-                        )}
-                      </For>
-                    </select>
-                    <TajakaControls opts={tajakaOpts()} onOpts={setTajakaOpts} />
-                  </>
-                }
-                summary={(t) => (
-                  <>
-                    Entered <b class="text-fg">{t.moment}</b> · year{" "}
-                    <b class="text-fg">{t.yearsCompleted + 1}</b> (age {t.yearsCompleted})
-                    {t.month ? <> · month <b class="text-fg">{t.month + 1}</b></> : null} · Muntha{" "}
-                    <b class="text-fg">{t.muntha}</b> · {t.month ? "month" : "year"} of{" "}
-                    <b class="text-fg">{t.yearLengthDays.toFixed(2)} days</b>
-                  </>
-                )}
-                details={(t) => <OfficeBearers t={t} />}
-                muddaYears={(t) => t.yearsCompleted}
-              />
-            </div>
-
-            <div class={{ hidden: tab() !== "misc" }}>
-              <ProgressionView
-                natal={chartCtx}
-                dashboard={miscDashboard()}
-                onDashboard={setMiscDashboard}
-                paletteOpen={paletteOpen()}
-              />
-            </div>
-
-            <div class={{ hidden: tab() !== "compare" }}>
-              <CompareView
-                categories={categories()}
-                settings={() => ({ ayanamsa: ayanamsa(), node: node(), varga_methods: vargaMethods(), calc: calcPrefs() })}
-              />
-            </div>
-
-            <div class={{ hidden: tab() !== "ephemeris" }}>
-              <EphemerisSearch ayanamsa={ayanamsa()} node={node()} nakshatras={nakshatras()} />
-            </div>
-          </div>
-        )}
-      </Show>
-
-      {/* Birth-data sheet. */}
-      <Show when={sheetOpen()}>
-        <BirthSheet
-          editing={sheetEditing}
-          name={name}
-          setName={setName}
-          category={category}
-          setCategory={setCategory}
-          categories={categories}
-          roddenRating={roddenRating}
-          setRoddenRating={setRoddenRating}
-          place={place}
-          onPlaceInput={onPlaceInput}
-          suggestions={suggestions}
-          selectCity={selectCity}
-          date={date}
-          setDate={setDate}
-          time={time}
-          setTime={setTime}
-          timezone={timezone}
-          setTimezone={setTimezone}
-          dstWarning={() => dstWarning() ?? null}
-          latitude={latitude}
-          setLatitude={setLatitude}
-          longitude={longitude}
-          setLongitude={setLongitude}
-          loading={loading}
-          error={error}
-          onCast={() => castChart()}
-          onSaveAndCast={async () => {
-            await saveCurrentChart();
-            castChart();
-          }}
-          onCancel={() => setSheetOpen(false)}
-        />
-      </Show>
-
-      {/* Open-chart picker — searchable, grouped by category. */}
-      <Show when={pickerOpen()}>
-        <div class="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 pt-[10vh]">
-          <div class="flex max-h-[80vh] w-[460px] max-w-[92vw] flex-col gap-[0.8rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]">
-            <h2 class="text-[1.15rem] font-semibold">Open chart</h2>
-            <input
-              type="search"
-              class={INPUT}
-              placeholder="Search by name or place…"
-              autocomplete="off"
-              autocorrect="off"
-              autocapitalize="off"
-              spellcheck="false"
-              value={chartSearch()}
-              onInput={(e) => setChartSearch(e.currentTarget.value)}
-            />
-            <Show
-              when={savedCharts().length > 0}
-              fallback={
-                <p class="my-[0.4rem] text-[0.88rem] text-muted">
-                  No saved charts yet. Use File → Save Chart.
-                </p>
-              }
-            >
-              <div class="flex flex-col gap-2 overflow-x-hidden overflow-y-auto pr-1">
-                {/* Every user category, then the implicit Uncategorized bucket. */}
-                <For each={[...categories().map((c) => c as string | null), null]}>
-                  {(cat) => (
-                    <Show when={chartsInCategory(cat).length > 0 || (cat !== null && !chartSearch().trim())}>
-                      <details open class="rounded-lg border border-line bg-panel-2">
-                        <summary class="flex cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-[0.78rem] font-semibold text-muted select-none">
-                          <Show
-                            when={cat !== null && editingCat() === cat}
-                            fallback={
-                              <span>
-                                {cat ?? UNCATEGORIZED}
-                                <span class="ml-1.5 text-faint">{chartsInCategory(cat).length}</span>
-                              </span>
-                            }
-                          >
-                            <input
-                              class={`${INPUT} h-7 flex-1 py-0`}
-                              autocomplete="off"
-                              autocorrect="off"
-                              autocapitalize="off"
-                              spellcheck="false"
-                              value={editCatName()}
-                              onClick={(e) => e.preventDefault()}
-                              onInput={(e) => setEditCatName(e.currentTarget.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  renameCategory(cat as string, editCatName());
-                                } else if (e.key === "Escape") {
-                                  e.preventDefault();
-                                  setEditingCat(null);
-                                }
-                              }}
-                            />
-                          </Show>
-                          <Show when={cat !== null}>
-                            <span class="flex shrink-0 items-center gap-1">
-                              <Show
-                                when={editingCat() === cat}
-                                fallback={
-                                  <>
-                                    <button
-                                      class="px-1 text-faint hover:text-accent"
-                                      title="Rename category"
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        setEditCatName(cat as string);
-                                        setEditingCat(cat as string);
-                                      }}
-                                    >
-                                      ✎
-                                    </button>
-                                    <button
-                                      class="px-1 text-faint hover:text-error"
-                                      title="Delete category (charts move to Uncategorized)"
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        askConfirm(
-                                          `Delete category "${cat}"? Its charts move to Uncategorized.`,
-                                          () => deleteCategory(cat as string),
-                                        );
-                                      }}
-                                    >
-                                      ✕
-                                    </button>
-                                  </>
-                                }
-                              >
-                                <button
-                                  class="px-1 text-faint hover:text-accent"
-                                  title="Save name"
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    renameCategory(cat as string, editCatName());
-                                  }}
-                                >
-                                  ✓
-                                </button>
-                                <button
-                                  class="px-1 text-faint hover:text-error"
-                                  title="Cancel"
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    setEditingCat(null);
-                                  }}
-                                >
-                                  ✕
-                                </button>
-                              </Show>
-                            </span>
-                          </Show>
-                        </summary>
-                        <ul class="flex flex-col gap-[0.2rem] p-1.5 pt-0">
-                          <For
-                            each={chartsInCategory(cat)}
-                            fallback={<li class="px-2 py-1 text-[0.76rem] text-faint">Empty</li>}
-                          >
-                            {(c) => (
-                              <li class="flex items-center gap-[0.35rem]">
-                                <button
-                                  class="flex min-w-0 flex-1 cursor-pointer flex-col gap-[0.1rem] rounded-lg border border-transparent px-[0.6rem] py-1.5 text-left text-fg hover:border-line hover:bg-panel"
-                                  onClick={() => openSavedChart(c)}
-                                >
-                                  <span class="flex w-full items-baseline gap-[0.35rem]">
-                                    <span class="min-w-0 truncate text-[0.88rem] font-semibold">{c.name}</span>
-                                    <Show when={parseRoddenRating(c.roddenRating)}>
-                                      {(r) => (
-                                        <span
-                                          class="shrink-0 rounded border border-line px-[0.25rem] text-[0.64rem] font-semibold text-faint"
-                                          title={`Rodden ${r()} — ${roddenLabel(r())}`}
-                                        >
-                                          {r()}
-                                        </span>
-                                      )}
-                                    </Show>
-                                  </span>
-                                  <span class="w-full truncate text-[0.76rem] text-muted tabular-nums">
-                                    {c.place} · {c.date} {c.time}
-                                  </span>
-                                </button>
-                                <select
-                                  class={`${SELECT} max-w-[7.5rem] shrink-0`}
-                                  title="Move to category"
-                                  value={c.category ?? ""}
-                                  onChange={(e) =>
-                                    moveChartToCategory(c, e.currentTarget.value || null)
-                                  }
-                                >
-                                  <option value="">{UNCATEGORIZED}</option>
-                                  <For each={categories()}>
-                                    {(cn) => <option value={cn}>{cn}</option>}
-                                  </For>
-                                </select>
-                                <button
-                                  class="w-7 shrink-0 cursor-pointer rounded-lg border border-transparent bg-transparent text-[1.1rem] text-faint hover:bg-panel hover:text-error"
-                                  title="Delete chart"
-                                  onClick={() =>
-                                    askConfirm(`Delete chart "${c.name}"?`, () =>
-                                      deleteSavedChart(c.id),
-                                    )
-                                  }
-                                >
-                                  ×
-                                </button>
-                              </li>
-                            )}
-                          </For>
-                        </ul>
-                      </details>
-                    </Show>
+                      {label}
+                      <Show
+                        when={(id === "chart" || id === "tithi" || id === "tajaka" || id === "misc") && unsaved(id)}
+                      >
+                        <span
+                          class="ml-1.5 inline-block h-1.5 w-1.5 -translate-y-0.5 rounded-full bg-accent align-middle"
+                          title="Unsaved layout"
+                        />
+                      </Show>
+                    </button>
                   )}
                 </For>
+                <div class="ml-auto flex items-center gap-1">
+                  {/* Workspace (layout) switcher — sub-navigation of the Chart tab,
+                    grouped with the actions that operate on the current layout. */}
+                  <Show when={tab() === "chart"}>
+                    <WorkspaceMenu dashboard={dashboard()} onChange={setDashboard} />
+                  </Show>
+                  <Show when={workspaceTab()}>
+                    <div class="flex items-center gap-0.5 self-center">
+                      <button
+                        class={TOOL}
+                        title="Edit birth data"
+                        aria-label="Edit birth data"
+                        onClick={() => editBirth()}
+                      >
+                        <svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 20h4L18.5 9.5a2.8 2.8 0 00-4-4L4 16v4z" />
+                          <path d="M13.5 6.5l4 4" />
+                        </svg>
+                      </button>
+                      <button
+                        class={[TOOL, "relative", { "!text-accent": unsaved(layoutTab()) }]}
+                        title={unsaved(layoutTab()) ? "Save layout (unsaved changes)" : "Layout saved"}
+                        aria-label="Save layout"
+                        onClick={saveLayout}
+                      >
+                        <svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M5 3h11l3 3v13a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />
+                          <path d="M7 3v5h8V3M7 21v-7h10v7" />
+                        </svg>
+                        <Show when={unsaved(layoutTab())}>
+                          <span class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent" />
+                        </Show>
+                      </button>
+                      <button
+                        class={[
+                          TOOL,
+                          "disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-muted",
+                          { "tool-spin": spinning() },
+                        ]}
+                        title={unsaved(layoutTab()) ? "Reset to the saved layout" : "No unsaved changes"}
+                        aria-label="Reset to the saved layout"
+                        disabled={!unsaved(layoutTab())}
+                        onClick={resetLayout}
+                      >
+                        <svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8" />
+                          <path d="M3 3v5h5" />
+                        </svg>
+                      </button>
+                      <button
+                        class={[TOOL, { "!bg-accent-soft !text-accent": paletteOpen() }]}
+                        title={paletteOpen() ? "Close the card palette" : "Add cards"}
+                        aria-label="Add cards"
+                        aria-pressed={paletteOpen() ? "true" : "false"}
+                        onClick={() => setPaletteOpen(!paletteOpen())}
+                      >
+                        <svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                          <path d="M17.5 14v7M14 17.5h7" />
+                        </svg>
+                      </button>
+                    </div>
+                  </Show>
+                </div>
               </div>
-            </Show>
-            {/* Create a new category. */}
-            <form
-              class="flex gap-[0.5rem]"
-              onSubmit={(e) => {
-                e.preventDefault();
-                addCategory();
-              }}
-            >
+
+              {/* Both tabs stay mounted (hidden, not unmounted) so their state
+                — computed TP charts, panel selections — persists across switches. */}
+              <div class={{ hidden: tab() !== "chart" }}>
+                <Show when={chart()} fallback={<p class="p-6 text-faint">No chart yet — File → New.</p>}>
+                  <Workspace workspace={activeWs()} onChange={updateWs} paletteOpen={paletteOpen()} />
+                </Show>
+              </div>
+
+              <div class={{ hidden: tab() !== "tithi" }}>
+                <AnnualView<TithiPravesha>
+                  label="Tithi Pravesha"
+                  natal={chartCtx}
+                  dashboard={tpDashboard()}
+                  onDashboard={setTpDashboard}
+                  paletteOpen={paletteOpen()}
+                  command="tithi_pravesha"
+                  summary={(t) => (
+                    <>
+                      Entered <b class="text-fg">{t.moment}</b> · natal tithi <b class="text-fg">{t.natalTithi}</b> ·
+                      year of <b class="text-fg">{Math.round(t.yearLengthDays)} days</b>
+                    </>
+                  )}
+                />
+              </div>
+
+              <div class={{ hidden: tab() !== "tajaka" }}>
+                <AnnualView<Tajaka>
+                  label="Tajaka"
+                  natal={chartCtx}
+                  dashboard={tajakaDashboard()}
+                  onDashboard={setTajakaDashboard}
+                  paletteOpen={paletteOpen()}
+                  command="tajaka_chart"
+                  args={() => ({ opts: tajakaOpts(), month: tajakaMonth() })}
+                  controls={
+                    <>
+                      <select
+                        class={`font-semibold ${SELECT}`}
+                        title="The annual chart, or one of that year's monthly charts"
+                        onChange={(e) => setTajakaMonth(Number(e.currentTarget.value))}
+                      >
+                        <For each={Array.from({ length: 12 }, (_, m) => m)}>
+                          {(m) => (
+                            <option value={m} selected={tajakaMonth() === m}>
+                              {m === 0 ? "Annual chart" : `Month ${m + 1}`}
+                            </option>
+                          )}
+                        </For>
+                      </select>
+                      <TajakaControls opts={tajakaOpts()} onOpts={setTajakaOpts} />
+                    </>
+                  }
+                  summary={(t) => (
+                    <>
+                      Entered <b class="text-fg">{t.moment}</b> · year <b class="text-fg">{t.yearsCompleted + 1}</b>{" "}
+                      (age {t.yearsCompleted})
+                      {t.month ? (
+                        <>
+                          {" "}
+                          · month <b class="text-fg">{t.month + 1}</b>
+                        </>
+                      ) : null}{" "}
+                      · Muntha <b class="text-fg">{t.muntha}</b> · {t.month ? "month" : "year"} of{" "}
+                      <b class="text-fg">{t.yearLengthDays.toFixed(2)} days</b>
+                    </>
+                  )}
+                  details={(t) => <OfficeBearers t={t} />}
+                  muddaYears={(t) => t.yearsCompleted}
+                />
+              </div>
+
+              <div class={{ hidden: tab() !== "misc" }}>
+                <ProgressionView
+                  natal={chartCtx}
+                  dashboard={miscDashboard()}
+                  onDashboard={setMiscDashboard}
+                  paletteOpen={paletteOpen()}
+                />
+              </div>
+
+              <div class={{ hidden: tab() !== "compare" }}>
+                <CompareView
+                  categories={categories()}
+                  settings={() => ({
+                    ayanamsa: ayanamsa(),
+                    node: node(),
+                    varga_methods: vargaMethods(),
+                    calc: calcPrefs(),
+                  })}
+                />
+              </div>
+
+              <div class={{ hidden: tab() !== "ephemeris" }}>
+                <EphemerisSearch ayanamsa={ayanamsa()} node={node()} nakshatras={nakshatras()} />
+              </div>
+            </div>
+          )}
+        </Show>
+
+        {/* Birth-data sheet. */}
+        <Show when={sheetOpen()}>
+          <BirthSheet
+            editing={sheetEditing}
+            name={name}
+            setName={setName}
+            category={category}
+            setCategory={setCategory}
+            categories={categories}
+            roddenRating={roddenRating}
+            setRoddenRating={setRoddenRating}
+            place={place}
+            onPlaceInput={onPlaceInput}
+            suggestions={suggestions}
+            selectCity={selectCity}
+            date={date}
+            setDate={setDate}
+            time={time}
+            setTime={setTime}
+            timezone={timezone}
+            setTimezone={setTimezone}
+            dstWarning={() => dstWarning() ?? null}
+            latitude={latitude}
+            setLatitude={setLatitude}
+            longitude={longitude}
+            setLongitude={setLongitude}
+            loading={loading}
+            error={error}
+            onCast={() => castChart()}
+            onSaveAndCast={async () => {
+              await saveCurrentChart();
+              castChart();
+            }}
+            onCancel={() => setSheetOpen(false)}
+          />
+        </Show>
+
+        {/* Open-chart picker — searchable, grouped by category. */}
+        <Show when={pickerOpen()}>
+          <div class="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 pt-[10vh]">
+            <div class="flex max-h-[80vh] w-[460px] max-w-[92vw] flex-col gap-[0.8rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]">
+              <h2 class="text-[1.15rem] font-semibold">Open chart</h2>
               <input
-                class={`flex-1 ${INPUT}`}
-                placeholder="New category…"
+                type="search"
+                class={INPUT}
+                placeholder="Search by name or place…"
                 autocomplete="off"
                 autocorrect="off"
                 autocapitalize="off"
                 spellcheck="false"
-                value={newCategory()}
-                onInput={(e) => setNewCategory(e.currentTarget.value)}
+                value={chartSearch()}
+                onInput={(e) => setChartSearch(e.currentTarget.value)}
               />
-              <button type="submit" class={BTN_SECONDARY} disabled={!newCategory().trim()}>
-                Add
-              </button>
-            </form>
-            <div class="mt-[0.2rem] flex justify-end gap-[0.65rem]">
-              <button type="button" class={BTN_SECONDARY} onClick={() => setPickerOpen(false)}>
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      </Show>
-
-      {/* Confirmation modal for destructive actions (delete chart/category). */}
-      <Show when={confirmAction()}>
-        {(c) => (
-          <div class="fixed inset-0 z-[110] flex items-start justify-center bg-black/40 pt-[20vh]">
-            <div class="flex w-[360px] max-w-[90vw] flex-col gap-[1rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]">
-              <p class="text-[0.92rem] text-fg">{c().message}</p>
-              <div class="flex justify-end gap-[0.65rem]">
-                <button type="button" class={BTN_SECONDARY} onClick={() => setConfirmAction(null)}>
-                  Cancel
+              <Show
+                when={savedCharts().length > 0}
+                fallback={
+                  <p class="my-[0.4rem] text-[0.88rem] text-muted">No saved charts yet. Use File → Save Chart.</p>
+                }
+              >
+                <div class="flex flex-col gap-2 overflow-x-hidden overflow-y-auto pr-1">
+                  {/* Every user category, then the implicit Uncategorized bucket. */}
+                  <For each={[...categories().map((c) => c as string | null), null]}>
+                    {(cat) => (
+                      <Show when={chartsInCategory(cat).length > 0 || (cat !== null && !chartSearch().trim())}>
+                        <details open class="rounded-lg border border-line bg-panel-2">
+                          <summary class="flex cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-[0.78rem] font-semibold text-muted select-none">
+                            <Show
+                              when={cat !== null && editingCat() === cat}
+                              fallback={
+                                <span>
+                                  {cat ?? UNCATEGORIZED}
+                                  <span class="ml-1.5 text-faint">{chartsInCategory(cat).length}</span>
+                                </span>
+                              }
+                            >
+                              <input
+                                class={`${INPUT} h-7 flex-1 py-0`}
+                                autocomplete="off"
+                                autocorrect="off"
+                                autocapitalize="off"
+                                spellcheck="false"
+                                value={editCatName()}
+                                onClick={(e) => e.preventDefault()}
+                                onInput={(e) => setEditCatName(e.currentTarget.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    renameCategory(cat as string, editCatName());
+                                  } else if (e.key === "Escape") {
+                                    e.preventDefault();
+                                    setEditingCat(null);
+                                  }
+                                }}
+                              />
+                            </Show>
+                            <Show when={cat !== null}>
+                              <span class="flex shrink-0 items-center gap-1">
+                                <Show
+                                  when={editingCat() === cat}
+                                  fallback={
+                                    <>
+                                      <button
+                                        class="px-1 text-faint hover:text-accent"
+                                        title="Rename category"
+                                        onClick={(e) => {
+                                          e.preventDefault();
+                                          setEditCatName(cat as string);
+                                          setEditingCat(cat as string);
+                                        }}
+                                      >
+                                        ✎
+                                      </button>
+                                      <button
+                                        class="px-1 text-faint hover:text-error"
+                                        title="Delete category (charts move to Uncategorized)"
+                                        onClick={(e) => {
+                                          e.preventDefault();
+                                          askConfirm(
+                                            `Delete category "${cat}"? Its charts move to Uncategorized.`,
+                                            () => deleteCategory(cat as string),
+                                          );
+                                        }}
+                                      >
+                                        ✕
+                                      </button>
+                                    </>
+                                  }
+                                >
+                                  <button
+                                    class="px-1 text-faint hover:text-accent"
+                                    title="Save name"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      renameCategory(cat as string, editCatName());
+                                    }}
+                                  >
+                                    ✓
+                                  </button>
+                                  <button
+                                    class="px-1 text-faint hover:text-error"
+                                    title="Cancel"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      setEditingCat(null);
+                                    }}
+                                  >
+                                    ✕
+                                  </button>
+                                </Show>
+                              </span>
+                            </Show>
+                          </summary>
+                          <ul class="flex flex-col gap-[0.2rem] p-1.5 pt-0">
+                            <For
+                              each={chartsInCategory(cat)}
+                              fallback={<li class="px-2 py-1 text-[0.76rem] text-faint">Empty</li>}
+                            >
+                              {(c) => (
+                                <li class="flex items-center gap-[0.35rem]">
+                                  <button
+                                    class="flex min-w-0 flex-1 cursor-pointer flex-col gap-[0.1rem] rounded-lg border border-transparent px-[0.6rem] py-1.5 text-left text-fg hover:border-line hover:bg-panel"
+                                    onClick={() => openSavedChart(c)}
+                                  >
+                                    <span class="flex w-full items-baseline gap-[0.35rem]">
+                                      <span class="min-w-0 truncate text-[0.88rem] font-semibold">{c.name}</span>
+                                      <Show when={parseRoddenRating(c.roddenRating)}>
+                                        {(r) => (
+                                          <span
+                                            class="shrink-0 rounded border border-line px-[0.25rem] text-[0.64rem] font-semibold text-faint"
+                                            title={`Rodden ${r()} — ${roddenLabel(r())}`}
+                                          >
+                                            {r()}
+                                          </span>
+                                        )}
+                                      </Show>
+                                    </span>
+                                    <span class="w-full truncate text-[0.76rem] text-muted tabular-nums">
+                                      {c.place} · {c.date} {c.time}
+                                    </span>
+                                  </button>
+                                  <select
+                                    class={`${SELECT} max-w-[7.5rem] shrink-0`}
+                                    title="Move to category"
+                                    value={c.category ?? ""}
+                                    onChange={(e) => moveChartToCategory(c, e.currentTarget.value || null)}
+                                  >
+                                    <option value="">{UNCATEGORIZED}</option>
+                                    <For each={categories()}>{(cn) => <option value={cn}>{cn}</option>}</For>
+                                  </select>
+                                  <button
+                                    class="w-7 shrink-0 cursor-pointer rounded-lg border border-transparent bg-transparent text-[1.1rem] text-faint hover:bg-panel hover:text-error"
+                                    title="Delete chart"
+                                    onClick={() =>
+                                      askConfirm(`Delete chart "${c.name}"?`, () => deleteSavedChart(c.id))
+                                    }
+                                  >
+                                    ×
+                                  </button>
+                                </li>
+                              )}
+                            </For>
+                          </ul>
+                        </details>
+                      </Show>
+                    )}
+                  </For>
+                </div>
+              </Show>
+              {/* Create a new category. */}
+              <form
+                class="flex gap-[0.5rem]"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addCategory();
+                }}
+              >
+                <input
+                  class={`flex-1 ${INPUT}`}
+                  placeholder="New category…"
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  value={newCategory()}
+                  onInput={(e) => setNewCategory(e.currentTarget.value)}
+                />
+                <button type="submit" class={BTN_SECONDARY} disabled={!newCategory().trim()}>
+                  Add
                 </button>
-                <button
-                  type="button"
-                  class={`${BTN_SECONDARY} !border-error !text-error`}
-                  onClick={() => {
-                    c().onConfirm();
-                    setConfirmAction(null);
-                  }}
-                >
-                  Delete
+              </form>
+              <div class="mt-[0.2rem] flex justify-end gap-[0.65rem]">
+                <button type="button" class={BTN_SECONDARY} onClick={() => setPickerOpen(false)}>
+                  Close
                 </button>
               </div>
             </div>
           </div>
-        )}
-      </Show>
-    </div>
+        </Show>
+
+        {/* Confirmation modal for destructive actions (delete chart/category). */}
+        <Show when={confirmAction()}>
+          {(c) => (
+            <div class="fixed inset-0 z-[110] flex items-start justify-center bg-black/40 pt-[20vh]">
+              <div class="flex w-[360px] max-w-[90vw] flex-col gap-[1rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]">
+                <p class="text-[0.92rem] text-fg">{c().message}</p>
+                <div class="flex justify-end gap-[0.65rem]">
+                  <button type="button" class={BTN_SECONDARY} onClick={() => setConfirmAction(null)}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    class={`${BTN_SECONDARY} !border-error !text-error`}
+                    onClick={() => {
+                      c().onConfirm();
+                      setConfirmAction(null);
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </Show>
+      </div>
     </ChartProvider>
   );
 }

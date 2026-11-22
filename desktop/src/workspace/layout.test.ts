@@ -1,10 +1,35 @@
 import { describe, it, expect } from "vitest";
-import { snap, overlaps, clampCard, applyDrag, nextFreeSlot, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, jhoraDashaPresets, parseDashboard, newWorkspace, MAX_WORKSPACES, colsFor, reflow, TARGET_CELL, MAX_COLS, COLS, type Card } from "./layout";
+import {
+  snap,
+  overlaps,
+  clampCard,
+  applyDrag,
+  nextFreeSlot,
+  defaultDashboard,
+  defaultTpDashboard,
+  defaultTajakaDashboard,
+  jhoraDashaPresets,
+  parseDashboard,
+  newWorkspace,
+  MAX_WORKSPACES,
+  colsFor,
+  reflow,
+  TARGET_CELL,
+  MAX_COLS,
+  COLS,
+  type Card,
+} from "./layout";
 
-const card = (x: number, y: number, w: number, h: number): Card =>
-  ({ id: "t", type: "chart", x, y, w, h, config: {} });
-const idCard = (id: string, x: number, y: number, w: number, h: number): Card =>
-  ({ id, type: "chart", x, y, w, h, config: {} });
+const card = (x: number, y: number, w: number, h: number): Card => ({ id: "t", type: "chart", x, y, w, h, config: {} });
+const idCard = (id: string, x: number, y: number, w: number, h: number): Card => ({
+  id,
+  type: "chart",
+  x,
+  y,
+  w,
+  h,
+  config: {},
+});
 
 describe("snap", () => {
   it("rounds pixels to the nearest cell, never negative", () => {

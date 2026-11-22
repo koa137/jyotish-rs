@@ -19,9 +19,7 @@ function Factors(p: { factors: StrengthFactor[] }) {
         {(f) => (
           <li class="flex justify-between gap-3">
             <span>{f.label}</span>
-            <span
-              class={["tabular-nums", { "text-accent": f.weight > 0, "text-error": f.weight < 0 }]}
-            >
+            <span class={["tabular-nums", { "text-accent": f.weight > 0, "text-error": f.weight < 0 }]}>
               {fmt(f.weight)}
             </span>
           </li>
@@ -58,8 +56,7 @@ export function ConditionalPanel(p: {
       {(r) => (
         <details class="mb-3 rounded-lg border border-line bg-panel-2 px-2.5 py-2">
           <summary class="cursor-pointer text-[0.74rem] font-semibold text-muted select-none">
-            Conditional dashas ({p.varga}):{" "}
-            <span class="text-accent">{r().recommended}</span>
+            Conditional dashas ({p.varga}): <span class="text-accent">{r().recommended}</span>
             <span class="text-faint"> · from {r().recommendedSeed}</span>
           </summary>
 
@@ -86,8 +83,8 @@ export function ConditionalPanel(p: {
           </div>
 
           <p class="mb-1.5 text-[0.68rem] leading-snug text-faint">
-            ✓ = condition met. A conditional dasha overrides Vimshottari when its controlling
-            planet scores {r().threshold} or more. Click a row for the factors.
+            ✓ = condition met. A conditional dasha overrides Vimshottari when its controlling planet scores{" "}
+            {r().threshold} or more. Click a row for the factors.
           </p>
           <ul>
             <For each={r().checks}>
@@ -95,16 +92,22 @@ export function ConditionalPanel(p: {
                 <li class={{ "opacity-55": !k.applies }}>
                   <details>
                     <summary
-                      class={["flex cursor-pointer items-baseline gap-2 rounded px-1 py-[3px] text-[0.76rem] select-none hover:bg-panel", { "ring-1 ring-accent": k.dasha === r().recommended }]}
+                      class={[
+                        "flex cursor-pointer items-baseline gap-2 rounded px-1 py-[3px] text-[0.76rem] select-none hover:bg-panel",
+                        { "ring-1 ring-accent": k.dasha === r().recommended },
+                      ]}
                     >
                       <span class="w-3 text-accent">{k.applies ? "✓" : ""}</span>
                       <span class="flex-1 font-semibold text-fg">{k.dasha}</span>
                       <span class="text-faint">{k.controller}</span>
                       <span
-                        class={["w-10 text-right font-semibold tabular-nums", {
-                          "text-accent": k.strength >= r().threshold,
-                          "text-muted": k.strength < r().threshold,
-                        }]}
+                        class={[
+                          "w-10 text-right font-semibold tabular-nums",
+                          {
+                            "text-accent": k.strength >= r().threshold,
+                            "text-muted": k.strength < r().threshold,
+                          },
+                        ]}
                       >
                         {k.strength.toFixed(1)}
                       </span>
@@ -124,12 +127,13 @@ export function ConditionalPanel(p: {
                 <li>
                   <details>
                     <summary
-                      class={["flex cursor-pointer items-baseline gap-2 rounded px-1 py-[3px] text-[0.76rem] select-none hover:bg-panel", { "ring-1 ring-accent": s.seed === r().recommendedSeed }]}
+                      class={[
+                        "flex cursor-pointer items-baseline gap-2 rounded px-1 py-[3px] text-[0.76rem] select-none hover:bg-panel",
+                        { "ring-1 ring-accent": s.seed === r().recommendedSeed },
+                      ]}
                     >
                       <span class="flex-1 font-semibold text-fg">{s.seed}</span>
-                      <span class="w-10 text-right font-semibold tabular-nums text-muted">
-                        {s.score.toFixed(1)}
-                      </span>
+                      <span class="w-10 text-right font-semibold tabular-nums text-muted">{s.score.toFixed(1)}</span>
                     </summary>
                     <Factors factors={s.factors} />
                   </details>

@@ -8,17 +8,30 @@ type EphemerisMatch = { startJd: number; endJd: number };
 
 const PLANETS = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"];
 const SIGNS = [
-  ["Aries", "Mesha"], ["Taurus", "Vrishabha"], ["Gemini", "Mithuna"],
-  ["Cancer", "Karka"], ["Leo", "Simha"], ["Virgo", "Kanya"],
-  ["Libra", "Tula"], ["Scorpio", "Vrishchika"], ["Sagittarius", "Dhanu"],
-  ["Capricorn", "Makara"], ["Aquarius", "Kumbha"], ["Pisces", "Meena"],
+  ["Aries", "Mesha"],
+  ["Taurus", "Vrishabha"],
+  ["Gemini", "Mithuna"],
+  ["Cancer", "Karka"],
+  ["Leo", "Simha"],
+  ["Virgo", "Kanya"],
+  ["Libra", "Tula"],
+  ["Scorpio", "Vrishchika"],
+  ["Sagittarius", "Dhanu"],
+  ["Capricorn", "Makara"],
+  ["Aquarius", "Kumbha"],
+  ["Pisces", "Meena"],
 ] as const;
 
 const currentYear = new Date().getFullYear();
 const fmtJd = (jd: number) =>
   new Date((jd - 2440587.5) * 86_400_000).toLocaleString(undefined, {
-    year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
-    timeZone: "UTC", timeZoneName: "short",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "UTC",
+    timeZoneName: "short",
   });
 const fmtDuration = (start: number, end: number) => {
   const hours = (end - start) * 24;
@@ -46,12 +59,19 @@ export function EphemerisSearch(props: { ayanamsa: string; node: string; nakshat
     setError(null);
     setResults(null);
     try {
-      setResults(await invoke<EphemerisMatch[]>("search_ephemeris", {
-        input: {
-          body: body(), kind: kind(), target: target(), startDate: startDate(), endDate: endDate(),
-          ayanamsa: props.ayanamsa, node: props.node,
-        },
-      }));
+      setResults(
+        await invoke<EphemerisMatch[]>("search_ephemeris", {
+          input: {
+            body: body(),
+            kind: kind(),
+            target: target(),
+            startDate: startDate(),
+            endDate: endDate(),
+            ayanamsa: props.ayanamsa,
+            node: props.node,
+          },
+        }),
+      );
     } catch (err) {
       setError(String(err));
     } finally {
@@ -70,8 +90,11 @@ export function EphemerisSearch(props: { ayanamsa: string; node: string; nakshat
         </label>
         <label>
           <span class={FIELD_LABEL}>Placement</span>
-          <select class={`w-full ${SELECT_FIELD}`} value={kind()}
-            onChange={(e) => changeKind(e.currentTarget.value as PlacementKind)}>
+          <select
+            class={`w-full ${SELECT_FIELD}`}
+            value={kind()}
+            onChange={(e) => changeKind(e.currentTarget.value as PlacementKind)}
+          >
             <option value="sign">Sign</option>
             <option value="nakshatra">Nakshatra</option>
           </select>
@@ -79,22 +102,39 @@ export function EphemerisSearch(props: { ayanamsa: string; node: string; nakshat
         <label>
           <span class={FIELD_LABEL}>{kind() === "sign" ? "Sign" : "Nakshatra"}</span>
           <select class={`w-full ${SELECT_FIELD}`} value={target()} onChange={(e) => setTarget(e.currentTarget.value)}>
-            <Show when={kind() === "sign"}
-              fallback={<For each={props.nakshatras}>{(name) => <option value={name}>{name}</option>}</For>}>
-              <For each={SIGNS}>{([english, sanskrit]) =>
-                <option value={english}>{english} / {sanskrit}</option>}</For>
+            <Show
+              when={kind() === "sign"}
+              fallback={<For each={props.nakshatras}>{(name) => <option value={name}>{name}</option>}</For>}
+            >
+              <For each={SIGNS}>
+                {([english, sanskrit]) => (
+                  <option value={english}>
+                    {english} / {sanskrit}
+                  </option>
+                )}
+              </For>
             </Show>
           </select>
         </label>
         <label>
           <span class={FIELD_LABEL}>From</span>
-          <input required type="date" class={INPUT} value={startDate()}
-            onInput={(e) => setStartDate(e.currentTarget.value)} />
+          <input
+            required
+            type="date"
+            class={INPUT}
+            value={startDate()}
+            onInput={(e) => setStartDate(e.currentTarget.value)}
+          />
         </label>
         <label>
           <span class={FIELD_LABEL}>Through</span>
-          <input required type="date" class={INPUT} value={endDate()}
-            onInput={(e) => setEndDate(e.currentTarget.value)} />
+          <input
+            required
+            type="date"
+            class={INPUT}
+            value={endDate()}
+            onInput={(e) => setEndDate(e.currentTarget.value)}
+          />
         </label>
         <button type="submit" class={`${BTN_PRIMARY} self-end`} disabled={loading() || !target()}>
           {loading() ? "Searching..." : "Search"}
@@ -102,14 +142,18 @@ export function EphemerisSearch(props: { ayanamsa: string; node: string; nakshat
       </form>
 
       <div class="flex items-center justify-between gap-3 text-[0.78rem] text-faint">
-        <span>{zodiacSettingLabel(props.ayanamsa)} / {props.node} node / UTC</span>
+        <span>
+          {zodiacSettingLabel(props.ayanamsa)} / {props.node} node / UTC
+        </span>
         <Show when={results()}>{(matches) => <span>{matches().length} intervals</span>}</Show>
       </div>
       <Show when={error()}>{(message) => <p class="text-[0.88rem] text-error">{message()}</p>}</Show>
       <Show when={results()}>
         {(matches) => (
-          <Show when={matches().length > 0}
-            fallback={<p class="py-8 text-center text-muted">No matches in this range.</p>}>
+          <Show
+            when={matches().length > 0}
+            fallback={<p class="py-8 text-center text-muted">No matches in this range.</p>}
+          >
             <div class={`overflow-x-auto ${PANEL}`}>
               <table class="w-full border-collapse text-left text-[0.86rem] tabular-nums">
                 <thead class="bg-panel-2 text-[0.72rem] uppercase text-faint">
@@ -120,13 +164,15 @@ export function EphemerisSearch(props: { ayanamsa: string; node: string; nakshat
                   </tr>
                 </thead>
                 <tbody>
-                  <For each={matches()}>{(match) => (
-                    <tr class="border-b border-line last:border-0">
-                      <td class="px-4 py-2.5">{fmtJd(match.startJd)}</td>
-                      <td class="px-4 py-2.5">{fmtJd(match.endJd)}</td>
-                      <td class="px-4 py-2.5 text-muted">{fmtDuration(match.startJd, match.endJd)}</td>
-                    </tr>
-                  )}</For>
+                  <For each={matches()}>
+                    {(match) => (
+                      <tr class="border-b border-line last:border-0">
+                        <td class="px-4 py-2.5">{fmtJd(match.startJd)}</td>
+                        <td class="px-4 py-2.5">{fmtJd(match.endJd)}</td>
+                        <td class="px-4 py-2.5 text-muted">{fmtDuration(match.startJd, match.endJd)}</td>
+                      </tr>
+                    )}
+                  </For>
                 </tbody>
               </table>
             </div>

@@ -105,7 +105,10 @@ export function WorkspaceMenu(p: { dashboard: Dashboard; onChange: (d: Dashboard
   return (
     <div ref={root} class="relative mr-1 self-center">
       <button
-        class={["flex items-center gap-2 rounded-lg border border-line-strong bg-panel-2 px-3 py-1 text-[0.82rem] font-medium", { "border-accent": open() }]}
+        class={[
+          "flex items-center gap-2 rounded-lg border border-line-strong bg-panel-2 px-3 py-1 text-[0.82rem] font-medium",
+          { "border-accent": open() },
+        ]}
         aria-haspopup="menu"
         aria-expanded={open() ? "true" : "false"}
         title="Switch, add or rename chart workspaces"
@@ -113,73 +116,86 @@ export function WorkspaceMenu(p: { dashboard: Dashboard; onChange: (d: Dashboard
       >
         <span class="max-w-[12rem] truncate">{active().name}</span>
         <span class="text-[0.7rem] text-faint">
-          {p.dashboard.workspaces.length > 1 ? `${p.dashboard.workspaces.findIndex((w) => w.id === active().id) + 1}/${p.dashboard.workspaces.length}` : ""}
+          {p.dashboard.workspaces.length > 1
+            ? `${p.dashboard.workspaces.findIndex((w) => w.id === active().id) + 1}/${p.dashboard.workspaces.length}`
+            : ""}
         </span>
-        <svg width="10" height="6" viewBox="0 0 10 6" class={["transition-transform", { "rotate-180": open() }]} aria-hidden="true">
+        <svg
+          width="10"
+          height="6"
+          viewBox="0 0 10 6"
+          class={["transition-transform", { "rotate-180": open() }]}
+          aria-hidden="true"
+        >
           <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
         </svg>
       </button>
       <Show when={open()}>
         <Portal>
-        <div
-          ref={(el) => (menu = el)}
-          role="menu"
-          class="fixed z-[120] w-64 rounded-xl border border-line-strong bg-panel p-1.5 shadow-[var(--shadow)]"
-          style={{ top: `${pos().top}px`, right: `${pos().right}px` }}
-        >
-          <div class="max-h-[60vh] overflow-y-auto">
-            <For each={p.dashboard.workspaces}>
-              {(w) => (
-                <div class={[ROW, w.id === p.dashboard.active ? "bg-accent-soft text-accent" : "text-fg hover:bg-panel-2"]}>
-                  <Show
-                    when={editing() === w.id}
-                    fallback={
-                      <button class="flex-1 truncate text-left" role="menuitem" onClick={() => choose(w.id)}>
-                        {w.name}
-                      </button>
-                    }
+          <div
+            ref={(el) => (menu = el)}
+            role="menu"
+            class="fixed z-[120] w-64 rounded-xl border border-line-strong bg-panel p-1.5 shadow-[var(--shadow)]"
+            style={{ top: `${pos().top}px`, right: `${pos().right}px` }}
+          >
+            <div class="max-h-[60vh] overflow-y-auto">
+              <For each={p.dashboard.workspaces}>
+                {(w) => (
+                  <div
+                    class={[
+                      ROW,
+                      w.id === p.dashboard.active ? "bg-accent-soft text-accent" : "text-fg hover:bg-panel-2",
+                    ]}
                   >
-                    <input
-                      class="min-w-0 flex-1 rounded border border-accent bg-panel-2 px-1.5 py-0.5 text-[0.82rem] text-fg outline-none"
-                      value={draft()}
-                      maxlength="40"
-                      autocomplete="off"
-                      autocorrect="off"
-                      spellcheck="false"
-                      ref={(el) => requestAnimationFrame(() => el.select())}
-                      onInput={(e) => setDraft(e.currentTarget.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") commitRename();
-                        if (e.key === "Escape") {
-                          e.stopPropagation();
-                          setEditing(null);
-                        }
-                      }}
-                      onBlur={commitRename}
-                    />
-                  </Show>
-                  <button class={ICON} title="Rename" onClick={() => startRename(w.id, w.name)}>
-                    ✎
-                  </button>
-                  <Show when={p.dashboard.workspaces.length > 1}>
-                    <button class={`${ICON} hover:text-error`} title="Delete workspace" onClick={() => remove(w.id)}>
-                      ✕
+                    <Show
+                      when={editing() === w.id}
+                      fallback={
+                        <button class="flex-1 truncate text-left" role="menuitem" onClick={() => choose(w.id)}>
+                          {w.name}
+                        </button>
+                      }
+                    >
+                      <input
+                        class="min-w-0 flex-1 rounded border border-accent bg-panel-2 px-1.5 py-0.5 text-[0.82rem] text-fg outline-none"
+                        value={draft()}
+                        maxlength="40"
+                        autocomplete="off"
+                        autocorrect="off"
+                        spellcheck="false"
+                        ref={(el) => requestAnimationFrame(() => el.select())}
+                        onInput={(e) => setDraft(e.currentTarget.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") commitRename();
+                          if (e.key === "Escape") {
+                            e.stopPropagation();
+                            setEditing(null);
+                          }
+                        }}
+                        onBlur={commitRename}
+                      />
+                    </Show>
+                    <button class={ICON} title="Rename" onClick={() => startRename(w.id, w.name)}>
+                      ✎
                     </button>
-                  </Show>
-                </div>
-              )}
-            </For>
+                    <Show when={p.dashboard.workspaces.length > 1}>
+                      <button class={`${ICON} hover:text-error`} title="Delete workspace" onClick={() => remove(w.id)}>
+                        ✕
+                      </button>
+                    </Show>
+                  </div>
+                )}
+              </For>
+            </div>
+            <div class="mt-1 border-t border-line pt-1">
+              <button
+                class="w-full rounded-md px-2 py-1.5 text-left text-[0.82rem] text-accent hover:bg-panel-2 disabled:cursor-default disabled:text-faint disabled:hover:bg-transparent"
+                disabled={full()}
+                onClick={add}
+              >
+                {full() ? `${MAX_WORKSPACES} workspaces is the most` : "+ New workspace"}
+              </button>
+            </div>
           </div>
-          <div class="mt-1 border-t border-line pt-1">
-            <button
-              class="w-full rounded-md px-2 py-1.5 text-left text-[0.82rem] text-accent hover:bg-panel-2 disabled:cursor-default disabled:text-faint disabled:hover:bg-transparent"
-              disabled={full()}
-              onClick={add}
-            >
-              {full() ? `${MAX_WORKSPACES} workspaces is the most` : "+ New workspace"}
-            </button>
-          </div>
-        </div>
         </Portal>
       </Show>
     </div>

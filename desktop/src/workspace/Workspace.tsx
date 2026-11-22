@@ -1,7 +1,18 @@
 import { For, Show, createEffect, createSignal, flush, onSettled } from "solid-js";
 import { CARD_TITLES, GridCard } from "./GridCard";
 import { toast } from "../lib/toast";
-import { type Workspace as WS, type Card, ROW_H, GAP, clampCard, applyDrag, colsFor, reflow, overlaps, nextFreeSlot } from "./layout";
+import {
+  type Workspace as WS,
+  type Card,
+  ROW_H,
+  GAP,
+  clampCard,
+  applyDrag,
+  colsFor,
+  reflow,
+  overlaps,
+  nextFreeSlot,
+} from "./layout";
 import { Palette } from "./Palette";
 
 // In-flight drag/resize state, tracked in raw pixels so the card follows the
@@ -145,7 +156,9 @@ export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; palett
         <For each={p.workspace.cards} keyed={false}>
           {(card) => (
             <GridCard
-              card={card()} cellW={cell()} fresh={freshId() === card().id}
+              card={card()}
+              cellW={cell()}
+              fresh={freshId() === card().id}
               dragging={live()?.id === card().id}
               live={live()?.id === card().id ? live()! : null}
               onMoveStart={(e) => start(card().id, "move")(e)}

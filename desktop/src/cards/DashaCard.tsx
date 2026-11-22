@@ -1,7 +1,15 @@
 import { createSignal, createEffect, createMemo, Show, For } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
-import type { DashaSpan, DashaOpts, GrahaOptions, RasiMahaSpan, RasiOverrides, RasiStrengths, HouseRule } from "../lib/types";
+import type {
+  DashaSpan,
+  DashaOpts,
+  GrahaOptions,
+  RasiMahaSpan,
+  RasiOverrides,
+  RasiStrengths,
+  HouseRule,
+} from "../lib/types";
 import { SELECT } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 import { DashaNode } from "../components/DashaNode";
@@ -66,7 +74,14 @@ const OTHER_GROUPS: { label: string; systems: string[] }[] = [
 const ANNUAL_OTHER_GROUPS = [...OTHER_GROUPS, { label: "Annual", systems: ["Patyayini"] }];
 const OTHER_SYSTEMS = new Set(ANNUAL_OTHER_GROUPS.flatMap((g) => g.systems));
 /** Other dashas reckoned from time rather than a chart (no divisional chart). */
-const TIME_BASED = new Set(["Kaala", "Tithi Ashtottari", "Tithi Yogini", "Yoga Vimsottari", "Karana Chaturaseeti", "Patyayini"]);
+const TIME_BASED = new Set([
+  "Kaala",
+  "Tithi Ashtottari",
+  "Tithi Yogini",
+  "Yoga Vimsottari",
+  "Karana Chaturaseeti",
+  "Patyayini",
+]);
 
 /** A dasha panel's persisted state: the chosen scheme and its JHora-style
  * options (starting point, divisional chart, seed, antizodiacal). */
@@ -151,10 +166,7 @@ const ANTAR_ORDERS = [
  * divisional chart, seed, antizodiacal), and a drill-down tree — all computed
  * for the shared chart's cast birth. Driven by a per-card `config` object
  * (persisted) and the shared `ChartContext`. */
-export function DashaCard(p: {
-  config: DashaCardConfig;
-  onConfig: (c: DashaCardConfig) => void;
-}): JSX.Element {
+export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardConfig) => void }): JSX.Element {
   const ctx = useChart();
 
   const forType = (name: string) => ctx.dashaList().find((d) => d.name === name);
@@ -294,19 +306,28 @@ export function DashaCard(p: {
   return (
     <Show when={ctx.castBirth()}>
       {(birth) => (
-        <section
-          class="px-1.5 pt-1.5 pb-3"
-        >
+        <section class="px-1.5 pt-1.5 pb-3">
           {/* Nakshatra / Rasi (Jaimini) / Other dasha mode — segmented pill toggle. */}
           <div class="mb-3 flex justify-center">
             <div class="inline-flex rounded-full border border-line bg-panel-2 p-[3px]">
-              <For each={[["nakshatra", "Nakshatra"], ["rasi", "Rasi"], ["other", "Other"]] as const}>
+              <For
+                each={
+                  [
+                    ["nakshatra", "Nakshatra"],
+                    ["rasi", "Rasi"],
+                    ["other", "Other"],
+                  ] as const
+                }
+              >
                 {([id, label]) => (
                   <button
-                    class={["rounded-full px-4 py-1 text-[0.78rem] font-semibold transition-colors duration-150", {
-                      "bg-accent text-white shadow-[var(--shadow)]": mode() === id,
-                      "text-muted hover:text-fg": mode() !== id,
-                    }]}
+                    class={[
+                      "rounded-full px-4 py-1 text-[0.78rem] font-semibold transition-colors duration-150",
+                      {
+                        "bg-accent text-white shadow-[var(--shadow)]": mode() === id,
+                        "text-muted hover:text-fg": mode() !== id,
+                      },
+                    ]}
                     onClick={() =>
                       p.onConfig({
                         ...p.config,
@@ -358,7 +379,8 @@ export function DashaCard(p: {
                   </select>
                   <Show
                     when={
-                      (mode() === "rasi" && strengths()?.anyChart) || (mode() === "other" && !TIME_BASED.has(otherSystem()))
+                      (mode() === "rasi" && strengths()?.anyChart) ||
+                      (mode() === "other" && !TIME_BASED.has(otherSystem()))
                     }
                   >
                     <select
@@ -410,153 +432,154 @@ export function DashaCard(p: {
               </>
             }
           >
-          <div class="mb-3 flex flex-wrap items-center gap-2">
-            <select class={`font-semibold ${SELECT}`} onChange={(e) => selectDasha(e.currentTarget.value)}>
-              <For each={ctx.dashaList()}>
-                {(d) => (
-                  <option value={d.name} selected={d.name === dashaType()}>
-                    {d.name}
-                  </option>
-                )}
-              </For>
-            </select>
-            <span
-              class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
-              title="Divisional chart used for this dasha (change in options below)"
-            >
-              {varga()}
-              {start() !== "Moon" ? ` · from ${start()}` : ""}
-            </span>
-            {/* Flag when this dasha's varga uses a non-default calculation method. */}
-            <Show when={ctx.vargaMethodCustom(varga())}>
-              <span
-                class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
-                title={`${ctx.vargaMethodLabel(varga())} (change in Calculation → Varga Methods)`}
-              >
-                {ctx.vargaMethodAbbr(varga())}
-              </span>
-            </Show>
-            <span class="text-[0.7rem] text-faint">click to drill down</span>
-          </div>
-          {/* Tajaka: where the seed comes from (Mudda by default). */}
-          <Show when={ctx.mudda?.()}>
-            <div class="mb-3 flex items-center gap-2">
-              <span class="text-[0.68rem] text-faint">Seed</span>
-              <div class="inline-flex rounded-lg border border-line bg-panel-2 p-[2px]">
-                <For each={SEED_SOURCES}>
-                  {([id, label, title]) => (
-                    <button
-                      class={["rounded-md px-2.5 py-0.5 text-[0.74rem] font-semibold", {
-                        "bg-accent text-white": seedSource() === id,
-                        "text-muted hover:text-fg": seedSource() !== id,
-                      }]}
-                      title={title}
-                      onClick={() => p.onConfig({ ...p.config, seedSource: id })}
-                    >
-                      {label}
-                    </button>
+            <div class="mb-3 flex flex-wrap items-center gap-2">
+              <select class={`font-semibold ${SELECT}`} onChange={(e) => selectDasha(e.currentTarget.value)}>
+                <For each={ctx.dashaList()}>
+                  {(d) => (
+                    <option value={d.name} selected={d.name === dashaType()}>
+                      {d.name}
+                    </option>
                   )}
                 </For>
-              </div>
-            </div>
-          </Show>
-          <Show when={condition()}>
-            <p class="mt-[-0.35rem] mb-[0.85rem] text-[0.78rem] leading-snug text-muted">{condition()}</p>
-          </Show>
-          <ConditionalPanel
-            birth={birth()}
-            varga={varga()}
-            houseRule={p.config.houseRule ?? "either"}
-            onHouseRule={(houseRule) => p.onConfig({ ...p.config, houseRule })}
-            onUse={(dasha, seedPoint) => selectDasha(dasha, seedPoint)}
-          />
-
-          <details class="mb-3">
-            <summary class="cursor-pointer text-[0.72rem] font-semibold text-faint select-none">
-              ⚙ Nakshatra dasha options
-            </summary>
-            <div class="mt-2 grid grid-cols-2 gap-2 rounded-lg border border-line bg-panel-2 p-2">
-              <label class="flex flex-col gap-1">
-                <span class="text-[0.68rem] text-faint">Starting point</span>
-                <select
-                  class={`w-full ${SELECT}`}
-                  onChange={(e) => p.onConfig({ ...p.config, startingPoint: e.currentTarget.value })}
-                >
-                  <For each={STARTING_POINTS}>
-                    {([value, label]) => (
-                      <option value={value} selected={value === start()}>
-                        {label}
-                      </option>
-                    )}
-                  </For>
-                </select>
-              </label>
-              <label class="flex flex-col gap-1">
-                <span class="text-[0.68rem] text-faint">Divisional chart</span>
-                <select
-                  class={`w-full ${SELECT}`}
-                  onChange={(e) => p.onConfig({ ...p.config, varga: e.currentTarget.value })}
-                >
-                  <For each={ctx.chart()?.vargas ?? []}>
-                    {(o) => (
-                      <option value={o.code} selected={o.code === varga()}>
-                        {o.code} · {o.name}
-                      </option>
-                    )}
-                  </For>
-                </select>
-              </label>
-              <label class="flex flex-col gap-1">
-                <span class="text-[0.68rem] text-faint">Seed nakshatra</span>
-                <select
-                  class={`w-full ${SELECT}`}
-                  onChange={(e) => p.onConfig({ ...p.config, seed: e.currentTarget.value })}
-                >
-                  <For each={ctx.nakshatras()}>
-                    {(n) => (
-                      <option value={n} selected={n === seed()}>
-                        {n}
-                      </option>
-                    )}
-                  </For>
-                </select>
-              </label>
-              <label class="col-span-2 flex flex-col gap-1">
-                <span class="text-[0.68rem] text-faint">Antardasa order (antardasas of F, mahadashas A..H)</span>
-                <select
-                  class={`w-full ${SELECT}`}
-                  onChange={(e) => p.onConfig({ ...p.config, antarOrder: Number(e.currentTarget.value) })}
-                >
-                  <For each={ANTAR_ORDERS}>
-                    {(label, i) => (
-                      <option value={i()} selected={i() === antarOrder()}>
-                        {label}
-                      </option>
-                    )}
-                  </For>
-                </select>
-              </label>
-              <label
-                class={["col-span-2 flex items-center gap-2", { "opacity-50": dashaType() !== "Vimshottari" }]}
-                title="JHora applies this to Vimshottari only"
+              </select>
+              <span
+                class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
+                title="Divisional chart used for this dasha (change in options below)"
               >
-                <input
-                  type="checkbox"
-                  checked={antizodiacal()}
-                  disabled={dashaType() !== "Vimshottari"}
-                  onChange={(e) => p.onConfig({ ...p.config, antizodiacal: e.currentTarget.checked })}
-                />
-                <span class="text-[0.72rem] text-muted">Reckon everything antizodiacally (Vimshottari only)</span>
-              </label>
+                {varga()}
+                {start() !== "Moon" ? ` · from ${start()}` : ""}
+              </span>
+              {/* Flag when this dasha's varga uses a non-default calculation method. */}
+              <Show when={ctx.vargaMethodCustom(varga())}>
+                <span
+                  class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
+                  title={`${ctx.vargaMethodLabel(varga())} (change in Calculation → Varga Methods)`}
+                >
+                  {ctx.vargaMethodAbbr(varga())}
+                </span>
+              </Show>
+              <span class="text-[0.7rem] text-faint">click to drill down</span>
             </div>
-          </details>
-          <ul>
-            <For each={mahadashas()}>
-              {(m) => (
-                <DashaNode node={m} level={0} birth={birth()} dasha={dashaType()} opts={opts()} />
-              )}
-            </For>
-          </ul>
+            {/* Tajaka: where the seed comes from (Mudda by default). */}
+            <Show when={ctx.mudda?.()}>
+              <div class="mb-3 flex items-center gap-2">
+                <span class="text-[0.68rem] text-faint">Seed</span>
+                <div class="inline-flex rounded-lg border border-line bg-panel-2 p-[2px]">
+                  <For each={SEED_SOURCES}>
+                    {([id, label, title]) => (
+                      <button
+                        class={[
+                          "rounded-md px-2.5 py-0.5 text-[0.74rem] font-semibold",
+                          {
+                            "bg-accent text-white": seedSource() === id,
+                            "text-muted hover:text-fg": seedSource() !== id,
+                          },
+                        ]}
+                        title={title}
+                        onClick={() => p.onConfig({ ...p.config, seedSource: id })}
+                      >
+                        {label}
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </div>
+            </Show>
+            <Show when={condition()}>
+              <p class="mt-[-0.35rem] mb-[0.85rem] text-[0.78rem] leading-snug text-muted">{condition()}</p>
+            </Show>
+            <ConditionalPanel
+              birth={birth()}
+              varga={varga()}
+              houseRule={p.config.houseRule ?? "either"}
+              onHouseRule={(houseRule) => p.onConfig({ ...p.config, houseRule })}
+              onUse={(dasha, seedPoint) => selectDasha(dasha, seedPoint)}
+            />
+
+            <details class="mb-3">
+              <summary class="cursor-pointer text-[0.72rem] font-semibold text-faint select-none">
+                ⚙ Nakshatra dasha options
+              </summary>
+              <div class="mt-2 grid grid-cols-2 gap-2 rounded-lg border border-line bg-panel-2 p-2">
+                <label class="flex flex-col gap-1">
+                  <span class="text-[0.68rem] text-faint">Starting point</span>
+                  <select
+                    class={`w-full ${SELECT}`}
+                    onChange={(e) => p.onConfig({ ...p.config, startingPoint: e.currentTarget.value })}
+                  >
+                    <For each={STARTING_POINTS}>
+                      {([value, label]) => (
+                        <option value={value} selected={value === start()}>
+                          {label}
+                        </option>
+                      )}
+                    </For>
+                  </select>
+                </label>
+                <label class="flex flex-col gap-1">
+                  <span class="text-[0.68rem] text-faint">Divisional chart</span>
+                  <select
+                    class={`w-full ${SELECT}`}
+                    onChange={(e) => p.onConfig({ ...p.config, varga: e.currentTarget.value })}
+                  >
+                    <For each={ctx.chart()?.vargas ?? []}>
+                      {(o) => (
+                        <option value={o.code} selected={o.code === varga()}>
+                          {o.code} · {o.name}
+                        </option>
+                      )}
+                    </For>
+                  </select>
+                </label>
+                <label class="flex flex-col gap-1">
+                  <span class="text-[0.68rem] text-faint">Seed nakshatra</span>
+                  <select
+                    class={`w-full ${SELECT}`}
+                    onChange={(e) => p.onConfig({ ...p.config, seed: e.currentTarget.value })}
+                  >
+                    <For each={ctx.nakshatras()}>
+                      {(n) => (
+                        <option value={n} selected={n === seed()}>
+                          {n}
+                        </option>
+                      )}
+                    </For>
+                  </select>
+                </label>
+                <label class="col-span-2 flex flex-col gap-1">
+                  <span class="text-[0.68rem] text-faint">Antardasa order (antardasas of F, mahadashas A..H)</span>
+                  <select
+                    class={`w-full ${SELECT}`}
+                    onChange={(e) => p.onConfig({ ...p.config, antarOrder: Number(e.currentTarget.value) })}
+                  >
+                    <For each={ANTAR_ORDERS}>
+                      {(label, i) => (
+                        <option value={i()} selected={i() === antarOrder()}>
+                          {label}
+                        </option>
+                      )}
+                    </For>
+                  </select>
+                </label>
+                <label
+                  class={["col-span-2 flex items-center gap-2", { "opacity-50": dashaType() !== "Vimshottari" }]}
+                  title="JHora applies this to Vimshottari only"
+                >
+                  <input
+                    type="checkbox"
+                    checked={antizodiacal()}
+                    disabled={dashaType() !== "Vimshottari"}
+                    onChange={(e) => p.onConfig({ ...p.config, antizodiacal: e.currentTarget.checked })}
+                  />
+                  <span class="text-[0.72rem] text-muted">Reckon everything antizodiacally (Vimshottari only)</span>
+                </label>
+              </div>
+            </details>
+            <ul>
+              <For each={mahadashas()}>
+                {(m) => <DashaNode node={m} level={0} birth={birth()} dasha={dashaType()} opts={opts()} />}
+              </For>
+            </ul>
           </Show>
         </section>
       )}

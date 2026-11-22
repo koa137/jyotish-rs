@@ -40,10 +40,19 @@ const ABBR: Record<string, string> = Object.fromEntries(POINT_GROUPS.flatMap((g)
 export const pointAbbr = (name: string): string => ABBR[name] ?? name.slice(0, 3);
 
 const RASHIS = [
-  "Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo",
-  "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces",
+  "Aries",
+  "Taurus",
+  "Gemini",
+  "Cancer",
+  "Leo",
+  "Virgo",
+  "Libra",
+  "Scorpio",
+  "Sagittarius",
+  "Capricorn",
+  "Aquarius",
+  "Pisces",
 ];
 
 /** A special point's longitude in its chart (sign + degree within it). */
-export const pointLongitude = (p: SpecialPoint): number =>
-  Math.max(0, RASHIS.indexOf(p.rashi)) * 30 + p.degreeInSign;
+export const pointLongitude = (p: SpecialPoint): number => Math.max(0, RASHIS.indexOf(p.rashi)) * 30 + p.degreeInSign;

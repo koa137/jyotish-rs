@@ -63,8 +63,18 @@ export function TransitsCard(): JSX.Element {
         </Show>
       </div>
       <div class="mb-2 flex flex-wrap items-center gap-2">
-        <input class={`${INPUT} w-[9rem]`} type="date" value={t.date()} onInput={(e) => t.setDate(e.currentTarget.value)} />
-        <input class={`${INPUT} w-[6rem]`} type="time" value={t.time()} onInput={(e) => t.setTime(e.currentTarget.value)} />
+        <input
+          class={`${INPUT} w-[9rem]`}
+          type="date"
+          value={t.date()}
+          onInput={(e) => t.setDate(e.currentTarget.value)}
+        />
+        <input
+          class={`${INPUT} w-[6rem]`}
+          type="time"
+          value={t.time()}
+          onInput={(e) => t.setTime(e.currentTarget.value)}
+        />
         <button
           class="rounded-md border border-line px-2 py-1 text-[0.78rem] text-fg hover:border-accent hover:text-accent"
           onClick={t.now}
@@ -100,9 +110,13 @@ export function TransitsCard(): JSX.Element {
                   <tr class="[&>td]:border-t [&>td]:border-line [&>td]:px-1.5 [&>td]:py-1 hover:bg-panel-2">
                     <td class="font-semibold text-muted">
                       {r.graha}
-                      <Show when={r.retrograde}><span class="text-accent"> ℞</span></Show>
+                      <Show when={r.retrograde}>
+                        <span class="text-accent"> ℞</span>
+                      </Show>
                     </td>
-                    <td class="whitespace-nowrap tabular-nums">{r.rashi} {fmtDeg(r.degreeInSign)}</td>
+                    <td class="whitespace-nowrap tabular-nums">
+                      {r.rashi} {fmtDeg(r.degreeInSign)}
+                    </td>
                     <td class="tabular-nums text-muted">{ORDINAL[r.houseFromMoon - 1]}</td>
                     <td class="tabular-nums text-muted">{ORDINAL[r.houseFromLagna - 1]}</td>
                     <td>
@@ -119,10 +133,17 @@ export function TransitsCard(): JSX.Element {
                         <span class="text-faint"> vedha</span>
                       </Show>
                     </td>
-                    <td class={["tabular-nums", { "font-semibold text-accent": r.sav >= 30, "text-faint": r.sav <= 22 }]}>
+                    <td
+                      class={["tabular-nums", { "font-semibold text-accent": r.sav >= 30, "text-faint": r.sav <= 22 }]}
+                    >
                       {r.sav}
                     </td>
-                    <td class={["tabular-nums", { "font-semibold": (r.bav ?? 0) >= 5, "text-faint": r.bav != null && r.bav <= 1 }]}>
+                    <td
+                      class={[
+                        "tabular-nums",
+                        { "font-semibold": (r.bav ?? 0) >= 5, "text-faint": r.bav != null && r.bav <= 1 },
+                      ]}
+                    >
                       {r.bav ?? "—"}
                     </td>
                   </tr>

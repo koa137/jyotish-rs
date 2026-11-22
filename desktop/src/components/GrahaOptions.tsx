@@ -29,7 +29,9 @@ export function GrahaOptionsPanel(p: {
         </summary>
         <div class="mt-2 grid grid-cols-2 gap-2 rounded-lg border border-line bg-panel-2 p-2 text-[0.72rem]">
           <Show when={p.system === "Moola"}>
-            {check("Use lagna as a candidate for starting Moola dasa", v().moolaLagna ?? true, (x) => ({ moolaLagna: x }))}
+            {check("Use lagna as a candidate for starting Moola dasa", v().moolaLagna ?? true, (x) => ({
+              moolaLagna: x,
+            }))}
             {check("Use Moon as a candidate for starting Moola dasa", v().moolaMoon ?? true, (x) => ({ moolaMoon: x }))}
             {check("Use Sun as a candidate for starting Moola dasa", v().moolaSun ?? true, (x) => ({ moolaSun: x }))}
             <label class="col-span-2 flex flex-col gap-1">
@@ -69,7 +71,14 @@ export function GrahaOptionsPanel(p: {
             <label class="col-span-2 flex flex-col gap-1">
               <span class="text-[0.68rem] text-faint">Which definition of Tara dasa?</span>
               <select class={selectClass} onChange={(e) => set({ taraDefinition: e.currentTarget.value })}>
-                <For each={[["rath", "Pt Sanjay Rath's teaching"], ["parasara", "Parasara's definition"]] as const}>
+                <For
+                  each={
+                    [
+                      ["rath", "Pt Sanjay Rath's teaching"],
+                      ["parasara", "Parasara's definition"],
+                    ] as const
+                  }
+                >
                   {([id, label]) => (
                     <option value={id} selected={(v().taraDefinition ?? "rath") === id}>
                       {label}

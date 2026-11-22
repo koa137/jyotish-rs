@@ -36,7 +36,8 @@ export const CARD_TITLES: Record<CardType, string> = {
 };
 
 export function GridCard(p: {
-  card: Card; cellW: number;
+  card: Card;
+  cellW: number;
   /** Just added: animate in and glow. */
   fresh?: boolean;
   onMoveStart: (e: PointerEvent) => void;
@@ -59,12 +60,14 @@ export function GridCard(p: {
     const base = c().h * ROW_H - GAP;
     return resizing() ? Math.max(MIN_SIZE[c().type].h * ROW_H - GAP, base + p.live!.dy) : base;
   };
-  const transform = () =>
-    p.live?.mode === "move" ? `translate(${p.live.dx}px, ${p.live.dy}px)` : undefined;
+  const transform = () => (p.live?.mode === "move" ? `translate(${p.live.dx}px, ${p.live.dy}px)` : undefined);
   return (
     <div
       data-card-id={c().id}
-      class={[`absolute overflow-hidden flex flex-col ${PANEL}`, { "z-20 opacity-90 shadow-lg": p.dragging, "card-new": p.fresh }]}
+      class={[
+        `absolute overflow-hidden flex flex-col ${PANEL}`,
+        { "z-20 opacity-90 shadow-lg": p.dragging, "card-new": p.fresh },
+      ]}
       style={{
         left: `${c().x * p.cellW}px`,
         top: `${c().y * ROW_H}px`,
@@ -82,7 +85,14 @@ export function GridCard(p: {
         onPointerDown={p.onMoveStart}
       >
         <span>{title()}</span>
-        <button class="rounded px-1 text-faint opacity-60 hover:text-error hover:opacity-100" title="Remove card" onPointerDown={(e) => e.stopPropagation()} onClick={p.onRemove}>✕</button>
+        <button
+          class="rounded px-1 text-faint opacity-60 hover:text-error hover:opacity-100"
+          title="Remove card"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={p.onRemove}
+        >
+          ✕
+        </button>
       </div>
       <div class="min-h-0 flex-1 overflow-auto p-2">
         <Show when={c().type === "chart"}>
@@ -125,7 +135,10 @@ export function GridCard(p: {
           <YogaCard config={c().config as { group?: string }} onConfig={p.onConfig} />
         </Show>
         <Show when={c().type === "shadbala"}>
-          <ShadbalaCard config={c().config as { view?: "planets" | "houses" | "vimsopaka" | "vaiseshikamsa" }} onConfig={p.onConfig} />
+          <ShadbalaCard
+            config={c().config as { view?: "planets" | "houses" | "vimsopaka" | "vaiseshikamsa" }}
+            onConfig={p.onConfig}
+          />
         </Show>
       </div>
       <div

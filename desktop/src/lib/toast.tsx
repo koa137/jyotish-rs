@@ -31,14 +31,14 @@ function arm(id: number, ms: number) {
 
 /** Show a short notification at the bottom of the window. Errors and toasts
  * with an action stay longer; hovering one keeps it open. */
-export function toast(
-  message: string,
-  opts: { kind?: ToastKind; action?: { label: string; run: () => void } } = {},
-) {
+export function toast(message: string, opts: { kind?: ToastKind; action?: { label: string; run: () => void } } = {}) {
   const id = nextId++;
   const kind = opts.kind ?? "info";
   // Keep the stack short: the oldest goes when a fourth arrives.
-  setToasts((ts) => [...ts.filter((t) => !t.leaving).slice(-2), { id, message, kind, action: opts.action, leaving: false }]);
+  setToasts((ts) => [
+    ...ts.filter((t) => !t.leaving).slice(-2),
+    { id, message, kind, action: opts.action, leaving: false },
+  ]);
   arm(id, kind === "error" || opts.action ? 6000 : 2800);
 }
 

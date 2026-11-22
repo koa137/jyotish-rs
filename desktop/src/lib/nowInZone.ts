@@ -17,8 +17,12 @@ export function nowInZone(zone: string): { date: string; time: string } {
   try {
     const parts = new Intl.DateTimeFormat("en-CA", {
       timeZone: zone,
-      year: "numeric", month: "2-digit", day: "2-digit",
-      hour: "2-digit", minute: "2-digit", hour12: false,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
     }).formatToParts(new Date());
     const get = (t: string) => parts.find((p) => p.type === t)!.value;
     return { date: `${get("year")}-${get("month")}-${get("day")}`, time: `${get("hour")}:${get("minute")}` };

@@ -39,13 +39,14 @@ export function DashaNode(props: {
   return (
     <li>
       <button
-        class={["flex w-full items-baseline gap-2 rounded-md py-[0.32rem] px-2 text-left text-fg hover:bg-panel-2", { "bg-accent-soft": running() }]}
+        class={[
+          "flex w-full items-baseline gap-2 rounded-md py-[0.32rem] px-2 text-left text-fg hover:bg-panel-2",
+          { "bg-accent-soft": running() },
+        ]}
         style={{ "padding-left": `${0.4 + props.level * 0.85}rem` }}
         onClick={toggle}
       >
-        <span class="w-3 shrink-0 text-[0.7rem] text-faint">
-          {canExpand() ? (open() ? "▾" : "▸") : "·"}
-        </span>
+        <span class="w-3 shrink-0 text-[0.7rem] text-faint">{canExpand() ? (open() ? "▾" : "▸") : "·"}</span>
         <span class={["min-w-[4.5rem] text-[0.85rem] font-semibold", { "text-accent": running() }]}>
           {props.node.lord}
           <Show when={running()}>

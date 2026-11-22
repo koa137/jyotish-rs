@@ -51,10 +51,7 @@ export type AspectsCardConfig = {
 
 /** The graha drishti (aspect-strength) table: each aspecting graha's strength
  * (%) on every graha and house, for the chosen divisional chart. */
-export function AspectsCard(p: {
-  config: AspectsCardConfig;
-  onConfig: (c: AspectsCardConfig) => void;
-}): JSX.Element {
+export function AspectsCard(p: { config: AspectsCardConfig; onConfig: (c: AspectsCardConfig) => void }): JSX.Element {
   const ctx = useChart();
   const cols = [...PLANETS, ...HOUSES];
 
@@ -64,10 +61,7 @@ export function AspectsCard(p: {
         {(v) => (
           <>
             <div class="mb-2 flex items-center gap-3">
-              <select
-                class={SELECT}
-                onChange={(e) => p.onConfig({ ...p.config, varga: e.currentTarget.value })}
-              >
+              <select class={SELECT} onChange={(e) => p.onConfig({ ...p.config, varga: e.currentTarget.value })}>
                 <For each={ctx.chart()?.vargas ?? []}>
                   {(o) => (
                     <option value={o.code} selected={o.code === p.config.varga}>
@@ -84,9 +78,7 @@ export function AspectsCard(p: {
                   <th class="sticky left-0 z-10 bg-panel [will-change:transform]" />
                   <For each={cols}>
                     {(c, i) => (
-                      <th
-                        class={["text-center", { "border-l border-line-strong": i() === 9 }]}
-                      >
+                      <th class={["text-center", { "border-l border-line-strong": i() === 9 }]}>
                         <Show when={i() < 9} fallback={c}>
                           <PlanetLabel code={c} dignity={v().dignities?.[i()]} />
                         </Show>
@@ -112,14 +104,17 @@ export function AspectsCard(p: {
                           const colored = () => val !== 0 && !blank();
                           return (
                             <td
-                              class={["text-center", {
-                                "border-l border-line-strong": ci() === 9,
-                                "text-faint": val === 0 && !blank(),
-                                "text-sky-500": colored() && rel() === 5,
-                                "text-emerald-500": colored() && (rel() === 3 || rel() === 4),
-                                "text-rose-500": colored() && (rel() === 0 || rel() === 1),
-                                "font-bold italic": colored() && (rel() === 0 || rel() === 4),
-                              }]}
+                              class={[
+                                "text-center",
+                                {
+                                  "border-l border-line-strong": ci() === 9,
+                                  "text-faint": val === 0 && !blank(),
+                                  "text-sky-500": colored() && rel() === 5,
+                                  "text-emerald-500": colored() && (rel() === 3 || rel() === 4),
+                                  "text-rose-500": colored() && (rel() === 0 || rel() === 1),
+                                  "font-bold italic": colored() && (rel() === 0 || rel() === 4),
+                                },
+                              ]}
                             >
                               {blank() ? "" : val}
                             </td>

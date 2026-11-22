@@ -33,8 +33,7 @@ export function AshtakavargaCard(p: {
 
   // Emphasis: many bindus read strong, 0–1 read weak; SAV highs/lows likewise.
   const bavClass = (b: number) => (b >= 5 ? "font-semibold" : b <= 1 ? "text-faint" : "");
-  const savClass = (s: number) =>
-    s >= 30 ? "font-semibold text-accent" : s <= 22 ? "text-faint" : "font-semibold";
+  const savClass = (s: number) => (s >= 30 ? "font-semibold text-accent" : s <= 22 ? "text-faint" : "font-semibold");
 
   return (
     <div class="flex h-full w-full flex-col overflow-auto">
@@ -42,10 +41,7 @@ export function AshtakavargaCard(p: {
         {(v) => (
           <>
             <div class="mb-2 flex items-center gap-3">
-              <select
-                class={SELECT}
-                onChange={(e) => p.onConfig({ ...p.config, varga: e.currentTarget.value })}
-              >
+              <select class={SELECT} onChange={(e) => p.onConfig({ ...p.config, varga: e.currentTarget.value })}>
                 <For each={ctx.chart()!.vargas}>
                   {(vc) => (
                     <option value={vc.code} selected={vc.code === p.config.varga}>
@@ -70,20 +66,16 @@ export function AshtakavargaCard(p: {
                     <tr class="[&>td]:border-t [&>td]:border-line [&>td]:px-1 [&>td]:py-1 hover:bg-panel-2">
                       <td class="text-left font-semibold text-muted">{ROWS[r]}</td>
                       <For each={row()} keyed={false}>
-                        {(b, s) => (
-                          <td
-                            class={[bavClass(b()), { "bg-accent-soft": s === occupiedSign(r) }]}
-                          >
-                            {b()}
-                          </td>
-                        )}
+                        {(b, s) => <td class={[bavClass(b()), { "bg-accent-soft": s === occupiedSign(r) }]}>{b()}</td>}
                       </For>
                     </tr>
                   )}
                 </For>
                 <tr class="[&>td]:border-t [&>td]:border-line-strong [&>td]:px-1 [&>td]:py-1">
                   <td class="text-left font-semibold">SAV</td>
-                  <For each={v().sav} keyed={false}>{(s) => <td class={savClass(s())}>{s()}</td>}</For>
+                  <For each={v().sav} keyed={false}>
+                    {(s) => <td class={savClass(s())}>{s()}</td>}
+                  </For>
                 </tr>
               </tbody>
             </table>

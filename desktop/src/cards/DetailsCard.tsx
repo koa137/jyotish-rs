@@ -36,7 +36,11 @@ export function DetailsCard(): JSX.Element {
     (birth) => invoke<DetailRow[]>("graha_details", { birth }).catch(() => null),
   );
   const flag = (on: boolean, label: string, cls: string) =>
-    on ? <span class={`rounded px-1 text-[0.68rem] font-semibold ${cls}`}>{label}</span> : <span class="text-faint">—</span>;
+    on ? (
+      <span class={`rounded px-1 text-[0.68rem] font-semibold ${cls}`}>{label}</span>
+    ) : (
+      <span class="text-faint">—</span>
+    );
   return (
     <div class="h-full overflow-auto text-[0.76rem]">
       <Show when={rows()} fallback={<p class="text-faint">{rows.loading ? "Computing…" : "Unavailable."}</p>}>
@@ -45,14 +49,28 @@ export function DetailsCard(): JSX.Element {
             <thead>
               <tr class={`${TH_ROW} [&>th]:py-1.5`}>
                 <th class={`${TH} sticky left-0 bg-panel`}>Body</th>
-                <th class={TH} title="Degrees per day">Speed</th>
-                <th class={TH} title="Combust (JHora: Mars–Saturn within 6° of the Sun)">Comb.</th>
-                <th class={TH} title="Planetary war: within 1° of another graha — the one ahead wins">War</th>
-                <th class={TH} title="Distance from the Pushkara bhaga's centre; ● when within it">Pushkara</th>
-                <th class={TH} title="In a Pushkara navamsa">P.amsa</th>
-                <th class={TH} title="Distance from the Mrityu bhaga's centre; ● when within it">Mrityu</th>
+                <th class={TH} title="Degrees per day">
+                  Speed
+                </th>
+                <th class={TH} title="Combust (JHora: Mars–Saturn within 6° of the Sun)">
+                  Comb.
+                </th>
+                <th class={TH} title="Planetary war: within 1° of another graha — the one ahead wins">
+                  War
+                </th>
+                <th class={TH} title="Distance from the Pushkara bhaga's centre; ● when within it">
+                  Pushkara
+                </th>
+                <th class={TH} title="In a Pushkara navamsa">
+                  P.amsa
+                </th>
+                <th class={TH} title="Distance from the Mrityu bhaga's centre; ● when within it">
+                  Mrityu
+                </th>
                 <th class={TH}>Baladi</th>
-                <th class={TH} title="Tara of its nakshatra from the Moon's">Tara</th>
+                <th class={TH} title="Tara of its nakshatra from the Moon's">
+                  Tara
+                </th>
                 <th class={TH}>Drekkana</th>
               </tr>
             </thead>
@@ -62,13 +80,17 @@ export function DetailsCard(): JSX.Element {
                   <tr class="border-t border-line/50 text-fg">
                     <td class={`${TD} sticky left-0 bg-panel font-semibold`}>
                       {d.body}
-                      {d.retrograde && d.body !== "Rahu" && d.body !== "Ketu" ? <span class="ml-1 text-[0.65rem] text-muted">R</span> : null}
+                      {d.retrograde && d.body !== "Rahu" && d.body !== "Ketu" ? (
+                        <span class="ml-1 text-[0.65rem] text-muted">R</span>
+                      ) : null}
                     </td>
                     <td class={`${TD} text-muted`}>{d.speed === null ? "" : d.speed.toFixed(3)}</td>
                     <td class={TD}>{flag(d.combust, "C", "bg-error/15 text-error")}</td>
                     <td class={TD}>
                       {d.warWins || d.warLoses ? (
-                        <span class="text-[0.7rem]">{[d.warWins && "wins", d.warLoses && "loses"].filter(Boolean).join(" / ")}</span>
+                        <span class="text-[0.7rem]">
+                          {[d.warWins && "wins", d.warLoses && "loses"].filter(Boolean).join(" / ")}
+                        </span>
                       ) : (
                         <span class="text-faint">—</span>
                       )}
