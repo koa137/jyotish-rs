@@ -38,6 +38,20 @@ pub enum HouseRule {
     Sign,
     /// Equal bhava chalit only (lagna at the middle of the 1st house).
     Chalit,
+    /// Rao's practice in his examples: by sign, but not when the degrees put the
+    /// graha clearly (more than [`RAO_TOLERANCE`]) into another house.
+    Rao,
+}
+
+/// How far past an equal-bhava cusp Rao still lets a sign placement count.
+pub const RAO_TOLERANCE: f64 = 2.5;
+
+/// Whether `test` holds for the equal-bhava house (1-based) of a point `d`
+/// degrees past the reference, or of one within [`RAO_TOLERANCE`] of it.
+fn near_bhava(d: f64, test: impl Fn(usize) -> bool) -> bool {
+    [0.0, RAO_TOLERANCE, -RAO_TOLERANCE]
+        .iter()
+        .any(|&t| test((normalize_degrees(d + t + 15.0) / 30.0) as usize % 12 + 1))
 }
 
 /// The chart being assessed: the lagna and the nine grahas (in
@@ -128,10 +142,6 @@ const EXALTATION: [(usize, f64); 7] = [
     (6, 200.0),
 ];
 
-/// Dig bala: the house where each of Sun..Saturn has full directional
-/// strength (it has none in the opposite house).
-const DIG_BALA: [usize; 7] = [10, 4, 10, 1, 1, 4, 7];
-
 /// Marana karaka sthana houses (Mercury in both the 4th and the 7th).
 const MKS: [&[usize]; 9] = [&[12], &[8], &[7], &[4, 7], &[3], &[6], &[1], &[9], &[4]];
 
@@ -181,7 +191,7 @@ fn edge_factor(lon: f64, gandanta: f64) -> Option<Factor> {
     let band = if edge < 1.0 {
         Some(factor("Within 1° of the sign's edge", -5.0))
     } else if edge < 2.0 {
-        Some(factor("Within 2° of the sign's edge", -1.5))
+        Some(factor("Within 2° of the sign's edge", -0.5))
     } else {
         None
     };
@@ -222,6 +232,7 @@ impl Chart<'_> {
             HouseRule::Sign => test(self.ws(lon)),
             HouseRule::Chalit => test(self.chalit(lon)),
             HouseRule::Either => test(self.ws(lon)) || test(self.chalit(lon)),
+            HouseRule::Rao => test(self.ws(lon)) && near_bhava(lon - self.p.lagna, &test),
         }
     }
 
@@ -257,6 +268,13 @@ impl Chart<'_> {
         drishti_percent(normalize_degrees(self.lon(to) - self.lon(from)), from)
     }
 
+    /// Rasi parivartana: each sits in a sign the other owns.
+    fn sign_exchange(&self, a: Graha, b: Graha) -> bool {
+        a != b
+            && Rashi::ALL[self.signs[a.index()]].lord() == b
+            && Rashi::ALL[self.signs[b.index()]].lord() == a
+    }
+
     fn conjunct(&self, a: Graha, b: Graha) -> bool {
         a != b && self.signs[a.index()] == self.signs[b.index()]
     }
@@ -265,6 +283,28 @@ impl Chart<'_> {
     /// treats Mercury anywhere in Virgo as exalted).
     fn dignity(&self, g: Graha) -> Dignity {
         let i = g.index();
+        // Rao's node dignities: Rahu exalted in Taurus, Ketu in Scorpio, each
+        // debilitated opposite, and own in Aquarius and Scorpio (Examples 11, 17, 31).
+        if matches!(g, Graha::Rahu | Graha::Ketu) {
+            let (ex, own) = if g == Graha::Rahu { (1, 10) } else { (7, 7) };
+            let s = self.signs[i];
+            if s == ex {
+                return Dignity::Exalted;
+            }
+            if s == (ex + 6) % 12 {
+                return Dignity::Debilitated;
+            }
+            if s == own {
+                return Dignity::Own;
+            }
+            return match compound_relationship(g, Rashi::ALL[s].lord(), &self.signs) {
+                Relationship::BestFriend => Dignity::BestFriendSign,
+                Relationship::Friend => Dignity::FriendSign,
+                Relationship::Neutral => Dignity::NeutralSign,
+                Relationship::Enemy => Dignity::EnemySign,
+                Relationship::WorstEnemy => Dignity::WorstEnemySign,
+            };
+        }
         if i < 7 && self.signs[i] == EXALTATION[i].0 {
             return Dignity::Exalted;
         }
@@ -327,16 +367,6 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
 
     f.extend(edge_factor(lon, -1.5));
 
-    if i < 7 {
-        let strong = DIG_BALA[i];
-        let weak = (strong + 5) % 12 + 1;
-        if c.house_holds(lon, |h| h == strong) {
-            f.push(factor(format!("Dig bala (H{strong})"), 1.0));
-        } else if c.house_holds(lon, |h| h == weak) {
-            f.push(factor(format!("No dig bala (H{weak})"), -0.5));
-        }
-    }
-
     if let Some(h) = MKS[i].iter().find(|&&h| c.house_holds(lon, |x| x == h)) {
         f.push(factor(format!("Marana karaka sthana (H{h})"), -3.0));
     }
@@ -360,6 +390,13 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
     // vargas, which is not an association.
     partners.retain(|&p| p != g && !(node && matches!(p, Graha::Rahu | Graha::Ketu)));
     partners.dedup();
+    // Rao (Example 10): an enemy lord afflicts rather than strengthens.
+    partners.retain(|&p| {
+        node || !matches!(
+            compound_relationship(g, p, &c.signs),
+            Relationship::Enemy | Relationship::WorstEnemy
+        )
+    });
     let mut best: Option<Factor> = None;
     for &p in &partners {
         let which = if c.lords_of(9).contains(&p) {
@@ -369,6 +406,8 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
         };
         let cand = if c.conjunct(g, p) {
             Some((format!("Conjunct the {which} lord {p}"), 2.0))
+        } else if !node && c.sign_exchange(g, p) {
+            Some((format!("Rasi parivartana with the {which} lord {p}"), 2.0))
         } else if !node && c.chalit_house_lord(lon) == p && c.chalit_house_lord(c.lon(p)) == g {
             Some((
                 format!("Chalit house exchange with the {which} lord {p}"),
@@ -393,20 +432,25 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
     }
     f.extend(best);
 
-    // Parivartana with any of the seven grahas: a chalit house exchange counts
-    // for more than a sign-only exchange, and a feeble partner lends half.
+    // Parivartana with any other of the seven grahas (the 9th and 10th lords
+    // count above, as association). Rao leaves a plain rasi exchange out of his
+    // judgement (Example 29), so it counts for less than a chalit house
+    // exchange; a feeble partner lends half.
     if !node {
-        for q in Graha::ALL.iter().copied().take(7).filter(|&q| q != g) {
+        for q in Graha::ALL
+            .iter()
+            .copied()
+            .take(7)
+            .filter(|&q| q != g && !partners.contains(&q))
+        {
             let scale = if c.feeble(q) { 0.5 } else { 1.0 };
-            if c.chalit_house_lord(lon) == q && c.chalit_house_lord(c.lon(q)) == g {
+            if c.sign_exchange(g, q) {
+                f.push(factor(format!("Rasi parivartana with {q}"), 0.75 * scale));
+            } else if c.chalit_house_lord(lon) == q && c.chalit_house_lord(c.lon(q)) == g {
                 f.push(factor(
                     format!("Chalit house parivartana with {q}"),
                     1.5 * scale,
                 ));
-            } else if Rashi::ALL[c.signs[i]].lord() == q
-                && Rashi::ALL[c.signs[q.index()]].lord() == g
-            {
-                f.push(factor(format!("Sign parivartana with {q}"), 0.75 * scale));
             }
         }
     }
@@ -453,24 +497,34 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
         }
     } else {
         // Afflictions: nodes in the same sign, the 6th/8th lords, strong enemies.
-        if [Graha::Rahu, Graha::Ketu].iter().any(|&n| c.conjunct(g, n)) {
-            f.push(factor("Afflicted by a node in the same sign", -1.0));
+        // Rao (Examples 22 and 32): a node within a few degrees afflicts badly.
+        if let Some(&n) = [Graha::Rahu, Graha::Ketu]
+            .iter()
+            .find(|&&n| c.conjunct(g, n))
+        {
+            if separation(lon, c.lon(n)) < 3.0 {
+                f.push(factor(format!("Closely afflicted by {n}"), -2.0));
+            } else {
+                f.push(factor("Afflicted by a node in the same sign", -1.0));
+            }
         }
         let mut dusthana: Vec<Graha> = c.lords_of(6);
         dusthana.extend(c.lords_of(8));
+        dusthana.retain(|d| !matches!(d, Graha::Rahu | Graha::Ketu));
         if let Some(&d) = dusthana.iter().find(|&&d| d != g && c.conjunct(g, d)) {
             f.push(factor(format!("Conjunct the 6th/8th lord {d}"), -1.0));
         } else if let Some(&d) = dusthana.iter().find(|&&d| d != g && c.aspect(d, g) >= 75) {
             f.push(factor(
                 format!("Aspected by the 6th/8th lord {d} ({}%)", c.aspect(d, g)),
-                -0.5,
+                -1.0,
             ));
         }
         let enemies = Graha::ALL
             .iter()
             .copied()
             .take(7)
-            .filter(|&q| q != g && c.aspect(q, g) >= 75)
+            .filter(|&q| q != g && !dusthana.contains(&q))
+            .filter(|&q| c.conjunct(g, q) || c.aspect(q, g) >= 75)
             .filter(|&q| {
                 matches!(
                     compound_relationship(g, q, &c.signs),
@@ -521,13 +575,20 @@ fn condition(c: &Chart, scheme: &DashaScheme) -> (bool, String) {
                 KENDRA_TRIKONA.contains(&sign_house(c.lon(ll), rahu)),
                 c.ws(rahu) != 1,
             );
-            let rel = (c.chalit(rahu) + 12 - c.chalit(c.lon(ll))) % 12 + 1;
+            // Rao counts Rahu's house from the lagna lord's own degree, with the
+            // lord at the middle of the first house (Examples 15 and 28).
+            let rel = (normalize_degrees(rahu - c.lon(ll) + 15.0) / 30.0) as usize % 12 + 1;
             let by_chalit = (KENDRA_TRIKONA.contains(&rel), c.chalit(rahu) != 1);
             let ok = |(kt, out): (bool, bool)| kt && out;
             let applies = match c.rule {
                 HouseRule::Sign => ok(by_sign),
                 HouseRule::Chalit => ok(by_chalit),
                 HouseRule::Either => ok(by_sign) || ok(by_chalit),
+                HouseRule::Rao => {
+                    ok(by_sign)
+                        && near_bhava(rahu - c.lon(ll), |h| KENDRA_TRIKONA.contains(&h))
+                        && near_bhava(rahu - lg, |h| h != 1)
+                }
             };
             (
                 applies,
@@ -932,33 +993,27 @@ mod tests {
     }
 
     #[test]
-    fn dig_bala_rewards_the_directional_house() {
-        // Example 9's Sun (1 Le 38) sits in the 6th from a 29 Pi 44 lagna; moved
-        // to the 10th (Sagittarius) it gains dig bala, and in the 4th it loses it.
-        let base = [
-            "1 Le 38", "3 Vi 34", "17 Pi 09", "0 Vi 07", "13 Cn 54", "19 Pi 11", "23 Sg 40",
-            "12 Vi 16", "12 Pi 16",
-        ];
-        let sun_factors = |sun: &'static str| {
-            let mut g = base;
-            g[0] = sun;
-            let a = assess(&chart("29 Pi 44", g, &[]), HouseRule::Sign);
-            a.checks
-                .iter()
-                .find(|k| k.controller == Graha::Sun)
-                .unwrap()
-                .factors
-                .clone()
-        };
-        assert!(sun_factors("15 Sg 00")
+    fn rasi_parivartana_with_the_9th_lord_counts_as_association() {
+        // Aries lagna: Mars in Sagittarius and the 9th lord Jupiter in Aries
+        // exchange signs.
+        let p = chart(
+            "10 Ar 00",
+            [
+                "10 Ta 00", "10 Cn 00", "15 Sg 00", "10 Ge 00", "15 Ar 00", "10 Pi 00", "10 Li 00",
+                "10 Vi 00", "10 Pi 00",
+            ],
+            &[],
+        );
+        let a = assess(&p, HouseRule::Rao);
+        let mars = a
+            .checks
             .iter()
-            .any(|f| f.label == "Dig bala (H10)"));
-        assert!(sun_factors("15 Ge 00")
+            .find(|k| k.controller == Graha::Mars)
+            .unwrap();
+        assert!(mars
+            .factors
             .iter()
-            .any(|f| f.label == "No dig bala (H4)"));
-        assert!(!sun_factors("15 Le 00")
-            .iter()
-            .any(|f| f.label.contains("ig bala")));
+            .any(|f| f.label == "Rasi parivartana with the 9th lord Jupiter" && f.weight == 2.0));
     }
 
     #[test]

@@ -2082,7 +2082,8 @@ fn assess_conditional_dashas(
     let rule = match house_rule.as_deref() {
         Some("sign") => HouseRule::Sign,
         Some("chalit") => HouseRule::Chalit,
-        _ => HouseRule::Either,
+        Some("either") => HouseRule::Either,
+        _ => HouseRule::Rao,
     };
     let a = assess(&points, rule);
     let seed_name = |s: SeedPoint| match s {

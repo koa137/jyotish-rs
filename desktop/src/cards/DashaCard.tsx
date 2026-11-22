@@ -491,7 +491,7 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
             <ConditionalPanel
               birth={birth()}
               varga={varga()}
-              houseRule={p.config.houseRule ?? "either"}
+              houseRule={p.config.houseRule ?? "rao"}
               onHouseRule={(houseRule) => p.onConfig({ ...p.config, houseRule })}
               onUse={(dasha, seedPoint) => selectDasha(dasha, seedPoint)}
             />
