@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { snap, overlaps, clampCard, applyDrag, nextFreeSlot, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, jhoraDashaPresets, parseDashboard, colsFor, reflow, TARGET_CELL, MAX_COLS, COLS, type Card } from "./layout";
+import { snap, overlaps, clampCard, applyDrag, nextFreeSlot, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, jhoraDashaPresets, parseDashboard, newWorkspace, resetWorkspace, MAX_WORKSPACES, colsFor, reflow, TARGET_CELL, MAX_COLS, COLS, type Card } from "./layout";
 
 const card = (x: number, y: number, w: number, h: number): Card =>
   ({ id: "t", type: "chart", x, y, w, h, config: {} });
@@ -260,5 +260,38 @@ describe("jhoraDashaPresets", () => {
       charaSeed: "Moon",
       grahaOptions: { taraSesham: "none", taraDefinition: "parasara" },
     });
+  });
+});
+
+describe("newWorkspace", () => {
+  it("takes the next free Chart name and the standard layout with fresh ids", () => {
+    const d = defaultDashboard();
+    const w = newWorkspace(d);
+    expect(w.name).toBe("Chart 4");
+    expect(w.cards.map((c) => c.type)).toEqual(defaultDashboard().workspaces[0].cards.map((c) => c.type));
+    const ids = new Set(d.workspaces.flatMap((x) => x.cards.map((c) => c.id)));
+    expect(w.cards.every((c) => !ids.has(c.id))).toBe(true);
+    expect(d.workspaces.some((x) => x.id === w.id)).toBe(false);
+  });
+  it("skips a name already taken", () => {
+    const d = defaultDashboard();
+    d.workspaces[2] = { ...d.workspaces[2], name: "Chart 4" };
+    expect(newWorkspace(d).name).toBe("Chart 5");
+  });
+  it("allows ten", () => expect(MAX_WORKSPACES).toBe(10));
+});
+
+describe("resetWorkspace", () => {
+  it("restores a built-in workspace's own layout, keeping its name", () => {
+    const w = { ...defaultDashboard().workspaces[1], name: "Mine", cards: [] };
+    const r = resetWorkspace(w);
+    expect(r.name).toBe("Mine");
+    expect(r.cards).toEqual(defaultDashboard().workspaces[1].cards);
+  });
+  it("gives an added workspace the standard layout", () => {
+    const w = { id: "ws-x", name: "Chart 7", cols: 12, cards: [] };
+    const r = resetWorkspace(w);
+    expect(r.id).toBe("ws-x");
+    expect(r.cards.length).toBe(defaultDashboard().workspaces[0].cards.length);
   });
 });
