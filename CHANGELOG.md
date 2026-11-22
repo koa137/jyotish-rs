@@ -5,6 +5,14 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [0.3.0] - 2026-11-22
+
+### Added
+- **Chart themes** in **View → Chart Theme**. Light stays the default; three dark variations
+  are new: **Dark** (charcoal, matching the app's panels), **Midnight** (deep navy with gold
+  lines) and **Ink** (near-black, high contrast), each with planet colours tuned to stay
+  readable. Your choice is remembered.
+
 ## [0.2.0] - 2026-11-22
 
 ### Added
