@@ -3566,6 +3566,9 @@ struct AppSettings {
     /// Chart labels carry each graha's chara karaka (AK, AmK, …).
     #[serde(default)]
     chart_karakas: Option<bool>,
+    /// Chart colours: "light" (default), "dark", "midnight" or "ink".
+    #[serde(default)]
+    chart_theme: Option<String>,
     /// Customizable dashboard workspaces, stored as an opaque JSON blob — the
     /// backend does not model the layout, the frontend validates it via
     /// `parseDashboard`.
@@ -5538,6 +5541,8 @@ struct MenuChecks {
     /// View → chart labels: nakshatras instead of signs, chara karakas.
     label_nakshatras: CheckMenuItem<Wry>,
     label_karakas: CheckMenuItem<Wry>,
+    /// View → Chart Theme (a radio group).
+    chart_theme: Vec<(String, CheckMenuItem<Wry>)>,
 }
 
 /// Check exactly the item whose id equals `selected`, unchecking the rest.
@@ -6593,6 +6598,18 @@ pub fn run() {
             }
             let font_menu = font_builder.build()?;
 
+            // View → Chart Theme (checkable radio group; the frontend swaps the
+            // chart colours by a data attribute on the document).
+            let mut theme_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
+            let mut theme_builder = SubmenuBuilder::new(handle, "Chart Theme");
+            for (key, label) in [("light", "Light"), ("dark", "Dark"), ("midnight", "Midnight"), ("ink", "Ink")] {
+                let id = format!("theme:{key}");
+                let item = CheckMenuItemBuilder::with_id(&id, label).checked(key == "light").build(handle)?;
+                theme_builder = theme_builder.item(&item);
+                theme_items.push((id, item));
+            }
+            let theme_menu = theme_builder.build()?;
+
             // Calculation → Chara Karakas → 8 / 7 (checkable radio group).
             let mut karaka_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             let mut karaka_builder = SubmenuBuilder::new(handle, "Chara Karakas");
@@ -6679,6 +6696,7 @@ pub fn run() {
                 outer: outer_item.clone(),
                 label_nakshatras: label_nakshatras.clone(),
                 label_karakas: label_karakas.clone(),
+                chart_theme: theme_items,
             });
 
             // View holds only display options; everything that changes the
@@ -6686,6 +6704,7 @@ pub fn run() {
             let view_menu = SubmenuBuilder::new(handle, "View")
                 .item(&style_menu)
                 .item(&font_menu)
+                .item(&theme_menu)
                 .separator()
                 .item(&label_nakshatras)
                 .item(&label_karakas)
@@ -6743,6 +6762,7 @@ pub fn run() {
             let _ = checks.outer.set_checked(saved.outer_planets.unwrap_or(false));
             let _ = checks.label_nakshatras.set_checked(saved.chart_nakshatras.unwrap_or(false));
             let _ = checks.label_karakas.set_checked(saved.chart_karakas.unwrap_or(false));
+            check_only(&checks.chart_theme, &format!("theme:{}", saved.chart_theme.as_deref().unwrap_or("light")));
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -6791,6 +6811,10 @@ pub fn run() {
                 "label-karakas" => {
                     let on = app.state::<MenuChecks>().label_karakas.is_checked().unwrap_or(false);
                     let _ = app.emit("menu-label-karakas", on);
+                }
+                _ if id.starts_with("theme:") => {
+                    check_only(&app.state::<MenuChecks>().chart_theme, id);
+                    let _ = app.emit("menu-chart-theme", &id["theme:".len()..]);
                 }
                 _ if id.starts_with("font:") => {
                     check_only(&app.state::<MenuChecks>().font, id);

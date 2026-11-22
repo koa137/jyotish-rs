@@ -175,3 +175,73 @@ select:disabled {
 @keyframes tool-spin { to { transform: rotate(-360deg); } }
 .tool-spin svg { animation: tool-spin .55s cubic-bezier(.3,.7,.3,1); }
 @media (prefers-reduced-motion: reduce) { .tool-spin svg { animation: none; } }
+
+
+/* --- Chart themes (View → Chart Theme) ---------------------------------------
+   Light is the chart component's own palette; the dark variations recolour it
+   through these variables, set per theme on the document root. */
+:root[data-chart-theme="dark"] {
+  --ct-bg: #1c1c22; --ct-line: #4a4a56; --ct-num: #8a8a96; --ct-details: #a6a6b2;
+  --ct-asc: #ececf0; --ct-marker: #7c7c88; --ct-point: #7f8b9e;
+  --ct-sun: #ff7a6b; --ct-moon: #ececf0; --ct-mars: #ff6161; --ct-mercury: #4cd07d; --ct-jupiter: #ffb347; --ct-venus: #ff7eb6; --ct-saturn: #b39dff; --ct-rahu: #d98cf2; --ct-ketu: #d9a273; --ct-uranus: #3cc9a7; --ct-neptune: #64aaff; --ct-pluto: #a4aab4;
+}
+:root[data-chart-theme="midnight"] {
+  --ct-bg: #0e1630; --ct-line: #c9a96e; --ct-num: #c9a96e; --ct-details: #a9b3cc;
+  --ct-asc: #f3e6c8; --ct-marker: #8592b0; --ct-point: #8a96b4;
+  --ct-sun: #ff8a5c; --ct-moon: #eef1ff; --ct-mars: #ff6b6b; --ct-mercury: #5fd39a; --ct-jupiter: #ffc46b; --ct-venus: #ff8fc4; --ct-saturn: #a9b8ff; --ct-rahu: #c99cff; --ct-ketu: #e0b08a; --ct-uranus: #4fd1b5; --ct-neptune: #7cb8ff; --ct-pluto: #aab2c5;
+}
+:root[data-chart-theme="ink"] {
+  --ct-bg: #08080a; --ct-line: #3a3a42; --ct-num: #9a9aa4; --ct-details: #c4c4cc;
+  --ct-asc: #ffffff; --ct-marker: #8a8a94; --ct-point: #8f9aac;
+  --ct-sun: #ff8f7f; --ct-moon: #ffffff; --ct-mars: #ff7070; --ct-mercury: #62e08f; --ct-jupiter: #ffc061; --ct-venus: #ff94c4; --ct-saturn: #c2aeff; --ct-rahu: #e39cf7; --ct-ketu: #e6b386; --ct-uranus: #4fdcb8; --ct-neptune: #7ab8ff; --ct-pluto: #b6bcc6;
+}
+:root[data-chart-theme] .vedic-chart svg { background-color: var(--ct-bg); }
+:root[data-chart-theme] .vedic-chart .chart-lines,
+:root[data-chart-theme] .vedic-chart .chart-border { stroke: var(--ct-line); }
+:root[data-chart-theme] .vedic-chart .house-label { fill: var(--ct-num); }
+:root[data-chart-theme] .vedic-chart .planet-details,
+:root[data-chart-theme] .vedic-chart .planet-tag { fill: var(--ct-details); }
+:root[data-chart-theme] .vedic-chart .ascendant-text { fill: var(--ct-asc); }
+:root[data-chart-theme] .vedic-chart .custom-marker-text { fill: var(--ct-marker); }
+:root[data-chart-theme] .vedic-chart .planet-sun,
+:root[data-chart-theme] .vedic-chart .planet-sun.retrograde { fill: var(--ct-sun); }
+:root[data-chart-theme] .vedic-chart .planet-moon,
+:root[data-chart-theme] .vedic-chart .planet-moon.retrograde { fill: var(--ct-moon); }
+:root[data-chart-theme] .vedic-chart .planet-mars,
+:root[data-chart-theme] .vedic-chart .planet-mars.retrograde { fill: var(--ct-mars); }
+:root[data-chart-theme] .vedic-chart .planet-mercury,
+:root[data-chart-theme] .vedic-chart .planet-mercury.retrograde { fill: var(--ct-mercury); }
+:root[data-chart-theme] .vedic-chart .planet-jupiter,
+:root[data-chart-theme] .vedic-chart .planet-jupiter.retrograde { fill: var(--ct-jupiter); }
+:root[data-chart-theme] .vedic-chart .planet-venus,
+:root[data-chart-theme] .vedic-chart .planet-venus.retrograde { fill: var(--ct-venus); }
+:root[data-chart-theme] .vedic-chart .planet-saturn,
+:root[data-chart-theme] .vedic-chart .planet-saturn.retrograde { fill: var(--ct-saturn); }
+:root[data-chart-theme] .vedic-chart .planet-rahu,
+:root[data-chart-theme] .vedic-chart .planet-rahu.retrograde { fill: var(--ct-rahu); }
+:root[data-chart-theme] .vedic-chart .planet-ketu,
+:root[data-chart-theme] .vedic-chart .planet-ketu.retrograde { fill: var(--ct-ketu); }
+:root[data-chart-theme] .vedic-chart .planet-uranus,
+:root[data-chart-theme] .vedic-chart .planet-uranus.retrograde { fill: var(--ct-uranus); }
+:root[data-chart-theme] .vedic-chart .planet-neptune,
+:root[data-chart-theme] .vedic-chart .planet-neptune.retrograde { fill: var(--ct-neptune); }
+:root[data-chart-theme] .vedic-chart .planet-pluto,
+:root[data-chart-theme] .vedic-chart .planet-pluto.retrograde { fill: var(--ct-pluto); }
+:root[data-chart-theme] .vedic-chart .planet-bl,
+:root[data-chart-theme] .vedic-chart .planet-hl,
+:root[data-chart-theme] .vedic-chart .planet-gl,
+:root[data-chart-theme] .vedic-chart .planet-vl,
+:root[data-chart-theme] .vedic-chart .planet-sl,
+:root[data-chart-theme] .vedic-chart .planet-pp,
+:root[data-chart-theme] .vedic-chart .planet-il,
+:root[data-chart-theme] .vedic-chart .planet-bb,
+:root[data-chart-theme] .vedic-chart .planet-gul,
+:root[data-chart-theme] .vedic-chart .planet-man,
+:root[data-chart-theme] .vedic-chart .planet-dhu,
+:root[data-chart-theme] .vedic-chart .planet-vya,
+:root[data-chart-theme] .vedic-chart .planet-par,
+:root[data-chart-theme] .vedic-chart .planet-ic,
+:root[data-chart-theme] .vedic-chart .planet-uk,
+:root[data-chart-theme] .vedic-chart .planet-kal,
+:root[data-chart-theme] .vedic-chart .planet-mri,
+:root[data-chart-theme] .vedic-chart .planet-mun { fill: var(--ct-point); }
