@@ -290,8 +290,10 @@ function App() {
   // Birth data.
   const [name, setName] = createSignal("");
   const [place, setPlace] = createSignal("New Delhi, Delhi, India");
-  const [date, setDate] = createSignal("1990-03-15");
-  const [time, setTime] = createSignal("14:30:00");
+  // The app opens on a chart of this moment in New Delhi.
+  const opening = nowInZone("Asia/Kolkata");
+  const [date, setDate] = createSignal(opening.date);
+  const [time, setTime] = createSignal(`${opening.time}:00`);
   const [timezone, setTimezone] = createSignal("Asia/Kolkata");
   const [latitude, setLatitude] = createSignal(28.6139);
   const [longitude, setLongitude] = createSignal(77.209);
