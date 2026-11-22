@@ -5,6 +5,13 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [0.3.1] - 2026-11-22
+
+### Fixed
+- **South Indian charts** now keep every sign in its fixed place (Pisces top-left, running
+  clockwise), with the ascendant in its own sign, instead of always putting the ascendant in
+  the bottom-right corner. Each box shows its house number from the ascendant.
+
 ## [0.3.0] - 2026-11-22
 
 ### Added
