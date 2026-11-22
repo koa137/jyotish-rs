@@ -251,15 +251,6 @@ export const newWorkspace = (d: Dashboard): Workspace => {
   };
 };
 
-/** The layout ⟲ resets a workspace to: its own default for the three built-in
- * ones, the standard layout (fresh ids) for any other. The name is kept. */
-export const resetWorkspace = (w: Workspace): Workspace => {
-  const builtIn = defaultDashboard().workspaces.find((x) => x.id === w.id);
-  if (builtIn) return { ...builtIn, name: w.name };
-  const template = defaultDashboard().workspaces[0];
-  return { ...w, cols: template.cols, cards: template.cards.map((c) => ({ ...c, id: uid(), config: { ...c.config } })) };
-};
-
 const isCard = (v: any): v is Card =>
   v && TYPES.includes(v.type) && ["x", "y", "w", "h"].every((k) => typeof v[k] === "number") &&
   typeof v.id === "string" && typeof v.config === "object";

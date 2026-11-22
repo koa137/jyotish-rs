@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { snap, overlaps, clampCard, applyDrag, nextFreeSlot, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, jhoraDashaPresets, parseDashboard, newWorkspace, resetWorkspace, MAX_WORKSPACES, colsFor, reflow, TARGET_CELL, MAX_COLS, COLS, type Card } from "./layout";
+import { snap, overlaps, clampCard, applyDrag, nextFreeSlot, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, jhoraDashaPresets, parseDashboard, newWorkspace, MAX_WORKSPACES, colsFor, reflow, TARGET_CELL, MAX_COLS, COLS, type Card } from "./layout";
 
 const card = (x: number, y: number, w: number, h: number): Card =>
   ({ id: "t", type: "chart", x, y, w, h, config: {} });
@@ -279,19 +279,4 @@ describe("newWorkspace", () => {
     expect(newWorkspace(d).name).toBe("Chart 5");
   });
   it("allows ten", () => expect(MAX_WORKSPACES).toBe(10));
-});
-
-describe("resetWorkspace", () => {
-  it("restores a built-in workspace's own layout, keeping its name", () => {
-    const w = { ...defaultDashboard().workspaces[1], name: "Mine", cards: [] };
-    const r = resetWorkspace(w);
-    expect(r.name).toBe("Mine");
-    expect(r.cards).toEqual(defaultDashboard().workspaces[1].cards);
-  });
-  it("gives an added workspace the standard layout", () => {
-    const w = { id: "ws-x", name: "Chart 7", cols: 12, cards: [] };
-    const r = resetWorkspace(w);
-    expect(r.id).toBe("ws-x");
-    expect(r.cards.length).toBe(defaultDashboard().workspaces[0].cards.length);
-  });
 });
