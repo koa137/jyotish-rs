@@ -1,6 +1,7 @@
 import { For, Show, createSignal, onSettled } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
+import { CHART_ROW_SPACING } from "../lib/platform";
 import { useChart } from "../chart/ChartContext";
 import type { TransitResponse } from "../lib/types";
 
@@ -75,6 +76,7 @@ export function TransitChartCard(): JSX.Element {
                 planetDisplayMode="names"
                 showRetrograde={true}
                 allowKetuOverride={true}
+                rowSpacing={CHART_ROW_SPACING}
                 width={wheelSize()}
                 height={wheelSize()}
               />
