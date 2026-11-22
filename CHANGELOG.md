@@ -5,6 +5,21 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [0.5.0] - 2026-11-22
+
+### Added
+- **Circle chart:** a Western-style wheel in **View → Chart Style → Circle (Western)**:
+  - the 1st house starts at 9 o'clock, with whole-sign houses;
+  - a graduated zodiac ring with signs coloured by element;
+  - each planet sits at its exact degree, labelled degree, sign and minutes, with crowded
+    planets spread apart and pointers to their true positions;
+  - a bold ascendant–descendant axis with its degree at the rim;
+  - arudhas on a ring of their own.
+- **Planet Symbols** in the **View** menu shows planet glyphs (☉ ☽ ♂ …) instead of two-letter
+  names on every chart, and sign glyphs on the circle chart.
+- **Cosmic** chart theme in **View → Chart Theme**: an indigo background with heavy cream
+  lines and soft planet colours.
+
 ## [0.4.2] - 2026-11-22
 
 ### Changed
