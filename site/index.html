@@ -67,7 +67,30 @@
     .navlinks { display: flex; gap: 28px; font-size: 14.5px; color: var(--muted); }
     .navlinks a { text-decoration: none; transition: color .15s; }
     .navlinks a:hover { color: var(--fg); }
-    @media (max-width: 760px) { .navlinks { display: none; } }
+    .menu-btn { display: none; }
+    /* Phones: the links fold into a panel under the bar, opened by ☰. */
+    @media (max-width: 760px) {
+      .menu-btn {
+        display: grid; place-items: center; width: 40px; height: 40px; margin-right: -8px;
+        border: 0; border-radius: 10px; background: none; color: var(--fg); cursor: pointer;
+      }
+      .menu-btn:hover { background: var(--bg-2); }
+      .menu-btn svg { width: 22px; height: 22px; }
+      .menu-btn .close-icon { display: none; }
+      nav.open .menu-btn .open-icon { display: none; }
+      nav.open .menu-btn .close-icon { display: block; }
+      .navlinks {
+        position: absolute; top: 64px; left: 0; right: 0; flex-direction: column; gap: 0;
+        padding: 8px 16px 14px; background: var(--bg);
+        backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+        border-bottom: 1px solid var(--line);
+        opacity: 0; transform: translateY(-6px); pointer-events: none;
+        transition: opacity .2s ease, transform .2s ease;
+      }
+      nav.open .navlinks { opacity: 1; transform: none; pointer-events: auto; }
+      .navlinks a { padding: 12px 4px; font-size: 16px; color: var(--fg); border-bottom: 1px solid var(--line); }
+      .navlinks a:last-child { border-bottom: 0; }
+    }
 
     /* Hero */
     .hero { position: relative; padding: 96px 0 40px; text-align: center; }
@@ -454,7 +477,11 @@
         </svg>
         jyotish-rs
       </a>
-      <div class="navlinks">
+      <button class="menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="navlinks">
+        <svg class="open-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg class="close-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div class="navlinks" id="navlinks">
         <a href="#charts">Charts</a>
         <a href="#dashas">Dashas</a>
         <a href="#annual">Annual charts</a>
@@ -815,6 +842,17 @@
       for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
     }, { threshold: 0.12 });
     document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+
+    // Phone menu: ☰ opens the links; picking one (or tapping elsewhere) closes it.
+    (() => {
+      const nav = document.querySelector("nav");
+      const btn = nav.querySelector(".menu-btn");
+      const set = (open) => { nav.classList.toggle("open", open); btn.setAttribute("aria-expanded", String(open)); };
+      btn.addEventListener("click", (e) => { e.stopPropagation(); set(!nav.classList.contains("open")); });
+      nav.querySelectorAll(".navlinks a").forEach((a) => a.addEventListener("click", () => set(false)));
+      document.addEventListener("click", (e) => { if (!nav.contains(e.target)) set(false); });
+      addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); });
+    })();
 
     // Download buttons: the visitor's OS first and highlighted, linked straight
     // to the latest release's installers (else to the release page).
