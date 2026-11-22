@@ -4,6 +4,7 @@ import type { BirthPayload, ConditionalAssessment, HouseRule, StrengthFactor } f
 import { CONTROL } from "../lib/ui";
 
 const HOUSE_RULES: [HouseRule, string][] = [
+  ["rao", "Sign, checked by degree (Rao)"],
   ["either", "Sign or chalit"],
   ["sign", "Whole sign only"],
   ["chalit", "Chalit only"],

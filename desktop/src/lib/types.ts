@@ -274,7 +274,7 @@ export type ConditionalAssessment = {
 };
 
 /** How house-based conditions are reckoned: whole sign, chalit (Calculation → Houses), or either. */
-export type HouseRule = "either" | "sign" | "chalit";
+export type HouseRule = "rao" | "either" | "sign" | "chalit";
 
 /** A custom sub-divisional (mixed) chart: the `sub` varga of the `base` varga. */
 export type MixedSpec = { base: string; sub: string; chart: VargaChart };
