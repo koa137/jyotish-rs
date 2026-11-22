@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "vitest"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "env": { "browser": true, "es2024": true },
+  "ignorePatterns": ["dist/**", "src-tauri/**"],
+  "rules": {
+    // Solid fills `let el!: HTMLElement` refs from `ref={el}` at compile time.
+    "eslint/no-unassigned-vars": "off",
+    // Components define their helpers inside, where they read props and signals.
+    "unicorn/consistent-function-scoping": "off",
+    "eslint/no-shadow": "off",
+    // Sorting a fresh copy in place is fine (and toSorted needs newer WebKit).
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    // Side-effect imports of stylesheets.
+    "import/no-unassigned-import": "off",
+    // Vitest's expect takes a message as its second argument.
+    "vitest/valid-expect": "off",
+    "vitest/require-mock-type-parameters": "off"
+  }
+}

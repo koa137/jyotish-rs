@@ -10,7 +10,11 @@
     "serve": "vite preview",
     "tauri": "tauri",
     "test": "vitest run",
-    "release": "tauri build && rm -rf '/Applications/jyotish-rs.app' && cp -R ../target/release/bundle/macos/jyotish-rs.app '/Applications/' && echo '\n✓ Installed jyotish-rs.app to /Applications'"
+    "release": "tauri build && rm -rf '/Applications/jyotish-rs.app' && cp -R ../target/release/bundle/macos/jyotish-rs.app '/Applications/' && echo '\n\u2713 Installed jyotish-rs.app to /Applications'",
+    "lint": "oxlint --deny-warnings",
+    "fmt": "oxfmt src",
+    "fmt:check": "oxfmt --check src",
+    "typecheck": "tsc --noEmit"
   },
   "license": "MIT",
   "dependencies": {
@@ -26,6 +30,8 @@
     "@solidjs/vite-plugin": "^3.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2.12.6",
+    "oxfmt": "0.79.0",
+    "oxlint": "1.94.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.3.8",
