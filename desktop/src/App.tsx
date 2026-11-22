@@ -14,8 +14,8 @@ import { parseRoddenRating, roddenLabel, type RoddenRating } from "./lib/rodden"
 import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
 import { BirthSheet } from "./components/BirthSheet";
 import { SpecialPointsDialog } from "./components/SpecialPointsDialog";
-import { DEFAULT_SIZE, defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, defaultMiscDashboard, jhoraDashaPresets, resetWorkspace, nextFreeSlot, parseDashboard, uid, type Dashboard, type Workspace as WS } from "./workspace/layout";
-import { Workspace, revealCard } from "./workspace/Workspace";
+import { defaultDashboard, defaultTpDashboard, defaultTajakaDashboard, defaultMiscDashboard, jhoraDashaPresets, parseDashboard, type Dashboard, type Workspace as WS } from "./workspace/layout";
+import { Workspace } from "./workspace/Workspace";
 import { WorkspaceMenu } from "./workspace/WorkspaceMenu";
 import { toast, Toaster } from "./lib/toast";
 import { checkForUpdates } from "./lib/updates";
@@ -45,6 +45,9 @@ const UNCATEGORIZED = "Uncategorized";
  * by a chart context for the annual moment. Every card — wheels, positions,
  * the dasha with its conditional-dasha checks, deities — reads the annual
  * chart, and the dashas consolidate into the annual year. */
+/** The workspace tabs whose card layouts are saved. */
+type LayoutTab = "chart" | "tithi" | "tajaka" | "misc";
+
 function AnnualView<T extends AnnualChart>(props: {
   label: string;
   natal: ChartCtx;
@@ -366,11 +369,19 @@ function App() {
     document.documentElement.style.setProperty("--vedic-font-scale", String(s));
   });
 
-  // Persist layout/card edits without requiring an explicit save action.
+  // Card layouts are saved explicitly (Save layout); these are the last saved
+  // copies, per workspace tab, which settings.json holds and ⟲ returns to.
+  const [savedLayouts, setSavedLayouts] = createSignal<Record<LayoutTab, Dashboard>>({
+    chart: defaultDashboard(),
+    tithi: defaultTpDashboard(),
+    tajaka: defaultTajakaDashboard(),
+    misc: defaultMiscDashboard(),
+  });
+  // Persist the Tajaka options as they change (not the layouts).
   let loaded = false;
   let saveTimer: number | undefined;
   createEffect(
-    () => [dashboard(), tpDashboard(), tajakaDashboard(), tajakaOpts(), miscDashboard()],
+    () => tajakaOpts(),
     () => {
       if (!loaded) return; // don't persist until the startup load has applied
       clearTimeout(saveTimer);
@@ -569,7 +580,7 @@ function App() {
     nudgeOffset(rectOffset() + d);
   };
 
-  // The ⏱ button adds/removes a rectify card in the visible layout.
+  // The dashboard the visible workspace tab shows, and its setter.
   const currentDash = (): [Dashboard, (d: Dashboard) => void] =>
     tab() === "tithi"
       ? [tpDashboard(), setTpDashboard]
@@ -578,27 +589,36 @@ function App() {
         : tab() === "misc"
           ? [miscDashboard(), setMiscDashboard]
           : [dashboard(), setDashboard];
-  const hasRectifyCard = () => {
-    const [d] = currentDash();
-    return d.workspaces.find((w) => w.id === d.active)?.cards.some((c) => c.type === "rectify") ?? false;
-  };
-  function toggleRectifyCard() {
-    const [d, set] = currentDash();
-    const adding = !hasRectifyCard();
-    const id = uid();
-    set({
-      ...d,
-      workspaces: d.workspaces.map((w) => {
-        if (w.id !== d.active) return w;
-        if (w.cards.some((c) => c.type === "rectify"))
-          return { ...w, cards: w.cards.filter((c) => c.type !== "rectify") };
-        const size = DEFAULT_SIZE.rectify;
-        const slot = nextFreeSlot(w.cards, size.w, size.h, w.cols);
-        return { ...w, cards: [...w.cards, { id, type: "rectify", ...slot, ...size, config: {} }] };
-      }),
-    });
-    if (adding) revealCard(id);
-    toast(adding ? "Added Rectify card" : "Removed Rectify card", { kind: adding ? "success" : "info" });
+  // ⟲: reset the visible layout to its default, with an Undo.
+  const [spinning, setSpinning] = createSignal(false);
+  const TOOL =
+    "grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-panel-2 hover:text-fg active:bg-line";
+  // The visible workspace tab's key into the saved layouts.
+  const layoutTab = (): LayoutTab =>
+    tab() === "tithi" ? "tithi" : tab() === "tajaka" ? "tajaka" : tab() === "misc" ? "misc" : "chart";
+  const liveLayout = (k: LayoutTab) =>
+    k === "tithi" ? tpDashboard() : k === "tajaka" ? tajakaDashboard() : k === "misc" ? miscDashboard() : dashboard();
+  // Unsaved: the workspaces differ from the last save (switching between
+  // workspaces doesn't count).
+  const unsaved = (k: LayoutTab) => JSON.stringify(liveLayout(k).workspaces) !== JSON.stringify(savedLayouts()[k].workspaces);
+  function saveLayout() {
+    const k = layoutTab();
+    setSavedLayouts((sv) => ({ ...sv, [k]: liveLayout(k) }));
+    flush();
+    void saveSettings();
+    toast("Layout saved", { kind: "success" });
+  }
+  // ⟲: back to the last saved layout, with an Undo.
+  function resetLayout() {
+    if (!unsaved(layoutTab())) return;
+    const [before, set] = currentDash();
+    const saved = savedLayouts()[layoutTab()];
+    // Stay on the current workspace if the save has it.
+    set({ ...saved, active: saved.workspaces.some((w) => w.id === before.active) ? before.active : saved.active });
+    setSpinning(false);
+    requestAnimationFrame(() => setSpinning(true));
+    setTimeout(() => setSpinning(false), 600);
+    toast("Back to the saved layout", { action: { label: "Undo", run: () => set(before) } });
   }
 
   // Each cast takes a ticket; a slower earlier cast (rapid rectification
@@ -683,11 +703,11 @@ function App() {
           chartKarakas: chartKarakas(),
           karakaScheme: karakaScheme(),
           calcPrefs: calcPrefs(),
-          workspaces: dashboard(),
-          tpWorkspaces: tpDashboard(),
-          tajakaWorkspaces: tajakaDashboard(),
+          workspaces: savedLayouts().chart,
+          tpWorkspaces: savedLayouts().tithi,
+          tajakaWorkspaces: savedLayouts().tajaka,
           tajakaOpts: tajakaOpts(),
-          miscWorkspaces: miscDashboard(),
+          miscWorkspaces: savedLayouts().misc,
         },
       });
     } catch {
@@ -941,6 +961,13 @@ function App() {
       setTpDashboard(jhoraDashaPresets(tpDashboard(), p.taraParasara));
       setTajakaDashboard(jhoraDashaPresets(tajakaDashboard(), p.taraParasara));
       setMiscDashboard(jhoraDashaPresets(miscDashboard(), p.taraParasara));
+      // A calculation preset, so the saved layouts take it too.
+      setSavedLayouts((sv) => ({
+        chart: jhoraDashaPresets(sv.chart, p.taraParasara),
+        tithi: jhoraDashaPresets(sv.tithi, p.taraParasara),
+        tajaka: jhoraDashaPresets(sv.tajaka, p.taraParasara),
+        misc: jhoraDashaPresets(sv.misc, p.taraParasara),
+      }));
       flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
       if (chart()) castChart();
@@ -1013,6 +1040,12 @@ function App() {
       setTpDashboard(parseDashboard(s.tpWorkspaces, defaultTpDashboard));
       setTajakaDashboard(parseDashboard(s.tajakaWorkspaces, defaultTajakaDashboard));
       setMiscDashboard(parseDashboard(s.miscWorkspaces, defaultMiscDashboard));
+      setSavedLayouts({
+        chart: parseDashboard(s.workspaces),
+        tithi: parseDashboard(s.tpWorkspaces, defaultTpDashboard),
+        tajaka: parseDashboard(s.tajakaWorkspaces, defaultTajakaDashboard),
+        misc: parseDashboard(s.miscWorkspaces, defaultMiscDashboard),
+      });
       const o = s.tajakaOpts ?? {};
       setTajakaOpts({
         motion: o.motion === "mean" ? "mean" : "exact",
@@ -1088,6 +1121,9 @@ function App() {
                     onClick={() => setTab(id)}
                   >
                     {label}
+                    <Show when={(id === "chart" || id === "tithi" || id === "tajaka" || id === "misc") && unsaved(id)}>
+                      <span class="ml-1.5 inline-block h-1.5 w-1.5 -translate-y-0.5 rounded-full bg-accent align-middle" title="Unsaved layout" />
+                    </Show>
                   </button>
                 )}
               </For>
@@ -1098,50 +1134,40 @@ function App() {
                   <WorkspaceMenu dashboard={dashboard()} onChange={setDashboard} />
                 </Show>
                 <Show when={workspaceTab()}>
-                  <button
-                    class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
-                    title="Edit birth data"
-                    onClick={() => editBirth()}
-                  >
-                    ✎
-                  </button>
-                  <button
-                    class={["-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg", { "text-accent": hasRectifyCard() || rectOffset() !== 0 }]}
-                    title={`${hasRectifyCard() ? "Remove" : "Add"} the rectify card${rectOffset() ? ` (${formatOffset(rectOffset())})` : ""}`}
-                    onClick={toggleRectifyCard}
-                  >
-                    ⏱
-                  </button>
-                  <button
-                    class="-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg"
-                    title="Reset this layout"
-                    onClick={() => {
-                      if (tab() === "tithi") {
-                        setTpDashboard(defaultTpDashboard());
-                        return;
-                      }
-                      if (tab() === "tajaka") {
-                        setTajakaDashboard(defaultTajakaDashboard());
-                        return;
-                      }
-                      if (tab() === "misc") {
-                        setMiscDashboard(defaultMiscDashboard());
-                        return;
-                      }
-                      updateWs(resetWorkspace(activeWs()));
-                    }}
-                  >
-                    ⟲
-                  </button>
-                </Show>
-                <Show when={workspaceTab()}>
-                  <button
-                    class={["-mb-px border-b-2 border-transparent px-3 py-2 text-[0.88rem] text-muted hover:text-fg", { "text-accent": paletteOpen() }]}
-                    title="Add cards"
-                    onClick={() => setPaletteOpen(!paletteOpen())}
-                  >
-                    🧰
-                  </button>
+                  <div class="flex items-center gap-0.5 self-center">
+                    <button class={TOOL} title="Edit birth data" aria-label="Edit birth data" onClick={() => editBirth()}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.8 2.8 0 00-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>
+                    </button>
+                    <button
+                      class={[TOOL, "relative", { "!text-accent": unsaved(layoutTab()) }]}
+                      title={unsaved(layoutTab()) ? "Save layout (unsaved changes)" : "Layout saved"}
+                      aria-label="Save layout"
+                      onClick={saveLayout}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/></svg>
+                      <Show when={unsaved(layoutTab())}>
+                        <span class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent" />
+                      </Show>
+                    </button>
+                    <button
+                      class={[TOOL, "disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-muted", { "tool-spin": spinning() }]}
+                      title={unsaved(layoutTab()) ? "Reset to the saved layout" : "No unsaved changes"}
+                      aria-label="Reset to the saved layout"
+                      disabled={!unsaved(layoutTab())}
+                      onClick={resetLayout}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8"/><path d="M3 3v5h5"/></svg>
+                    </button>
+                    <button
+                      class={[TOOL, { "!bg-accent-soft !text-accent": paletteOpen() }]}
+                      title={paletteOpen() ? "Close the card palette" : "Add cards"}
+                      aria-label="Add cards"
+                      aria-pressed={paletteOpen() ? "true" : "false"}
+                      onClick={() => setPaletteOpen(!paletteOpen())}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>
+                    </button>
+                  </div>
                 </Show>
               </div>
             </div>
