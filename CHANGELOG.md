@@ -5,6 +5,16 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [0.4.2] - 2026-11-22
+
+### Changed
+- The ascendant is labelled **As** on the charts (was ASC), matching the planets' two letters,
+  so the degrees in its house line up with the rest.
+
+### Fixed
+- **South Indian charts:** house numbers sit further into each box's corner, so a crowded
+  house no longer runs into its number.
+
 ## [0.4.1] - 2026-11-22
 
 ### Fixed
