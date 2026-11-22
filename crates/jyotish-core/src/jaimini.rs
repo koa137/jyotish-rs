@@ -8,8 +8,18 @@ use crate::rashi::Rashi;
 
 /// Jaimini rasi drishti: the three signs each sign aspects.
 const RASI_DRISHTI: [[usize; 3]; 12] = [
-    [4, 7, 10], [3, 6, 9], [5, 8, 11], [1, 7, 10], [0, 6, 9], [2, 8, 11],
-    [1, 4, 10], [0, 3, 9], [2, 5, 11], [1, 4, 7], [0, 3, 6], [2, 5, 8],
+    [4, 7, 10],
+    [3, 6, 9],
+    [5, 8, 11],
+    [1, 7, 10],
+    [0, 6, 9],
+    [2, 8, 11],
+    [1, 4, 10],
+    [0, 3, 9],
+    [2, 5, 11],
+    [1, 4, 7],
+    [0, 3, 6],
+    [2, 5, 8],
 ];
 
 /// Classical sign-lord as a graha id (0 = Sun … 6 = Saturn).
@@ -127,12 +137,7 @@ fn stronger_new(p1: usize, p2: usize, signs: &[usize; 9]) -> Option<usize> {
 /// and `degrees[i]` are the sign (0–11) and degree-in-sign of graha `i`
 /// (`Graha as usize`: 0 = Sun … 8 = Ketu). The final tie-break is the planet
 /// more advanced in its sign.
-pub fn stronger_planet(
-    p1: Graha,
-    p2: Graha,
-    signs: &[usize; 9],
-    degrees: &[f64; 9],
-) -> Graha {
+pub fn stronger_planet(p1: Graha, p2: Graha, signs: &[usize; 9], degrees: &[f64; 9]) -> Graha {
     let (i1, i2) = (p1 as usize, p2 as usize);
     match stronger_new(i1, i2, signs) {
         Some(w) => Graha::ALL[w],
@@ -145,12 +150,7 @@ pub fn stronger_planet(
 /// Narayana-dasha seed. `signs[i]`/`degrees[i]` are graha `i`'s sign (0–11) and
 /// degree-in-sign (`Graha as usize`: 0 = Sun … 8 = Ketu). Ported from PyJHora
 /// `stronger_rasi_from_planet_positions`.
-pub fn stronger_rasi(
-    rasi1: usize,
-    rasi2: usize,
-    signs: &[usize; 9],
-    degrees: &[f64; 9],
-) -> usize {
+pub fn stronger_rasi(rasi1: usize, rasi2: usize, signs: &[usize; 9], degrees: &[f64; 9]) -> usize {
     if rasi1 == rasi2 {
         return rasi1;
     }
@@ -317,7 +317,11 @@ mod tests {
                 .collect::<Vec<_>>()
                 .try_into()
                 .unwrap();
-            let want: Vec<usize> = parts[2].trim().split(' ').map(|s| s.parse().unwrap()).collect();
+            let want: Vec<usize> = parts[2]
+                .trim()
+                .split(' ')
+                .map(|s| s.parse().unwrap())
+                .collect();
             let mk = stronger_planet(Graha::Mars, Graha::Ketu, &signs, &degs) as usize;
             let sr = stronger_planet(Graha::Saturn, Graha::Rahu, &signs, &degs) as usize;
             assert_eq!(mk, want[0], "case {n}: stronger(Mars,Ketu)");

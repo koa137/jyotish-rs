@@ -30,7 +30,11 @@ pub fn badhaka(lagna: Rashi) -> Badhaka {
         _ => 7,  // dual: Gemini, Virgo, Sagittarius, Pisces
     };
     let sthana = Rashi::ALL[(lagna.index() + house as usize - 1) % 12];
-    Badhaka { house, sthana, badhakesh: sthana.lord() }
+    Badhaka {
+        house,
+        sthana,
+        badhakesh: sthana.lord(),
+    }
 }
 
 #[cfg(test)]
@@ -68,10 +72,19 @@ mod tests {
         // Scorpio lagna (fixed) → 9th = Cancer, Moon;
         // Gemini lagna (dual) → 7th = Sagittarius, Jupiter.
         let b = badhaka(Rashi::Karka);
-        assert_eq!((b.house, b.sthana, b.badhakesh), (11, Rashi::Vrishabha, Graha::Venus));
+        assert_eq!(
+            (b.house, b.sthana, b.badhakesh),
+            (11, Rashi::Vrishabha, Graha::Venus)
+        );
         let b = badhaka(Rashi::Vrishchika);
-        assert_eq!((b.house, b.sthana, b.badhakesh), (9, Rashi::Karka, Graha::Moon));
+        assert_eq!(
+            (b.house, b.sthana, b.badhakesh),
+            (9, Rashi::Karka, Graha::Moon)
+        );
         let b = badhaka(Rashi::Mithuna);
-        assert_eq!((b.house, b.sthana, b.badhakesh), (7, Rashi::Dhanu, Graha::Jupiter));
+        assert_eq!(
+            (b.house, b.sthana, b.badhakesh),
+            (7, Rashi::Dhanu, Graha::Jupiter)
+        );
     }
 }

@@ -34,7 +34,11 @@ impl VargaPlacements {
     /// middle of the first.
     pub fn new(lagna: BodyPlacement, bodies: [BodyPlacement; 9]) -> Self {
         let chalit = bodies.map(|b| bhava_chalit(b.longitude, lagna.longitude));
-        VargaPlacements { lagna, bodies, chalit }
+        VargaPlacements {
+            lagna,
+            bodies,
+            chalit,
+        }
     }
 }
 
@@ -101,10 +105,22 @@ pub fn cell(
     base_n: u32,
     min_support: u32,
 ) -> Cell {
-    let cat_pct = if cat_n > 0 { cat_count as f64 / cat_n as f64 } else { 0.0 };
-    let base_pct = if base_n > 0 { base_count as f64 / base_n as f64 } else { 0.0 };
+    let cat_pct = if cat_n > 0 {
+        cat_count as f64 / cat_n as f64
+    } else {
+        0.0
+    };
+    let base_pct = if base_n > 0 {
+        base_count as f64 / base_n as f64
+    } else {
+        0.0
+    };
     let only_in_group = base_count == 0 && cat_count > 0;
-    let ratio = if base_pct > 0.0 { Some(cat_pct / base_pct) } else { None };
+    let ratio = if base_pct > 0.0 {
+        Some(cat_pct / base_pct)
+    } else {
+        None
+    };
     // Add-one (Laplace) smoothing on both proportions for a stable sort key.
     let cat_s = (cat_count as f64 + 1.0) / (cat_n as f64 + 2.0);
     let base_s = (base_count as f64 + 1.0) / (base_n as f64 + 2.0);
@@ -243,14 +259,28 @@ pub fn analyze_varga(
     let sign = ANALYZED_BODIES
         .iter()
         .map(|&body| {
-            body_cells(body, 12, category, baseline, |vp| placement(vp, body).sign.index(), min_support)
+            body_cells(
+                body,
+                12,
+                category,
+                baseline,
+                |vp| placement(vp, body).sign.index(),
+                min_support,
+            )
         })
         .collect();
 
     let element = ANALYZED_BODIES
         .iter()
         .map(|&body| {
-            body_cells(body, 4, category, baseline, |vp| placement(vp, body).sign.element().index(), min_support)
+            body_cells(
+                body,
+                4,
+                category,
+                baseline,
+                |vp| placement(vp, body).sign.element().index(),
+                min_support,
+            )
         })
         .collect();
 
@@ -258,7 +288,14 @@ pub fn analyze_varga(
         .iter()
         .map(|&g| {
             let body = Body::Graha(g);
-            body_cells(body, 12, category, baseline, |vp| house_of(vp.bodies[g.index()].sign, vp.lagna.sign), min_support)
+            body_cells(
+                body,
+                12,
+                category,
+                baseline,
+                |vp| house_of(vp.bodies[g.index()].sign, vp.lagna.sign),
+                min_support,
+            )
         })
         .collect();
 
@@ -266,14 +303,28 @@ pub fn analyze_varga(
         .iter()
         .map(|&g| {
             let body = Body::Graha(g);
-            body_cells(body, 12, category, baseline, |vp| vp.chalit[g.index()], min_support)
+            body_cells(
+                body,
+                12,
+                category,
+                baseline,
+                |vp| vp.chalit[g.index()],
+                min_support,
+            )
         })
         .collect();
 
     let nakshatra = ANALYZED_BODIES
         .iter()
         .map(|&body| {
-            body_cells(body, 27, category, baseline, |vp| placement(vp, body).nakshatra.index(), min_support)
+            body_cells(
+                body,
+                27,
+                category,
+                baseline,
+                |vp| placement(vp, body).nakshatra.index(),
+                min_support,
+            )
         })
         .collect();
 
@@ -384,10 +435,20 @@ pub fn analyze_retrograde(
             let base_r = baseline.iter().filter(|r| r[i]).count() as u32;
             let cells = vec![
                 // Bucket 0 = Direct (the complement), bucket 1 = Retrograde.
-                cell(0, cat_n - cat_r, cat_n, base_n - base_r, base_n, min_support),
+                cell(
+                    0,
+                    cat_n - cat_r,
+                    cat_n,
+                    base_n - base_r,
+                    base_n,
+                    min_support,
+                ),
                 cell(1, cat_r, cat_n, base_r, base_n, min_support),
             ];
-            BodyCells { body: Body::Graha(g), cells }
+            BodyCells {
+                body: Body::Graha(g),
+                cells,
+            }
         })
         .collect()
 }
@@ -446,7 +507,11 @@ mod tests {
     #[test]
     fn analyze_counts_sign_frequency_per_body() {
         // Three category charts, everyone in Simha; one baseline chart in Mesha.
-        let cat = vec![all_in(Rashi::Simha), all_in(Rashi::Simha), all_in(Rashi::Simha)];
+        let cat = vec![
+            all_in(Rashi::Simha),
+            all_in(Rashi::Simha),
+            all_in(Rashi::Simha),
+        ];
         let base = vec![all_in(Rashi::Mesha)];
         let tables = analyze_varga(&cat, &base, &cat, &base, 3);
 
@@ -493,7 +558,9 @@ mod tests {
         assert_eq!(by(Graha::Saturn).cells[0].cat_count, 1); // one direct
         assert_eq!(by(Graha::Mars).cells[1].cat_count, 0);
         // Sun/Moon/Rahu/Ketu are not in the list at all.
-        assert!(!bodies.iter().any(|b| b.body == Body::Graha(Graha::Sun) || b.body == Body::Graha(Graha::Rahu)));
+        assert!(!bodies
+            .iter()
+            .any(|b| b.body == Body::Graha(Graha::Sun) || b.body == Body::Graha(Graha::Rahu)));
     }
 
     #[test]
@@ -568,7 +635,11 @@ mod tests {
     fn analyze_groups_signs_into_their_elements() {
         // Two category charts in Dhanu (fire) and one in Kanya (earth); the
         // baseline chart is in Karka (water).
-        let cat = vec![all_in(Rashi::Dhanu), all_in(Rashi::Dhanu), all_in(Rashi::Kanya)];
+        let cat = vec![
+            all_in(Rashi::Dhanu),
+            all_in(Rashi::Dhanu),
+            all_in(Rashi::Kanya),
+        ];
         let base = vec![all_in(Rashi::Karka)];
         let tables = analyze_varga(&cat, &base, &cat, &base, 1);
 
@@ -624,7 +695,13 @@ mod tests {
         let d1 = vec![all_in(Rashi::Mesha)];
         let tables = analyze_varga(&varga, &varga, &d1, &d1, 1);
         for bc in &tables.vargottama_signs {
-            assert!(bc.cells.iter().all(|c| c.cat_count == 0 && c.cat_pct == 0.0), "{:?}", bc.body);
+            assert!(
+                bc.cells
+                    .iter()
+                    .all(|c| c.cat_count == 0 && c.cat_pct == 0.0),
+                "{:?}",
+                bc.body
+            );
         }
     }
 
@@ -646,10 +723,21 @@ mod tests {
     fn analyze_produces_both_house_systems() {
         // Lagna at 25° Aries; a body at 5° Taurus. Whole-sign → 2nd house;
         // chalit → 1st bhava. Everything else at 0° Aries (1st in both).
-        let asc = BodyPlacement { sign: Rashi::Mesha, nakshatra: Nakshatra::Ashwini, longitude: 25.0 };
-        let taurus_body =
-            BodyPlacement { sign: Rashi::Vrishabha, nakshatra: Nakshatra::Krittika, longitude: 35.0 };
-        let mut bodies = [BodyPlacement { sign: Rashi::Mesha, nakshatra: Nakshatra::Ashwini, longitude: 0.0 }; 9];
+        let asc = BodyPlacement {
+            sign: Rashi::Mesha,
+            nakshatra: Nakshatra::Ashwini,
+            longitude: 25.0,
+        };
+        let taurus_body = BodyPlacement {
+            sign: Rashi::Vrishabha,
+            nakshatra: Nakshatra::Krittika,
+            longitude: 35.0,
+        };
+        let mut bodies = [BodyPlacement {
+            sign: Rashi::Mesha,
+            nakshatra: Nakshatra::Ashwini,
+            longitude: 0.0,
+        }; 9];
         bodies[Graha::Sun.index()] = taurus_body;
         let vp = VargaPlacements::new(asc, bodies);
         let tables = analyze_varga(&[vp], &[vp], &[vp], &[vp], 1);

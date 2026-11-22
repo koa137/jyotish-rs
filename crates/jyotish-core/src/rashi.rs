@@ -220,7 +220,10 @@ mod tests {
                 assert_eq!(sign.element(), element, "{sign}");
             }
             // Exactly three of the twelve signs carry each element.
-            assert_eq!(Rashi::ALL.iter().filter(|r| r.element() == element).count(), 3);
+            assert_eq!(
+                Rashi::ALL.iter().filter(|r| r.element() == element).count(),
+                3
+            );
         }
         for (i, e) in Element::ALL.iter().enumerate() {
             assert_eq!(e.index(), i);

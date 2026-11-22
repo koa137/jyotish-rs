@@ -145,7 +145,11 @@ pub struct AshtakavargaOptions {
 
 impl Default for AshtakavargaOptions {
     fn default() -> Self {
-        AshtakavargaOptions { parasara: [true; 6], lagna_in_sav: false, by_houses: false }
+        AshtakavargaOptions {
+            parasara: [true; 6],
+            lagna_in_sav: false,
+            by_houses: false,
+        }
     }
 }
 
@@ -186,7 +190,11 @@ pub fn ashtakavarga_with(signs: [Rashi; 8], opts: AshtakavargaOptions) -> Ashtak
     let mut sav = [0u16; 12];
     for (p, row) in bav[..rows].iter().enumerate() {
         for (s, total) in sav.iter_mut().enumerate() {
-            let at = if opts.by_houses { (s + 12 - lagna + signs[p] as usize) % 12 } else { s };
+            let at = if opts.by_houses {
+                (s + 12 - lagna + signs[p] as usize) % 12
+            } else {
+                s
+            };
             *total += u16::from(row[at]);
         }
     }
@@ -205,17 +213,41 @@ mod tests {
         let signs = [Simha, Mesha, Dhanu, Kanya, Karka, Tula, Vrishchika, Kumbha];
         let base = ashtakavarga(signs);
         // Varahamihira's Moon: no bindu in the 9th from the Moon (Aries → Sg).
-        let v = ashtakavarga_with(signs, AshtakavargaOptions { parasara: [false, true, true, true, true, true], ..Default::default() });
+        let v = ashtakavarga_with(
+            signs,
+            AshtakavargaOptions {
+                parasara: [false, true, true, true, true, true],
+                ..Default::default()
+            },
+        );
         assert_eq!(v.bav[1][8] + 1, base.bav[1][8]);
         // Venus gets the 5th from Mars (Sg → Aries) instead of the 4th (Pisces).
-        let v = ashtakavarga_with(signs, AshtakavargaOptions { parasara: [true, true, true, true, false, false], ..Default::default() });
+        let v = ashtakavarga_with(
+            signs,
+            AshtakavargaOptions {
+                parasara: [true, true, true, true, false, false],
+                ..Default::default()
+            },
+        );
         assert_eq!(v.bav[5][0], base.bav[5][0] + 1);
         assert_eq!(v.bav[5][11] + 1, base.bav[5][11]);
         // Eight ashtakavargas in the SAV add the lagna's 49.
-        let e = ashtakavarga_with(signs, AshtakavargaOptions { lagna_in_sav: true, ..Default::default() });
+        let e = ashtakavarga_with(
+            signs,
+            AshtakavargaOptions {
+                lagna_in_sav: true,
+                ..Default::default()
+            },
+        );
         assert_eq!(e.sav.iter().map(|&x| u32::from(x)).sum::<u32>(), 337 + 49);
         // House-wise totals still add to 337.
-        let h = ashtakavarga_with(signs, AshtakavargaOptions { by_houses: true, ..Default::default() });
+        let h = ashtakavarga_with(
+            signs,
+            AshtakavargaOptions {
+                by_houses: true,
+                ..Default::default()
+            },
+        );
         assert_eq!(h.sav.iter().map(|&x| u32::from(x)).sum::<u32>(), 337);
     }
 
@@ -223,7 +255,11 @@ mod tests {
     fn row_totals_match_classical_counts() {
         let signs = [Simha, Mesha, Dhanu, Kanya, Karka, Tula, Vrishchika, Kumbha];
         let av = ashtakavarga(signs);
-        let totals: Vec<u32> = av.bav.iter().map(|r| r.iter().map(|&b| u32::from(b)).sum()).collect();
+        let totals: Vec<u32> = av
+            .bav
+            .iter()
+            .map(|r| r.iter().map(|&b| u32::from(b)).sum())
+            .collect();
         assert_eq!(totals, vec![48, 49, 39, 54, 56, 52, 39, 49]);
         assert_eq!(av.sav.iter().map(|&s| u32::from(s)).sum::<u32>(), 337);
     }

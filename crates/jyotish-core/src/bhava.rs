@@ -45,7 +45,12 @@ impl HouseType {
 /// [`HouseType::Equal`]; with `lagna_in_middle` each cusp is its house's
 /// middle and the house runs halfway to its neighbours' cusps, otherwise a
 /// house runs from its cusp to the next.
-pub fn house_spans(kind: HouseType, lagna: f64, cusps: &[f64; 12], lagna_in_middle: bool) -> [(f64, f64); 12] {
+pub fn house_spans(
+    kind: HouseType,
+    lagna: f64,
+    cusps: &[f64; 12],
+    lagna_in_middle: bool,
+) -> [(f64, f64); 12] {
     let n = normalize_degrees;
     match kind {
         HouseType::Rasi => {
@@ -56,7 +61,11 @@ pub fn house_spans(kind: HouseType, lagna: f64, cusps: &[f64; 12], lagna_in_midd
             let anchor = (lagna / (40.0 / 12.0)).floor() * (40.0 / 12.0) + 20.0 / 12.0;
             std::array::from_fn(|i| {
                 let c = anchor + 30.0 * i as f64;
-                if lagna_in_middle { (n(c - 15.0), n(c + 15.0)) } else { (n(c), n(c + 30.0)) }
+                if lagna_in_middle {
+                    (n(c - 15.0), n(c + 15.0))
+                } else {
+                    (n(c), n(c + 30.0))
+                }
             })
         }
         HouseType::Equal | HouseType::Swiss(_) => std::array::from_fn(|i| {

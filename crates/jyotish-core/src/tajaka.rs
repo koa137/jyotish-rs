@@ -54,9 +54,17 @@ pub fn muntha(natal_lagna: Rashi, years_completed: i32) -> Rashi {
 /// The Tajaka tri-rasi lord of a sign, by day or by night.
 pub fn tri_rasi_lord(sign: Rashi, day: bool) -> Graha {
     use Graha::*;
-    const DAY: [Graha; 12] = [Sun, Venus, Saturn, Venus, Jupiter, Moon, Mercury, Mars, Saturn, Mars, Jupiter, Moon];
-    const NIGHT: [Graha; 12] = [Jupiter, Moon, Mercury, Mars, Sun, Venus, Saturn, Venus, Saturn, Mars, Jupiter, Moon];
-    if day { DAY[sign.index()] } else { NIGHT[sign.index()] }
+    const DAY: [Graha; 12] = [
+        Sun, Venus, Saturn, Venus, Jupiter, Moon, Mercury, Mars, Saturn, Mars, Jupiter, Moon,
+    ];
+    const NIGHT: [Graha; 12] = [
+        Jupiter, Moon, Mercury, Mars, Sun, Venus, Saturn, Venus, Saturn, Mars, Jupiter, Moon,
+    ];
+    if day {
+        DAY[sign.index()]
+    } else {
+        NIGHT[sign.index()]
+    }
 }
 
 /// Whether a chart is a day chart: the Sun above the horizon, i.e. in the half
@@ -138,18 +146,54 @@ pub fn tajaka_relation(planet: Graha, lord: Graha) -> TajakaRelation {
 const HADDA: [([Graha; 5], [f64; 4]); 12] = {
     use Graha::*;
     [
-        ([Jupiter, Venus, Mercury, Mars, Saturn], [6.0, 12.0, 20.0, 25.0]),
-        ([Venus, Mercury, Jupiter, Saturn, Mars], [8.0, 14.0, 22.0, 27.0]),
-        ([Mercury, Venus, Jupiter, Mars, Saturn], [6.0, 12.0, 17.0, 24.0]),
-        ([Mars, Venus, Mercury, Jupiter, Saturn], [7.0, 13.0, 19.0, 26.0]),
-        ([Jupiter, Venus, Saturn, Mercury, Mars], [6.0, 11.0, 18.0, 24.0]),
-        ([Mercury, Venus, Jupiter, Mars, Saturn], [7.0, 17.0, 21.0, 28.0]),
-        ([Saturn, Mercury, Jupiter, Venus, Mars], [6.0, 14.0, 21.0, 28.0]),
-        ([Mars, Venus, Mercury, Jupiter, Saturn], [7.0, 11.0, 19.0, 24.0]),
-        ([Jupiter, Venus, Mercury, Mars, Saturn], [12.0, 17.0, 21.0, 26.0]),
-        ([Mercury, Jupiter, Venus, Saturn, Mars], [7.0, 14.0, 22.0, 26.0]),
-        ([Mercury, Venus, Jupiter, Mars, Saturn], [7.0, 13.0, 20.0, 25.0]),
-        ([Venus, Jupiter, Mercury, Mars, Saturn], [12.0, 16.0, 19.0, 28.0]),
+        (
+            [Jupiter, Venus, Mercury, Mars, Saturn],
+            [6.0, 12.0, 20.0, 25.0],
+        ),
+        (
+            [Venus, Mercury, Jupiter, Saturn, Mars],
+            [8.0, 14.0, 22.0, 27.0],
+        ),
+        (
+            [Mercury, Venus, Jupiter, Mars, Saturn],
+            [6.0, 12.0, 17.0, 24.0],
+        ),
+        (
+            [Mars, Venus, Mercury, Jupiter, Saturn],
+            [7.0, 13.0, 19.0, 26.0],
+        ),
+        (
+            [Jupiter, Venus, Saturn, Mercury, Mars],
+            [6.0, 11.0, 18.0, 24.0],
+        ),
+        (
+            [Mercury, Venus, Jupiter, Mars, Saturn],
+            [7.0, 17.0, 21.0, 28.0],
+        ),
+        (
+            [Saturn, Mercury, Jupiter, Venus, Mars],
+            [6.0, 14.0, 21.0, 28.0],
+        ),
+        (
+            [Mars, Venus, Mercury, Jupiter, Saturn],
+            [7.0, 11.0, 19.0, 24.0],
+        ),
+        (
+            [Jupiter, Venus, Mercury, Mars, Saturn],
+            [12.0, 17.0, 21.0, 26.0],
+        ),
+        (
+            [Mercury, Jupiter, Venus, Saturn, Mars],
+            [7.0, 14.0, 22.0, 26.0],
+        ),
+        (
+            [Mercury, Venus, Jupiter, Mars, Saturn],
+            [7.0, 13.0, 20.0, 25.0],
+        ),
+        (
+            [Venus, Jupiter, Mercury, Mars, Saturn],
+            [12.0, 16.0, 19.0, 28.0],
+        ),
     ]
 };
 
@@ -166,7 +210,9 @@ pub fn hadda_lord(longitude: f64) -> Graha {
 /// debilitation point, divided by 3.
 pub fn uchcha_virupas(planet: Graha, longitude: f64) -> f64 {
     const DEBILITATION: [f64; 7] = [190.0, 213.0, 118.0, 345.0, 275.0, 177.0, 20.0];
-    let Some(&deb) = DEBILITATION.get(planet.index()) else { return 0.0 };
+    let Some(&deb) = DEBILITATION.get(planet.index()) else {
+        return 0.0;
+    };
     let d = (longitude - deb).rem_euclid(360.0);
     (if d > 180.0 { 360.0 - d } else { d }) / 3.0
 }
@@ -193,7 +239,10 @@ pub fn pancha_vargeeya_bala(planet: Graha, longitude: f64, d3_sign: Rashi, d9_si
 /// JHora's label for a Pancha Vargeeya Bala value: 0 (below 5), 1 Ordinary,
 /// 2 Powerful, 3 Very Strong, 4 Extraordinary (20 and over).
 pub fn pancha_vargeeya_class(bala: f64) -> u8 {
-    [5.0, 10.0, 15.0, 20.0].iter().take_while(|&&t| bala >= t).count() as u8
+    [5.0, 10.0, 15.0, 20.0]
+        .iter()
+        .take_while(|&&t| bala >= t)
+        .count() as u8
 }
 
 /// Harsha Bala (0–20 in steps of 5) of one of the seven planets in an annual
@@ -210,7 +259,9 @@ pub fn pancha_vargeeya_class(bala: f64) -> u8 {
 pub fn harsha_bala(planet: Graha, house: u8, sign: Rashi, day: bool) -> u8 {
     use Graha::*;
     const JOY: [u8; 7] = [9, 3, 6, 1, 11, 5, 12];
-    let Some(&joy) = JOY.get(planet.index()) else { return 0 };
+    let Some(&joy) = JOY.get(planet.index()) else {
+        return 0;
+    };
     let masculine = matches!(planet, Sun | Mars | Jupiter);
     let feminine_house = matches!(house, 1..=3 | 7..=9);
     let own_or_exalted = crate::dignity::natural_strength(planet, sign) >= 4;
@@ -260,9 +311,14 @@ pub fn year_lord(
             _ => Some(g),
         })
     };
-    strongest(&mut candidates.iter().copied().filter(|&g| tajaka_aspects_lagna(house_of(g))))
-        .or_else(|| strongest(&mut candidates.iter().copied()))
-        .expect("five candidates")
+    strongest(
+        &mut candidates
+            .iter()
+            .copied()
+            .filter(|&g| tajaka_aspects_lagna(house_of(g))),
+    )
+    .or_else(|| strongest(&mut candidates.iter().copied()))
+    .expect("five candidates")
 }
 
 /// One Patyayini period: the body (0 = lagna, 1–7 = Sun..Saturn), its share
@@ -290,14 +346,20 @@ pub fn patyayini(degrees: [f64; 8]) -> Vec<PatyayiniPeriod> {
         .enumerate()
         .map(|(i, &b)| {
             let prev = if i == 0 { 0.0 } else { degrees[order[i - 1]] };
-            if total > 0.0 { (degrees[b] - prev) / total } else { 1.0 / 8.0 }
+            if total > 0.0 {
+                (degrees[b] - prev) / total
+            } else {
+                1.0 / 8.0
+            }
         })
         .collect();
     (0..8)
         .map(|i| PatyayiniPeriod {
             body: order[i],
             share: shares[i],
-            antars: (0..8).map(|j| (order[(i + j) % 8], shares[i] * shares[(i + j) % 8])).collect(),
+            antars: (0..8)
+                .map(|j| (order[(i + j) % 8], shares[i] * shares[(i + j) % 8]))
+                .collect(),
         })
         .collect()
 }
@@ -409,8 +471,16 @@ mod tests {
         let b = office_bearers(Rashi::Karka, Rashi::Kanya, 5.0, 280.0, 50.0);
         // Candidates: Mercury, Moon, Mars, Sun, Saturn. Make Saturn strongest
         // but in the 8th (no aspect): Mars, next strongest, wins.
-        let strength = |g: Graha| match g { Saturn => 18.0, Mars => 12.0, Sun => 11.0, _ => 5.0 };
-        let house = |g: Graha| match g { Saturn => 8, _ => 1 };
+        let strength = |g: Graha| match g {
+            Saturn => 18.0,
+            Mars => 12.0,
+            Sun => 11.0,
+            _ => 5.0,
+        };
+        let house = |g: Graha| match g {
+            Saturn => 8,
+            _ => 1,
+        };
         assert_eq!(year_lord(&b, strength, house), Mars);
         // Nobody aspects: the strongest overall.
         assert_eq!(year_lord(&b, strength, |_| 6), Saturn);

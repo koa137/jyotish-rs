@@ -7,11 +7,15 @@ use crate::graha::Graha;
 
 /// Degree-within-sign (1-based) of each sign's Pushkara bhaga — JHora's default
 /// ("Jataka Parijata") table, Aries..Pisces.
-const PUSHKARA_BHAGA: [f64; 12] = [21.0, 14.0, 18.0, 8.0, 19.0, 9.0, 24.0, 11.0, 23.0, 14.0, 19.0, 9.0];
+const PUSHKARA_BHAGA: [f64; 12] = [
+    21.0, 14.0, 18.0, 8.0, 19.0, 9.0, 24.0, 11.0, 23.0, 14.0, 19.0, 9.0,
+];
 
 /// Sri C.S. Patel's Pushkara bhaga table (by element: fire 21, earth 14, air
 /// 24, water 7), JHora's alternative.
-const PUSHKARA_BHAGA_PATEL: [f64; 12] = [21.0, 14.0, 24.0, 7.0, 21.0, 14.0, 24.0, 7.0, 21.0, 14.0, 24.0, 7.0];
+const PUSHKARA_BHAGA_PATEL: [f64; 12] = [
+    21.0, 14.0, 24.0, 7.0, 21.0, 14.0, 24.0, 7.0, 21.0, 14.0, 24.0, 7.0,
+];
 
 /// Where the one-degree region of a bhaga given as degree `n` lies (JHora's
 /// Mrityu bhaga preference): starting there (n…n+1), centred on it, or the
@@ -41,7 +45,11 @@ fn from_region_centre(lon: f64, degree: f64, region: BhagaRegion) -> f64 {
     };
     let centre = sign * 30.0 + degree + shift;
     let d = (lon - centre).rem_euclid(360.0);
-    if d > 180.0 { 360.0 - d } else { d }
+    if d > 180.0 {
+        360.0 - d
+    } else {
+        d
+    }
 }
 
 /// Distance from the sign's Pushkara bhaga (its degree's centre), and whether
@@ -53,7 +61,11 @@ pub fn pushkara_bhaga(lon: f64) -> (f64, bool) {
 /// [`pushkara_bhaga`] by Jataka Parijata's table, or C.S. Patel's.
 pub fn pushkara_bhaga_with(lon: f64, patel: bool) -> (f64, bool) {
     let sign = (lon.rem_euclid(360.0) / 30.0) as usize % 12;
-    let table = if patel { &PUSHKARA_BHAGA_PATEL } else { &PUSHKARA_BHAGA };
+    let table = if patel {
+        &PUSHKARA_BHAGA_PATEL
+    } else {
+        &PUSHKARA_BHAGA
+    };
     let d = from_span_centre(lon, table[sign]);
     (d, d <= 0.5)
 }
@@ -72,16 +84,36 @@ pub fn pushkaramsa(lon: f64) -> bool {
 /// Mrityu bhaga degrees (1-based) per sign, JHora's default table: rows Sun..
 /// Ketu, then the lagna.
 const MRITYU_BHAGA: [[f64; 12]; 10] = [
-    [20.0, 9.0, 12.0, 6.0, 8.0, 24.0, 16.0, 17.0, 22.0, 2.0, 3.0, 23.0],
-    [8.0, 25.0, 22.0, 22.0, 21.0, 1.0, 4.0, 23.0, 18.0, 20.0, 20.0, 10.0],
-    [19.0, 28.0, 25.0, 23.0, 29.0, 28.0, 14.0, 21.0, 2.0, 15.0, 11.0, 6.0],
-    [15.0, 14.0, 13.0, 12.0, 8.0, 18.0, 20.0, 10.0, 21.0, 22.0, 7.0, 5.0],
-    [19.0, 29.0, 12.0, 27.0, 6.0, 4.0, 13.0, 10.0, 17.0, 11.0, 15.0, 28.0],
-    [28.0, 15.0, 11.0, 17.0, 10.0, 13.0, 4.0, 6.0, 27.0, 12.0, 29.0, 19.0],
-    [10.0, 4.0, 7.0, 9.0, 12.0, 16.0, 3.0, 18.0, 28.0, 14.0, 13.0, 15.0],
-    [14.0, 13.0, 12.0, 11.0, 24.0, 23.0, 22.0, 21.0, 10.0, 20.0, 18.0, 8.0],
-    [8.0, 18.0, 20.0, 10.0, 21.0, 22.0, 23.0, 24.0, 11.0, 12.0, 13.0, 14.0],
-    [1.0, 9.0, 22.0, 22.0, 25.0, 2.0, 4.0, 23.0, 18.0, 20.0, 24.0, 10.0],
+    [
+        20.0, 9.0, 12.0, 6.0, 8.0, 24.0, 16.0, 17.0, 22.0, 2.0, 3.0, 23.0,
+    ],
+    [
+        8.0, 25.0, 22.0, 22.0, 21.0, 1.0, 4.0, 23.0, 18.0, 20.0, 20.0, 10.0,
+    ],
+    [
+        19.0, 28.0, 25.0, 23.0, 29.0, 28.0, 14.0, 21.0, 2.0, 15.0, 11.0, 6.0,
+    ],
+    [
+        15.0, 14.0, 13.0, 12.0, 8.0, 18.0, 20.0, 10.0, 21.0, 22.0, 7.0, 5.0,
+    ],
+    [
+        19.0, 29.0, 12.0, 27.0, 6.0, 4.0, 13.0, 10.0, 17.0, 11.0, 15.0, 28.0,
+    ],
+    [
+        28.0, 15.0, 11.0, 17.0, 10.0, 13.0, 4.0, 6.0, 27.0, 12.0, 29.0, 19.0,
+    ],
+    [
+        10.0, 4.0, 7.0, 9.0, 12.0, 16.0, 3.0, 18.0, 28.0, 14.0, 13.0, 15.0,
+    ],
+    [
+        14.0, 13.0, 12.0, 11.0, 24.0, 23.0, 22.0, 21.0, 10.0, 20.0, 18.0, 8.0,
+    ],
+    [
+        8.0, 18.0, 20.0, 10.0, 21.0, 22.0, 23.0, 24.0, 11.0, 12.0, 13.0, 14.0,
+    ],
+    [
+        1.0, 9.0, 22.0, 22.0, 25.0, 2.0, 4.0, 23.0, 18.0, 20.0, 24.0, 10.0,
+    ],
 ];
 
 /// Distance from a body's Mrityu bhaga in its sign, and whether it lies in it.
@@ -92,12 +124,18 @@ pub fn mrityu_bhaga(body: Option<Graha>, lon: f64) -> (f64, bool) {
 
 /// The Moon's Mrityu bhagas per Phala Deepika and Brihat Prajapatyam (JHora's
 /// alternative to the Saravali / Jataka Parijata row).
-const MRITYU_BHAGA_MOON_PHALA_DEEPIKA: [f64; 12] =
-    [26.0, 12.0, 13.0, 25.0, 24.0, 11.0, 26.0, 14.0, 13.0, 25.0, 5.0, 12.0];
+const MRITYU_BHAGA_MOON_PHALA_DEEPIKA: [f64; 12] = [
+    26.0, 12.0, 13.0, 25.0, 24.0, 11.0, 26.0, 14.0, 13.0, 25.0, 5.0, 12.0,
+];
 
 /// [`mrityu_bhaga`] with JHora's preferences: the Moon's alternative table and
 /// where the one-degree region lies.
-pub fn mrityu_bhaga_with(body: Option<Graha>, lon: f64, phala_deepika_moon: bool, region: BhagaRegion) -> (f64, bool) {
+pub fn mrityu_bhaga_with(
+    body: Option<Graha>,
+    lon: f64,
+    phala_deepika_moon: bool,
+    region: BhagaRegion,
+) -> (f64, bool) {
     let row = body.map_or(9, |g| g.index());
     let sign = (lon.rem_euclid(360.0) / 30.0) as usize % 12;
     let degree = if phala_deepika_moon && body == Some(Graha::Moon) {
@@ -157,7 +195,13 @@ pub fn drekkana_nature(lon: f64) -> &'static str {
 /// Baladi avastha by degree in sign: 6° steps Baala, Kumara, Yuva, Vriddha,
 /// Mrita in odd signs, reversed in even signs.
 pub fn baladi(lon: f64) -> &'static str {
-    const NAMES: [&str; 5] = ["Baala (infant)", "Kumara (adolescent)", "Yuva (young)", "Vriddha (old)", "Mrita (dead)"];
+    const NAMES: [&str; 5] = [
+        "Baala (infant)",
+        "Kumara (adolescent)",
+        "Yuva (young)",
+        "Vriddha (old)",
+        "Mrita (dead)",
+    ];
     let lon = lon.rem_euclid(360.0);
     let step = ((lon % 30.0) / 6.0) as usize % 5;
     let odd_sign = (lon / 30.0) as usize % 2 == 0;
@@ -167,15 +211,27 @@ pub fn baladi(lon: f64) -> &'static str {
 /// The tara of a nakshatra counted from another (usually the Moon's): its
 /// position 0–8 in the nine-fold cycle and the name.
 pub fn tara(from_nakshatra: usize, to_nakshatra: usize) -> (usize, &'static str) {
-    const NAMES: [&str; 9] =
-        ["Janma", "Sampat", "Vipat", "Kshema", "Pratyak", "Saadhana", "Naidhana", "Mitra", "Parama Mitra"];
+    const NAMES: [&str; 9] = [
+        "Janma",
+        "Sampat",
+        "Vipat",
+        "Kshema",
+        "Pratyak",
+        "Saadhana",
+        "Naidhana",
+        "Mitra",
+        "Parama Mitra",
+    ];
     let i = (to_nakshatra + 27 - from_nakshatra % 27) % 27 % 9;
     (i, NAMES[i])
 }
 
 /// Combust in JHora's key-info panel: Mars..Saturn within 6° of the Sun.
 pub fn combust(g: Graha, lon: f64, sun: f64) -> bool {
-    if !matches!(g, Graha::Mars | Graha::Mercury | Graha::Jupiter | Graha::Venus | Graha::Saturn) {
+    if !matches!(
+        g,
+        Graha::Mars | Graha::Mercury | Graha::Jupiter | Graha::Venus | Graha::Saturn
+    ) {
         return false;
     }
     let d = (lon - sun).rem_euclid(360.0);

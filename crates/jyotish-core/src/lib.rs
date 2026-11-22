@@ -15,24 +15,24 @@
 //! are planned — see the repository roadmap.
 
 pub mod angle;
+pub mod arudha;
 pub mod ashtakavarga;
 pub mod aspect;
-pub mod arudha;
+pub mod ayanamsa;
+pub mod badhaka;
+pub mod bhava;
 pub mod chakra;
 pub mod chara_karaka;
 pub mod compare;
 pub mod conditional;
-pub mod ayanamsa;
-pub mod badhaka;
-pub mod bhava;
 pub mod dasha;
 pub mod details;
 pub mod dignity;
 pub mod friendship;
 pub mod gochara;
 pub mod graha;
-pub mod jaimini;
 pub mod graha_dasha;
+pub mod jaimini;
 pub mod jaimini_dasha;
 pub mod jaimini_strength;
 pub mod nakshatra;
@@ -45,16 +45,19 @@ pub mod varga;
 pub mod yogas;
 
 pub use angle::normalize_degrees;
+pub use arudha::{
+    bhava_arudha_longitudes, bhava_arudha_longitudes_with, bhava_arudhas, bhava_arudhas_with,
+    ArudhaOptions,
+};
 pub use ashtakavarga::{ashtakavarga, ashtakavarga_with, Ashtakavarga, AshtakavargaOptions};
 pub use aspect::{drishti_percent, drishti_virupas};
+pub use ayanamsa::Ayanamsa;
+pub use badhaka::{badhaka, Badhaka};
 pub use chara_karaka::{chara_karakas, karaka_full_name, KarakaScheme};
 pub use compare::{
     analyze_retrograde, analyze_varga, bhava_chalit, cell, house_of, shift_of, Body, BodyCells,
     BodyPlacement, Cell, ConjCell, MetricTables, VargaPlacements, ANALYZED_BODIES, RETRO_GRAHAS,
 };
-pub use arudha::{bhava_arudha_longitudes, bhava_arudha_longitudes_with, bhava_arudhas, bhava_arudhas_with, ArudhaOptions};
-pub use ayanamsa::Ayanamsa;
-pub use badhaka::{badhaka, Badhaka};
 pub use dasha::{
     scheme_by_name, vimshottari, vimshottari_with, DashaPeriod, DashaScheme, DashaSpan, MahaDasha,
     Reckoning, TrueDasha, SCHEMES,

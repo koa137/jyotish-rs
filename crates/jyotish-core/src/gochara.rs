@@ -15,15 +15,15 @@ use crate::rashi::Rashi;
 /// Houses (from the Moon) where each graha transits auspiciously, in
 /// [`Graha::ALL`] order (Sun..Ketu). Favorable counts: 4,6,3,6,5,9,3,3,3.
 const FAVORABLE: [&[u8]; 9] = [
-    &[3, 6, 10, 11],              // Sun
-    &[1, 3, 6, 7, 10, 11],        // Moon
-    &[3, 6, 11],                  // Mars
-    &[2, 4, 6, 8, 10, 11],        // Mercury
-    &[2, 5, 7, 9, 11],            // Jupiter
+    &[3, 6, 10, 11],                // Sun
+    &[1, 3, 6, 7, 10, 11],          // Moon
+    &[3, 6, 11],                    // Mars
+    &[2, 4, 6, 8, 10, 11],          // Mercury
+    &[2, 5, 7, 9, 11],              // Jupiter
     &[1, 2, 3, 4, 5, 8, 9, 11, 12], // Venus
-    &[3, 6, 11],                  // Saturn
-    &[3, 6, 11],                  // Rahu
-    &[3, 6, 11],                  // Ketu
+    &[3, 6, 11],                    // Saturn
+    &[3, 6, 11],                    // Rahu
+    &[3, 6, 11],                    // Ketu
 ];
 
 /// Vedha pairs `(favorable_house, obstruction_house)` per graha: a benefic
@@ -31,15 +31,25 @@ const FAVORABLE: [&[u8]; 9] = [
 /// `obstruction_house`, both counted from the Moon. Only the seven classical
 /// grahas carry vedha; the nodes' slots are empty.
 const VEDHA: [&[(u8, u8)]; 9] = [
-    &[(3, 9), (6, 12), (10, 4), (11, 5)],                          // Sun
-    &[(1, 5), (3, 9), (6, 12), (7, 2), (10, 4), (11, 8)],          // Moon
-    &[(3, 12), (6, 9), (11, 5)],                                   // Mars
-    &[(2, 5), (4, 3), (6, 9), (8, 1), (10, 8), (11, 12)],          // Mercury
-    &[(2, 12), (5, 4), (7, 3), (9, 10), (11, 8)],                  // Jupiter
-    &[(1, 8), (2, 7), (3, 1), (4, 10), (5, 9), (8, 5), (9, 11), (11, 6), (12, 3)], // Venus
-    &[(3, 12), (6, 9), (11, 5)],                                   // Saturn
-    &[],                                                           // Rahu
-    &[],                                                           // Ketu
+    &[(3, 9), (6, 12), (10, 4), (11, 5)],                 // Sun
+    &[(1, 5), (3, 9), (6, 12), (7, 2), (10, 4), (11, 8)], // Moon
+    &[(3, 12), (6, 9), (11, 5)],                          // Mars
+    &[(2, 5), (4, 3), (6, 9), (8, 1), (10, 8), (11, 12)], // Mercury
+    &[(2, 12), (5, 4), (7, 3), (9, 10), (11, 8)],         // Jupiter
+    &[
+        (1, 8),
+        (2, 7),
+        (3, 1),
+        (4, 10),
+        (5, 9),
+        (8, 5),
+        (9, 11),
+        (11, 6),
+        (12, 3),
+    ], // Venus
+    &[(3, 12), (6, 9), (11, 5)],                          // Saturn
+    &[],                                                  // Rahu
+    &[],                                                  // Ketu
 ];
 
 /// The vedha-exempt partner of a graha, if any: the Sun/Saturn and Moon/Mercury
@@ -70,8 +80,7 @@ pub struct GocharaResult {
 /// signs (Sun..Ketu order). Sign-level, so location-independent.
 pub fn gochara_from_moon(moon: Rashi, transit_signs: [Rashi; 9]) -> [GocharaResult; 9] {
     // House of every graha from the Moon, precomputed for the vedha scan.
-    let houses: [u8; 9] =
-        std::array::from_fn(|p| house_from(moon, transit_signs[p]));
+    let houses: [u8; 9] = std::array::from_fn(|p| house_from(moon, transit_signs[p]));
 
     std::array::from_fn(|p| {
         let house = houses[p];
@@ -81,11 +90,14 @@ pub fn gochara_from_moon(moon: Rashi, transit_signs: [Rashi; 9]) -> [GocharaResu
                 .iter()
                 .find(|(fav, _)| *fav == house)
                 .is_some_and(|(_, vedha_house)| {
-                    (0..7).any(|q| {
-                        q != p && vedha_exempt(p) != Some(q) && houses[q] == *vedha_house
-                    })
+                    (0..7)
+                        .any(|q| q != p && vedha_exempt(p) != Some(q) && houses[q] == *vedha_house)
                 });
-        GocharaResult { house, favorable, obstructed }
+        GocharaResult {
+            house,
+            favorable,
+            obstructed,
+        }
     })
 }
 
@@ -111,7 +123,10 @@ mod tests {
         // Every vedha entry pairs with an actual favorable house.
         for p in 0..9 {
             for (fav, _) in VEDHA[p] {
-                assert!(FAVORABLE[p].contains(fav), "vedha house {fav} not favorable for graha {p}");
+                assert!(
+                    FAVORABLE[p].contains(fav),
+                    "vedha house {fav} not favorable for graha {p}"
+                );
             }
         }
     }

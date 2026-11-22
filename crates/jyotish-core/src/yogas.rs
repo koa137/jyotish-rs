@@ -28,7 +28,9 @@ const NATURAL: [[u8; 9]; 9] = [
 ];
 const BENEFICS: [usize; 4] = [2, 4, 5, 6];
 const MALEFICS: [usize; 5] = [1, 3, 7, 8, 9];
-const NAMES: [&str; 10] = ["Lagna", "Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"];
+const NAMES: [&str; 10] = [
+    "Lagna", "Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu",
+];
 
 /// The chart a yoga search reads: signs (0 = Aries) of the lagna then
 /// Sun..Ketu in the vargas JHora's checks use, and a few special points.
@@ -359,7 +361,8 @@ impl Ctx<'_> {
         let (second, seventh) = ((sign + 1) % 12, (sign + 6) % 12);
         (1..=9).any(|b| {
             let x = self.s[b];
-            (x == second || x == seventh || owns(b, second) || owns(b, seventh)) && rasi_drishti(x, sign)
+            (x == second || x == seventh || owns(b, second) || owns(b, seventh))
+                && rasi_drishti(x, sign)
         })
     }
     fn bodies_where(&self, list: &[usize], f: impl Fn(usize) -> bool) -> Vec<usize> {
@@ -369,21 +372,42 @@ impl Ctx<'_> {
         let (name, def, result) = text(group, idx);
         self.push(group, name.into(), def.into(), result.into(), planets);
     }
-    fn push(&mut self, group: u8, name: String, definition: String, result: String, planets: &[usize]) {
+    fn push(
+        &mut self,
+        group: u8,
+        name: String,
+        definition: String,
+        result: String,
+        planets: &[usize],
+    ) {
         let mut ps: Vec<&'static str> = Vec::new();
         for &p in planets {
             if (1..=9).contains(&p) && !ps.contains(&NAMES[p]) {
                 ps.push(NAMES[p]);
             }
         }
-        self.out.push(Yoga { group: GROUPS[group as usize], name, definition, result, planets: ps });
+        self.out.push(Yoga {
+            group: GROUPS[group as usize],
+            name,
+            definition,
+            result,
+            planets: ps,
+        });
     }
 }
 
 /// Every yoga JHora reports for the chart, in its order.
 pub fn yogas(chart: &YogaChart) -> Vec<Yoga> {
     let s = chart.d1;
-    let mut cx = Ctx { c: chart, s, cnt7: [0; 12], ben: [0; 12], all9: [0; 12], mal5: [0; 12], out: Vec::new() };
+    let mut cx = Ctx {
+        c: chart,
+        s,
+        cnt7: [0; 12],
+        ben: [0; 12],
+        all9: [0; 12],
+        mal5: [0; 12],
+        out: Vec::new(),
+    };
     for b in 1..=9 {
         let x = s[b];
         cx.all9[x] += 1;
@@ -412,8 +436,13 @@ pub fn yogas(chart: &YogaChart) -> Vec<Yoga> {
 
 fn mahapurusha(cx: &mut Ctx) {
     // JHora takes own and exaltation signs only.
-    let rules: [(usize, &[usize], u8); 5] =
-        [(5, &[8, 11, 3], 0), (6, &[1, 6, 11], 1), (4, &[2, 5], 2), (3, &[0, 7, 9], 3), (7, &[9, 10, 6], 4)];
+    let rules: [(usize, &[usize], u8); 5] = [
+        (5, &[8, 11, 3], 0),
+        (6, &[1, 6, 11], 1),
+        (4, &[2, 5], 2),
+        (3, &[0, 7, 9], 3),
+        (7, &[9, 10, 6], 4),
+    ];
     for (b, signs, idx) in rules {
         if cx.house0(b) % 3 == 0 && signs.contains(&cx.s[b]) {
             cx.add(1, idx, &[b]);
@@ -511,7 +540,10 @@ fn nabhasa(cx: &mut Ctx) {
     if kendra_count(cx, false) > 2 {
         cx.add(4, 4, &[]);
     }
-    if [(0, 3), (3, 6), (6, 9), (9, 0)].iter().any(|&(a, b)| only(cx, &|h| h == a || h == b)) {
+    if [(0, 3), (3, 6), (6, 9), (9, 0)]
+        .iter()
+        .any(|&(a, b)| only(cx, &|h| h == a || h == b))
+    {
         cx.add(4, 12, &[]);
     }
     if only(cx, &|h| h == 0 || h == 6) {
@@ -589,10 +621,24 @@ fn other(cx: &mut Ctx) {
     let lagna = cx.lagna();
     let ll = cx.lord_of(1);
     let l = |n: usize| cx.lord_of(n);
-    let (l2, l4, l5, l6, l7, l8, l9, l10, l11, l12) = (l(2), l(4), l(5), l(6), l(7), l(8), l(9), l(10), l(11), l(12));
+    let (l2, l4, l5, l6, l7, l8, l9, l10, l11, l12) = (
+        l(2),
+        l(4),
+        l(5),
+        l(6),
+        l(7),
+        l(8),
+        l(9),
+        l(10),
+        l(11),
+        l(12),
+    );
     let h = |n: usize| (lagna + n - 1) % 12; // sign of the nth house
     let in_signs = |list: &[usize], signs: &[usize]| -> Vec<usize> {
-        list.iter().copied().filter(|&b| signs.contains(&s[b])).collect()
+        list.iter()
+            .copied()
+            .filter(|&b| signs.contains(&s[b]))
+            .collect()
     };
 
     if cx.ben[h(2)] > 0 && cx.ben[h(12)] > 0 {
@@ -633,31 +679,53 @@ fn other(cx: &mut Ctx) {
         cx.add(5, 10, &[ll, l10, l9]);
     }
     if [1, 2, 7, 12].iter().all(|&n| cx.all9[h(n)] > 0) && cx.strong(l9) {
-        let p: Vec<usize> = (1..=9).filter(|&b| matches!(cx.house0(b), 0 | 1 | 6 | 11)).collect();
+        let p: Vec<usize> = (1..=9)
+            .filter(|&b| matches!(cx.house0(b), 0 | 1 | 6 | 11))
+            .collect();
         cx.add(5, 11, &p);
     } else if rel(s[5], s[ll]) % 3 == 0 && rel(s[5], s[6]) % 3 == 0 && cx.strong(l9) {
         cx.add(5, 12, &[ll, 5, 6, l9]);
     }
-    let dignified: Vec<usize> = (1..=9).filter(|&b| cx.kendra_kona(b) && cx.own_or_exalt(b)).collect();
+    let dignified: Vec<usize> = (1..=9)
+        .filter(|&b| cx.kendra_kona(b) && cx.own_or_exalt(b))
+        .collect();
     if dignified.len() > 1 && cx.strong(ll) {
         cx.add(5, 13, &dignified);
     }
     if s[l7] == h(10) && EXALT[l7] == h(10) && s[l9] == s[l10] {
         cx.add(5, 14, &[l7, l9, l10]);
     }
-    if cx.ben[h(1)] > 0 && cx.ben[h(9)] > 0 && cx.all9[h(5)] > 0 && cx.mal5[h(4)] > 0 && cx.mal5[h(8)] > 0 {
+    if cx.ben[h(1)] > 0
+        && cx.ben[h(9)] > 0
+        && cx.all9[h(5)] > 0
+        && cx.mal5[h(4)] > 0
+        && cx.mal5[h(8)] > 0
+    {
         cx.add(5, 15, &[]);
     }
     let good = |b: usize| cx.own_or_exalt(b) || cx.friendly_sign(b);
-    let kb: Vec<usize> = BENEFICS.iter().copied().filter(|&b| good(b) && matches!(cx.house0(b), 4..=6)).collect();
-    let km: Vec<usize> = MALEFICS.iter().copied().filter(|&b| good(b) && matches!(cx.house0(b), 0 | 2 | 10)).collect();
+    let kb: Vec<usize> = BENEFICS
+        .iter()
+        .copied()
+        .filter(|&b| good(b) && matches!(cx.house0(b), 4..=6))
+        .collect();
+    let km: Vec<usize> = MALEFICS
+        .iter()
+        .copied()
+        .filter(|&b| good(b) && matches!(cx.house0(b), 0 | 2 | 10))
+        .collect();
     if kb.len() > 1 && km.len() > 1 {
         cx.add(5, 16, &[kb, km].concat());
     }
     if s[l2] == h(9) && s[l9] == h(2) && cx.kendra_kona(ll) {
         cx.add(5, 17, &[l2, l9, ll]);
     }
-    if rel(lagna, s[7]) == 9 && rel(lagna, s[2]) % 4 == 0 && lagna % 3 == 1 && cx.house0(6) % 3 == 0 && cx.ben[s[2]] > 1 {
+    if rel(lagna, s[7]) == 9
+        && rel(lagna, s[2]) % 4 == 0
+        && lagna % 3 == 1
+        && cx.house0(6) % 3 == 0
+        && cx.ben[s[2]] > 1
+    {
         cx.add(5, 18, &[6, 7, 2]);
     }
     if cx.house0(5) == 1 && cx.aspects(5, 4) && cx.aspects(5, 6) {
@@ -667,7 +735,10 @@ fn other(cx: &mut Ctx) {
         let b = LORDS[s[ll]];
         let c = LORDS[s[b]];
         let d = LORDS[cx.c.d9[b]];
-        if [ll, b, c, d].iter().all(|&x| cx.own_or_exalt(x) || cx.kendra_kona(x)) {
+        if [ll, b, c, d]
+            .iter()
+            .all(|&x| cx.own_or_exalt(x) || cx.kendra_kona(x))
+        {
             cx.add(5, 20, &[ll, b, c, d]);
         }
     }
@@ -720,7 +791,11 @@ fn other(cx: &mut Ctx) {
         }
     }
     // Hari, Hara and Brahma: benefics in three houses from a lord.
-    for (lord, offs, idx) in [(l2, [1, 11, 7], 35), (l7, [3, 8, 7], 36), (ll, [3, 9, 10], 37)] {
+    for (lord, offs, idx) in [
+        (l2, [1, 11, 7], 35),
+        (l7, [3, 8, 7], 36),
+        (ll, [3, 9, 10], 37),
+    ] {
         let signs = offs.map(|o| (s[lord] + o) % 12);
         let b: i32 = signs.iter().map(|&x| cx.ben[x]).sum();
         let m: i32 = signs.iter().map(|&x| cx.mal5[x]).sum();
@@ -729,7 +804,9 @@ fn other(cx: &mut Ctx) {
             cx.add(5, idx, &p);
         }
     }
-    if rel(s[l9], s[5]) % 3 == 0 && rel(s[l11], s[6]) % 3 == 0 && (rel(s[ll], s[4]) % 3 == 0 || rel(s[l10], s[4]) % 3 == 0)
+    if rel(s[l9], s[5]) % 3 == 0
+        && rel(s[l11], s[6]) % 3 == 0
+        && (rel(s[ll], s[4]) % 3 == 0 || rel(s[l10], s[4]) % 3 == 0)
     {
         cx.add(5, 38, &[5, 6, 4]);
     }
@@ -842,7 +919,10 @@ fn raja(cx: &mut Ctx) {
                 (0, 8) => 1,
                 (9, 8) => 2,
                 _ => {
-                    if pairs.iter().any(|&(a, b)| (a, b) == (c, k) || (a, b) == (k, c)) {
+                    if pairs
+                        .iter()
+                        .any(|&(a, b)| (a, b) == (c, k) || (a, b) == (k, c))
+                    {
                         continue;
                     }
                     3
@@ -879,7 +959,13 @@ fn raja(cx: &mut Ctx) {
         }
     }
     let ll = cx.lord_of(1);
-    let (l5, l6, l8, l9, l12) = (cx.lord_of(5), cx.lord_of(6), cx.lord_of(8), cx.lord_of(9), cx.lord_of(12));
+    let (l5, l6, l8, l9, l12) = (
+        cx.lord_of(5),
+        cx.lord_of(6),
+        cx.lord_of(8),
+        cx.lord_of(9),
+        cx.lord_of(12),
+    );
     if matches!(hak, 0 | 4 | 6) && matches!(cx.house0(l9), 0 | 4 | 6) {
         cx.add(6, 9, &[ak, l9]);
     }
@@ -892,7 +978,10 @@ fn raja(cx: &mut Ctx) {
     if kendra_ben == BENEFICS.len() as i32 && upachaya_mal == MALEFICS.len() as i32 {
         cx.add(6, 11, &[]);
     }
-    let debilitated: Vec<usize> = [l6, l8, l12].into_iter().filter(|&b| DEBIL[b] == s[b]).collect();
+    let debilitated: Vec<usize> = [l6, l8, l12]
+        .into_iter()
+        .filter(|&b| DEBIL[b] == s[b])
+        .collect();
     if cx.own_or_exalt(ll) && cx.aspects(0, ll) && !debilitated.is_empty() {
         cx.add(6, 12, &[vec![ll], debilitated].concat());
     }
@@ -904,7 +993,9 @@ fn raja(cx: &mut Ctx) {
         let idx = if cx.aspects(0, ll) { 14 } else { 15 };
         cx.add(6, idx, &[l5, l9]);
     }
-    let strong: Vec<usize> = (1..=9).filter(|&b| MT[b] == s[b] || EXALT[b] == s[b]).collect();
+    let strong: Vec<usize> = (1..=9)
+        .filter(|&b| MT[b] == s[b] || EXALT[b] == s[b])
+        .collect();
     if strong.len() > 3 {
         cx.add(6, 16, &strong);
     }
@@ -931,7 +1022,9 @@ fn raja(cx: &mut Ctx) {
     }
     let c = cx.c;
     let vargas = [&c.d1, &c.d9, &c.d2, &c.d3, &c.d12, &c.d30];
-    let all: Vec<usize> = (1..=9).filter(|&b| vargas.iter().all(|v| rasi_drishti(v[b], v[0]))).collect();
+    let all: Vec<usize> = (1..=9)
+        .filter(|&b| vargas.iter().all(|v| rasi_drishti(v[b], v[0])))
+        .collect();
     if !all.is_empty() {
         cx.add(6, 24, &all);
     }
@@ -964,7 +1057,10 @@ fn raja_sambandha(cx: &mut Ctx) {
         cx.add(7, 5, &[ak, amk]);
     }
     let al = cx.c.arudha_lagna;
-    if [lagna, al, sak].iter().all(|&x| cx.mal5[(x + 2) % 12] > 0 && cx.mal5[(x + 5) % 12] > 0) {
+    if [lagna, al, sak]
+        .iter()
+        .all(|&x| cx.mal5[(x + 2) % 12] > 0 && cx.mal5[(x + 5) % 12] > 0)
+    {
         cx.add(7, 6, &[]);
     }
     if cx.own_or_exalt(ak) && (hak % 4 == 0 || hak % 3 == 0) && rasi_drishti(s[l9], sak) {
@@ -1004,8 +1100,18 @@ fn raja_sambandha(cx: &mut Ctx) {
 
 fn dhana(cx: &mut Ctx) {
     const SIGNS: [&str; 12] = [
-        "Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittarius", "Capricorn",
-        "Aquarius", "Pisces",
+        "Aries",
+        "Taurus",
+        "Gemini",
+        "Cancer",
+        "Leo",
+        "Virgo",
+        "Libra",
+        "Scorpio",
+        "Sagittarius",
+        "Capricorn",
+        "Aquarius",
+        "Pisces",
     ];
     // By lagna: a planet in the 5th and up to three in the 11th.
     const FIFTH_ELEVENTH: [[usize; 4]; 12] = [
@@ -1038,16 +1144,32 @@ fn dhana(cx: &mut Ctx) {
         [5, 3, 4, 0],
     ];
     let lagna = cx.lagna();
-    let list = |bs: &[usize]| bs.iter().filter(|&&b| b != 0).map(|&b| NAMES[b]).collect::<Vec<_>>().join(", ");
+    let list = |bs: &[usize]| {
+        bs.iter()
+            .filter(|&&b| b != 0)
+            .map(|&b| NAMES[b])
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     let [a, b, c, d] = FIFTH_ELEVENTH[lagna];
     let in11 = |x: usize| x == 0 || cx.house0(x) == 10;
     if cx.house0(a) == 4 && cx.house0(b) == 10 && in11(c) && in11(d) {
-        let def = format!("{} in 5th, {} in 11th for {} lagna", NAMES[a], list(&[b, c, d]), SIGNS[lagna]);
+        let def = format!(
+            "{} in 5th, {} in 11th for {} lagna",
+            NAMES[a],
+            list(&[b, c, d]),
+            SIGNS[lagna]
+        );
         cx.push(8, "Dhana".into(), def, "Very rich".into(), &[a, b, c, d]);
     }
     let [x, a, b, c] = IN_LAGNA[lagna];
     if cx.house0(x) == 0 && cx.aspects(x, a) && cx.aspects(x, b) && (c == 0 || cx.aspects(x, c)) {
-        let def = format!("{} in {} lagna, conjoined or aspected by {}", NAMES[x], SIGNS[lagna], list(&[a, b, c]));
+        let def = format!(
+            "{} in {} lagna, conjoined or aspected by {}",
+            NAMES[x],
+            SIGNS[lagna],
+            list(&[a, b, c])
+        );
         cx.push(8, "Dhana".into(), def, "Very rich".into(), &[x, a, b, c]);
     }
 }
@@ -1056,8 +1178,14 @@ fn daridra(cx: &mut Ctx) {
     let s = cx.s;
     let lagna = cx.lagna();
     let ll = cx.lord_of(1);
-    let (l2, l5, l6, l9, l10, l12) =
-        (cx.lord_of(2), cx.lord_of(5), cx.lord_of(6), cx.lord_of(9), cx.lord_of(10), cx.lord_of(12));
+    let (l2, l5, l6, l9, l10, l12) = (
+        cx.lord_of(2),
+        cx.lord_of(5),
+        cx.lord_of(6),
+        cx.lord_of(9),
+        cx.lord_of(10),
+        cx.lord_of(12),
+    );
     let h = |n: usize| (lagna + n - 1) % 12;
     let sll = s[ll];
     if sll == h(12) && s[l12] == lagna && (cx.maraka_on(sll) || cx.maraka_on(s[l12])) {
@@ -1126,7 +1254,13 @@ fn pravrajya(cx: &mut Ctx) {
         " (Saturn shows a rigorous sadhaka or yogi or a beggar)",
     ];
     let (name, def, result) = text(10, 6);
-    cx.push(10, name.into(), def.into(), format!("{result}{}", BY_DISPOSITOR[d]), &[d, 7]);
+    cx.push(
+        10,
+        name.into(),
+        def.into(),
+        format!("{result}{}", BY_DISPOSITOR[d]),
+        &[d, 7],
+    );
 }
 
 #[cfg(test)]
@@ -1201,9 +1335,15 @@ mod tests {
         // Aries lagna: Mars (1st lord) with Jupiter (9th lord) in Leo.
         let c = chart([0, 9, 9, 4, 9, 4, 9, 9, 2, 8]);
         let ys = yogas(&c);
-        let y = ys.iter().find(|y| y.name == "Raja/Lakshmi").expect("Lakshmi raja yoga");
+        let y = ys
+            .iter()
+            .find(|y| y.name == "Raja/Lakshmi")
+            .expect("Lakshmi raja yoga");
         assert_eq!(y.planets, vec!["Mars", "Jupiter"]);
-        assert_eq!(y.definition, "Conjunction, aspect or exchange of 1st/9th lords");
+        assert_eq!(
+            y.definition,
+            "Conjunction, aspect or exchange of 1st/9th lords"
+        );
     }
 
     #[test]
@@ -1211,7 +1351,9 @@ mod tests {
         // Aries lagna: Mercury (6th lord) in Scorpio, the 8th.
         let c = chart([0, 9, 9, 9, 7, 9, 9, 9, 2, 8]);
         let ys = yogas(&c);
-        assert!(ys.iter().any(|y| y.name == "Viparita Raja Yoga" && y.planets == vec!["Mercury"]));
+        assert!(ys
+            .iter()
+            .any(|y| y.name == "Viparita Raja Yoga" && y.planets == vec!["Mercury"]));
     }
 
     #[test]
@@ -1220,7 +1362,10 @@ mod tests {
         let c = chart([0, 4, 10, 2, 2, 10, 2, 10, 2, 8]);
         let ys = yogas(&c);
         let d = ys.iter().find(|y| y.name == "Dhana").expect("Dhana yoga");
-        assert_eq!(d.definition, "Sun in 5th, Saturn, Moon, Jupiter in 11th for Aries lagna");
+        assert_eq!(
+            d.definition,
+            "Sun in 5th, Saturn, Moon, Jupiter in 11th for Aries lagna"
+        );
         assert_eq!(d.group, "Dhana");
     }
 

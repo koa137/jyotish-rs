@@ -145,7 +145,10 @@ mod tests {
         for i in 0..9 {
             let d = dignity(Graha::ALL[i], &signs, lon[i] % 30.0);
             assert_eq!(d.code(), want[i], "planet {i}");
-            assert!(!is_combust(Graha::ALL[i], lon[i], lon[0]), "planet {i} combust");
+            assert!(
+                !is_combust(Graha::ALL[i], lon[i], lon[0]),
+                "planet {i} combust"
+            );
         }
     }
 }

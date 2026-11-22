@@ -7,7 +7,6 @@
 //! The output is ephemeris-free (period lengths in years); the caller maps years
 //! onto a calendar using a year length and the birth instant.
 
-
 use crate::jaimini_strength::{start_or, CoLordRules, Placements};
 use crate::rashi::Rashi;
 
@@ -55,7 +54,13 @@ pub fn narayana(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize) -> Ve
         Some(false) => forward = !forward,
         None => {}
     }
-    let at = |base: usize, k: usize, fwd: bool| if fwd { (base + k) % 12 } else { (base + 12 - k % 12) % 12 };
+    let at = |base: usize, k: usize, fwd: bool| {
+        if fwd {
+            (base + k) % 12
+        } else {
+            (base + 12 - k % 12) % 12
+        }
+    };
     let first: Vec<(usize, i32)> = order
         .iter()
         .map(|&k| {
@@ -81,7 +86,10 @@ pub fn narayana(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize) -> Ve
             None => start % 2 == 0,
         };
         (0..12)
-            .map(|j| RasiAntar { sign: Rashi::ALL[at(start, j, fwd)], years: years / 12.0 })
+            .map(|j| RasiAntar {
+                sign: Rashi::ALL[at(start, j, fwd)],
+                years: years / 12.0,
+            })
             .collect()
     };
     first
@@ -89,7 +97,11 @@ pub fn narayana(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize) -> Ve
         .map(|&(s, n)| (s, n as f64))
         .chain(first.iter().map(|&(s, n)| (s, (12 - n) as f64)))
         .filter(|&(_, y)| y > 0.0)
-        .map(|(s, years)| RasiMaha { sign: Rashi::ALL[s], years, antars: antars(s, years) })
+        .map(|(s, years)| RasiMaha {
+            sign: Rashi::ALL[s],
+            years,
+            antars: antars(s, years),
+        })
         .collect()
 }
 
@@ -102,8 +114,16 @@ pub(crate) fn chara_forward(sign: usize) -> bool {
 /// Years of a Chara dasha: signs from the dasha sign to its lord's sign —
 /// forward from odd-footed signs, backward from even-footed — with 0 as 12.
 pub(crate) fn chara_count(sign: usize, lord_sign: usize) -> i32 {
-    let raw = if (sign / 3) % 2 == 0 { (lord_sign + 12 - sign) % 12 } else { (sign + 12 - lord_sign) % 12 };
-    if raw == 0 { 12 } else { raw as i32 }
+    let raw = if (sign / 3) % 2 == 0 {
+        (lord_sign + 12 - sign) % 12
+    } else {
+        (sign + 12 - lord_sign) % 12
+    };
+    if raw == 0 {
+        12
+    } else {
+        raw as i32
+    }
 }
 
 fn placements(signs: &[usize; 9], degrees: &[f64; 9]) -> Placements {
@@ -126,9 +146,16 @@ pub fn chara(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize) -> Vec<R
             let years = chara_count(sign, signs[lord]) as f64;
             let st = step(sign);
             let antars = (1..=12)
-                .map(|j| RasiAntar { sign: Rashi::ALL[(sign + st * j) % 12], years: years / 12.0 })
+                .map(|j| RasiAntar {
+                    sign: Rashi::ALL[(sign + st * j) % 12],
+                    years: years / 12.0,
+                })
                 .collect();
-            let m = RasiMaha { sign: Rashi::ALL[sign], years, antars };
+            let m = RasiMaha {
+                sign: Rashi::ALL[sign],
+                years,
+                antars,
+            };
             sign = (sign + step(lagna_sign)) % 12;
             m
         })
@@ -178,8 +205,15 @@ pub fn chara_parasara(
         (0..12)
             .map(|j| {
                 let k = order[j];
-                let a = if sign % 2 == 0 { (seed + k) % 12 } else { (seed + 12 - k) % 12 };
-                RasiAntar { sign: Rashi::ALL[a], years: years / 12.0 }
+                let a = if sign % 2 == 0 {
+                    (seed + k) % 12
+                } else {
+                    (seed + 12 - k) % 12
+                };
+                RasiAntar {
+                    sign: Rashi::ALL[a],
+                    years: years / 12.0,
+                }
             })
             .collect()
     };
@@ -188,7 +222,11 @@ pub fn chara_parasara(
         .map(|&(s, n)| (s, n as f64))
         .chain(first.iter().map(|&(s, n)| (s, (12 - n) as f64)))
         .filter(|&(_, y)| y > 0.0)
-        .map(|(s, years)| RasiMaha { sign: Rashi::ALL[s], years, antars: antars(s, years) })
+        .map(|(s, years)| RasiMaha {
+            sign: Rashi::ALL[s],
+            years,
+            antars: antars(s, years),
+        })
         .collect()
 }
 
@@ -214,7 +252,11 @@ mod tests {
         assert!(mahas.len() > 12 && mahas.len() <= 24);
         // Each sign's two periods (zero-length remainders dropped) total 12 years.
         for s in 0..12 {
-            let total: f64 = mahas.iter().filter(|m| m.sign.index() == s).map(|m| m.years).sum();
+            let total: f64 = mahas
+                .iter()
+                .filter(|m| m.sign.index() == s)
+                .map(|m| m.years)
+                .sum();
             assert!((total - 12.0).abs() < 1e-9, "sign {s}: {total}");
         }
         for m in &mahas {
@@ -243,7 +285,7 @@ mod tests {
         let (signs, degrees) = chart();
         let mahas = chara(&signs, &degrees, 0);
         assert_eq!(mahas.len(), 12); // one cycle
-        // Lagna (Aries) is the first maha.
+                                     // Lagna (Aries) is the first maha.
         assert_eq!(mahas[0].sign, Rashi::Mesha);
         // The 12 mahas cover all 12 rashis exactly once.
         let mut seen: Vec<usize> = mahas.iter().map(|m| m.sign.index()).collect();
@@ -265,26 +307,30 @@ pub mod kalachakra {
     use crate::rashi::Rashi;
 
     /// Years of each sign's dasa, Aries..Pisces.
-    pub const YEARS: [f64; 12] = [7.0, 16.0, 9.0, 21.0, 5.0, 9.0, 16.0, 7.0, 10.0, 4.0, 4.0, 10.0];
+    pub const YEARS: [f64; 12] = [
+        7.0, 16.0, 9.0, 21.0, 5.0, 9.0, 16.0, 7.0, 10.0, 4.0, 4.0, 10.0,
+    ];
 
     /// The Kalachakra sign sequence: the first 108 entries are the navamsa sign
     /// of each pada (Ashwini 1 .. Revati 4); the 216 entries hold every pada's
     /// nine-sign cycle (see [`CYCLE_START`]).
     const SEQ: [usize; 216] = [
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 7, 6, 5, 3, 4, 2, 1, 0, 11, 10, 9, 8,
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 7, 6, 5, 3, 4, 2, 1, 0, 11, 10, 9, 8,
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 7, 6, 5, 3, 4, 2, 1, 0, 11, 10, 9, 8,
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 7, 6, 5, 3, 4, 2, 1, 0, 11, 10, 9, 8,
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 8, 9, 10, 11, 0, 1, 2, 4, 3, 5, 6, 7,
-    11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 8, 9, 10, 11, 0, 1, 2, 4, 3, 5, 6, 7,
-    11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 8, 9, 10, 11, 0, 1, 2, 4, 3, 5, 6, 7,
-    11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0,
-    8, 9, 10, 11, 0, 1, 2, 4, 3, 5, 6, 7, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0,
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 7, 6, 5, 3, 4, 2, 1, 0, 11, 10, 9, 8, 0, 1, 2, 3, 4,
+        5, 6, 7, 8, 9, 10, 11, 7, 6, 5, 3, 4, 2, 1, 0, 11, 10, 9, 8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+        10, 11, 7, 6, 5, 3, 4, 2, 1, 0, 11, 10, 9, 8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 7, 6,
+        5, 3, 4, 2, 1, 0, 11, 10, 9, 8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 8, 9, 10, 11, 0, 1,
+        2, 4, 3, 5, 6, 7, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 8, 9, 10, 11, 0, 1, 2, 4, 3, 5, 6,
+        7, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 8, 9, 10, 11, 0, 1, 2, 4, 3, 5, 6, 7, 11, 10, 9,
+        8, 7, 6, 5, 4, 3, 2, 1, 0, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 8, 9, 10, 11, 0, 1, 2, 4,
+        3, 5, 6, 7, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0,
     ];
 
     /// Where each pada's nine-sign cycle starts in [`SEQ`], repeating every 24
     /// padas (six nakshatras).
-    const CYCLE_START: [usize; 24] = [0, 9, 18, 27, 36, 45, 54, 63, 72, 81, 90, 99, 108, 117, 126, 135, 144, 153, 162, 171, 180, 189, 198, 207];
+    const CYCLE_START: [usize; 24] = [
+        0, 9, 18, 27, 36, 45, 54, 63, 72, 81, 90, 99, 108, 117, 126, 135, 144, 153, 162, 171, 180,
+        189, 198, 207,
+    ];
 
     /// One mahadasha: the pada's sign, its full length in years, and its nine
     /// antardasas (sign, years).
@@ -316,7 +362,10 @@ pub mod kalachakra {
             out.push(Maha {
                 sign: Rashi::ALL[sign],
                 years,
-                antars: cycle.iter().map(|&s| (Rashi::ALL[s], years * YEARS[s] / total)).collect(),
+                antars: cycle
+                    .iter()
+                    .map(|&s| (Rashi::ALL[s], years * YEARS[s] / total))
+                    .collect(),
             });
             run += years;
             k += 1;

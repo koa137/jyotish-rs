@@ -31,37 +31,37 @@ impl Relationship {
 // (Su, Mo, Ma, Me, Ju, Ve, Sa, Ra, Ke). Each entry lists the graha *indices*
 // that stand in that relation. Verbatim from PyJHora's const tables.
 const NATURAL_FRIEND: [&[usize]; 9] = [
-    &[1, 2, 4],       // Sun
-    &[0, 3],          // Moon
-    &[0, 1, 4],       // Mars
-    &[0, 5],          // Mercury
-    &[0, 1, 2],       // Jupiter
-    &[3, 6, 7],       // Venus
-    &[3, 5, 7],       // Saturn
-    &[5, 6],          // Rahu
-    &[0, 2],          // Ketu
+    &[1, 2, 4], // Sun
+    &[0, 3],    // Moon
+    &[0, 1, 4], // Mars
+    &[0, 5],    // Mercury
+    &[0, 1, 2], // Jupiter
+    &[3, 6, 7], // Venus
+    &[3, 5, 7], // Saturn
+    &[5, 6],    // Rahu
+    &[0, 2],    // Ketu
 ];
 const NATURAL_NEUTRAL: [&[usize]; 9] = [
-    &[3, 8],                // Sun
-    &[2, 4, 5, 6, 7, 8],    // Moon
-    &[5, 6, 7, 8],          // Mars
-    &[2, 4, 6, 7],          // Mercury
-    &[6, 8],                // Jupiter
-    &[2, 4, 8],             // Venus
-    &[4],                   // Saturn
-    &[3, 4, 8],             // Rahu
-    &[1, 3, 4, 7],          // Ketu
+    &[3, 8],             // Sun
+    &[2, 4, 5, 6, 7, 8], // Moon
+    &[5, 6, 7, 8],       // Mars
+    &[2, 4, 6, 7],       // Mercury
+    &[6, 8],             // Jupiter
+    &[2, 4, 8],          // Venus
+    &[4],                // Saturn
+    &[3, 4, 8],          // Rahu
+    &[1, 3, 4, 7],       // Ketu
 ];
 const NATURAL_ENEMY: [&[usize]; 9] = [
-    &[5, 6, 7],       // Sun
-    &[],              // Moon
-    &[3],             // Mars
-    &[1, 8],          // Mercury
-    &[3, 5, 7],       // Jupiter
-    &[0, 1],          // Venus
-    &[0, 1, 2, 8],    // Saturn
-    &[0, 1, 2],       // Rahu
-    &[5, 6],          // Ketu
+    &[5, 6, 7],    // Sun
+    &[],           // Moon
+    &[3],          // Mars
+    &[1, 8],       // Mercury
+    &[3, 5, 7],    // Jupiter
+    &[0, 1],       // Venus
+    &[0, 1, 2, 8], // Saturn
+    &[0, 1, 2],    // Rahu
+    &[5, 6],       // Ketu
 ];
 
 // Sign offsets (from a graha's own sign) whose occupants are temporary friends:

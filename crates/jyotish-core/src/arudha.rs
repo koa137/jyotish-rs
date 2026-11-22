@@ -20,7 +20,10 @@ pub struct ArudhaOptions {
 
 impl Default for ArudhaOptions {
     fn default() -> Self {
-        ArudhaOptions { exceptions: true, nodes_as_lords: true }
+        ArudhaOptions {
+            exceptions: true,
+            nodes_as_lords: true,
+        }
     }
 }
 
@@ -30,7 +33,11 @@ impl Default for ArudhaOptions {
 fn acting_lord(sign: usize, signs: &[usize; 9], degrees: &[f64; 9], nodes_as_lords: bool) -> Graha {
     if nodes_as_lords && (sign == 7 || sign == 10) {
         // Arudhas never take the rasi dasa dialog's hand-set strengths.
-        let p = Placements { signs: *signs, degrees: *degrees, overrides: StrengthOverrides::default() };
+        let p = Placements {
+            signs: *signs,
+            degrees: *degrees,
+            overrides: StrengthOverrides::default(),
+        };
         return Graha::ALL[p.lord(sign, CoLordRules::Brahma)];
     }
     Rashi::ALL[sign].lord()
@@ -45,7 +52,12 @@ pub fn bhava_arudhas(lagna: Rashi, signs: &[usize; 9], degrees: &[f64; 9]) -> [R
 }
 
 /// [`bhava_arudhas`] under the given options.
-pub fn bhava_arudhas_with(lagna: Rashi, signs: &[usize; 9], degrees: &[f64; 9], opts: ArudhaOptions) -> [Rashi; 12] {
+pub fn bhava_arudhas_with(
+    lagna: Rashi,
+    signs: &[usize; 9],
+    degrees: &[f64; 9],
+    opts: ArudhaOptions,
+) -> [Rashi; 12] {
     let base = lagna.index();
     let mut out = [Rashi::Mesha; 12];
     for (i, slot) in out.iter_mut().enumerate() {
@@ -73,7 +85,11 @@ pub fn bhava_arudha_longitudes(ascendant: f64, longitudes: &[f64; 9]) -> [f64; 1
 }
 
 /// [`bhava_arudha_longitudes`] under the given options.
-pub fn bhava_arudha_longitudes_with(ascendant: f64, longitudes: &[f64; 9], opts: ArudhaOptions) -> [f64; 12] {
+pub fn bhava_arudha_longitudes_with(
+    ascendant: f64,
+    longitudes: &[f64; 9],
+    opts: ArudhaOptions,
+) -> [f64; 12] {
     let mut signs = [0usize; 9];
     let mut degrees = [0.0f64; 9];
     for i in 0..9 {
@@ -145,7 +161,13 @@ mod tests {
         let got = bhava_arudha_longitudes(ascendant, &longitudes);
         for i in 0..12 {
             let diff = (got[i] - want[i] + 180.0).rem_euclid(360.0) - 180.0;
-            assert!(diff.abs() < 0.01, "A{}: got {} want {}", i + 1, got[i], want[i]);
+            assert!(
+                diff.abs() < 0.01,
+                "A{}: got {} want {}",
+                i + 1,
+                got[i],
+                want[i]
+            );
         }
     }
 }

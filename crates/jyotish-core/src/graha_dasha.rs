@@ -55,7 +55,11 @@ fn kendradi_signs(p: &Placements, from: usize, forward: bool) -> Vec<usize> {
     let signs: Vec<usize> = (0..12)
         .map(|i| {
             let k = (i % 4) * 3 + i / 4;
-            if forward { (from + k) % 12 } else { (from + 144 - k) % 12 }
+            if forward {
+                (from + k) % 12
+            } else {
+                (from + 144 - k) % 12
+            }
         })
         .collect();
     signs
@@ -72,7 +76,10 @@ fn planets_in(p: &Placements, sign: usize) -> Vec<usize> {
 
 /// Every planet, read off the signs in kendradi order from `from`.
 fn planets_from(p: &Placements, from: usize, forward: bool) -> Vec<usize> {
-    kendradi_signs(p, from, forward).into_iter().flat_map(|s| planets_in(p, s)).collect()
+    kendradi_signs(p, from, forward)
+        .into_iter()
+        .flat_map(|s| planets_in(p, s))
+        .collect()
 }
 
 fn odd(sign: usize) -> bool {
@@ -85,15 +92,27 @@ fn split(lords: &[DashaLord], weights: &[f64], years: f64) -> Vec<GrahaAntar> {
     lords
         .iter()
         .zip(weights)
-        .map(|(&lord, &w)| GrahaAntar { lord, years: years * w / total })
+        .map(|(&lord, &w)| GrahaAntar {
+            lord,
+            years: years * w / total,
+        })
         .collect()
 }
 
 /// Vimsottari-proportioned sub-periods cycling through `order` from index `i`.
 fn vimsottari_antars(order: &[usize], i: usize, years: f64) -> Vec<GrahaAntar> {
-    let lords: Vec<usize> = (0..order.len()).map(|k| order[(i + k) % order.len()]).collect();
+    let lords: Vec<usize> = (0..order.len())
+        .map(|k| order[(i + k) % order.len()])
+        .collect();
     let weights: Vec<f64> = lords.iter().map(|&g| VIMSOTTARI[g]).collect();
-    split(&lords.iter().map(|&g| DashaLord::Graha(g)).collect::<Vec<_>>(), &weights, years)
+    split(
+        &lords
+            .iter()
+            .map(|&g| DashaLord::Graha(g))
+            .collect::<Vec<_>>(),
+        &weights,
+        years,
+    )
 }
 
 /// How Tara dasa's first period is balanced (JHora's dasa sesham).
@@ -159,7 +178,11 @@ fn moola_seed(p: &Placements, lagna: usize, candidates: [bool; 3]) -> (usize, us
         (2, p.signs[0], score(2, count(p.signs[0]))),
     ];
     let best = cands.iter().map(|c| c.2).max().unwrap_or(0);
-    let tied: Vec<(usize, usize)> = cands.iter().filter(|c| c.2 == best).map(|c| (c.0, c.1)).collect();
+    let tied: Vec<(usize, usize)> = cands
+        .iter()
+        .filter(|c| c.2 == best)
+        .map(|c| (c.0, c.1))
+        .collect();
     let signs: Vec<usize> = tied.iter().map(|t| t.1).collect();
     let order = insertion_sort(&signs, |x, y| p.stronger_exaltation_first(y, x) == x);
     let seed = order[0];
@@ -171,7 +194,12 @@ fn moola_seed(p: &Placements, lagna: usize, candidates: [bool; 3]) -> (usize, us
 /// planets by their house from its lord (read in kendradi order, strongest
 /// first): conjoined ½, trines ⅓, 4th/8th ¼, 7th 1/7, the rest a full share;
 /// the lord itself takes none (JHora's defaults).
-pub fn naisargika(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize, opts: &GrahaDashaOptions) -> Vec<GrahaMaha> {
+pub fn naisargika(
+    signs: &[usize; 9],
+    degrees: &[f64; 9],
+    lagna: usize,
+    opts: &GrahaDashaOptions,
+) -> Vec<GrahaMaha> {
     let p = Placements::new(*signs, *degrees);
     let order: [(DashaLord, f64); 8] = [
         (DashaLord::Graha(1), 1.0),
@@ -211,7 +239,11 @@ pub fn naisargika(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize, opts: &G
                 lords.push(DashaLord::Graha(g));
                 weights.push(w);
             }
-            GrahaMaha { lord, years, antars: split(&lords, &weights, years) }
+            GrahaMaha {
+                lord,
+                years,
+                antars: split(&lords, &weights, years),
+            }
         })
         .collect()
 }
@@ -243,18 +275,30 @@ fn moola_years(signs: &[usize; 9], g: usize, zero_correction: bool) -> f64 {
 /// running its Vimsottari years less its distance from moolatrikona, then a
 /// second cycle of the remainder. Sub-periods run from the dasha lord through
 /// the same order, in Vimsottari proportions.
-pub fn moola(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize, opts: &GrahaDashaOptions) -> Vec<GrahaMaha> {
+pub fn moola(
+    signs: &[usize; 9],
+    degrees: &[f64; 9],
+    lagna: usize,
+    opts: &GrahaDashaOptions,
+) -> Vec<GrahaMaha> {
     let p = Placements::new(*signs, *degrees);
     let (_, seed) = moola_seed(&p, lagna, opts.moola_candidates);
     let order = planets_from(&p, seed, odd(seed));
-    let first: Vec<(usize, usize, f64)> =
-        order.iter().enumerate().map(|(i, &g)| (i, g, moola_years(signs, g, opts.moola_zero_correction))).collect();
+    let first: Vec<(usize, usize, f64)> = order
+        .iter()
+        .enumerate()
+        .map(|(i, &g)| (i, g, moola_years(signs, g, opts.moola_zero_correction)))
+        .collect();
     first
         .iter()
         .copied()
         .chain(first.iter().map(|&(i, g, y)| (i, g, VIMSOTTARI[g] - y)))
         .filter(|&(_, _, y)| y > 0.0)
-        .map(|(i, g, years)| GrahaMaha { lord: DashaLord::Graha(g), years, antars: vimsottari_antars(&order, i, years) })
+        .map(|(i, g, years)| GrahaMaha {
+            lord: DashaLord::Graha(g),
+            years,
+            antars: vimsottari_antars(&order, i, years),
+        })
         .collect()
 }
 
@@ -309,7 +353,10 @@ pub fn tara(
     };
     if opts.tara_parasara {
         let start = strongest_kendra_planet().unwrap_or(VIMSOTTARI_CYCLE[seeds.nakshatra[1] % 9]);
-        let at = VIMSOTTARI_CYCLE.iter().position(|&g| g == start).unwrap_or(0);
+        let at = VIMSOTTARI_CYCLE
+            .iter()
+            .position(|&g| g == start)
+            .unwrap_or(0);
         let order = (0..9).map(|k| VIMSOTTARI_CYCLE[(at + k) % 9]).collect();
         return (seeds.fraction[1], dashas(order));
     }
@@ -327,7 +374,9 @@ pub fn tara(
     let elapsed = match opts.tara_sesham {
         TaraSesham::None => 0.0,
         TaraSesham::FromMoon => seeds.fraction[which],
-        TaraSesham::ReversedApasavya if (seeds.nakshatra[which] / 3) % 2 == 1 => 1.0 - seeds.fraction[which],
+        TaraSesham::ReversedApasavya if (seeds.nakshatra[which] / 3) % 2 == 1 => {
+            1.0 - seeds.fraction[which]
+        }
         TaraSesham::ReversedApasavya => seeds.fraction[which],
     };
     (elapsed, dashas(planets_from(&p, lagna, forward)))
@@ -337,10 +386,24 @@ pub fn tara(
 /// sign to the further of its own signs (by the sign's footedness, 0 as 12),
 /// ±1 for exaltation/debilitation.
 fn kendradi_graha_years(signs: &[usize; 9], g: usize) -> f64 {
-    const OWN: [[usize; 2]; 9] = [[4, 4], [3, 3], [0, 7], [2, 5], [8, 11], [1, 6], [9, 10], [10, 10], [7, 7]];
+    const OWN: [[usize; 2]; 9] = [
+        [4, 4],
+        [3, 3],
+        [0, 7],
+        [2, 5],
+        [8, 11],
+        [1, 6],
+        [9, 10],
+        [10, 10],
+        [7, 7],
+    ];
     let s = signs[g];
     let count = |own: usize| {
-        let raw = if (s / 3) % 2 == 0 { (own + 12 - s) % 12 } else { (s + 12 - own) % 12 };
+        let raw = if (s / 3) % 2 == 0 {
+            (own + 12 - s) % 12
+        } else {
+            (s + 12 - own) % 12
+        };
         let mut n = if raw == 0 { 12 } else { raw as i32 };
         if s == EXALTATION_SIGN[g] && n < 12 {
             n += 1;
@@ -357,7 +420,11 @@ fn kendradi_graha_years(signs: &[usize; 9], g: usize) -> f64 {
 /// sign, Saturn/Ketu overriding), the planets but Ketu in kendradi order; each
 /// dasha's sub-periods run through the same eight from the start, in
 /// proportion to their years.
-pub fn ak_kendradi_graha(signs: &[usize; 9], degrees: &[f64; 9], atmakaraka: usize) -> Vec<GrahaMaha> {
+pub fn ak_kendradi_graha(
+    signs: &[usize; 9],
+    degrees: &[f64; 9],
+    atmakaraka: usize,
+) -> Vec<GrahaMaha> {
     let p = Placements::new(*signs, *degrees);
     let s = signs[atmakaraka];
     let forward = match p.direction_override(s) {
@@ -365,13 +432,23 @@ pub fn ak_kendradi_graha(signs: &[usize; 9], degrees: &[f64; 9], atmakaraka: usi
         Some(false) => !odd(s),
         None => odd(s),
     };
-    let order: Vec<usize> = planets_from(&p, s, forward).into_iter().filter(|&g| g != 8).collect();
+    let order: Vec<usize> = planets_from(&p, s, forward)
+        .into_iter()
+        .filter(|&g| g != 8)
+        .collect();
     let lords: Vec<DashaLord> = order.iter().map(|&g| DashaLord::Graha(g)).collect();
-    let weights: Vec<f64> = order.iter().map(|&g| kendradi_graha_years(signs, g)).collect();
+    let weights: Vec<f64> = order
+        .iter()
+        .map(|&g| kendradi_graha_years(signs, g))
+        .collect();
     order
         .iter()
         .zip(&weights)
-        .map(|(&g, &years)| GrahaMaha { lord: DashaLord::Graha(g), years, antars: split(&lords, &weights, years) })
+        .map(|(&g, &years)| GrahaMaha {
+            lord: DashaLord::Graha(g),
+            years,
+            antars: split(&lords, &weights, years),
+        })
         .collect()
 }
 
@@ -386,7 +463,11 @@ pub fn karaka(signs: &[usize; 9], lagna: usize, karakas: &[usize]) -> Vec<GrahaM
         .iter()
         .map(|&g| {
             let h = (signs[g] + 12 - lagna) % 12;
-            if h == 0 { 12.0 } else { h as f64 }
+            if h == 0 {
+                12.0
+            } else {
+                h as f64
+            }
         })
         .collect();
     let rest: Vec<f64> = years.iter().map(|y| 12.0 - y).collect();
@@ -395,9 +476,14 @@ pub fn karaka(signs: &[usize; 9], lagna: usize, karakas: &[usize]) -> Vec<GrahaM
             .filter(|&i| ys[i] > 0.0)
             .map(|i| {
                 let idx: Vec<usize> = (1..=n).map(|k| (i + k) % n).collect();
-                let lords: Vec<DashaLord> = idx.iter().map(|&j| DashaLord::Graha(karakas[j])).collect();
+                let lords: Vec<DashaLord> =
+                    idx.iter().map(|&j| DashaLord::Graha(karakas[j])).collect();
                 let weights: Vec<f64> = idx.iter().map(|&j| ys[j]).collect();
-                GrahaMaha { lord: DashaLord::Graha(karakas[i]), years: ys[i], antars: split(&lords, &weights, ys[i]) }
+                GrahaMaha {
+                    lord: DashaLord::Graha(karakas[i]),
+                    years: ys[i],
+                    antars: split(&lords, &weights, ys[i]),
+                }
             })
             .collect()
     };
@@ -469,7 +555,11 @@ pub fn kaala(t: DayTime) -> Vec<GrahaMaha> {
             let (lords, weights) = (&lords, &weights);
             (0..9).filter_map(move |g| {
                 let years = (g + 1) as f64 * m;
-                (years > 0.0).then(|| GrahaMaha { lord: DashaLord::Graha(g), years, antars: split(lords, weights, years) })
+                (years > 0.0).then(|| GrahaMaha {
+                    lord: DashaLord::Graha(g),
+                    years,
+                    antars: split(lords, weights, years),
+                })
             })
         })
         .collect()
@@ -496,9 +586,16 @@ pub fn chakra(signs: &[usize; 9], lagna: usize, t: DayTime) -> Vec<GrahaMaha> {
                 DayPart::Twilight => (s + 1) % 12,
             };
             let antars = (0..12)
-                .map(|k| GrahaAntar { lord: DashaLord::Sign(Rashi::ALL[(from + k) % 12]), years: 10.0 / 12.0 })
+                .map(|k| GrahaAntar {
+                    lord: DashaLord::Sign(Rashi::ALL[(from + k) % 12]),
+                    years: 10.0 / 12.0,
+                })
                 .collect();
-            GrahaMaha { lord: DashaLord::Sign(Rashi::ALL[s]), years: 10.0, antars }
+            GrahaMaha {
+                lord: DashaLord::Sign(Rashi::ALL[s]),
+                years: 10.0,
+                antars,
+            }
         })
         .collect()
 }
@@ -525,15 +622,20 @@ fn lord_cycle(
             let idx: Vec<usize> = (first..first + n).map(|j| (i + j) % n).collect();
             let names: Vec<DashaLord> = idx.iter().map(|&j| DashaLord::Graha(lords[j].0)).collect();
             let weights: Vec<f64> = idx.iter().map(|&j| lords[j].1).collect();
-            GrahaMaha { lord: DashaLord::Graha(g), years, antars: split(&names, &weights, years) }
+            GrahaMaha {
+                lord: DashaLord::Graha(g),
+                years,
+                antars: split(&names, &weights, years),
+            }
         })
         .collect();
     (elapsed * lords[start].1, mahas)
 }
 
 /// The tithi lords (Sun..Rahu repeating; Purnima Saturn, Amavasya Rahu).
-const TITHI_LORD: [usize; 30] =
-    [0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 7];
+const TITHI_LORD: [usize; 30] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 7,
+];
 
 /// The birth tithi (0..30) and the part of it already gone.
 fn tithi_of(sun: f64, moon: f64) -> (usize, f64) {
@@ -546,8 +648,16 @@ fn tithi_of(sun: f64, moon: f64) -> (usize, f64) {
 /// tithi's lord, the first already part-run by the tithi's elapsed part; a
 /// ninth period repeats the first. Sub-periods start from the next lord.
 pub fn tithi_ashtottari(sun: f64, moon: f64) -> (f64, Vec<GrahaMaha>) {
-    const LORDS: [(usize, f64); 8] =
-        [(0, 6.0), (1, 15.0), (2, 8.0), (3, 17.0), (6, 10.0), (4, 19.0), (7, 12.0), (5, 21.0)];
+    const LORDS: [(usize, f64); 8] = [
+        (0, 6.0),
+        (1, 15.0),
+        (2, 8.0),
+        (3, 17.0),
+        (6, 10.0),
+        (4, 19.0),
+        (7, 12.0),
+        (5, 21.0),
+    ];
     let (t, gone) = tithi_of(sun, moon);
     let start = LORDS.iter().position(|l| l.0 == TITHI_LORD[t]).unwrap_or(0);
     lord_cycle(&LORDS, start, gone, 9, true)
@@ -557,8 +667,16 @@ pub fn tithi_ashtottari(sun: f64, moon: f64) -> (f64, Vec<GrahaMaha>) {
 /// Mars 4, Mercury 5, Saturn 6, Venus 7, Rahu 8) from the birth tithi's lord,
 /// three cycles, the first already part-run by the tithi's elapsed part.
 pub fn tithi_yogini(sun: f64, moon: f64) -> (f64, Vec<GrahaMaha>) {
-    const LORDS: [(usize, f64); 8] =
-        [(2, 4.0), (3, 5.0), (6, 6.0), (5, 7.0), (7, 8.0), (1, 1.0), (0, 2.0), (4, 3.0)];
+    const LORDS: [(usize, f64); 8] = [
+        (2, 4.0),
+        (3, 5.0),
+        (6, 6.0),
+        (5, 7.0),
+        (7, 8.0),
+        (1, 1.0),
+        (0, 2.0),
+        (4, 3.0),
+    ];
     let (t, gone) = tithi_of(sun, moon);
     let start = LORDS.iter().position(|l| l.0 == TITHI_LORD[t]).unwrap_or(0);
     lord_cycle(&LORDS, start, gone, 24, false)
@@ -602,7 +720,11 @@ pub fn karana_chaturaseeti(sun: f64, moon: f64, lagna: usize) -> (f64, Vec<Graha
         57..=59 => half - 50,
         _ => (half - 1) % 7,
     };
-    let lord = if kind < 7 { kind } else { LORD[(lagna + 3 * (kind - 7)) % 12] };
+    let lord = if kind < 7 {
+        kind
+    } else {
+        LORD[(lagna + 3 * (kind - 7)) % 12]
+    };
     lord_cycle(&lords, lord, h.fract(), 8, false)
 }
 
@@ -611,7 +733,10 @@ mod tests {
     use super::*;
 
     fn chart() -> ([usize; 9], [f64; 9]) {
-        ([4, 6, 4, 8, 8, 6, 11, 5, 11], [21.0, 7.0, 25.0, 10.0, 26.0, 24.0, 7.0, 10.0, 10.0])
+        (
+            [4, 6, 4, 8, 8, 6, 11, 5, 11],
+            [21.0, 7.0, 25.0, 10.0, 26.0, 24.0, 7.0, 10.0, 10.0],
+        )
     }
 
     fn sums_ok(m: &[GrahaMaha]) {
@@ -640,7 +765,7 @@ mod tests {
         assert!((m.iter().map(|x| x.years).sum::<f64>() - 120.0).abs() < 1e-9);
         // A planet in its moolatrikona: Vimsottari years less 12, absolute.
         assert_eq!(moola_years(&s, 0, false), 6.0); // Sun in Leo: |6 − 12|
-        // JHora's "zero years" correction leaves its full Vimsottari years.
+                                                    // JHora's "zero years" correction leaves its full Vimsottari years.
         assert_eq!(moola_years(&s, 0, true), 6.0);
         assert_eq!(moola_years(&s, 1, true), moola_years(&s, 1, false)); // Moon not in Taurus here
     }
@@ -649,17 +774,32 @@ mod tests {
     fn graha_dasha_options_take_effect() {
         let (s, d) = chart();
         let def = GrahaDashaOptions::default();
-        let seeds = TaraSeeds { nakshatra: [3, 4, 5], fraction: [0.25, 0.5, 0.75] };
+        let seeds = TaraSeeds {
+            nakshatra: [3, 4, 5],
+            fraction: [0.25, 0.5, 0.75],
+        };
         let naks = [0, 3, 6, 9, 12, 15, 18, 21, 24];
         // Naisargika: giving the lord its own sub-period adds one; dropping the
         // 3rd/10th and 2nd/6th/11th/12th planets removes some.
         let base = naisargika(&s, &d, 9, &def);
-        let with_lord = naisargika(&s, &d, 9, &GrahaDashaOptions { naisargika_no_lord_antar: false, ..def });
+        let with_lord = naisargika(
+            &s,
+            &d,
+            9,
+            &GrahaDashaOptions {
+                naisargika_no_lord_antar: false,
+                ..def
+            },
+        );
         let fewer = naisargika(
             &s,
             &d,
             9,
-            &GrahaDashaOptions { naisargika_no_3_10: true, naisargika_no_2_6_11_12: true, ..def },
+            &GrahaDashaOptions {
+                naisargika_no_3_10: true,
+                naisargika_no_2_6_11_12: true,
+                ..def
+            },
         );
         let count = |m: &[GrahaMaha]| m.iter().map(|x| x.antars.len()).sum::<usize>();
         assert!(count(&with_lord) > count(&base));
@@ -667,25 +807,77 @@ mod tests {
         sums_ok(&fewer);
         // Tara: no sesham starts the first dasha at birth; Parasara's runs the
         // Vimsottari cycle, balanced by the Moon.
-        let (none, _) = tara(&s, &d, 9, seeds, &naks, &GrahaDashaOptions { tara_sesham: TaraSesham::None, ..def });
+        let (none, _) = tara(
+            &s,
+            &d,
+            9,
+            seeds,
+            &naks,
+            &GrahaDashaOptions {
+                tara_sesham: TaraSesham::None,
+                ..def
+            },
+        );
         assert_eq!(none, 0.0);
-        let (f, t) = tara(&s, &d, 9, seeds, &naks, &GrahaDashaOptions { tara_parasara: true, ..def });
+        let (f, t) = tara(
+            &s,
+            &d,
+            9,
+            seeds,
+            &naks,
+            &GrahaDashaOptions {
+                tara_parasara: true,
+                ..def
+            },
+        );
         assert_eq!(f, 0.5);
-        let lords: Vec<usize> = t.iter().map(|m| match m.lord { DashaLord::Graha(g) => g, _ => 99 }).collect();
-        let at = VIMSOTTARI_CYCLE.iter().position(|&g| g == lords[0]).unwrap();
-        assert_eq!(lords, (0..9).map(|k| VIMSOTTARI_CYCLE[(at + k) % 9]).collect::<Vec<_>>());
+        let lords: Vec<usize> = t
+            .iter()
+            .map(|m| match m.lord {
+                DashaLord::Graha(g) => g,
+                _ => 99,
+            })
+            .collect();
+        let at = VIMSOTTARI_CYCLE
+            .iter()
+            .position(|&g| g == lords[0])
+            .unwrap();
+        assert_eq!(
+            lords,
+            (0..9)
+                .map(|k| VIMSOTTARI_CYCLE[(at + k) % 9])
+                .collect::<Vec<_>>()
+        );
         sums_ok(&t);
         // Moola: dropping every candidate but the Sun seeds from the Sun's sign
         // when it has planets.
-        let only_sun = moola(&s, &d, 9, &GrahaDashaOptions { moola_candidates: [false, false, true], ..def });
+        let only_sun = moola(
+            &s,
+            &d,
+            9,
+            &GrahaDashaOptions {
+                moola_candidates: [false, false, true],
+                ..def
+            },
+        );
         sums_ok(&only_sun);
     }
 
     #[test]
     fn tara_and_graha_dashas() {
         let (s, d) = chart();
-        let seeds = TaraSeeds { nakshatra: [3, 4, 5], fraction: [0.25, 0.5, 0.75] };
-        let (f, t) = tara(&s, &d, 9, seeds, &[0, 3, 6, 9, 12, 15, 18, 21, 24], &GrahaDashaOptions::default());
+        let seeds = TaraSeeds {
+            nakshatra: [3, 4, 5],
+            fraction: [0.25, 0.5, 0.75],
+        };
+        let (f, t) = tara(
+            &s,
+            &d,
+            9,
+            seeds,
+            &[0, 3, 6, 9, 12, 15, 18, 21, 24],
+            &GrahaDashaOptions::default(),
+        );
         assert_eq!(t.len(), 9);
         assert!((0.0..1.0).contains(&f));
         sums_ok(&t);
@@ -731,7 +923,12 @@ mod tests {
     fn kaala_and_chakra_by_time_of_day() {
         // Noon on an equinox: day, 15 ghatis in, a third of the way through
         // the day proper.
-        let noon = DayTime { since_sunrise: 15.0, since_sunset: -15.0, day: 30.0, night: 30.0 };
+        let noon = DayTime {
+            since_sunrise: 15.0,
+            since_sunset: -15.0,
+            day: 30.0,
+            night: 30.0,
+        };
         let k = kaala(noon);
         assert!((k.iter().map(|x| x.years).sum::<f64>() - 120.0).abs() < 1e-9);
         assert!((k[0].years - 10.0 * 30.0 / 225.0).abs() < 1e-9);
@@ -739,9 +936,22 @@ mod tests {
         let s = [0, 1, 2, 3, 4, 5, 6, 7, 8];
         // Daytime: from the lagna lord's sign (Aries lagna → Mars in Gemini).
         assert_eq!(chakra(&s, 0, noon)[0].lord, DashaLord::Sign(Rashi::Mithuna));
-        let night = DayTime { since_sunrise: 45.0, since_sunset: 15.0, day: 30.0, night: 30.0 };
+        let night = DayTime {
+            since_sunrise: 45.0,
+            since_sunset: 15.0,
+            day: 30.0,
+            night: 30.0,
+        };
         assert_eq!(chakra(&s, 0, night)[0].lord, DashaLord::Sign(Rashi::Mesha));
-        let dawn = DayTime { since_sunrise: 2.0, since_sunset: -28.0, day: 30.0, night: 30.0 };
-        assert_eq!(chakra(&s, 0, dawn)[0].lord, DashaLord::Sign(Rashi::Vrishabha));
+        let dawn = DayTime {
+            since_sunrise: 2.0,
+            since_sunset: -28.0,
+            day: 30.0,
+            night: 30.0,
+        };
+        assert_eq!(
+            chakra(&s, 0, dawn)[0].lord,
+            DashaLord::Sign(Rashi::Vrishabha)
+        );
     }
 }

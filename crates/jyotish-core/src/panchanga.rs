@@ -13,8 +13,21 @@ pub enum Paksha {
 
 /// The 15 tithi names within a paksha (index 14 = the full/new-moon tithi).
 const TITHI_NAMES: [&str; 15] = [
-    "Pratipada", "Dwitiya", "Tritiya", "Chaturthi", "Panchami", "Shashthi", "Saptami", "Ashtami",
-    "Navami", "Dashami", "Ekadashi", "Dwadashi", "Trayodashi", "Chaturdashi", "Purnima",
+    "Pratipada",
+    "Dwitiya",
+    "Tritiya",
+    "Chaturthi",
+    "Panchami",
+    "Shashthi",
+    "Saptami",
+    "Ashtami",
+    "Navami",
+    "Dashami",
+    "Ekadashi",
+    "Dwadashi",
+    "Trayodashi",
+    "Chaturdashi",
+    "Purnima",
 ];
 
 /// A tithi (lunar day): 0..30 over the synodic month.
@@ -35,7 +48,11 @@ impl Tithi {
     /// ayanamsa-independent, so this holds for sidereal or tropical inputs.
     pub fn from_elongation(elongation_deg: f64) -> Tithi {
         let idx = ((elongation_deg.rem_euclid(360.0) / 12.0).floor() as i64).rem_euclid(30) as u8;
-        let paksha = if idx < 15 { Paksha::Shukla } else { Paksha::Krishna };
+        let paksha = if idx < 15 {
+            Paksha::Shukla
+        } else {
+            Paksha::Krishna
+        };
         Tithi { index: idx, paksha }
     }
 }
@@ -62,9 +79,32 @@ pub fn tithi(sun_longitude: f64, moon_longitude: f64) -> Tithi {
 
 /// The 27 nitya-yogas, from `(Sun + Moon)` sidereal longitude / 13°20′.
 const YOGA_NAMES: [&str; 27] = [
-    "Vishkambha", "Priti", "Ayushman", "Saubhagya", "Shobhana", "Atiganda", "Sukarma", "Dhriti",
-    "Shula", "Ganda", "Vriddhi", "Dhruva", "Vyaghata", "Harshana", "Vajra", "Siddhi", "Vyatipata",
-    "Variyana", "Parigha", "Shiva", "Siddha", "Sadhya", "Shubha", "Shukla", "Brahma", "Indra",
+    "Vishkambha",
+    "Priti",
+    "Ayushman",
+    "Saubhagya",
+    "Shobhana",
+    "Atiganda",
+    "Sukarma",
+    "Dhriti",
+    "Shula",
+    "Ganda",
+    "Vriddhi",
+    "Dhruva",
+    "Vyaghata",
+    "Harshana",
+    "Vajra",
+    "Siddhi",
+    "Vyatipata",
+    "Variyana",
+    "Parigha",
+    "Shiva",
+    "Siddha",
+    "Sadhya",
+    "Shubha",
+    "Shukla",
+    "Brahma",
+    "Indra",
     "Vaidhriti",
 ];
 
@@ -95,8 +135,9 @@ pub fn yoga(sun_longitude: f64, moon_longitude: f64) -> Yoga {
 }
 
 /// The 7 movable (chara) karanas, cycling through the month.
-const MOVABLE_KARANAS: [&str; 7] =
-    ["Bava", "Balava", "Kaulava", "Taitila", "Gara", "Vanija", "Vishti"];
+const MOVABLE_KARANAS: [&str; 7] = [
+    "Bava", "Balava", "Kaulava", "Taitila", "Gara", "Vanija", "Vishti",
+];
 
 /// A karana (half-tithi). The four fixed karanas bookend the month; the seven
 /// movable karanas repeat eight times between them.
@@ -216,7 +257,7 @@ mod tests {
     fn yoga_from_sum() {
         assert_eq!(yoga(0.0, 0.0).to_string(), "Vishkambha");
         assert_eq!(yoga(10.0, 10.0).to_string(), "Priti"); // sum 20° -> index 1
-        // Sum just under 360° stays in the last yoga.
+                                                           // Sum just under 360° stays in the last yoga.
         assert_eq!(yoga(359.0, 0.9).to_string(), "Vaidhriti");
     }
 

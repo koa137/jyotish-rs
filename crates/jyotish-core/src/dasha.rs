@@ -582,7 +582,14 @@ impl Reckoning {
     /// The cycle index of the `k`th sub-period of a period whose lord sits at
     /// `index` in a cycle of `n` (JHora's antardasa sequencing).
     pub fn sub_index(self, index: usize, k: usize, n: usize) -> usize {
-        let (i, k) = (index as i64, if self.antizodiacal { -(k as i64) } else { k as i64 });
+        let (i, k) = (
+            index as i64,
+            if self.antizodiacal {
+                -(k as i64)
+            } else {
+                k as i64
+            },
+        );
         let j = match self.antar_order {
             1 => i - k,
             2 => i + 1 + k,
@@ -695,7 +702,8 @@ impl<F: Fn(f64) -> f64> TrueDasha<F> {
         // sits `elapsed` into the first period, so — like JHora — the running
         // lord's full period brackets the moment (a balance), not starts at it.
         if let Some(year_days) = self.annual_days {
-            return self.birth_jd + (cumulative - self.elapsed) / self.scheme.total_years() * year_days;
+            return self.birth_jd
+                + (cumulative - self.elapsed) / self.scheme.total_years() * year_days;
         }
         let revolutions = cumulative - self.elapsed;
         let guess = self.birth_jd + revolutions * SOLAR_YEAR_DAYS;
@@ -714,7 +722,9 @@ impl<F: Fn(f64) -> f64> TrueDasha<F> {
         // year. Natal charts repeat the cycle to cover a ~120-year span, so
         // shorter dashas (e.g. Shattrimsa's 36 years) don't run out within a
         // lifetime (Vimshottari is exactly one cycle either way).
-        let limit = self.annual_days.map_or(CYCLE_YEARS, |_| self.scheme.total_years());
+        let limit = self
+            .annual_days
+            .map_or(CYCLE_YEARS, |_| self.scheme.total_years());
         while cum < limit - 1e-9 {
             let index = if self.reckoning.antizodiacal {
                 (self.start_index as i64 - k as i64).rem_euclid(n as i64) as usize
@@ -778,7 +788,15 @@ mod tests {
     fn antardasa_orders_follow_jhora() {
         // Mahadasha lord at index 5 ("F") of an 8-lord cycle A..H.
         let seq = |antar_order, antizodiacal| {
-            (0..8).map(|k| Reckoning { antar_order, antizodiacal }.sub_index(5, k, 8)).collect::<Vec<_>>()
+            (0..8)
+                .map(|k| {
+                    Reckoning {
+                        antar_order,
+                        antizodiacal,
+                    }
+                    .sub_index(5, k, 8)
+                })
+                .collect::<Vec<_>>()
         };
         assert_eq!(seq(0, false), [5, 6, 7, 0, 1, 2, 3, 4]); // F, G, H, A…
         assert_eq!(seq(1, false), [5, 4, 3, 2, 1, 0, 7, 6]); // F, E, D…
@@ -786,7 +804,7 @@ mod tests {
         assert_eq!(seq(3, false), [6, 5, 4, 3, 2, 1, 0, 7]); // G, F, E…
         assert_eq!(seq(4, false), [4, 5, 6, 7, 0, 1, 2, 3]); // E, F, G…
         assert_eq!(seq(5, false), [4, 3, 2, 1, 0, 7, 6, 5]); // E, D, C…
-        // Antizodiacal reckoning reverses the direction.
+                                                             // Antizodiacal reckoning reverses the direction.
         assert_eq!(seq(0, true), seq(1, false));
     }
 
@@ -798,7 +816,10 @@ mod tests {
         let moon = 360.0 / 27.0 / 4.0;
         let fwd = TrueDasha::new(&VIMSHOTTARI, moon, 2_451_545.0, sun).mahadashas();
         let back = TrueDasha::new(&VIMSHOTTARI, moon, 2_451_545.0, sun)
-            .reckoned(Reckoning { antar_order: 0, antizodiacal: true })
+            .reckoned(Reckoning {
+                antar_order: 0,
+                antizodiacal: true,
+            })
             .mahadashas();
         assert_eq!(fwd[0].lord, Graha::Ketu);
         assert_eq!(back[0].lord, Graha::Ketu);
@@ -873,16 +894,16 @@ mod tests {
     #[test]
     fn seed_nakshatras_match_reference() {
         let expected = [
-            ("Vimshottari", Nakshatra::Krittika),   // Sun
-            ("Dwisaptati Sama", Nakshatra::Mula),   // Nirriti
+            ("Vimshottari", Nakshatra::Krittika),     // Sun
+            ("Dwisaptati Sama", Nakshatra::Mula),     // Nirriti
             ("Shattrimsa Sama", Nakshatra::Shravana), // Vishnu
-            ("Dwadasottari", Nakshatra::Revati),    // Pushan
-            ("Chaturashiti Sama", Nakshatra::Swati), // Vayu
-            ("Shatabdika", Nakshatra::Revati),      // Pushan
-            ("Shodasottari", Nakshatra::Pushya),    // Jupiter
-            ("Panchottari", Nakshatra::Anuradha),   // Mitra
-            ("Ashtottari", Nakshatra::Ardra),       // Rudra
-            ("Shashtihayani", Nakshatra::Ashwini),  // Ashwins
+            ("Dwadasottari", Nakshatra::Revati),      // Pushan
+            ("Chaturashiti Sama", Nakshatra::Swati),  // Vayu
+            ("Shatabdika", Nakshatra::Revati),        // Pushan
+            ("Shodasottari", Nakshatra::Pushya),      // Jupiter
+            ("Panchottari", Nakshatra::Anuradha),     // Mitra
+            ("Ashtottari", Nakshatra::Ardra),         // Rudra
+            ("Shashtihayani", Nakshatra::Ashwini),    // Ashwins
         ];
         for (name, seed) in expected {
             assert_eq!(scheme_by_name(name).unwrap().seed, seed, "{name} seed");
@@ -975,14 +996,23 @@ mod tests {
         // The 8-lord cycle repeats to fill ~120 years, so there are more than 8,
         // and the 9th mahadasha restarts the cycle at the 116-year boundary.
         assert!(md.len() > 8, "cycle should repeat past one 116y run");
-        assert_eq!(md[8].lord, md[0].lord, "9th mahadasha repeats the first lord");
-        assert!((md[8].span_start - 116.0).abs() < 1e-9, "cycle repeats at 116 years");
+        assert_eq!(
+            md[8].lord, md[0].lord,
+            "9th mahadasha repeats the first lord"
+        );
+        assert!(
+            (md[8].span_start - 116.0).abs() < 1e-9,
+            "cycle repeats at 116 years"
+        );
         for w in md.windows(2) {
             assert!((w[0].end_jd - w[1].start_jd).abs() < 1e-4);
         }
         // The first cycle spans the scheme's 116-year total.
         let cycle = md[7].end_jd - md[0].start_jd;
-        assert!((cycle - 116.0 * sidereal_year).abs() < 1e-2, "cycle {cycle}");
+        assert!(
+            (cycle - 116.0 * sidereal_year).abs() < 1e-2,
+            "cycle {cycle}"
+        );
         // Antardashas of the first mahadasha tile it and begin with its lord.
         let ad = td.subdivide(md[0].span_start, md[0].span_end, md[0].lord);
         assert_eq!(ad.len(), 8);
@@ -1024,10 +1054,16 @@ mod tests {
         // Starting yogini = (nakshatra index + 3) mod 8, 1..8-year periods.
         let uniform = |_jd: f64| 100.0;
         // Ardra (idx 5) → Mangala (Moon); a Moon at 70° sits in Ardra.
-        assert_eq!(TrueDasha::new(&YOGINI, 70.0, 0.0, uniform).mahadashas()[0].lord, Graha::Moon);
+        assert_eq!(
+            TrueDasha::new(&YOGINI, 70.0, 0.0, uniform).mahadashas()[0].lord,
+            Graha::Moon
+        );
         // Ashwini (idx 0) → Bhramari (Mars); a Moon at 5° sits in Ashwini. This
         // is the wrap case the rem_euclid fix corrects (nak before the seed).
-        assert_eq!(TrueDasha::new(&YOGINI, 5.0, 0.0, uniform).mahadashas()[0].lord, Graha::Mars);
+        assert_eq!(
+            TrueDasha::new(&YOGINI, 5.0, 0.0, uniform).mahadashas()[0].lord,
+            Graha::Mars
+        );
         assert_eq!(YOGINI.total_years(), 36.0);
     }
 
@@ -1038,11 +1074,19 @@ mod tests {
         let birth = 2_451_545.0;
         let uniform = |jd: f64| (100.0 + (jd - birth) * rate).rem_euclid(360.0);
         // Shattrimsa's 8-lord cycle is only 36 years, so it repeats to cover ~120.
-        let td = TrueDasha::new(scheme_by_name("Shattrimsa Sama").unwrap(), at(Rashi::Makara, 17.0), birth, uniform);
+        let td = TrueDasha::new(
+            scheme_by_name("Shattrimsa Sama").unwrap(),
+            at(Rashi::Makara, 17.0),
+            birth,
+            uniform,
+        );
         let md = td.mahadashas();
         assert!(md.len() > 8, "36-year cycle must repeat past one run");
         let span = md.last().unwrap().end_jd - md[0].start_jd;
-        assert!(span >= 120.0 * sidereal_year, "span {span} should reach ~120 years");
+        assert!(
+            span >= 120.0 * sidereal_year,
+            "span {span} should reach ~120 years"
+        );
     }
 
     #[test]

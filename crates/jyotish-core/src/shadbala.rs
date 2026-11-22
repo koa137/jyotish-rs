@@ -117,13 +117,24 @@ pub struct HouseBala {
 /// Fold an angle to its distance from 0°, `[0, 180]`.
 fn fold(a: f64) -> f64 {
     let a = a.rem_euclid(360.0);
-    if a > 180.0 { 360.0 - a } else { a }
+    if a > 180.0 {
+        360.0 - a
+    } else {
+        a
+    }
 }
 
 const DEBILITATION: [f64; 7] = [190.0, 213.0, 118.0, 345.0, 275.0, 177.0, 20.0];
 /// Moolatrikona ranges in the rasi (sidereal longitude), JHora's table.
-const MOOLATRIKONA: [(f64, f64); 7] =
-    [(120.0, 140.0), (34.0, 50.0), (0.0, 12.0), (166.0, 170.0), (240.0, 250.0), (180.0, 195.0), (300.0, 320.0)];
+const MOOLATRIKONA: [(f64, f64); 7] = [
+    (120.0, 140.0),
+    (34.0, 50.0),
+    (0.0, 12.0),
+    (166.0, 170.0),
+    (240.0, 250.0),
+    (180.0, 195.0),
+    (300.0, 320.0),
+];
 /// Where each planet's dig bala is zero, as an offset from the lagna.
 const DIG_ZERO: [f64; 7] = [90.0, 270.0, 90.0, 180.0, 180.0, 270.0, 0.0];
 const NAISARGIKA: [f64; 7] = [60.0, 51.43, 17.14, 25.7, 34.28, 42.85, 8.57];
@@ -141,7 +152,13 @@ pub fn benefics(longitudes: &[f64; 7]) -> [bool; 7] {
     let flag = |p: usize| -> f64 {
         match p {
             0 | 2 | 6 => -1.0,
-            1 => if moon { 1.0 } else { -1.0 },
+            1 => {
+                if moon {
+                    1.0
+                } else {
+                    -1.0
+                }
+            }
             _ => 1.0,
         }
     };
@@ -265,10 +282,14 @@ pub fn shadbala(input: &ShadbalaInput) -> [PlanetShadbala; 7] {
     let pos = CHALDEAN.iter().position(|&q| q == vara).unwrap();
     let hora = CHALDEAN[(pos + hours) % 7];
     let tribhaga = if day {
-        let part = ((3.0 * (input.jd_ut - input.sunrise) / (input.sunset - input.sunrise)) as usize).min(2);
+        let part = ((3.0 * (input.jd_ut - input.sunrise) / (input.sunset - input.sunrise))
+            as usize)
+            .min(2);
         [3, 0, 6][part]
     } else {
-        let part = ((3.0 * (input.jd_ut - input.sunset) / (input.next_sunrise - input.sunset)) as usize).min(2);
+        let part = ((3.0 * (input.jd_ut - input.sunset) / (input.next_sunrise - input.sunset))
+            as usize)
+            .min(2);
         [1, 5, 2][part]
     };
 
@@ -286,9 +307,17 @@ pub fn shadbala(input: &ShadbalaInput) -> [PlanetShadbala; 7] {
         let uchcha = fold(l - DEBILITATION[p]) / 3.0;
         let saptavargaja = saptavargaja(p, input);
         let odd_kind = [0, 1, 0, 0, 0, 1, 0][p];
-        let ojayugma = [sv[0], sv[4]].iter().filter(|s| s.index() % 2 == odd_kind).count() as f64 * 15.0;
+        let ojayugma = [sv[0], sv[4]]
+            .iter()
+            .filter(|s| s.index() % 2 == odd_kind)
+            .count() as f64
+            * 15.0;
         let kendradi = [60.0, 30.0, 15.0][(sv[0].index() + 12 - lagna_sign) % 12 % 3];
-        let drekkana = if sv[2].index() == (sv[0].index() + [0, 8, 0, 4, 0, 8, 4][p]) % 12 { 15.0 } else { 0.0 };
+        let drekkana = if sv[2].index() == (sv[0].index() + [0, 8, 0, 4, 0, 8, 4][p]) % 12 {
+            15.0
+        } else {
+            0.0
+        };
         let sthana = uchcha + saptavargaja + ojayugma + kendradi + drekkana;
 
         let dig = fold(l - (lagna + DIG_ZERO[p])) / 3.0;
@@ -322,7 +351,13 @@ pub fn shadbala(input: &ShadbalaInput) -> [PlanetShadbala; 7] {
         let drik: f64 = (0..7)
             .map(|q| {
                 let v = drishti_virupas(l - lon[q], PLANETS[q]) / 4.0;
-                if q == p { 0.0 } else if ben[q] { v } else { -v }
+                if q == p {
+                    0.0
+                } else if ben[q] {
+                    v
+                } else {
+                    -v
+                }
             })
             .sum();
 
@@ -371,17 +406,41 @@ pub fn shadbala(input: &ShadbalaInput) -> [PlanetShadbala; 7] {
 /// Bhava bala for the twelve houses (equal houses from the lagna degree):
 /// the lord's Shadbala, the house's dig bala by sign type, and the aspects on
 /// its cusp (Mercury and Jupiter in full, other benefics +¼, malefics −¼).
-pub fn bhava_bala(lagna: f64, longitudes: &[f64; 7], shadbala: &[PlanetShadbala; 7]) -> [HouseBala; 12] {
-    const DIG: [f64; 12] = [0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 50.0, 40.0, 30.0, 20.0, 10.0];
+pub fn bhava_bala(
+    lagna: f64,
+    longitudes: &[f64; 7],
+    shadbala: &[PlanetShadbala; 7],
+) -> [HouseBala; 12] {
+    const DIG: [f64; 12] = [
+        0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 50.0, 40.0, 30.0, 20.0, 10.0,
+    ];
     // Sign types: 0 human, 1 watery, 2 quadruped, 3 keeta. Sagittarius and
     // Capricorn change type at 15°, judged by the lagna's degree.
     let late = lagna.rem_euclid(30.0) >= 15.0;
-    let types = [2, 2, 0, 1, 2, 0, 0, 3, if late { 2 } else { 0 }, if late { 1 } else { 2 }, 0, 1];
+    let types = [
+        2,
+        2,
+        0,
+        1,
+        2,
+        0,
+        0,
+        3,
+        if late { 2 } else { 0 },
+        if late { 1 } else { 2 },
+        0,
+        1,
+    ];
     // House (0-based) where each type is strongest: 1st, 4th, 10th, 7th.
     const OFFSET: [usize; 4] = [6, 9, 3, 0];
     let lagna_sign = Rashi::from_longitude(lagna).index();
     let ben = benefics(longitudes);
-    let total_of = |g: Graha| shadbala.iter().find(|s| s.graha == g).map_or(0.0, |s| s.total);
+    let total_of = |g: Graha| {
+        shadbala
+            .iter()
+            .find(|s| s.graha == g)
+            .map_or(0.0, |s| s.total)
+    };
     let houses: Vec<HouseBala> = (0..12)
         .map(|i| {
             let sign = Rashi::ALL[(lagna_sign + i) % 12];
@@ -399,7 +458,14 @@ pub fn bhava_bala(lagna: f64, longitudes: &[f64; 7], shadbala: &[PlanetShadbala;
                 })
                 .sum();
             let total = adhipati + dig + drishti;
-            HouseBala { house: i as u8 + 1, adhipati, dig, drishti, total, rupas: total / 60.0 }
+            HouseBala {
+                house: i as u8 + 1,
+                adhipati,
+                dig,
+                drishti,
+                total,
+                rupas: total / 60.0,
+            }
         })
         .collect();
     houses.try_into().expect("twelve houses")
@@ -432,11 +498,30 @@ pub struct Vimsopaka {
 pub fn vimsopaka(signs: &[[usize; 9]; 16]) -> [Vimsopaka; 9] {
     // Weights per scheme, as (varga index into VIMSOPAKA_VARGAS, weight).
     const SHAD: [(usize, f64); 6] = [(0, 6.0), (1, 2.0), (2, 4.0), (5, 5.0), (7, 2.0), (12, 1.0)];
-    const SAPTA: [(usize, f64); 7] = [(0, 5.0), (1, 2.0), (2, 3.0), (4, 2.5), (5, 4.5), (7, 2.0), (12, 1.0)];
-    const DASA: [(usize, f64); 10] = [
-        (0, 3.0), (1, 1.5), (2, 1.5), (4, 1.5), (5, 1.5), (6, 1.5), (7, 1.5), (8, 1.5), (12, 1.5), (15, 5.0),
+    const SAPTA: [(usize, f64); 7] = [
+        (0, 5.0),
+        (1, 2.0),
+        (2, 3.0),
+        (4, 2.5),
+        (5, 4.5),
+        (7, 2.0),
+        (12, 1.0),
     ];
-    const SHODASA: [f64; 16] = [3.5, 1.0, 1.0, 0.5, 0.5, 3.0, 0.5, 0.5, 2.0, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5, 4.0];
+    const DASA: [(usize, f64); 10] = [
+        (0, 3.0),
+        (1, 1.5),
+        (2, 1.5),
+        (4, 1.5),
+        (5, 1.5),
+        (6, 1.5),
+        (7, 1.5),
+        (8, 1.5),
+        (12, 1.5),
+        (15, 5.0),
+    ];
+    const SHODASA: [f64; 16] = [
+        3.5, 1.0, 1.0, 0.5, 0.5, 3.0, 0.5, 0.5, 2.0, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5, 4.0,
+    ];
     let points = |g: Graha, v: usize| -> f64 {
         let lord = Rashi::ALL[signs[v][g.index()]].lord();
         if lord == g {
@@ -451,13 +536,19 @@ pub fn vimsopaka(signs: &[[usize; 9]; 16]) -> [Vimsopaka; 9] {
         }
     };
     Graha::ALL.map(|g| {
-        let scheme = |w: &[(usize, f64)]| w.iter().map(|&(v, wt)| points(g, v) * wt).sum::<f64>() / 20.0;
+        let scheme =
+            |w: &[(usize, f64)]| w.iter().map(|&(v, wt)| points(g, v) * wt).sum::<f64>() / 20.0;
         Vimsopaka {
             graha: g,
             shadvarga: scheme(&SHAD),
             saptavarga: scheme(&SAPTA),
             dasavarga: scheme(&DASA),
-            shodasavarga: SHODASA.iter().enumerate().map(|(v, wt)| points(g, v) * wt).sum::<f64>() / 20.0,
+            shodasavarga: SHODASA
+                .iter()
+                .enumerate()
+                .map(|(v, wt)| points(g, v) * wt)
+                .sum::<f64>()
+                / 20.0,
         }
     })
 }
@@ -484,19 +575,52 @@ pub fn vaiseshikamsa(signs: &[[usize; 9]; 16]) -> [Vaiseshikamsa; 9] {
     const SHAD: [usize; 6] = [0, 1, 2, 5, 7, 12];
     const SAPTA: [usize; 7] = [0, 1, 2, 4, 5, 7, 12];
     const DASA: [usize; 10] = [0, 1, 2, 4, 5, 6, 7, 8, 12, 15];
-    const SHAD_NAMES: [&str; 6] = ["Kimshuka", "Vyanjana", "Chaamara", "Chatra", "Kundala", "Mukuta"];
-    const DASA_NAMES: [&str; 9] =
-        ["Paarijaata", "Uttama", "Gopura", "Simhasana", "Paaraavata", "Devaloka", "Brahmaloka", "Airaavata", "Sreedhaama"];
+    const SHAD_NAMES: [&str; 6] = [
+        "Kimshuka", "Vyanjana", "Chaamara", "Chatra", "Kundala", "Mukuta",
+    ];
+    const DASA_NAMES: [&str; 9] = [
+        "Paarijaata",
+        "Uttama",
+        "Gopura",
+        "Simhasana",
+        "Paaraavata",
+        "Devaloka",
+        "Brahmaloka",
+        "Airaavata",
+        "Sreedhaama",
+    ];
     const SHODASA_NAMES: [&str; 15] = [
-        "Bhedaka", "Kusuma", "Nagapurusha", "Kanduka", "Kerala", "Kalpavriksha", "ChandanaVana", "PurnaChandra",
-        "Uchchaisrava", "Dhanvantari", "Suryakanta", "Vidruma", "Indraasana", "Goloka", "Srivallabha",
+        "Bhedaka",
+        "Kusuma",
+        "Nagapurusha",
+        "Kanduka",
+        "Kerala",
+        "Kalpavriksha",
+        "ChandanaVana",
+        "PurnaChandra",
+        "Uchchaisrava",
+        "Dhanvantari",
+        "Suryakanta",
+        "Vidruma",
+        "Indraasana",
+        "Goloka",
+        "Srivallabha",
     ];
     let good = |g: usize, s: usize| {
         let own = Rashi::ALL[s].lord().index() == g || (g == 7 && s == 10) || (g == 8 && s == 7);
         own || s == EXALT[g] || s == MT[g]
     };
     let count = |g: usize, set: &[usize]| set.iter().filter(|&&v| good(g, signs[v][g])).count();
-    let named = |n: usize, names: &'static [&'static str]| (n, if n >= 2 { names.get(n - 2).copied().unwrap_or("") } else { "" });
+    let named = |n: usize, names: &'static [&'static str]| {
+        (
+            n,
+            if n >= 2 {
+                names.get(n - 2).copied().unwrap_or("")
+            } else {
+                ""
+            },
+        )
+    };
     Graha::ALL.map(|graha| {
         let g = graha.index();
         let all: Vec<usize> = (0..16).collect();
@@ -560,12 +684,26 @@ mod tests {
             assert!((0.0..=60.0).contains(&p.cheshta), "{:?}", p);
             let sthana = p.uchcha + p.saptavargaja + p.ojayugma + p.kendradi + p.drekkana;
             assert!((p.sthana - sthana).abs() < 1e-9);
-            let total = p.sthana + p.dig + p.kala + if p.graha == Graha::Sun || p.graha == Graha::Moon { 0.0 } else { p.cheshta } + p.naisargika + p.drik;
+            let total = p.sthana
+                + p.dig
+                + p.kala
+                + if p.graha == Graha::Sun || p.graha == Graha::Moon {
+                    0.0
+                } else {
+                    p.cheshta
+                }
+                + p.naisargika
+                + p.drik;
             assert!((p.total - total).abs() < 1e-9);
             assert!((p.rupas - p.total / 60.0).abs() < 1e-12);
         }
         // Exactly one planet takes each of abda, masa, vara and hora.
-        for f in [|p: &PlanetShadbala| p.abda, |p: &PlanetShadbala| p.masa, |p: &PlanetShadbala| p.vara, |p: &PlanetShadbala| p.hora] {
+        for f in [
+            |p: &PlanetShadbala| p.abda,
+            |p: &PlanetShadbala| p.masa,
+            |p: &PlanetShadbala| p.vara,
+            |p: &PlanetShadbala| p.hora,
+        ] {
             assert_eq!(s.iter().filter(|p| f(p) > 0.0).count(), 1);
         }
     }
@@ -649,7 +787,12 @@ mod tests {
             v[0] = 4;
         }
         let r = vimsopaka(&signs);
-        for x in [r[0].shadvarga, r[0].saptavarga, r[0].dasavarga, r[0].shodasavarga] {
+        for x in [
+            r[0].shadvarga,
+            r[0].saptavarga,
+            r[0].dasavarga,
+            r[0].shodasavarga,
+        ] {
             assert!((x - 20.0).abs() < 1e-9, "{x}");
         }
         // Weights sum to 20 in every scheme, so any body lands in 5..=20.

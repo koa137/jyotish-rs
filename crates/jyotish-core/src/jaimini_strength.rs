@@ -106,7 +106,11 @@ pub fn joins_or_aspects(a: usize, b: usize) -> bool {
 impl Placements {
     /// The placements, carrying the strengths set by [`with_overrides`].
     pub fn new(signs: [usize; 9], degrees: [f64; 9]) -> Self {
-        Placements { signs, degrees, overrides: OVERRIDES.with(|o| o.get()) }
+        Placements {
+            signs,
+            degrees,
+            overrides: OVERRIDES.with(|o| o.get()),
+        }
     }
 
     fn planets_in(&self, sign: usize) -> usize {
@@ -145,7 +149,11 @@ impl Placements {
     /// debilitation. The Narayana-style length of that co-lord's dasa.
     fn colord_count(&self, body: usize, own: usize) -> i32 {
         let s = self.signs[body];
-        let raw = if (own / 3) % 2 == 0 { (s + 12 - own) % 12 } else { (own + 12 - s) % 12 };
+        let raw = if (own / 3) % 2 == 0 {
+            (s + 12 - own) % 12
+        } else {
+            (own + 12 - s) % 12
+        };
         let mut n = if raw == 0 { 12 } else { raw as i32 };
         if self.exalted(body) && n < 12 {
             n += 1;
@@ -159,7 +167,11 @@ impl Placements {
     /// Which of the two co-lords (`a` Saturn or Mars, `b` Rahu or Ketu) rules
     /// their dual sign, by the chosen rule set.
     pub fn co_lord(&self, a: usize, b: usize, rules: CoLordRules) -> usize {
-        let own = if a == SATURN || a == RAHU { AQUARIUS } else { SCORPIO };
+        let own = if a == SATURN || a == RAHU {
+            AQUARIUS
+        } else {
+            SCORPIO
+        };
         let (sa, sb) = (self.signs[a], self.signs[b]);
         // Every rule set starts: if exactly one sits in the sign, the other rules.
         if sa == own && sb != own {
@@ -174,13 +186,21 @@ impl Placements {
         }
         match rules {
             CoLordRules::KnRao => {
-                if self.degrees[a] < self.degrees[b] { b } else { a }
+                if self.degrees[a] < self.degrees[b] {
+                    b
+                } else {
+                    a
+                }
             }
             CoLordRules::Parasara => {
                 if sa % 3 != sb % 3 {
                     return if sa % 3 < sb % 3 { a } else { b };
                 }
-                if self.colord_count(b, own) <= self.colord_count(a, own) { a } else { b }
+                if self.colord_count(b, own) <= self.colord_count(a, own) {
+                    a
+                } else {
+                    b
+                }
             }
             CoLordRules::General | CoLordRules::Brahma => {
                 let (pa, pb) = (self.aspect_score(sa), self.aspect_score(sb));
@@ -201,10 +221,20 @@ impl Placements {
                     return if sa % 3 > sb % 3 { a } else { b };
                 }
                 if rules == CoLordRules::Brahma {
-                    let advanced = |p: usize| if p == RAHU || p == KETU { 30.0 - self.degrees[p] } else { self.degrees[p] };
+                    let advanced = |p: usize| {
+                        if p == RAHU || p == KETU {
+                            30.0 - self.degrees[p]
+                        } else {
+                            self.degrees[p]
+                        }
+                    };
                     return if advanced(a) < advanced(b) { b } else { a };
                 }
-                if self.colord_count(a, own) >= self.colord_count(b, own) { a } else { b }
+                if self.colord_count(a, own) >= self.colord_count(b, own) {
+                    a
+                } else {
+                    b
+                }
             }
         }
     }
@@ -265,17 +295,31 @@ impl Placements {
         if let Some(w) = by(self.planets_in(a), self.planets_in(b), true) {
             return w;
         }
-        let score = |x: usize, y: usize| by(self.aspect_score(x) as usize, self.aspect_score(y) as usize, true);
+        let score = |x: usize, y: usize| {
+            by(
+                self.aspect_score(x) as usize,
+                self.aspect_score(y) as usize,
+                true,
+            )
+        };
         if score_first {
             if let Some(w) = score(a, b) {
                 return w;
             }
         }
-        let exalted_in = |s: usize| (0..9).filter(|&p| self.signs[p] == s && EXALTATION[p] == s).count();
+        let exalted_in = |s: usize| {
+            (0..9)
+                .filter(|&p| self.signs[p] == s && EXALTATION[p] == s)
+                .count()
+        };
         if let Some(w) = by(exalted_in(a), exalted_in(b), true) {
             return w;
         }
-        let debilitated_in = |s: usize| (0..9).filter(|&p| self.signs[p] == s && DEBILITATION[p] == s).count();
+        let debilitated_in = |s: usize| {
+            (0..9)
+                .filter(|&p| self.signs[p] == s && DEBILITATION[p] == s)
+                .count()
+        };
         if let Some(w) = by(debilitated_in(a), debilitated_in(b), false) {
             return w;
         }
@@ -284,7 +328,10 @@ impl Placements {
                 return w;
             }
         }
-        let (la, lb) = (self.computed_lord(a, CoLordRules::General), self.computed_lord(b, CoLordRules::General));
+        let (la, lb) = (
+            self.computed_lord(a, CoLordRules::General),
+            self.computed_lord(b, CoLordRules::General),
+        );
         let odd_placed = |lord: usize, sign: usize| (self.signs[lord] % 2 != sign % 2) as usize;
         if let Some(w) = by(odd_placed(la, a), odd_placed(lb, b), true) {
             return w;
@@ -294,9 +341,17 @@ impl Placements {
         }
         let advanced = |lord: usize| {
             let d = self.degrees[lord];
-            if lord == RAHU || lord == KETU { 30.0 - d } else { d }
+            if lord == RAHU || lord == KETU {
+                30.0 - d
+            } else {
+                d
+            }
         };
-        if advanced(la) < advanced(lb) { b } else { a }
+        if advanced(la) < advanced(lb) {
+            b
+        } else {
+            a
+        }
     }
 
     /// The stronger of two planets (JHora): exalted, then not debilitated, then
@@ -321,8 +376,18 @@ impl Placements {
                 _ => {}
             }
         }
-        let advanced = |p: usize| if p == RAHU || p == KETU { 30.0 - self.degrees[p] } else { self.degrees[p] };
-        if advanced(a) < advanced(b) { b } else { a }
+        let advanced = |p: usize| {
+            if p == RAHU || p == KETU {
+                30.0 - self.degrees[p]
+            } else {
+                self.degrees[p]
+            }
+        };
+        if advanced(a) < advanced(b) {
+            b
+        } else {
+            a
+        }
     }
 
     /// JHora's direction override for counting from a sign: `Some(true)` —
@@ -393,7 +458,11 @@ mod tests {
         s[SATURN] = AQUARIUS;
         s[RAHU] = 3;
         let c = chart(s);
-        for r in [CoLordRules::General, CoLordRules::KnRao, CoLordRules::Parasara] {
+        for r in [
+            CoLordRules::General,
+            CoLordRules::KnRao,
+            CoLordRules::Parasara,
+        ] {
             assert_eq!(c.lord(AQUARIUS, r), RAHU);
         }
     }

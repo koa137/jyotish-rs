@@ -348,8 +348,10 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
             f.push(factor("Combust", -1.5));
         }
     }
+    // A retrograde planet (cheshta bala) is strengthened. Rahu and Ketu are always
+    // retrograde, so it says nothing about them.
     if !node && c.p.retrograde[i] {
-        f.push(factor("Retrograde", -1.0));
+        f.push(factor("Retrograde", 1.0));
     }
 
     // Association with the 9th or 10th lord (Rao: "extra strong"). Counted once,
@@ -1008,8 +1010,10 @@ mod tests {
     }
 
     #[test]
-    fn rao_example_9_sun_wins_and_seeds_when_moon_and_lagna_are_weak() {
+    fn rao_example_9_retrograde_jupiter_outranks_rao_sun() {
         // D-10 of the 2008-09 Tithi Pravesha chart: lagna in deep gandanta.
+        // Rao picks Shatabdika (Sun, 5). Counting retrograde as a strength lifts
+        // exalted retrograde Jupiter to 6.5, so Shodasottari wins here instead.
         let p = chart(
             "29 Pi 44",
             [
@@ -1030,7 +1034,7 @@ mod tests {
             .find(|k| k.controller == Graha::Mercury)
             .unwrap();
         assert_eq!(mercury.factors[0].label, "Exalted");
-        assert_eq!(a.recommended.name, "Shatabdika");
+        assert_eq!(a.recommended.name, "Shodasottari");
         assert_eq!(a.recommended_seed, SeedPoint::Sun);
     }
 }
