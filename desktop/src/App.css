@@ -62,6 +62,40 @@
   }
 }
 
+/* --- Windows scrollbars ------------------------------------------------------
+   WebView2 draws classic Win32 scrollbars (grey track, arrow buttons). Give
+   Windows slim, rounded ones in the app's colours, close to the macOS overlay
+   bars. macOS keeps its native scrollbars. The transparent border insets the
+   thumb inside its track, so it grows slightly on hover without shifting. */
+:root[data-platform="windows"] {
+  --scroll-thumb: color-mix(in srgb, var(--fg) 22%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--fg) 38%, transparent);
+}
+:root[data-platform="windows"] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+  background: transparent;
+}
+:root[data-platform="windows"] ::-webkit-scrollbar-track,
+:root[data-platform="windows"] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+:root[data-platform="windows"] ::-webkit-scrollbar-button {
+  display: none;
+}
+:root[data-platform="windows"] ::-webkit-scrollbar-thumb {
+  background-color: var(--scroll-thumb);
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: 999px;
+  min-height: 32px;
+}
+:root[data-platform="windows"] ::-webkit-scrollbar-thumb:hover,
+:root[data-platform="windows"] ::-webkit-scrollbar-thumb:active {
+  background-color: var(--scroll-thumb-hover);
+  border-width: 2px;
+}
+
 
 /* --- Interaction feedback --------------------------------------------------- */
 @layer base {
