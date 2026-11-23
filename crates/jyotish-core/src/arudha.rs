@@ -62,6 +62,36 @@ pub fn bhava_arudhas_with(lagna: Rashi, signs: &[usize; 9], degrees: &[f64; 9], 
     out
 }
 
+/// PVR Rao's divisional-chart arudhas (never released in JHora): the houses
+/// are the varga's signs, counted from the varga lagna, but each house lord is
+/// found where it sits in the RASI (D1). Count from the varga house to the
+/// lord's D1 sign, as far again, then the usual exceptions. For Scorpio and
+/// Aquarius the stronger co-lord (Mars/Ketu, Saturn/Rahu) is chosen by its
+/// placement in the VARGA. `varga_*` / `rasi_*` are each graha's sign (0–11)
+/// and degree in the varga and in the D1.
+pub fn varga_arudhas_from_rasi(
+    varga_lagna: Rashi,
+    varga_signs: &[usize; 9],
+    varga_degrees: &[f64; 9],
+    rasi_signs: &[usize; 9],
+    opts: ArudhaOptions,
+) -> [Rashi; 12] {
+    let base = varga_lagna.index();
+    let mut out = [Rashi::Mesha; 12];
+    for (i, slot) in out.iter_mut().enumerate() {
+        let house = (base + i) % 12;
+        let lord = acting_lord(house, varga_signs, varga_degrees, opts.nodes_as_lords);
+        let lord_sign = rasi_signs[lord as usize];
+        let mut arudha = (2 * lord_sign + 12 - house) % 12;
+        let from_house = (arudha + 12 - house) % 12;
+        if opts.exceptions && (from_house == 0 || from_house == 6) {
+            arudha = (arudha + 9) % 12;
+        }
+        *slot = Rashi::ALL[arudha];
+    }
+    out
+}
+
 /// The twelve bhava arudha *longitudes* (PVR degree method). Each house's lord
 /// is reflected across the house's cusp: `A = 2·L − B`, where the cusp `B` runs
 /// on equal houses from the ascendant (which sits at the 1st house's middle),
@@ -127,6 +157,36 @@ mod tests {
         // it to the 10th from there (Cancer).
         let (s, d) = only(Graha::Mars, 3);
         assert_eq!(bhava_arudhas(Rashi::Mesha, &s, &d)[0], Rashi::Karka);
+    }
+
+    #[test]
+    fn rao_varga_arudha_uses_rasi_lord() {
+        // D20 lagna Aries, Mars in Cancer in the D1 (wherever it is in the D20):
+        // Aries→Cancer is the 4th, the 4th again is Libra (the 7th), so the
+        // exception takes the 10th from Libra — Cancer.
+        let (s, d) = only(Graha::Mars, 3);
+        let vs = [0usize; 9]; // everything in Aries in the varga
+        let a = varga_arudhas_from_rasi(Rashi::Mesha, &vs, &[0.0; 9], &s, ArudhaOptions::default());
+        assert_eq!(a[0], Rashi::Karka);
+    }
+
+    #[test]
+    fn rao_varga_arudha_co_lord_strength_from_varga() {
+        // Varga lagna Aquarius. In the varga, Rahu is conjoined by two grahas and
+        // Saturn sits alone, so Rahu is the stronger co-lord there. Its D1 sign
+        // (Taurus) decides: Aq→Ta is the 4th, again → Leo (the 7th), so the
+        // exception gives Taurus. (Saturn, by its D1 Libra, would give Gemini.)
+        let mut vs = [0usize; 9];
+        vs[Graha::Saturn as usize] = 5; // Virgo, alone
+        vs[Graha::Rahu as usize] = 2; // Gemini, with Sun and Moon
+        vs[Graha::Sun as usize] = 2;
+        vs[Graha::Moon as usize] = 2;
+        vs[Graha::Ketu as usize] = 8;
+        let mut rs = [0usize; 9];
+        rs[Graha::Rahu as usize] = 1; // Taurus in the D1
+        rs[Graha::Saturn as usize] = 6; // Libra in the D1
+        let a = varga_arudhas_from_rasi(Rashi::Kumbha, &vs, &[0.0; 9], &rs, ArudhaOptions::default());
+        assert_eq!(a[0], Rashi::Vrishabha);
     }
 
     #[test]

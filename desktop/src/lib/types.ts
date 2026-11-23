@@ -33,6 +33,9 @@ export type Arudha = {
   name: string;
   signRashi: string;
   signLongitude: number;
+  /** PVR Rao's varga method: varga houses, lords' D1 positions. */
+  raoRashi: string;
+  raoLongitude: number;
   rashi: string;
   degreeInSign: number;
   nakshatra: string;
@@ -40,7 +43,7 @@ export type Arudha = {
   longitude: number;
 };
 
-export type ArudhaMode = "sign" | "degree";
+export type ArudhaMode = "sign" | "degree" | "rao";
 
 /** Badhaka sthana + badhakesh, from the chart lagna's modality
  * (movable → 11th, fixed → 9th, dual → 7th; whole-sign). */

@@ -289,15 +289,6 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
               >
                 AP
               </button>
-              <Show when={showArudhas()}>
-                <button
-                  class="shrink-0 whitespace-nowrap rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold text-muted"
-                  title="Arudha method: sign-based counting vs degree-precise (PVR)"
-                  onClick={() => ctx.setArudhaMode(ctx.arudhaMode() === "sign" ? "degree" : "sign")}
-                >
-                  {ctx.arudhaMode() === "sign" ? "Sign" : "Deg"}
-                </button>
-              </Show>
               {/* Flag when this varga uses a non-default method. */}
               <Show when={!p.config.mixed && ctx.vargaMethodCustom(p.config.varga)}>
                 <span
@@ -342,7 +333,12 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
                   showArudhas()
                     ? (vcAcc().arudhas ?? []).map((a) => ({
                         label: a.name,
-                        position: ctx.arudhaMode() === "sign" ? a.signLongitude : a.longitude,
+                        position:
+                          ctx.arudhaMode() === "sign"
+                            ? a.signLongitude
+                            : ctx.arudhaMode() === "rao"
+                              ? a.raoLongitude
+                              : a.longitude,
                       }))
                     : undefined
                 }

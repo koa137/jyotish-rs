@@ -955,6 +955,10 @@ struct ArudhaRow {
     sign_rashi: String,
     /// Sign-level marker longitude (0° of `sign_rashi`).
     sign_longitude: f64,
+    /// PVR Rao's varga method: varga houses, lords' D1 positions.
+    rao_rashi: String,
+    /// Marker longitude (0° of `rao_rashi`).
+    rao_longitude: f64,
     /// Degree method: sign of the reflected longitude.
     rashi: String,
     degree_in_sign: f64,
@@ -1398,6 +1402,8 @@ fn build_chart_response_rotated(
     // then mapped into each divisional chart — JHora's default (the "use
     // divisional longitudes" option is off), not recomputed per varga.
     let d1_arudha_lons = jyotish_core::bhava_arudha_longitudes_with(chart.lagna.longitude, &d1_lons, arudha_options(birth));
+    // The D1 signs, for PVR Rao's varga arudhas (lords' positions read from the rasi).
+    let d1_signs: [usize; 9] = std::array::from_fn(|i| (d1_lons[i].rem_euclid(360.0) / 30.0).floor() as usize % 12);
 
     // Compute every divisional chart from the D1 longitudes (the Shodasavarga
     // first, so index-aligned consumers keep working).
@@ -1461,15 +1467,19 @@ fn build_chart_response_rotated(
             // Sign method: counted from this varga's signs. Degree method: the
             // D1 arudha longitude mapped into this varga (JHora default).
             let sign_arudhas = jyotish_core::bhava_arudhas_with(vlagna.rashi, &asigns, &adegs, arudha_options(birth));
+            let rao_arudhas = jyotish_core::varga_arudhas_from_rasi(vlagna.rashi, &asigns, &adegs, &d1_signs, arudha_options(birth));
             let arudhas = (0..12)
                 .map(|i| {
                     let lon = varga_position_with(d1_arudha_lons[i], v, method, varga_options(birth)).longitude();
                     let nak = chart.nakshatra_of(lon);
                     let sr = sign_arudhas[i];
+                    let rr = rao_arudhas[i];
                     ArudhaRow {
                         name: format!("A{}", i + 1),
                         sign_rashi: sr.to_string(),
                         sign_longitude: sr.index() as f64 * 30.0,
+                        rao_rashi: rr.to_string(),
+                        rao_longitude: rr.index() as f64 * 30.0,
                         rashi: Rashi::from_longitude(lon).to_string(),
                         degree_in_sign: lon.rem_euclid(30.0),
                         nakshatra: nak.nakshatra.to_string(),
@@ -3543,7 +3553,7 @@ struct AppSettings {
     /// Per-varga method (varga code → method number).
     #[serde(default)]
     varga_methods: Option<BTreeMap<String, u8>>,
-    /// Bhava arudha display method: "sign" or "degree".
+    /// Bhava arudha method: "sign", "degree" or "rao".
     #[serde(default)]
     arudha_mode: Option<String>,
     /// Chart text size multiplier (e.g. 0.85 / 1.0 / 1.2 / 1.4); default 1.0.
@@ -5537,6 +5547,8 @@ struct MenuChecks {
     font: Vec<(String, CheckMenuItem<Wry>)>,
     /// Chara-karaka-scheme items, id `karaka:<7|8>` (checkable radio group).
     karaka: Vec<(String, CheckMenuItem<Wry>)>,
+    /// Bhava-arudha-method items, id `arudha:<sign|degree|rao>` (radio group).
+    arudha: Vec<(String, CheckMenuItem<Wry>)>,
     /// Calculation-preference items, id `calc:<key>:<value>` (a radio group per
     /// key).
     calc: Vec<(String, CheckMenuItem<Wry>)>,
@@ -5713,6 +5725,7 @@ fn handle_menu(app: &AppHandle, id: &str) {
             check_only(&checks.ayanamsa, &format!("ayan:{}", p.ayanamsa));
             check_only(&checks.node, &format!("node:{}", p.node));
             check_only(&checks.karaka, &format!("karaka:{}", p.karaka_scheme));
+            check_only(&checks.arudha, &format!("arudha:{}", p.arudha_mode));
             for (code, m) in &p.varga_methods {
                 check_varga(&checks.varga, &format!("vm:{code}:{m}"));
             }
@@ -5725,6 +5738,11 @@ fn handle_menu(app: &AppHandle, id: &str) {
             check_varga(&app.state::<MenuChecks>().calc, id);
             // Payload "key:value" (e.g. "SunriseDefinition:2").
             let _ = app.emit("menu-calc-pref", &id["calc:".len()..]);
+        }
+        _ if id.starts_with("arudha:") => {
+            check_only(&app.state::<MenuChecks>().arudha, id);
+            // Payload is the method, "sign", "degree" or "rao".
+            let _ = app.emit("menu-arudha-mode", &id["arudha:".len()..]);
         }
         _ if id.starts_with("karaka:") => {
             check_only(&app.state::<MenuChecks>().karaka, id);
@@ -6827,6 +6845,24 @@ pub fn run() {
             }
             let karaka_menu = karaka_builder.build()?;
 
+            // Calculation → Arudha Padas → method (checkable radio group), for
+            // every chart; the chart card's AP button only shows/hides them.
+            let mut arudha_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
+            let mut arudha_builder = SubmenuBuilder::new(handle, "Arudha Padas");
+            for (key, label) in [
+                ("sign", "Sign-based (Jaimini counting)"),
+                ("degree", "Degree-based (PVR reflection)"),
+                ("rao", "PVR Rao Varga (lords from D1)"),
+            ] {
+                let id = format!("arudha:{key}");
+                let item = CheckMenuItemBuilder::with_id(&id, label)
+                    .checked(key == "degree")
+                    .build(handle)?;
+                arudha_builder = arudha_builder.item(&item);
+                arudha_items.push((id, item));
+            }
+            let arudha_menu = arudha_builder.build()?;
+
             // Calculation → JHora's calculation preferences, a radio group per key.
             let mut calc_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             // The zodiac, nodes, karakas and varga methods lead; JHora's
@@ -6843,6 +6879,7 @@ pub fn run() {
                 .item(&ayan_menu)
                 .item(&node_menu)
                 .item(&karaka_menu)
+                .item(&arudha_menu)
                 .item(&varga_menu)
                 .item(&special_points_item)
                 .item(&outer_item)
@@ -6894,6 +6931,7 @@ pub fn run() {
                 varga: varga_items,
                 font: font_items,
                 karaka: karaka_items,
+                arudha: arudha_items,
                 calc: calc_items,
                 outer: outer_item.clone(),
                 label_nakshatras: label_nakshatras.clone(),
@@ -6978,6 +7016,7 @@ pub fn run() {
             let _ = checks.label_karakas.set_checked(saved.chart_karakas.unwrap_or(false));
             let _ = checks.planet_symbols.set_checked(saved.planet_symbols.unwrap_or(false));
             check_only(&checks.chart_theme, &format!("theme:{}", saved.chart_theme.as_deref().unwrap_or("light")));
+            check_only(&checks.arudha, &format!("arudha:{}", saved.arudha_mode.as_deref().unwrap_or("degree")));
             Ok(())
         })
         .on_menu_event(|app, event| handle_menu(app, event.id().as_ref()))

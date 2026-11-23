@@ -161,7 +161,7 @@ export function PositionsCard(p: {
                           when={ctx.arudhaMode() === "degree"}
                           fallback={
                             <>
-                              <td>{a.signRashi}</td>
+                              <td>{ctx.arudhaMode() === "rao" ? a.raoRashi : a.signRashi}</td>
                               <td class="text-faint" colspan="4">
                                 &mdash;
                               </td>
