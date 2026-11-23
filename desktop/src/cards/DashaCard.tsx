@@ -14,6 +14,7 @@ import { SELECT } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 import { DashaNode } from "../components/DashaNode";
 import { RasiDashaNode } from "../components/RasiDashaNode";
+import { createOpenPaths, childPath } from "../lib/openPaths";
 import { ConditionalPanel } from "../components/ConditionalPanel";
 import { RasiOptions } from "../components/RasiOptions";
 import { GrahaOptionsPanel } from "../components/GrahaOptions";
@@ -179,6 +180,9 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
   const antarOrder = createMemo(() => p.config.antarOrder ?? 0);
   const antizodiacal = createMemo(() => dashaType() === "Vimshottari" && (p.config.antizodiacal ?? false));
 
+  // Expanded rows, kept across recomputes so rectifying doesn't collapse the tree.
+  const openNakshatra = createOpenPaths();
+  const openRasi = createOpenPaths();
   const [mahadashas, setMahadashas] = createSignal<DashaSpan[]>([]);
   const [rasiMahas, setRasiMahas] = createSignal<RasiMahaSpan[]>([]);
 
@@ -427,7 +431,11 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
                   />
                 </Show>
                 <ul>
-                  <For each={rasiMahas()}>{(m) => <RasiDashaNode node={m} level={0} />}</For>
+                  <For each={rasiMahas()}>
+                    {(m, i) => (
+                      <RasiDashaNode node={m} level={0} path={childPath("", i(), m.lord)} openPaths={openRasi} />
+                    )}
+                  </For>
                 </ul>
               </>
             }
@@ -577,7 +585,17 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
             </details>
             <ul>
               <For each={mahadashas()}>
-                {(m) => <DashaNode node={m} level={0} birth={birth()} dasha={dashaType()} opts={opts()} />}
+                {(m, i) => (
+                  <DashaNode
+                    node={m}
+                    level={0}
+                    path={childPath("", i(), m.lord)}
+                    openPaths={openNakshatra}
+                    birth={birth()}
+                    dasha={dashaType()}
+                    opts={opts()}
+                  />
+                )}
               </For>
             </ul>
           </Show>

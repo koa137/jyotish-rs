@@ -1,13 +1,20 @@
-import { createSignal, Show, For } from "solid-js";
+import { Show, For } from "solid-js";
 import type { RasiMahaSpan, RasiSpan } from "../lib/types";
 import { fmtDate, isActive } from "../lib/format";
+import { childPath, type OpenPaths } from "../lib/openPaths";
 
 /** One row of a rasi (sign-based) dasha. Mahadashas expand to their precomputed
  * antardashas (no lazy fetch — both levels come from the backend at once). */
-export function RasiDashaNode(props: { node: RasiMahaSpan | RasiSpan; level: number }) {
-  const [open, setOpen] = createSignal(false);
+export function RasiDashaNode(props: {
+  node: RasiMahaSpan | RasiSpan;
+  level: number;
+  /** This row's key in `openPaths`. */
+  path: string;
+  openPaths: OpenPaths;
+}) {
   const antars = () => (props.node as RasiMahaSpan).antars ?? [];
   const canExpand = () => props.level === 0 && antars().length > 0;
+  const open = () => canExpand() && props.openPaths.isOpen(props.path);
   const running = () => isActive(props.node.startJd, props.node.endJd);
 
   return (
@@ -18,7 +25,7 @@ export function RasiDashaNode(props: { node: RasiMahaSpan | RasiSpan; level: num
           { "bg-accent-soft": running() },
         ]}
         style={{ "padding-left": `${0.4 + props.level * 0.85}rem` }}
-        onClick={() => canExpand() && setOpen(!open())}
+        onClick={() => canExpand() && props.openPaths.toggle(props.path)}
       >
         <span class="w-3 shrink-0 text-[0.7rem] text-faint">{canExpand() ? (open() ? "▾" : "▸") : "·"}</span>
         <span class={["min-w-[4.5rem] text-[0.85rem] font-semibold", { "text-accent": running() }]}>
@@ -33,7 +40,16 @@ export function RasiDashaNode(props: { node: RasiMahaSpan | RasiSpan; level: num
       </button>
       <Show when={open()}>
         <ul>
-          <For each={antars()}>{(a) => <RasiDashaNode node={a} level={props.level + 1} />}</For>
+          <For each={antars()}>
+            {(a, i) => (
+              <RasiDashaNode
+                node={a}
+                level={props.level + 1}
+                path={childPath(props.path, i(), a.lord)}
+                openPaths={props.openPaths}
+              />
+            )}
+          </For>
         </ul>
       </Show>
     </li>
