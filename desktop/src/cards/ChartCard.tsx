@@ -221,7 +221,7 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
           >
             <div class="mb-3 flex w-full items-center justify-center gap-2">
               <select
-                class={SELECT}
+                class={`${SELECT} min-w-0 shrink`}
                 value={selectValue()}
                 onChange={(e) => {
                   const val = e.currentTarget.value;
@@ -252,7 +252,7 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
               </select>
               <Show when={p.config.lagna != null}>
                 <button
-                  class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
+                  class="shrink-0 whitespace-nowrap rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
                   title={`Reset to natal lagna (${rashiOf(vcAcc().ascendant)})`}
                   onClick={() => p.onConfig({ ...p.config, lagna: null })}
                 >
@@ -264,7 +264,7 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
               <Show when={ctx.style() !== "circle"}>
                 <button
                   class={[
-                    "rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold",
+                    "shrink-0 whitespace-nowrap rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold",
                     {
                       "bg-accent text-white border-transparent": p.config.chalit ?? false,
                       "text-muted": !(p.config.chalit ?? false),
@@ -278,7 +278,7 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
               </Show>
               <button
                 class={[
-                  "rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold",
+                  "shrink-0 whitespace-nowrap rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold",
                   {
                     "bg-accent text-white border-transparent": showArudhas(),
                     "text-muted": !showArudhas(),
@@ -291,7 +291,7 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
               </button>
               <Show when={showArudhas()}>
                 <button
-                  class="rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold text-muted"
+                  class="shrink-0 whitespace-nowrap rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold text-muted"
                   title="Arudha method: sign-based counting vs degree-precise (PVR)"
                   onClick={() => ctx.setArudhaMode(ctx.arudhaMode() === "sign" ? "degree" : "sign")}
                 >
@@ -301,7 +301,7 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
               {/* Flag when this varga uses a non-default method. */}
               <Show when={!p.config.mixed && ctx.vargaMethodCustom(p.config.varga)}>
                 <span
-                  class="rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
+                  class="shrink-0 whitespace-nowrap rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
                   title={`${ctx.vargaMethodLabel(p.config.varga)} (change in Calculation → Varga Methods)`}
                 >
                   {ctx.vargaMethodAbbr(p.config.varga)}
