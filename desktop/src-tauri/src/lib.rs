@@ -1402,9 +1402,8 @@ fn build_chart_response_rotated(
     // then mapped into each divisional chart — JHora's default (the "use
     // divisional longitudes" option is off), not recomputed per varga.
     let d1_arudha_lons = jyotish_core::bhava_arudha_longitudes_with(chart.lagna.longitude, &d1_lons, arudha_options(birth));
-    // The D1 signs/degrees, for PVR Rao's varga arudhas (lords read from the rasi).
+    // The D1 signs, for PVR Rao's varga arudhas (lords' positions read from the rasi).
     let d1_signs: [usize; 9] = std::array::from_fn(|i| (d1_lons[i].rem_euclid(360.0) / 30.0).floor() as usize % 12);
-    let d1_degs: [f64; 9] = std::array::from_fn(|i| d1_lons[i].rem_euclid(30.0));
 
     // Compute every divisional chart from the D1 longitudes (the Shodasavarga
     // first, so index-aligned consumers keep working).
@@ -1468,7 +1467,7 @@ fn build_chart_response_rotated(
             // Sign method: counted from this varga's signs. Degree method: the
             // D1 arudha longitude mapped into this varga (JHora default).
             let sign_arudhas = jyotish_core::bhava_arudhas_with(vlagna.rashi, &asigns, &adegs, arudha_options(birth));
-            let rao_arudhas = jyotish_core::varga_arudhas_from_rasi(vlagna.rashi, &d1_signs, &d1_degs, arudha_options(birth));
+            let rao_arudhas = jyotish_core::varga_arudhas_from_rasi(vlagna.rashi, &asigns, &adegs, &d1_signs, arudha_options(birth));
             let arudhas = (0..12)
                 .map(|i| {
                     let lon = varga_position_with(d1_arudha_lons[i], v, method, varga_options(birth)).longitude();
