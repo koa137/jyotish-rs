@@ -52,7 +52,7 @@ pub use compare::{
     analyze_retrograde, analyze_varga, bhava_chalit, cell, house_of, shift_of, Body, BodyCells,
     BodyPlacement, Cell, ConjCell, MetricTables, VargaPlacements, ANALYZED_BODIES, RETRO_GRAHAS,
 };
-pub use arudha::{bhava_arudha_longitudes, bhava_arudha_longitudes_with, bhava_arudhas, bhava_arudhas_with, ArudhaOptions};
+pub use arudha::{bhava_arudha_longitudes, bhava_arudha_longitudes_with, bhava_arudhas, bhava_arudhas_with, varga_arudhas_from_rasi, ArudhaOptions};
 pub use ayanamsa::Ayanamsa;
 pub use badhaka::{badhaka, Badhaka};
 pub use dasha::{

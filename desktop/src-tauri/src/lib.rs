@@ -955,6 +955,10 @@ struct ArudhaRow {
     sign_rashi: String,
     /// Sign-level marker longitude (0° of `sign_rashi`).
     sign_longitude: f64,
+    /// PVR Rao's varga method: varga houses, lords' D1 positions.
+    rao_rashi: String,
+    /// Marker longitude (0° of `rao_rashi`).
+    rao_longitude: f64,
     /// Degree method: sign of the reflected longitude.
     rashi: String,
     degree_in_sign: f64,
@@ -1398,6 +1402,9 @@ fn build_chart_response_rotated(
     // then mapped into each divisional chart — JHora's default (the "use
     // divisional longitudes" option is off), not recomputed per varga.
     let d1_arudha_lons = jyotish_core::bhava_arudha_longitudes_with(chart.lagna.longitude, &d1_lons, arudha_options(birth));
+    // The D1 signs/degrees, for PVR Rao's varga arudhas (lords read from the rasi).
+    let d1_signs: [usize; 9] = std::array::from_fn(|i| (d1_lons[i].rem_euclid(360.0) / 30.0).floor() as usize % 12);
+    let d1_degs: [f64; 9] = std::array::from_fn(|i| d1_lons[i].rem_euclid(30.0));
 
     // Compute every divisional chart from the D1 longitudes (the Shodasavarga
     // first, so index-aligned consumers keep working).
@@ -1461,15 +1468,19 @@ fn build_chart_response_rotated(
             // Sign method: counted from this varga's signs. Degree method: the
             // D1 arudha longitude mapped into this varga (JHora default).
             let sign_arudhas = jyotish_core::bhava_arudhas_with(vlagna.rashi, &asigns, &adegs, arudha_options(birth));
+            let rao_arudhas = jyotish_core::varga_arudhas_from_rasi(vlagna.rashi, &d1_signs, &d1_degs, arudha_options(birth));
             let arudhas = (0..12)
                 .map(|i| {
                     let lon = varga_position_with(d1_arudha_lons[i], v, method, varga_options(birth)).longitude();
                     let nak = chart.nakshatra_of(lon);
                     let sr = sign_arudhas[i];
+                    let rr = rao_arudhas[i];
                     ArudhaRow {
                         name: format!("A{}", i + 1),
                         sign_rashi: sr.to_string(),
                         sign_longitude: sr.index() as f64 * 30.0,
+                        rao_rashi: rr.to_string(),
+                        rao_longitude: rr.index() as f64 * 30.0,
                         rashi: Rashi::from_longitude(lon).to_string(),
                         degree_in_sign: lon.rem_euclid(30.0),
                         nakshatra: nak.nakshatra.to_string(),

@@ -1051,7 +1051,7 @@ function App() {
       setAyanamsa(p.ayanamsa);
       setNode(p.node);
       setKarakaScheme(p.karakaScheme);
-      if (p.arudhaMode === "sign" || p.arudhaMode === "degree") setArudhaMode(p.arudhaMode);
+      if (p.arudhaMode === "sign" || p.arudhaMode === "degree" || p.arudhaMode === "rao") setArudhaMode(p.arudhaMode);
       setVargaMethods(p.vargaMethods);
       // JHora's presets also reset the dasha options (on every dasha card).
       setDashboard(jhoraDashaPresets(dashboard(), p.taraParasara));
@@ -1125,7 +1125,7 @@ function App() {
       if (s.ayanamsa) setAyanamsa(s.ayanamsa);
       if (s.node) setNode(s.node);
       if (s.vargaMethods) setVargaMethods(s.vargaMethods);
-      if (s.arudhaMode === "sign" || s.arudhaMode === "degree") setArudhaMode(s.arudhaMode);
+      if (s.arudhaMode === "sign" || s.arudhaMode === "degree" || s.arudhaMode === "rao") setArudhaMode(s.arudhaMode);
       if (typeof s.fontScale === "number" && s.fontScale > 0) setFontScale(s.fontScale);
       if (["light", "dark", "midnight", "ink", "cosmic"].includes(s.chartTheme ?? "")) setChartTheme(s.chartTheme!);
       setOuterPlanets(s.outerPlanets === true);

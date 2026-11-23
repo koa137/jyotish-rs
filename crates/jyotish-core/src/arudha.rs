@@ -62,6 +62,20 @@ pub fn bhava_arudhas_with(lagna: Rashi, signs: &[usize; 9], degrees: &[f64; 9], 
     out
 }
 
+/// PVR Rao's divisional-chart arudhas (never released in JHora): the houses
+/// are the varga's signs, counted from the varga lagna, but each house lord is
+/// found where it sits in the RASI (D1). Count from the varga house to the
+/// lord's D1 sign, as far again, then the usual exceptions. `rasi_signs` /
+/// `rasi_degrees` are the D1 sign (0–11) and degree of each graha.
+pub fn varga_arudhas_from_rasi(
+    varga_lagna: Rashi,
+    rasi_signs: &[usize; 9],
+    rasi_degrees: &[f64; 9],
+    opts: ArudhaOptions,
+) -> [Rashi; 12] {
+    bhava_arudhas_with(varga_lagna, rasi_signs, rasi_degrees, opts)
+}
+
 /// The twelve bhava arudha *longitudes* (PVR degree method). Each house's lord
 /// is reflected across the house's cusp: `A = 2·L − B`, where the cusp `B` runs
 /// on equal houses from the ascendant (which sits at the 1st house's middle),
@@ -127,6 +141,16 @@ mod tests {
         // it to the 10th from there (Cancer).
         let (s, d) = only(Graha::Mars, 3);
         assert_eq!(bhava_arudhas(Rashi::Mesha, &s, &d)[0], Rashi::Karka);
+    }
+
+    #[test]
+    fn rao_varga_arudha_uses_rasi_lord() {
+        // D20 lagna Aries, Mars in Cancer in the D1 (wherever it is in the D20):
+        // Aries→Cancer is the 4th, the 4th again is Libra (the 7th), so the
+        // exception takes the 10th from Libra — Cancer.
+        let (s, d) = only(Graha::Mars, 3);
+        let a = varga_arudhas_from_rasi(Rashi::Mesha, &s, &d, ArudhaOptions::default());
+        assert_eq!(a[0], Rashi::Karka);
     }
 
     #[test]
