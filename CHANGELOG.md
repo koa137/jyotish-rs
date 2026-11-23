@@ -5,6 +5,28 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [0.6.0] - 2026-11-23
+
+### Added
+- **Arudha method in the Calculation menu:** **Calculation → Arudha Padas** chooses how the
+  arudhas (A1–A12) are found, for every chart:
+  - **Sign-based** (Jaimini counting);
+  - **Degree-based** (PVR reflection);
+  - **PVR Rao Varga** (new): in a divisional chart, houses count from the varga lagna but each
+    house lord is read from the D1. For Scorpio and Aquarius, the stronger co-lord in the varga
+    is used.
+
+  The **AP** button on each chart still shows or hides them.
+
+### Changed
+- **Conditional dashas** follow PVR Rao's worked examples more closely, and a sign exchange
+  with the 9th or 10th lord now counts.
+
+### Fixed
+- **Dashas stay open while rectifying:** expanded periods stay open and update their dates as
+  the birth time changes.
+- **Chart header:** the buttons stay on one line when the lagna is rotated.
+
 ## [0.5.0] - 2026-11-22
 
 ### Added
