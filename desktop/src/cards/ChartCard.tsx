@@ -289,19 +289,6 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
               >
                 AP
               </button>
-              <Show when={showArudhas()}>
-                <button
-                  class="shrink-0 whitespace-nowrap rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold text-muted"
-                  title="Arudha method: sign-based counting, degree-precise (PVR), or PVR Rao's varga method (varga houses, lords' D1 positions)"
-                  onClick={() =>
-                    ctx.setArudhaMode(
-                      ctx.arudhaMode() === "sign" ? "degree" : ctx.arudhaMode() === "degree" ? "rao" : "sign",
-                    )
-                  }
-                >
-                  {ctx.arudhaMode() === "sign" ? "Sign" : ctx.arudhaMode() === "degree" ? "Deg" : "Rao"}
-                </button>
-              </Show>
               {/* Flag when this varga uses a non-default method. */}
               <Show when={!p.config.mixed && ctx.vargaMethodCustom(p.config.varga)}>
                 <span

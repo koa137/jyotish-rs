@@ -47,7 +47,6 @@ export type ChartCtx = {
   place: () => string;
   style: () => Style;
   arudhaMode: () => ArudhaMode;
-  setArudhaMode: (m: ArudhaMode) => void;
   /** Show Uranus, Neptune and Pluto alongside the grahas (View menu). */
   outerPlanets: () => boolean;
   /** Special lagnas / upagrahas drawn on every chart, by name (Calculation menu). */

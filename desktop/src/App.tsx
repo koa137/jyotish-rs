@@ -564,7 +564,6 @@ function App() {
     place,
     style,
     arudhaMode,
-    setArudhaMode: changeArudhaMode,
     outerPlanets,
     specialPoints,
     chartNakshatras,
@@ -1028,6 +1027,10 @@ function App() {
       setFontScale(Number(e.payload) || 1);
       flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
+    });
+    listen<string>("menu-arudha-mode", (e) => {
+      // Display only: every arudha method rides along in the chart response.
+      if (e.payload === "sign" || e.payload === "degree" || e.payload === "rao") changeArudhaMode(e.payload);
     });
     listen<string>("menu-karaka-scheme", (e) => {
       // Payload is "7" or "8"; the karakas are computed backend-side, so re-cast.
