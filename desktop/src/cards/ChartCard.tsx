@@ -10,6 +10,20 @@ import { useChart } from "../chart/ChartContext";
 import { pointAbbr, pointLongitude } from "../lib/specialPoints";
 import { nakshatraLabel } from "../lib/chartLabels";
 
+/** Calculation → Houses → Reference, by its JHora value (0 = Lagna, 1 = Sun … 9 = Ketu). */
+const CHALIT_REFS = [
+  { name: "Lagna", abbr: "La" },
+  { name: "Sun", abbr: "Su" },
+  { name: "Moon", abbr: "Mo" },
+  { name: "Mars", abbr: "Ma" },
+  { name: "Mercury", abbr: "Me" },
+  { name: "Jupiter", abbr: "Ju" },
+  { name: "Venus", abbr: "Ve" },
+  { name: "Saturn", abbr: "Sa" },
+  { name: "Rahu", abbr: "Ra" },
+  { name: "Ketu", abbr: "Ke" },
+];
+
 /** One divisional chart's persisted state. The resolved mixed `VargaChart` is
  * NOT part of this — it's derived from a backend call and kept in card-local
  * state (see `mixedChart` below). */
@@ -103,6 +117,8 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
   // Effective chart: the resolved mixed chart overrides the plain varga.
   const vc = () => (p.config.mixed ? mixedChart() : undefined) ?? ctx.vargaByCode(ctx.chart()!, p.config.varga);
 
+  // The body the chalit houses are counted from (Calculation → Houses → Reference).
+  const chalitRef = () => CHALIT_REFS[Math.min(ctx.calcPrefs().BhavaChartRef ?? 0, 9)] ?? CHALIT_REFS[0];
   // Bhava (chalit) chakra: each body's sign by house, from the backend (JHora's
   // reference, house system and lagna-in-middle options). Mixed charts keep the
   // wheel's own equal-house placement.
@@ -270,10 +286,10 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
                       "text-muted": !(p.config.chalit ?? false),
                     },
                   ]}
-                  title="Toggle Bhava Chalit (house-cusp placement)"
+                  title={`Toggle Bhava Chalit (house-cusp placement). Houses counted from the ${chalitRef().name} — change in Calculation → Houses → Reference.`}
                   onClick={() => p.onConfig({ ...p.config, chalit: !p.config.chalit })}
                 >
-                  {p.config.chalit ? "Chalit" : "Rasi"}
+                  {p.config.chalit ? `Chalit · ${chalitRef().abbr}` : "Rasi"}
                 </button>
               </Show>
               <button

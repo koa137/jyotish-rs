@@ -57,6 +57,8 @@ export type ChartCtx = {
   /** Charts draw planet (and wheel sign) glyphs instead of names (View menu). */
   planetSymbols: () => boolean;
   vargaMethods: () => Record<string, number>;
+  /** JHora calculation preferences (Calculation menu), key → value; unset keys take their default. */
+  calcPrefs: () => Record<string, number>;
   nakshatras: () => string[];
   dashaList: () => DashaScheme[];
   vargaByCode: (chart: ChartResponse, code: string) => VargaChart | undefined;
