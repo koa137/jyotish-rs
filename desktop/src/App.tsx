@@ -570,6 +570,7 @@ function App() {
     chartKarakas,
     planetSymbols,
     vargaMethods,
+    calcPrefs,
     nakshatras,
     dashaList,
     vargaByCode,
