@@ -15,7 +15,7 @@ import { SELECT } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 import { DashaNode } from "../components/DashaNode";
 import { RasiDashaNode } from "../components/RasiDashaNode";
-import { createOpenPaths, childPath } from "../lib/openPaths";
+import { createOpenPaths, childPath, periodKey } from "../lib/openPaths";
 import { ConditionalPanel } from "../components/ConditionalPanel";
 import { RasiOptions } from "../components/RasiOptions";
 import { GrahaOptionsPanel } from "../components/GrahaOptions";
@@ -440,9 +440,9 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
                   />
                 </Show>
                 <ul>
-                  <For each={rasiMahas()}>
+                  <For each={rasiMahas()} keyed={periodKey}>
                     {(m, i) => (
-                      <RasiDashaNode node={m} level={0} path={childPath("", i(), m.lord)} openPaths={openRasi} />
+                      <RasiDashaNode node={m()} level={0} path={childPath("", i(), m().lord)} openPaths={openRasi} />
                     )}
                   </For>
                 </ul>
@@ -593,12 +593,12 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
               </div>
             </details>
             <ul>
-              <For each={mahadashas()}>
+              <For each={mahadashas()} keyed={periodKey}>
                 {(m, i) => (
                   <DashaNode
-                    node={m}
+                    node={m()}
                     level={0}
-                    path={childPath("", i(), m.lord)}
+                    path={childPath("", i(), m().lord)}
                     openPaths={openNakshatra}
                     birth={nakshatraDasha()!.req.birth}
                     dasha={nakshatraDasha()!.req.dasha}
