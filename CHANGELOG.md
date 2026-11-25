@@ -5,6 +5,16 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [0.8.0] - 2026-11-24
+
+### Added
+- **Age in the dashas:** every dasha period shows the native's age over it (**age 23–39**, or
+  **age 23** within one year of life), counted from the natal birth, in every tab.
+
+### Fixed
+- **Crash when switching dashas:** changing the dasha type while a period was open could close
+  the app. It no longer does.
+
 ## [0.7.0] - 2026-11-24
 
 ### Added
