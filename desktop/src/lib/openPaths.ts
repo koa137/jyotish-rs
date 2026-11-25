@@ -26,5 +26,10 @@ export function createOpenPaths(): OpenPaths {
   };
 }
 
+/** A stable key for a dasha period across re-fetches: the same lord over the same
+ * span is the same row, so an identical re-fetch reuses it instead of rebuilding it,
+ * while a changed span (rectifying) or a different dasha gives a new row. */
+export const periodKey = (p: { lord: string; startJd: number; endJd: number }) => `${p.lord}:${p.startJd}:${p.endJd}`;
+
 export const childPath = (parent: string, index: number, lord: string) =>
   `${parent ? parent + "/" : ""}${index}:${lord}`;

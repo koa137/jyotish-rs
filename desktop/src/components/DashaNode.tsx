@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { DashaSpan, DashaOpts, BirthPayload } from "../lib/types";
 import { ageSpan, fmtDate, isActive } from "../lib/format";
 import { useChart } from "../chart/ChartContext";
-import { childPath, type OpenPaths } from "../lib/openPaths";
+import { childPath, periodKey, type OpenPaths } from "../lib/openPaths";
 
 /** Vimshottari level names, deepest last. A node at level `i` can be drilled
  * into while `i < DASHA_LEVELS.length - 1`. */
@@ -88,12 +88,12 @@ export function DashaNode(props: {
       </button>
       <Show when={open() && children()}>
         <ul>
-          <For each={children()!}>
+          <For each={children()!} keyed={periodKey}>
             {(child, i) => (
               <DashaNode
-                node={child}
+                node={child()}
                 level={props.level + 1}
-                path={childPath(props.path, i(), child.lord)}
+                path={childPath(props.path, i(), child().lord)}
                 openPaths={props.openPaths}
                 birth={props.birth}
                 dasha={props.dasha}

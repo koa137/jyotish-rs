@@ -2,7 +2,7 @@ import { Show, For } from "solid-js";
 import type { RasiMahaSpan, RasiSpan } from "../lib/types";
 import { ageSpan, fmtDate, isActive } from "../lib/format";
 import { useChart } from "../chart/ChartContext";
-import { childPath, type OpenPaths } from "../lib/openPaths";
+import { childPath, periodKey, type OpenPaths } from "../lib/openPaths";
 
 /** One row of a rasi (sign-based) dasha. Mahadashas expand to their precomputed
  * antardashas (no lazy fetch — both levels come from the backend at once). */
@@ -51,12 +51,12 @@ export function RasiDashaNode(props: {
       </button>
       <Show when={open()}>
         <ul>
-          <For each={antars()}>
+          <For each={antars()} keyed={periodKey}>
             {(a, i) => (
               <RasiDashaNode
-                node={a}
+                node={a()}
                 level={props.level + 1}
-                path={childPath(props.path, i(), a.lord)}
+                path={childPath(props.path, i(), a().lord)}
                 openPaths={props.openPaths}
               />
             )}
