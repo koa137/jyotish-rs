@@ -2003,6 +2003,11 @@ fn expand_dasha(
     let scheme = scheme_by_name(&dasha).ok_or_else(|| format!("Unknown dasha: {dasha}"))?;
     let (jd, seed_lon, seed) = seed_context(&birth, &opts)?;
     let lord = graha_from_name(&lord).ok_or_else(|| format!("Unknown graha: {lord}"))?;
+    // A row can briefly hold the previous scheme's period while the card
+    // switches dashas; the core would panic on a lord outside this scheme.
+    if !scheme.periods.iter().any(|(g, _)| *g == lord) {
+        return Err(format!("{lord} has no period in {dasha}"));
+    }
     let subs = dasha_subdivide(
         scheme,
         jd,
@@ -5156,6 +5161,19 @@ mod tests {
             assert_eq!(m.antars[0].lord, m.lord);
             assert!((m.antars[7].end_jd - m.end_jd).abs() < 1e-6);
         }
+    }
+
+    #[test]
+    fn expand_dasha_rejects_a_lord_outside_the_scheme() {
+        // A row still showing the previous dasha's period (Ketu) when the card
+        // has switched to Ashtottari, which has no Ketu: an error, not a panic
+        // (a panic in a command aborts the whole app).
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let r = cast_chart(delhi_1990()).unwrap();
+        let md = &r.dashas[0];
+        let a = "Ashtottari".to_string();
+        let got = expand_dasha(delhi_1990(), a.clone(), opts_for(&a), md.span_start, md.span_end, "Ketu".into());
+        assert!(got.is_err());
     }
 
     #[test]
