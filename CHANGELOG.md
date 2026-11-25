@@ -5,6 +5,14 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [0.7.0] - 2026-11-24
+
+### Added
+- **A new app icon:** a beam of light rising from the hills through the planets.
+- **Chalit reference on the chart:** with Bhava Chalit on, the chart's button shows which body
+  the houses are counted from (**Chalit · La**, **Chalit · Mo** …), set in **Calculation →
+  Houses → Reference**.
+
 ## [0.6.0] - 2026-11-23
 
 ### Added
