@@ -2,6 +2,7 @@ import { createSignal, createEffect, createMemo, Show, For } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  BirthPayload,
   DashaSpan,
   DashaOpts,
   GrahaOptions,
@@ -183,7 +184,15 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
   // Expanded rows, kept across recomputes so rectifying doesn't collapse the tree.
   const openNakshatra = createOpenPaths();
   const openRasi = createOpenPaths();
-  const [mahadashas, setMahadashas] = createSignal<DashaSpan[]>([]);
+  // The mahadashas with the request that produced them. Open rows expand their
+  // sub-periods with this request, never the card's newer one: while a changed
+  // dasha type is still loading, the old rows must not ask the new scheme to
+  // expand a lord it doesn't have.
+  const [nakshatraDasha, setNakshatraDasha] = createSignal<{
+    req: { birth: BirthPayload; dasha: string; opts: DashaOpts };
+    mahas: DashaSpan[];
+  } | null>(null);
+  const mahadashas = () => nakshatraDasha()?.mahas ?? [];
   const [rasiMahas, setRasiMahas] = createSignal<RasiMahaSpan[]>([]);
 
   // Cards saved before the Other tab kept these systems under Rasi.
@@ -290,7 +299,7 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
     if (!req) return;
     invoke<DashaSpan[]>("get_dasha", req)
       .catch(() => [])
-      .then((m) => setMahadashas(m));
+      .then((mahas) => setNakshatraDasha({ req, mahas }));
   });
   // If the scheme list arrives after mount, sync the seed/backward for the
   // current type (only if the card hasn't stored explicit values yet).
@@ -591,9 +600,9 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
                     level={0}
                     path={childPath("", i(), m.lord)}
                     openPaths={openNakshatra}
-                    birth={birth()}
-                    dasha={dashaType()}
-                    opts={opts()}
+                    birth={nakshatraDasha()!.req.birth}
+                    dasha={nakshatraDasha()!.req.dasha}
+                    opts={nakshatraDasha()!.req.opts}
                   />
                 )}
               </For>
