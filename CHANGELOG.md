@@ -5,6 +5,14 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [0.8.1] - 2026-11-25
+
+### Fixed
+- **Save button out of reach:** when the time zone warning showed in the birth-data sheet, the
+  **Save** button could fall below the window. The sheet now scrolls, and so do the Special
+  Points dialog and the chart card's dialog.
+- Charts and dasha lists update in place instead of being rebuilt on every refresh.
+
 ## [0.8.0] - 2026-11-24
 
 ### Added
