@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dms, zodiacLine, zodiacSettingLabel } from "./format";
+import { ageSpan, dms, zodiacLine, zodiacSettingLabel } from "./format";
 
 describe("dms", () => {
   it("formats degrees as d°m'", () => {
@@ -33,5 +33,19 @@ describe("zodiacSettingLabel", () => {
     expect(zodiacSettingLabel("Lahiri")).toBe("Lahiri ayanamsa");
     expect(zodiacSettingLabel("Tropical")).toBe("Tropical zodiac");
     expect(zodiacSettingLabel("TropicalSpica")).toBe("Tropical zodiac, Spica nakshatras");
+  });
+});
+
+describe("ageSpan", () => {
+  const birth = 2451545; // any birth moment
+  const at = (years: number) => birth + years * 365.2425;
+  it("gives the whole-year ages at the start and end", () => {
+    expect(ageSpan(birth, at(23.4), at(39.4))).toBe("23–39");
+  });
+  it("collapses a period inside one year of life", () => {
+    expect(ageSpan(birth, at(23.1), at(23.8))).toBe("23");
+  });
+  it("counts a period that began before birth from 0", () => {
+    expect(ageSpan(birth, at(-4.2), at(6.5))).toBe("0–6");
   });
 });

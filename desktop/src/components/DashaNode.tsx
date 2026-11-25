@@ -1,7 +1,8 @@
 import { createSignal, createEffect, untrack, Show, For } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import type { DashaSpan, DashaOpts, BirthPayload } from "../lib/types";
-import { fmtDate, isActive } from "../lib/format";
+import { ageSpan, fmtDate, isActive } from "../lib/format";
+import { useChart } from "../chart/ChartContext";
 import { childPath, type OpenPaths } from "../lib/openPaths";
 
 /** Vimshottari level names, deepest last. A node at level `i` can be drilled
@@ -54,6 +55,11 @@ export function DashaNode(props: {
   );
 
   const running = () => isActive(props.node.startJd, props.node.endJd);
+  const ctx = useChart();
+  const age = () => {
+    const jd = ctx.natalJd();
+    return jd == null ? null : ageSpan(jd, props.node.startJd, props.node.endJd);
+  };
   return (
     <li>
       <button
@@ -71,6 +77,11 @@ export function DashaNode(props: {
             <span class="ml-1.5 text-[0.6rem] font-bold text-accent">● now</span>
           </Show>
         </span>
+        <Show when={age()}>
+          <span class="shrink-0 whitespace-nowrap text-[0.7rem] text-faint tabular-nums" title="The native's age">
+            age {age()}
+          </span>
+        </Show>
         <span class="flex-1 whitespace-nowrap text-right text-[0.76rem] text-muted tabular-nums">
           {fmtDate(props.node.startJd)} – {fmtDate(props.node.endJd)}
         </span>
