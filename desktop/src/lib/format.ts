@@ -12,6 +12,16 @@ export function fmtDate(jd: number): string {
   });
 }
 
+/** The native's age over a period, in whole years from the natal birth: "23–39",
+ * or a single "23" when the period starts and ends in the same year of life.
+ * A period that begins before birth (a dasha balance) counts from 0. */
+export function ageSpan(birthJd: number, startJd: number, endJd: number): string {
+  const years = (jd: number) => Math.max(0, Math.floor((jd - birthJd) / 365.2425));
+  const a = years(startJd);
+  const b = years(endJd);
+  return a === b ? `${a}` : `${a}–${b}`;
+}
+
 export function isActive(startJd: number, endJd: number): boolean {
   const now = Date.now();
   return now >= jdToDate(startJd).getTime() && now < jdToDate(endJd).getTime();

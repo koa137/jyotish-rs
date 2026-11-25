@@ -561,6 +561,7 @@ function App() {
   const chartCtx: ChartCtx = {
     chart,
     castBirth,
+    natalJd: () => chart()?.jdUt ?? null,
     place,
     style,
     arudhaMode,

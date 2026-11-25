@@ -43,6 +43,8 @@ export type RectifyCtx = {
 export type ChartCtx = {
   chart: () => ChartResponse | null;
   castBirth: () => BirthPayload | null;
+  /** The natal birth moment (Julian day, UT), for ages; the natal chart's even in annual tabs. */
+  natalJd: () => number | null;
   /** The natal chart's place label, for defaulting location-aware cards. */
   place: () => string;
   style: () => Style;
