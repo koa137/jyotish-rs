@@ -15,12 +15,12 @@ export function SpecialPointsDialog(p: {
     p.onChange(p.chosen.includes(name) ? p.chosen.filter((n) => n !== name) : [...p.chosen, name]);
   return (
     <div
-      class="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 pt-[12vh]"
+      class="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 overflow-y-auto pt-[12vh] pb-[6vh]"
       onClick={(e) => {
         if (e.target === e.currentTarget) p.onClose();
       }}
     >
-      <div class="flex w-[460px] max-w-[90vw] flex-col gap-4 rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]">
+      <div class="flex w-[460px] max-w-[90vw] shrink-0 flex-col gap-4 rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]">
         <div>
           <h2 class="text-[1.15rem] font-semibold">Special points on charts</h2>
           <p class="mt-1 text-[0.82rem] text-muted">
