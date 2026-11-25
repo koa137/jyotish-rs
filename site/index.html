@@ -65,7 +65,7 @@
     }
     nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -0.01em; text-decoration: none; }
-    .brand svg { width: 26px; height: 26px; }
+    .brand svg, .brand img { width: 26px; height: 26px; border-radius: 6px; }
     .navlinks { display: flex; gap: 28px; font-size: 14.5px; color: var(--muted); }
     .navlinks a { text-decoration: none; transition: color .15s; }
     .navlinks a:hover { color: var(--fg); }
@@ -473,10 +473,7 @@
   <nav>
     <div class="wrap">
       <a class="brand" href="#top" aria-label="jyotish-rs home">
-        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <rect x="3" y="3" width="26" height="26" rx="4" stroke="#a98bff" stroke-width="1.8" />
-          <path d="M3 3l26 26M29 3L3 29M16 3l13 13-13 13L3 16z" stroke="#a98bff" stroke-width="1.6" stroke-linejoin="round" />
-        </svg>
+        <img src="favicon.svg" alt="" width="26" height="26" />
         jyotish-rs
       </a>
       <button class="menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="navlinks">

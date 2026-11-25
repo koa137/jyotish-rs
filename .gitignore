@@ -38,3 +38,6 @@ tools/*.json
 
 # Netlify CLI link state
 .netlify/
+
+# Brainstorming mockups
+.superpowers/
