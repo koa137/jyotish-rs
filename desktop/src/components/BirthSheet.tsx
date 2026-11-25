@@ -52,9 +52,12 @@ export interface BirthSheetProps {
  * all state and the cast/save behavior live in `App`. */
 export function BirthSheet(props: BirthSheetProps): JSX.Element {
   return (
-    <div class="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 pt-[12vh]">
+    // The overlay scrolls, so a tall sheet (e.g. with the DST warning showing) can
+    // always reach its buttons. The sheet itself doesn't scroll: the place
+    // suggestions drop down past its edge and must not be clipped.
+    <div class="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/40 pt-[12vh] pb-[6vh]">
       <form
-        class={`flex w-[420px] max-w-[90vw] flex-col gap-[0.9rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]`}
+        class={`flex w-[420px] max-w-[90vw] shrink-0 flex-col gap-[0.9rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]`}
         onSubmit={(e) => {
           e.preventDefault();
           props.onCast();

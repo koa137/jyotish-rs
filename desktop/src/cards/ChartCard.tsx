@@ -414,8 +414,8 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
             {/* Custom sub-divisional (mixed) chart modal. */}
             <Portal>
               <Show when={mixedOpen()}>
-                <div class="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 pt-[12vh]">
-                  <div class="flex w-[420px] max-w-[90vw] flex-col gap-[0.9rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]">
+                <div class="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 overflow-y-auto pt-[12vh] pb-[6vh]">
+                  <div class="flex w-[420px] max-w-[90vw] shrink-0 flex-col gap-[0.9rem] rounded-2xl border border-line-strong bg-panel p-6 shadow-[var(--shadow)]">
                     <h2 class="mb-1 text-[1.15rem] font-semibold">Custom sub-divisional chart</h2>
                     <p class="text-[0.82rem] text-muted">
                       Generate one divisional chart from another — e.g. the D10 of the D9.
