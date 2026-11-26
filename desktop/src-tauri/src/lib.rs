@@ -6664,6 +6664,48 @@ fn list_varga_methods() -> Vec<VargaMethodInfo> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Turn off WebKit's "Prefer Page Rendering Updates near 60fps" flag, so page
+/// rendering (painting newly scrolled-in content, animation frames) can keep
+/// pace with a 120 Hz display. This is private WebKit API (the one behind
+/// Safari's Develop → Feature Flags), so it does nothing if this macOS's WebKit
+/// lacks it.
+#[cfg(target_os = "macos")]
+fn allow_full_rate_rendering(window: &tauri::WebviewWindow) {
+    use objc2::runtime::{AnyClass, AnyObject};
+    use objc2::{msg_send, sel};
+    use objc2_foundation::{NSArray, NSString};
+
+    const FLAG: &str = "PreferPageRenderingUpdatesNear60FPSEnabled";
+    let _ = window.with_webview(|wv| unsafe {
+        let webview = wv.inner() as *mut AnyObject;
+        let config: *mut AnyObject = msg_send![webview, configuration];
+        let prefs: *mut AnyObject = msg_send![config, preferences];
+        let Some(cls) = AnyClass::get(c"WKPreferences") else { return };
+        let listable: bool = msg_send![cls, respondsToSelector: sel!(_features)];
+        let settable: bool = msg_send![prefs, respondsToSelector: sel!(_setEnabled:forFeature:)];
+        if !listable || !settable {
+            eprintln!("[webview] feature-flag API unavailable; {FLAG} unchanged");
+            return;
+        }
+        let features: *mut NSArray<AnyObject> = msg_send![cls, _features];
+        let Some(features) = features.as_ref() else { return };
+        for f in features.iter() {
+            let key: *mut NSString = msg_send![&*f, key];
+            if key.as_ref().is_some_and(|k| k.to_string() == FLAG) {
+                let readable: bool = msg_send![prefs, respondsToSelector: sel!(_isEnabledForFeature:)];
+                let read = |prefs: *mut AnyObject| -> Option<bool> {
+                    readable.then(|| msg_send![prefs, _isEnabledForFeature: &*f])
+                };
+                let before = read(prefs);
+                let _: () = msg_send![prefs, _setEnabled: false, forFeature: &*f];
+                eprintln!("[webview] {FLAG}: {before:?} -> {:?}", read(prefs));
+                return;
+            }
+        }
+        eprintln!("[webview] {FLAG} not found in this WebKit");
+    });
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -6983,6 +7025,11 @@ pub fn run() {
                 .build()
         })
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            if let Some(w) = app.get_webview_window("main") {
+                allow_full_rate_rendering(&w);
+            }
+
             // Point the Swiss Ephemeris at the bundled .se1 data files so charts
             // use the full ephemeris instead of the Moshier fallback.
             let ephe = app.path().resolve("ephe", tauri::path::BaseDirectory::Resource);
