@@ -14,4 +14,4 @@ export const FIELD_LABEL = "block text-[0.72rem] font-semibold uppercase trackin
  * and alignment go alongside it on the <tr>). */
 export const TH_ROW =
   "[&>th]:border-b [&>th]:border-line [&>th]:text-[0.66rem] [&>th]:font-semibold [&>th]:uppercase [&>th]:tracking-[0.05em] [&>th]:text-faint";
-export const PANEL = "bg-panel border border-line rounded-panel shadow-[var(--shadow)]";
+export const PANEL = "bg-panel border border-line rounded-panel";
