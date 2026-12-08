@@ -5,6 +5,21 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [0.9.0] - 2026-12-08
+
+### Changed
+- **Annual and progressed charts on demand:** the **Tithi Pravesha**, **Tajaka** and
+  **Progressions** tabs now wait for you to press **Compute** before casting. You can set the
+  year, options or date first. Once computed, a tab stays up to date for that chart, including
+  while you rectify the birth time; opening another chart puts it back to the button. Charts
+  open and rectify faster as a result.
+
+### Fixed
+- **Smoother scrolling on Mac:** on 120 Hz displays the app now draws at the screen's full
+  rate instead of 60 frames a second, so fast trackpad scrolling no longer stutters.
+- Cards no longer draw a soft shadow, which made scrolling heavier.
+- The Bhava Chalit chart could briefly show the previous varga's houses when switching vargas.
+
 ## [0.8.1] - 2026-11-25
 
 ### Fixed
