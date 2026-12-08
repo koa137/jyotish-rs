@@ -9,6 +9,7 @@ import { SELECT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
 import { pointAbbr, pointLongitude } from "../lib/specialPoints";
 import { nakshatraLabel } from "../lib/chartLabels";
+import { createFetched } from "../lib/fetched";
 
 /** Calculation → Houses → Reference, by its JHora value (0 = Lagna, 1 = Sun … 9 = Ketu). */
 const CHALIT_REFS = [
@@ -122,19 +123,25 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
   // Bhava (chalit) chakra: each body's sign by house, from the backend (JHora's
   // reference, house system and lagna-in-middle options). Mixed charts keep the
   // wheel's own equal-house placement.
-  const [bhava, setBhava] = createSignal<BhavaBody[] | null>(null);
-  createEffect(
-    () => [p.config.chalit, p.config.varga, p.config.mixed, ctx.castBirth()] as const,
-    ([chalit, varga, mixed, birth]) => {
-      if (!chalit || mixed || !birth) {
-        setBhava(null);
-        return;
-      }
-      invoke<BhavaBody[]>("get_bhava_chalit", { birth, varga })
-        .catch(() => null)
-        .then((b) => setBhava(b));
+  const chalitOn = () => !!p.config.chalit && !p.config.mixed;
+  // Each fetch is tagged with its varga. While the next one loads, the wheel
+  // keeps the last placements for that varga, as when rectifying.
+  const bhavaFetch = createFetched(
+    () => {
+      const birth = ctx.castBirth();
+      return chalitOn() && birth ? { birth, varga: p.config.varga } : null;
     },
+    (req) =>
+      invoke<BhavaBody[]>("get_bhava_chalit", req)
+        .catch(() => null)
+        .then((bodies) => ({ varga: req.varga, bodies })),
   );
+  // Derived, not written by an effect: switching Chalit off (or to a mixed
+  // chart) drops the placements in the same update, with no stale frame.
+  const bhava = createMemo(() => {
+    const f = bhavaFetch();
+    return chalitOn() && f?.varga === p.config.varga ? f.bodies : null;
+  });
   // A longitude moved into the given sign, keeping its degree.
   const inSign = (lon: number, sign: number) => sign * 30 + (((lon % 30) + 30) % 30);
   const bhavaSign = (body: string) => bhava()?.find((b) => b.body === body)?.sign;
