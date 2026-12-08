@@ -23,7 +23,7 @@ import type {
   TransitResponse,
 } from "./lib/types";
 import { installSmoothWheel } from "./lib/smoothWheel";
-import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY } from "./lib/ui";
+import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY, COMPUTE_BTN } from "./lib/ui";
 import { parseRoddenRating, roddenLabel, type RoddenRating } from "./lib/rodden";
 import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
 import { BirthSheet } from "./components/BirthSheet";
@@ -91,9 +91,20 @@ function AnnualView<T extends AnnualChart>(props: {
   details?: (a: T) => JSX.Element;
   /** Completed years, when the chart supports Mudda-seeded dashas (Tajaka). */
   muddaYears?: (a: T) => number;
+  /** Changes when another chart is opened or started; the tab then waits for Compute again. */
+  chartKey: number;
 }) {
   const [year, setYear] = createSignal(new Date().getFullYear());
-  const [annual, setAnnual] = createSignal<T | null>(null);
+  // Nothing is cast until Compute is pressed for the current chart; after
+  // that the tab stays live for it. Casts are tagged with the chart they were
+  // for, so a previous chart's result never shows.
+  const [computedFor, setComputedFor] = createSignal<number | null>(null);
+  const computed = () => computedFor() === props.chartKey;
+  const [cast, setCast] = createSignal<{ key: number; a: T } | null>(null);
+  const annual = () => {
+    const c = cast();
+    return computed() && c?.key === props.chartKey ? c.a : null;
+  };
   const [loading, setLoading] = createSignal(false);
 
   const natalBirth = () => props.natal.castBirth();
@@ -107,12 +118,12 @@ function AnnualView<T extends AnnualChart>(props: {
   // A slower earlier cast (rapid rectification nudges) must not overwrite a
   // newer one when it resolves.
   let seq = 0;
-  async function calculate(request: Record<string, unknown>) {
+  async function calculate(key: number, request: Record<string, unknown>) {
     const mine = ++seq;
     setLoading(true);
     try {
       const a = await invoke<T>(props.command, request);
-      if (mine === seq) setAnnual(() => a);
+      if (mine === seq) setCast({ key, a });
     } catch (err) {
       props.natal.setError(String(err));
     } finally {
@@ -127,10 +138,12 @@ function AnnualView<T extends AnnualChart>(props: {
   createEffect(
     () => {
       const birth = natalBirth();
-      return birth ? { birth, year: year(), ...props.args?.() } : null;
+      return computed() && birth
+        ? { key: props.chartKey, request: { birth, year: year(), ...props.args?.() } }
+        : null;
     },
-    (request) => {
-      if (request) void calculate(request);
+    (req) => {
+      if (req) void calculate(req.key, req.request);
     },
   );
 
@@ -180,7 +193,18 @@ function AnnualView<T extends AnnualChart>(props: {
         {props.controls}
         <Show
           when={annual()}
-          fallback={<span class="text-[0.82rem] text-faint">{loading() ? "Casting…" : "No annual chart yet."}</span>}
+          fallback={
+            <Show
+              when={computed()}
+              fallback={
+                <button class={COMPUTE_BTN} onClick={() => setComputedFor(props.chartKey)}>
+                  Compute
+                </button>
+              }
+            >
+              <span class="text-[0.82rem] text-faint">{loading() ? "Casting…" : "No annual chart yet."}</span>
+            </Show>
+          }
         >
           {(a) => <p class={["text-[0.82rem] text-muted", { "opacity-60": loading() }]}>{props.summary(a())}</p>}
         </Show>
@@ -492,6 +516,9 @@ function App() {
   } | null>(null);
   const askConfirm = (message: string, onConfirm: () => void) => setConfirmAction({ message, onConfirm });
   const [currentChartId, setCurrentChartId] = createSignal<string | null>(null);
+  // Bumped when a chart is opened or a new one started: the Tithi Pravesha,
+  // Tajaka and Progressions tabs then wait for Compute again.
+  const [chartKey, setChartKey] = createSignal(0);
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
   const [chart, setChart] = createSignal<ChartResponse | null>(null);
   const [tab, setTab] = createSignal<"chart" | "tithi" | "tajaka" | "misc" | "compare" | "ephemeris">("chart");
@@ -810,6 +837,7 @@ function App() {
   function newChart() {
     applyRectification();
     setCurrentChartId(null);
+    setChartKey((k) => k + 1);
     setName("");
     setCategory(null);
     setRoddenRating(null);
@@ -937,6 +965,7 @@ function App() {
     setCategory(c.category ?? null);
     setRoddenRating(parseRoddenRating(c.roddenRating));
     setCurrentChartId(c.id);
+    setChartKey((k) => k + 1);
     setPickerOpen(false);
     setRectOffset(0);
     clearTimeout(rectTimer); // the full cast below covers it
@@ -1382,6 +1411,7 @@ function App() {
                   dashboard={tpDashboard()}
                   onDashboard={setTpDashboard}
                   paletteOpen={paletteOpen()}
+                  chartKey={chartKey()}
                   command="tithi_pravesha"
                   summary={(t) => (
                     <>
@@ -1399,6 +1429,7 @@ function App() {
                   dashboard={tajakaDashboard()}
                   onDashboard={setTajakaDashboard}
                   paletteOpen={paletteOpen()}
+                  chartKey={chartKey()}
                   command="tajaka_chart"
                   args={() => ({ opts: tajakaOpts(), month: tajakaMonth() })}
                   controls={
@@ -1444,6 +1475,7 @@ function App() {
                   dashboard={miscDashboard()}
                   onDashboard={setMiscDashboard}
                   paletteOpen={paletteOpen()}
+                  chartKey={chartKey()}
                 />
               </div>
 
