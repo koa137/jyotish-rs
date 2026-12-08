@@ -7,6 +7,9 @@ export const SELECT = `text-[0.85rem] px-2.5 py-1.5 cursor-pointer ${CONTROL}`;
 export const SELECT_FIELD = `text-[0.9rem] px-2.5 py-2 cursor-pointer ${CONTROL}`;
 export const BTN_PRIMARY =
   "px-4 py-2 text-[0.9rem] font-semibold text-white bg-accent rounded-[9px] cursor-pointer disabled:opacity-60 disabled:cursor-default";
+/** The Compute button on the tabs that cast on demand (Tithi Pravesha, Tajaka, Progressions). */
+export const COMPUTE_BTN =
+  "rounded-md bg-accent px-3 py-1 text-[0.82rem] font-semibold text-white cursor-pointer hover:opacity-90";
 export const BTN_SECONDARY =
   "px-4 py-2 text-[0.9rem] font-semibold text-fg bg-panel-2 border border-line-strong rounded-[9px] cursor-pointer";
 export const FIELD_LABEL = "block text-[0.72rem] font-semibold uppercase tracking-[0.04em] text-faint mb-[0.3rem]";

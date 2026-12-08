@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
 import type { BirthPayload, Progression } from "../lib/types";
-import { SELECT } from "../lib/ui";
+import { COMPUTE_BTN, SELECT } from "../lib/ui";
 import { nowInZone } from "../lib/nowInZone";
 import { ChartProvider, type ChartCtx } from "../chart/ChartContext";
 import { Workspace } from "../workspace/Workspace";
@@ -45,6 +45,8 @@ export function ProgressionView(props: {
   /** Takes an update of the current dashboard (a signal setter). */
   onDashboard: (update: (d: Dashboard) => Dashboard) => void;
   paletteOpen: boolean;
+  /** Changes when another chart is opened or started; the tab then waits for Compute again. */
+  chartKey: number;
 }): JSX.Element {
   const natalBirth = () => props.natal.castBirth();
   const zone = createMemo(() => natalBirth()?.timezone ?? "+00:00");
@@ -55,7 +57,16 @@ export function ProgressionView(props: {
   const [varga, setVarga] = createSignal("D1");
   const [dasha, setDasha] = createSignal("Vimshottari");
   const [seedBody, setSeedBody] = createSignal("Moon");
-  const [prog, setProg] = createSignal<Progression | null>(null);
+  // Nothing is progressed until Compute is pressed for the current chart;
+  // after that the tab stays live for it. Results are tagged with the chart
+  // they were for, so a previous chart's progression never shows.
+  const [computedFor, setComputedFor] = createSignal<number | null>(null);
+  const computed = () => computedFor() === props.chartKey;
+  const [cast, setCast] = createSignal<{ key: number; p: Progression } | null>(null);
+  const prog = () => {
+    const c = cast();
+    return computed() && c?.key === props.chartKey ? c.p : null;
+  };
   const [loading, setLoading] = createSignal(false);
 
   // A newer request supersedes a slower earlier one.
@@ -63,7 +74,7 @@ export function ProgressionView(props: {
   // The backend request, built where its reads are tracked.
   const request = () => {
     const birth = natalBirth();
-    if (!birth) return null;
+    if (!computed() || !birth) return null;
     const [year, month, day] = date().split("-").map(Number);
     const [hour, minute, second = 0] = time().split(":").map(Number);
     if (![year, month, day, hour, minute].every(Number.isFinite)) return null;
@@ -81,14 +92,15 @@ export function ProgressionView(props: {
         longitude: birth.longitude,
       },
       opts: { kind: kind(), varga: varga(), dasha: dasha(), seedBody: seedBody() },
+      key: props.chartKey,
     };
   };
-  async function calculate(req: NonNullable<ReturnType<typeof request>>) {
+  async function calculate({ key, ...req }: NonNullable<ReturnType<typeof request>>) {
     const mine = ++seq;
     setLoading(true);
     try {
       const p = await invoke<Progression>("progressed_chart", req);
-      if (mine === seq) setProg(p);
+      if (mine === seq) setCast({ key, p });
     } catch (err) {
       if (mine === seq) props.natal.setError(String(err));
     } finally {
@@ -223,7 +235,20 @@ export function ProgressionView(props: {
 
       <Show
         when={prog()}
-        fallback={<p class="text-[0.82rem] text-faint">{loading() ? "Progressing…" : "No progression yet."}</p>}
+        fallback={
+          <Show
+            when={computed()}
+            fallback={
+              <div>
+                <button class={COMPUTE_BTN} onClick={() => setComputedFor(props.chartKey)}>
+                  Compute
+                </button>
+              </div>
+            }
+          >
+            <p class="text-[0.82rem] text-faint">{loading() ? "Progressing…" : "No progression yet."}</p>
+          </Show>
+        }
       >
         {(p) => (
           <p class={["text-[0.82rem] text-muted", { "opacity-60": loading() }]}>
