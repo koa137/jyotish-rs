@@ -1,4 +1,5 @@
 import { createSignal, createEffect, createMemo, Show, For } from "solid-js";
+import { rasiOverridesFor, storedRasiOverrides } from "../lib/rasiOverrides";
 import type { JSX } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
 import type {
@@ -207,9 +208,7 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
   // Hand-set strengths apply to the Rasi tab's dashas only.
   const overrides = (): RasiOverrides | undefined => {
     if (mode() !== "rasi") return undefined;
-    const o = p.config.rasiOverrides?.[rasiSystem()];
-    const seed = rasiSystem() === "Chara" ? p.config.charaSeed : undefined;
-    return seed ? { ...o, charaSeed: seed } : o;
+    return rasiOverridesFor(p.config.rasiOverrides?.[rasiSystem()], rasiSystem(), p.config.charaSeed);
   };
   // The chart the two-level display runs on: the Rasi tab's choice, or the
   // Other tab's for its chart-based dashas.
@@ -425,9 +424,12 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
                       charaSeed={p.config.charaSeed}
                       onCharaSeed={(charaSeed) => p.onConfig({ ...p.config, charaSeed })}
                       computed={s()}
-                      value={overrides() ?? {}}
+                      value={rasiOverridesFor(p.config.rasiOverrides?.[rasiSystem()], rasiSystem(), undefined) ?? {}}
                       onChange={(o) =>
-                        p.onConfig({ ...p.config, rasiOverrides: { ...p.config.rasiOverrides, [rasiSystem()]: o } })
+                        p.onConfig({
+                          ...p.config,
+                          rasiOverrides: { ...p.config.rasiOverrides, [rasiSystem()]: storedRasiOverrides(o) },
+                        })
                       }
                     />
                   )}
