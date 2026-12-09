@@ -140,9 +140,7 @@ function AnnualView<T extends AnnualChart>(props: {
   createEffect(
     () => {
       const birth = natalBirth();
-      return computed() && birth
-        ? { key: props.chartKey, request: { birth, year: year(), ...props.args?.() } }
-        : null;
+      return computed() && birth ? { key: props.chartKey, request: { birth, year: year(), ...props.args?.() } } : null;
     },
     (req) => {
       if (req) void calculate(req.key, req.request);
