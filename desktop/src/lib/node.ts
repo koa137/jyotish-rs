@@ -16,3 +16,9 @@ export function fmtLongitude(lon: number): string {
   const sign = Math.floor(l / 30);
   return `${SIGNS[sign]} ${fmtSignDegree(l - sign * 30)}`;
 }
+
+/** A node name as people read it: "Custom:620" → "Custom 62.0%". */
+export function nodeLabel(wire: string): string {
+  const m = /^Custom:(\d+)$/.exec(wire);
+  return m ? `Custom ${(Number(m[1]) / 10).toFixed(1)}%` : wire;
+}

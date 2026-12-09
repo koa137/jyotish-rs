@@ -8,6 +8,7 @@ import "vedic-astrology-chart-solid/styles";
 import "./App.css";
 import { shiftBirthTime, formatOffset } from "./lib/rectify";
 import { nodeWire } from "./lib/node";
+import { throttle } from "./lib/throttle";
 import type {
   VargaChart,
   BirthPayload,
@@ -689,19 +690,20 @@ function App() {
   };
 
   // The rectified-node slider: switches the node to Custom (ticking the menu),
-  // saves, and re-casts once the drag pauses, like the birth-time nudges.
-  let nodeTimer: number | undefined;
+  // then saves and re-casts throughout the drag (throttled, with a final cast
+  // for where it stops), so Rahu/Ketu move as the slider moves.
+  const recastNode = throttle(() => {
+    saveSettings();
+    if (chart()) castChart({ rectify: true });
+  }, 120);
   const setBlend = (permille: number) => {
     setNodeBlend(Math.min(1000, Math.max(0, Math.round(permille))));
     if (node() !== "Custom") {
       setNode("Custom");
       void invoke("check_node_menu", { node: "Custom" });
     }
-    clearTimeout(nodeTimer);
-    nodeTimer = setTimeout(() => {
-      saveSettings();
-      if (chart()) castChart({ rectify: true });
-    }, 120) as unknown as number;
+    flush(); // apply the setters before the cast reads them
+    recastNode();
   };
 
   // `[ ]` nudge the birth time ±1s, `{ }` ±1m — on the chart tabs, outside
