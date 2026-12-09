@@ -1,0 +1,33 @@
+# Scan a release's installers on VirusTotal and add the results to its notes
+# (the installers aren't code-signed). Runs after each release (called from
+# release.yml), or by hand for an existing tag: Actions → VirusTotal → Run.
+#
+# Secrets: VIRUSTOTAL_API_KEY (without it the scan is skipped),
+#          RELEASES_TOKEN (Contents read/write on jyotish-rs-releases).
+name: VirusTotal
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to scan (e.g. v1.0.0)"
+        required: true
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    # A scan problem never fails the release that called it.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          VT_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          RELEASES_REPO: koa137/jyotish-rs-releases
+          TAG: ${{ inputs.tag }}
+        run: .github/scripts/virustotal.sh

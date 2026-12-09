@@ -818,6 +818,8 @@
       </div>
       <p class="dl-meta"><span id="dl-version"></span>Installed apps update themselves.
         <a href="https://github.com/koa137/jyotish-rs-releases/releases/latest">All files &amp; release notes</a></p>
+      <p class="dl-meta" id="dl-scans" hidden>Scanned on VirusTotal:
+        <a id="vt-mac" rel="noopener">macOS</a> · <a id="vt-win" rel="noopener">Windows</a></p>
       <details class="first-launch">
         <summary>First launch</summary>
         <p>The installers aren't signed with an Apple or Microsoft certificate yet, so your system asks once:
@@ -868,6 +870,16 @@
           const mac = find(/\.dmg$/), win = find(/-setup\.exe$/);
           if (mac) btns.mac.href = mac;
           if (win) btns.win.href = win;
+          // Each installer's VirusTotal report, found by its SHA-256 (the
+          // release workflow uploads them for scanning).
+          const scan = (re, id) => {
+            const sha = rel.assets.find((a) => re.test(a.name))?.digest?.replace(/^sha256:/, "");
+            if (!sha) return false;
+            document.getElementById(id).href = "https://www.virustotal.com/gui/file/" + sha;
+            return true;
+          };
+          const macScan = scan(/\.dmg$/, "vt-mac"), winScan = scan(/-setup\.exe$/, "vt-win");
+          if (macScan && winScan) document.getElementById("dl-scans").hidden = false;
           document.getElementById("dl-version").textContent = "Version " + rel.tag_name.replace(/^v/, "");
         })
         .catch(() => {});

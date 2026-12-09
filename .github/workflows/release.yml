@@ -6,6 +6,8 @@
 #   RELEASES_TOKEN                      fine-grained PAT: Contents read/write on jyotish-rs-releases
 #   TAURI_SIGNING_PRIVATE_KEY           the updater signing key (~/.tauri/jyotish-rs.key)
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password
+#   VIRUSTOTAL_API_KEY                  optional: scan the installers and add the
+#                                       results to the release notes
 name: Release
 
 on:
@@ -119,3 +121,12 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           TAG: ${{ needs.create-release.outputs.tag }}
         run: gh release edit "$TAG" --repo "$RELEASES_REPO" --draft=false --latest
+
+  # The installers aren't code-signed, so each release links an independent
+  # VirusTotal scan of them (see virustotal.yml). Never fails the release.
+  virustotal:
+    needs: [create-release, publish]
+    uses: ./.github/workflows/virustotal.yml
+    with:
+      tag: ${{ needs.create-release.outputs.tag }}
+    secrets: inherit
