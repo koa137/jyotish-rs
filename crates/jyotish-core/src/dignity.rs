@@ -89,6 +89,12 @@ pub fn dignity(planet: Graha, signs: &[usize; 9], degree_in_sign: f64) -> Dignit
             return Dignity::Moolatrikona;
         }
     }
+    // Virgo is Mercury's sign of exaltation as well as its own: exalted over
+    // its exaltation degrees (0–15°, deep at 15°), moolatrikona 15–20° (above),
+    // own beyond. The sign table alone would say own throughout.
+    if planet == Graha::Mercury && s == 5 && degree_in_sign < 15.0 {
+        return Dignity::Exalted;
+    }
     match HSTR[p][s] {
         4 => Dignity::Exalted,
         0 => Dignity::Debilitated,
@@ -117,6 +123,17 @@ pub fn is_combust(planet: Graha, longitude: f64, sun_longitude: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mercury_in_virgo_exalted_then_moolatrikona_then_own() {
+        let mut signs = [0usize; 9];
+        signs[Graha::Mercury.index()] = 5; // Virgo
+        assert_eq!(dignity(Graha::Mercury, &signs, 10.0), Dignity::Exalted);
+        assert_eq!(dignity(Graha::Mercury, &signs, 14.99), Dignity::Exalted);
+        assert_eq!(dignity(Graha::Mercury, &signs, 15.0), Dignity::Moolatrikona);
+        assert_eq!(dignity(Graha::Mercury, &signs, 20.0), Dignity::Moolatrikona);
+        assert_eq!(dignity(Graha::Mercury, &signs, 25.0), Dignity::Own);
+    }
 
     #[test]
     fn dignity_matches_pyjhora_chennai() {

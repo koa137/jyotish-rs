@@ -320,10 +320,11 @@ pub const SHODASOTTARI: DashaScheme = DashaScheme {
     absolute_cycle: false,
 };
 
-/// Panchottari (105) — Cancer lagna with Cancer dwadasamsa lagna.
+/// Panchottari (105) — the lagna's dwadasamsa (D12) is Cancer, whatever the
+/// lagna's own sign.
 pub const PANCHOTTARI: DashaScheme = DashaScheme {
     name: "Panchottari",
-    condition: "Lagna in Cancer dwadasamsa (lagna between Cancer 0° and 2°30′).",
+    condition: "Lagna's dwadasamsa (D12) is Cancer, in any rasi.",
     periods: &[
         (Graha::Sun, 12.0),
         (Graha::Mercury, 13.0),
