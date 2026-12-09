@@ -3677,17 +3677,41 @@ fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 /// Read and deserialize a JSON file, or return the default if it doesn't exist.
+/// Read a JSON file; a missing file is the default value. A file that can't be
+/// parsed is copied aside to `<name>.corrupt` first, so the next save (which
+/// replaces it) can't destroy what's left of the user's data.
 fn read_json<T: serde::de::DeserializeOwned + Default>(path: &PathBuf) -> Result<T, String> {
     match std::fs::read_to_string(path) {
-        Ok(s) => serde_json::from_str(&s).map_err(|e| e.to_string()),
+        Ok(s) => serde_json::from_str(&s).map_err(|e| {
+            let mut aside = path.clone().into_os_string();
+            aside.push(".corrupt");
+            let _ = std::fs::copy(path, &aside);
+            format!("{} could not be read ({e}); a copy was kept as {}", path.display(), PathBuf::from(aside).display())
+        }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
         Err(e) => Err(e.to_string()),
     }
 }
 
+/// Write a JSON file atomically: to a temporary file beside it, flushed to
+/// disk, then renamed over it. A crash mid-save leaves the old file intact
+/// rather than an empty or half-written one.
 fn write_json<T: Serialize>(path: &PathBuf, value: &T) -> Result<(), String> {
+    use std::io::Write;
     let s = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    std::fs::write(path, s).map_err(|e| e.to_string())
+    let mut tmp = path.clone().into_os_string();
+    tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
+    let write = || -> std::io::Result<()> {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(s.as_bytes())?;
+        f.sync_all()?;
+        std::fs::rename(&tmp, path)
+    };
+    write().map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        e.to_string()
+    })
 }
 
 #[tauri::command]
@@ -4127,6 +4151,35 @@ mod tests {
     /// The Swiss Ephemeris sidereal mode is process-global, so tests that cast
     /// (and may set different ayanamsas/nodes) must not run concurrently.
     static SIDEREAL_LOCK: Mutex<()> = Mutex::new(());
+
+    fn scratch_dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("jyotish-test-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn write_json_replaces_the_file_and_leaves_no_temp() {
+        let d = scratch_dir("write");
+        let p = d.join("settings.json");
+        write_json(&p, &vec![1, 2, 3]).unwrap();
+        write_json(&p, &vec![4]).unwrap();
+        assert_eq!(read_json::<Vec<i32>>(&p).unwrap(), vec![4]);
+        let names: Vec<_> = std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(names, vec![std::ffi::OsString::from("settings.json")]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn unreadable_json_is_kept_aside_before_it_can_be_overwritten() {
+        let d = scratch_dir("corrupt");
+        let p = d.join("charts.json");
+        std::fs::write(&p, "[{\"name\": ").unwrap();
+        assert!(read_json::<Vec<i32>>(&p).is_err());
+        assert_eq!(std::fs::read_to_string(d.join("charts.json.corrupt")).unwrap(), "[{\"name\": ");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn node_from_name_parses_custom() {
