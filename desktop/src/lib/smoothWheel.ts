@@ -112,8 +112,9 @@ export function installSmoothWheel(): () => void {
   };
 
   const onWheel = (e: WheelEvent) => {
-    // ctrl+wheel is a zoom gesture, and pure-horizontal wheels aren't ours.
-    if (e.ctrlKey || e.deltaY === 0) return;
+    // ctrl+wheel is a zoom gesture, and pure-horizontal wheels aren't ours;
+    // nor is a wheel an element already handled (e.g. the dasha list's).
+    if (e.ctrlKey || e.deltaY === 0 || e.defaultPrevented) return;
 
     const now = performance.now();
     const newGesture = now - lastWheel >= GESTURE_GAP_MS;

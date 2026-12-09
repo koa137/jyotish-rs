@@ -406,6 +406,9 @@ function App() {
   // Chart colours (View → Chart Theme): applied through a data attribute that
   // App.css keys the themes on. "light" keeps the chart's own colours.
   const [chartTheme, setChartTheme] = createSignal("light");
+  // View → Dasha Style (app-wide) and the list style's depth.
+  const [dashaStyle, setDashaStyle] = createSignal<"tree" | "list">("tree");
+  const [dashaListDepth, setDashaListDepth] = createSignal(3);
   createEffect(chartTheme, (t) => {
     if (t === "light") delete document.documentElement.dataset.chartTheme;
     else document.documentElement.dataset.chartTheme = t;
@@ -650,6 +653,15 @@ function App() {
     },
     birthSummary: () => birthSummary(),
     nodeCtl: { node, blend: nodeBlend, setBlend: (p) => setBlend(p) },
+    dashaView: {
+      style: dashaStyle,
+      depth: dashaListDepth,
+      setDepth: (d) => {
+        setDashaListDepth(d);
+        flush();
+        saveSettings();
+      },
+    },
     rectify: {
       offset: rectOffset,
       setOffset: (offset) => nudgeOffset(offset),
@@ -876,6 +888,8 @@ function App() {
           arudhaMode: arudhaMode(),
           fontScale: fontScale(),
           chartTheme: chartTheme(),
+          dashaStyle: dashaStyle(),
+          dashaListDepth: dashaListDepth(),
           outerPlanets: outerPlanets(),
           specialPoints: specialPoints(),
           chartNakshatras: chartNakshatras(),
@@ -1103,6 +1117,11 @@ function App() {
       flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
     });
+    listen<string>("menu-dasha-style", (e) => {
+      setDashaStyle(e.payload === "list" ? "list" : "tree");
+      flush();
+      saveSettings();
+    });
     listen<string>("menu-chart-theme", (e) => {
       setChartTheme(e.payload);
       flush();
@@ -1198,6 +1217,8 @@ function App() {
         arudhaMode?: string;
         fontScale?: number;
         chartTheme?: string;
+        dashaStyle?: string;
+        dashaListDepth?: number;
         outerPlanets?: boolean;
         specialPoints?: unknown;
         chartNakshatras?: boolean;
@@ -1219,6 +1240,9 @@ function App() {
       if (s.arudhaMode === "sign" || s.arudhaMode === "degree" || s.arudhaMode === "rao") setArudhaMode(s.arudhaMode);
       if (typeof s.fontScale === "number" && s.fontScale > 0) setFontScale(s.fontScale);
       if (["light", "dark", "midnight", "ink", "cosmic"].includes(s.chartTheme ?? "")) setChartTheme(s.chartTheme!);
+      if (s.dashaStyle === "tree" || s.dashaStyle === "list") setDashaStyle(s.dashaStyle);
+      if (typeof s.dashaListDepth === "number" && s.dashaListDepth >= 1 && s.dashaListDepth <= 6)
+        setDashaListDepth(Math.round(s.dashaListDepth));
       setOuterPlanets(s.outerPlanets === true);
       setChartNakshatras(s.chartNakshatras === true);
       setChartKarakas(s.chartKarakas === true);

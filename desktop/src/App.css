@@ -480,3 +480,68 @@ html {
 .nav-menu {
   transition: opacity 90ms ease-out;
 }
+
+/* Dasha list (View → Dasha Style → List): each lord in its planet's colour
+   (a sign in its element's), the same hues as the charts, tuned for the app's
+   light and dark panels rather than the chart background. */
+:root {
+  --dl-sun: #c2410c;
+  --dl-moon: var(--fg);
+  --dl-mars: #dc2626;
+  --dl-mercury: #15803d;
+  --dl-jupiter: #d97706;
+  --dl-venus: #db2777;
+  --dl-saturn: #4f46e5;
+  --dl-rahu: #6b7280;
+  --dl-ketu: #92400e;
+  --dl-water: #2563eb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --dl-sun: #ff8a6b;
+    --dl-mars: #ff6b6b;
+    --dl-mercury: #4cd07d;
+    --dl-jupiter: #ffb347;
+    --dl-venus: #ff7ac6;
+    --dl-saturn: #9aa5ff;
+    --dl-rahu: #a6a6b2;
+    --dl-ketu: #d49a6a;
+    --dl-water: #6aa8ff;
+  }
+}
+.dl-sun {
+  color: var(--dl-sun);
+}
+.dl-moon {
+  color: var(--dl-moon);
+}
+.dl-mars,
+.dl-fire {
+  color: var(--dl-mars);
+}
+.dl-mercury,
+.dl-earth {
+  color: var(--dl-mercury);
+}
+.dl-jupiter,
+.dl-air {
+  color: var(--dl-jupiter);
+}
+.dl-venus {
+  color: var(--dl-venus);
+}
+.dl-saturn {
+  color: var(--dl-saturn);
+}
+.dl-rahu {
+  color: var(--dl-rahu);
+}
+.dl-ketu {
+  color: var(--dl-ketu);
+}
+.dl-water {
+  color: var(--dl-water);
+}
+.dl-other {
+  color: var(--fg);
+}

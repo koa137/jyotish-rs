@@ -1,5 +1,15 @@
 import { describe, it, expect } from "vitest";
-import { ageSpan, dms, dmsParts, fmtDate, fromDms, zodiacLine, zodiacSettingLabel, zonedYmd } from "./format";
+import {
+  ageSpan,
+  dms,
+  dmsParts,
+  fmtDate,
+  fmtWeekday,
+  fromDms,
+  zodiacLine,
+  zodiacSettingLabel,
+  zonedYmd,
+} from "./format";
 
 describe("dms", () => {
   it("formats degrees as d°m'", () => {
@@ -114,5 +124,17 @@ describe("fmtDate in locales whose own calendar isn't Gregorian", () => {
       expect(digits, locale).toMatch(/2000/);
       expect(digits, locale).toMatch(/\b10\b/);
     }
+  });
+});
+
+describe("fmtWeekday", () => {
+  it("is the weekday where the chart is, the same in either calendar", () => {
+    // 2000-01-01 was a Saturday; 20:00 UT is already Sunday in India.
+    const jd = 2451545.0 + 8 / 24;
+    expect(fmtWeekday(jd, "+00:00", "en-US")).toBe("Sat");
+    expect(fmtWeekday(jd, "Asia/Kolkata", "en-US")).toBe("Sun");
+    // 4 Oct 1582 (Julian) was a Thursday.
+    const jd1582 = 2299159.5 + 0.5;
+    expect(fmtWeekday(jd1582, "+00:00", "en-US")).toBe("Thu");
   });
 });

@@ -1,4 +1,4 @@
-import { convertDate, type Calendar } from "./calendar";
+import { convertDate, dayNumber, type Calendar } from "./calendar";
 
 // --- formatting helpers ------------------------------------------------------
 
@@ -128,4 +128,15 @@ export function zodiacSettingLabel(setting: string): string {
   if (setting === "Tropical") return "Tropical zodiac";
   if (setting === "TropicalSpica") return "Tropical zodiac, Spica nakshatras";
   return `${setting} ayanamsa`;
+}
+
+/** The short weekday of a Julian Day (UT) where the chart is (`zone`). The
+ * same in either calendar: a Julian date and its Gregorian twin are one day. */
+export function fmtWeekday(jd: number, zone = "+00:00", locale: string | undefined = undefined): string {
+  const { year, month, day } = zonedYmd(jd, zone);
+  const sunday0 = (dayNumber("Gregorian", year, month, day) + 1) % 7;
+  // Any week will do for the name: 2 Jan 2000 was a Sunday.
+  return new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(
+    new Date(Date.UTC(2000, 0, 2 + sunday0)),
+  );
 }

@@ -141,7 +141,7 @@ searched, renamed and moved.
 | --- | --- |
 | Chart | A divisional or mixed chart (North or South Indian), the chalit view, arudha markers, rotation to any lagna, lagna-change timing |
 | Positions | Lagna, grahas (and optionally the outer planets): sign, degree, nakshatra, pada, retrogression, chara karaka; badhaka; upagrahas, special lagnas and sahamas |
-| Dasha | Nakshatra · Rasi · Other tabs, each with its options, divisional chart and drill-down; the conditional-dasha panel |
+| Dasha | Nakshatra · Rasi · Other tabs, each with its options, divisional chart and drill-down; the conditional-dasha panel. **View → Dasha Style → List** shows JHora-style rows instead (period chains in planet colours, weekday and start date) at a chosen depth, paged ↑/↓ from the running period |
 | Aspects | Graha drishti strengths with dignity and friendship |
 | Deities | Presiding deities of a divisional chart |
 | Ashtakavarga | BAV and SAV tables |

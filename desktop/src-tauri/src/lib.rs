@@ -2047,6 +2047,131 @@ fn expand_dasha(
     Ok(subs.into_iter().map(DashaSpanDto::from).collect())
 }
 
+/// One row of the dasha list: a period at some depth, as its chain of lords
+/// (mahadasha first) with its span.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DashaRowDto {
+    lords: Vec<String>,
+    start_jd: f64,
+    end_jd: f64,
+}
+
+/// `count` consecutive periods `depth` levels deep (1 = mahadashas, up to 6),
+/// flattened, for the dasha list view. Forward: starting with the period that
+/// contains `anchor_jd` (the first one if the anchor is before the dashas
+/// begin). Backward: the periods just before that one, in time order. Only
+/// the parent periods the window passes through are subdivided.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn dasha_window(
+    birth: BirthInput,
+    dasha: String,
+    opts: DashaOpts,
+    depth: u8,
+    anchor_jd: f64,
+    count: usize,
+    backward: bool,
+) -> Result<Vec<DashaRowDto>, String> {
+    use jyotish_ephemeris::DashaSpan;
+    let scheme = scheme_by_name(&dasha).ok_or_else(|| format!("Unknown dasha: {dasha}"))?;
+    let (jd, seed_lon, seed) = seed_context(&birth, &opts)?;
+    let settings = settings_for(&birth);
+    let reckoning = opts.reckoning(scheme);
+    let depth = depth.clamp(1, 6) as usize;
+    let count = count.min(500);
+    let md = dasha_mahadashas(scheme, jd, seed_lon, settings, seed, opts.backward, opts.annual_days, reckoning)
+        .map_err(|e| e.to_string())?;
+    let sub = |p: &DashaSpan| -> Result<Vec<DashaSpan>, String> {
+        dasha_subdivide(
+            scheme, jd, seed_lon, settings, seed, opts.backward, opts.annual_days, reckoning, p.span_start,
+            p.span_end, p.lord,
+        )
+        .map_err(|e| e.to_string())
+    };
+    // The position: at each level, the sibling periods and which one we're in.
+    type Stack = Vec<(Vec<DashaSpan>, usize)>;
+    let descend = |stack: &mut Stack, last: bool| -> Result<(), String> {
+        while stack.len() < depth {
+            let (v, i) = stack.last().unwrap();
+            let kids = sub(&v[*i])?;
+            if kids.is_empty() {
+                return Err("A period has no sub-periods".into());
+            }
+            let k = if last { kids.len() - 1 } else { 0 };
+            stack.push((kids, k));
+        }
+        Ok(())
+    };
+    // Step to the next (or previous) period at `depth`; false at either end.
+    let step = |stack: &mut Stack, back: bool| -> Result<bool, String> {
+        loop {
+            let Some((v, i)) = stack.last_mut() else { return Ok(false) };
+            if back && *i > 0 {
+                *i -= 1;
+                break;
+            }
+            if !back && *i + 1 < v.len() {
+                *i += 1;
+                break;
+            }
+            stack.pop();
+        }
+        descend(stack, back)?;
+        Ok(true)
+    };
+    let row = |stack: &Stack| {
+        let (v, i) = stack.last().unwrap();
+        DashaRowDto {
+            lords: stack.iter().map(|(v, i)| v[*i].lord.to_string()).collect(),
+            start_jd: v[*i].start_jd,
+            end_jd: v[*i].end_jd,
+        }
+    };
+
+    // Find the period containing the anchor, level by level.
+    if md.is_empty() || count == 0 {
+        return Ok(vec![]);
+    }
+    let after_all = anchor_jd >= md.last().unwrap().end_jd;
+    if after_all && !backward {
+        return Ok(vec![]);
+    }
+    let mut stack: Stack = vec![];
+    let mut level = md;
+    loop {
+        let i = level.iter().position(|p| anchor_jd < p.end_jd).unwrap_or(level.len() - 1);
+        let parent = level[i].clone();
+        stack.push((level, i));
+        if stack.len() == depth {
+            break;
+        }
+        level = sub(&parent)?;
+        if level.is_empty() {
+            return Err("A period has no sub-periods".into());
+        }
+    }
+
+    let mut out = Vec::with_capacity(count);
+    if backward {
+        // The periods before the one containing the anchor (or, past the end,
+        // ending with the last one).
+        if after_all {
+            out.push(row(&stack));
+        }
+        while out.len() < count && step(&mut stack, true)? {
+            out.push(row(&stack));
+        }
+        out.reverse();
+    } else {
+        out.push(row(&stack));
+        while out.len() < count && step(&mut stack, false)? {
+            out.push(row(&stack));
+        }
+    }
+    Ok(out)
+}
+
 /// One labelled contribution to a strength score.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -3642,6 +3767,12 @@ struct AppSettings {
     /// Chart colours: "light" (default), "dark", "midnight", "ink" or "cosmic".
     #[serde(default)]
     chart_theme: Option<String>,
+    /// Dasha cards: "tree" (default, expandable) or "list" (JHora-style rows).
+    #[serde(default)]
+    dasha_style: Option<String>,
+    /// The list style's depth (1 = mahadashas … 6).
+    #[serde(default)]
+    dasha_list_depth: Option<u8>,
     /// Customizable dashboard workspaces, stored as an opaque JSON blob — the
     /// backend does not model the layout, the frontend validates it via
     /// `parseDashboard`.
@@ -4304,6 +4435,91 @@ mod tests {
         let jd = cast_chart(again).unwrap().jd_ut;
         assert!((jd - tp.chart.jd_ut).abs() < 1.0 / 86400.0, "{jd} vs {}", tp.chart.jd_ut);
         assert!(tp.moment.starts_with(&format!("{:04}-{:02}-{:02}", p.year, p.month, p.day)));
+    }
+
+    fn vim_opts() -> DashaOpts {
+        DashaOpts {
+            starting_point: "Moon".into(),
+            varga: "D1".into(),
+            seed: "Ashwini".into(),
+            backward: false,
+            annual_days: None,
+            seed_birth: None,
+            seed_shift: 0,
+            antar_order: 0,
+            antizodiacal: false,
+        }
+    }
+
+    #[test]
+    fn dasha_window_lists_periods_at_a_depth_and_pages_both_ways() {
+        let _g = SIDEREAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let b = delhi_1990();
+        let win = |depth, anchor, count, backward| {
+            dasha_window(b.clone(), "Vimshottari".into(), vim_opts(), depth, anchor, count, backward).unwrap()
+        };
+        // Depth 1 from before birth: the mahadashas themselves.
+        let md = get_dasha(b.clone(), "Vimshottari".into(), vim_opts()).unwrap();
+        let rows = win(1, 0.0, 4, false);
+        assert_eq!(rows.len(), 4);
+        for (r, m) in rows.iter().zip(&md) {
+            assert_eq!(r.lords, vec![m.lord.clone()]);
+            assert!((r.start_jd - m.start_jd).abs() < 1e-9);
+        }
+        // Depth 3 from a moment: starts with the period containing it, rows
+        // tile time, and each chain starts with its mahadasha.
+        let anchor = md[2].start_jd + 400.0;
+        let rows = win(3, anchor, 30, false);
+        assert_eq!(rows.len(), 30);
+        assert!(rows[0].start_jd <= anchor && anchor < rows[0].end_jd);
+        for w in rows.windows(2) {
+            assert!((w[0].end_jd - w[1].start_jd).abs() < 1e-6, "gap between rows");
+        }
+        assert!(rows.iter().all(|r| r.lords.len() == 3));
+        assert_eq!(rows[0].lords[0], md[2].lord);
+        // Paging back from row 20 gives rows 10..20 again.
+        let back = win(3, rows[20].start_jd, 10, true);
+        assert_eq!(back.len(), 10);
+        for (x, y) in back.iter().zip(&rows[10..20]) {
+            assert_eq!(x.lords, y.lords);
+        }
+        // The deepest level is still quick: only the parents the window
+        // passes through are subdivided.
+        let t = std::time::Instant::now();
+        let deep = win(6, anchor, 40, false);
+        assert_eq!(deep.len(), 40);
+        assert!(t.elapsed().as_millis() < 500, "depth 6 took {:?}", t.elapsed());
+        // Past the end of the cycle there is nothing more.
+        assert!(win(2, md.last().unwrap().end_jd + 1.0, 5, false).is_empty());
+    }
+
+    #[test]
+    fn wheel_up_then_down_retraces_the_same_rows() {
+        let _g = SIDEREAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let b = delhi_1990();
+        let win = |depth, a, n, back| {
+            dasha_window(b.clone(), "Vimshottari".into(), vim_opts(), depth, a, n, back).unwrap()
+        };
+        for depth in 3..=6u8 {
+            let mut page = win(depth, 2461382.0, 12, false);
+            let mut seen = vec![page[0].lords.clone()];
+            // Wheel up 15 rows: one row back each time, then re-page from it.
+            for step in 0..15 {
+                let back = win(depth, page[0].start_jd, 1, true);
+                assert_eq!(back.len(), 1, "depth {depth} up {step}");
+                page = win(depth, back[0].start_jd, 12, false);
+                assert_eq!(page[0].lords, back[0].lords, "depth {depth} up {step}: re-page moved");
+                assert_eq!(page.len(), 12, "depth {depth} up {step}: short page");
+                seen.push(page[0].lords.clone());
+            }
+            // Wheel down 15 rows: the page from the second row.
+            for step in (0..15).rev() {
+                let next = page[1].lords.clone();
+                page = win(depth, page[1].start_jd, 12, false);
+                assert_eq!(page[0].lords, next, "depth {depth} down {step}: stuck at {:?}", page[0].lords);
+                assert_eq!(page[0].lords, seen[step], "depth {depth} down {step}: not retracing");
+            }
+        }
     }
 
     #[test]
@@ -6061,6 +6277,8 @@ struct MenuChecks {
     planet_symbols: CheckMenuItem<Wry>,
     /// View → Chart Theme (a radio group).
     chart_theme: Vec<(String, CheckMenuItem<Wry>)>,
+    /// View → Dasha Style: tree or list (a radio group).
+    dasha_style: Vec<(String, CheckMenuItem<Wry>)>,
 }
 
 /// Check exactly the item whose id equals `selected`, unchecking the rest.
@@ -6212,6 +6430,10 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "label-karakas" => {
             let on = app.state::<MenuChecks>().label_karakas.is_checked().unwrap_or(false);
             let _ = app.emit("menu-label-karakas", on);
+        }
+        _ if id.starts_with("dashastyle:") => {
+            check_only(&app.state::<MenuChecks>().dasha_style, id);
+            let _ = app.emit("menu-dasha-style", &id["dashastyle:".len()..]);
         }
         _ if id.starts_with("theme:") => {
             check_only(&app.state::<MenuChecks>().chart_theme, id);
@@ -7328,6 +7550,18 @@ pub fn run() {
             }
             let theme_menu = theme_builder.build()?;
 
+            // View → Dasha Style (radio group): the expandable tree, or a flat
+            // JHora-style list of periods at a chosen depth.
+            let mut dasha_style_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
+            let mut dasha_style_builder = SubmenuBuilder::new(handle, "Dasha Style");
+            for (key, label) in [("tree", "Tree"), ("list", "List (JHora Style)")] {
+                let id = format!("dashastyle:{key}");
+                let item = CheckMenuItemBuilder::with_id(&id, label).checked(key == "tree").build(handle)?;
+                dasha_style_builder = dasha_style_builder.item(&item);
+                dasha_style_items.push((id, item));
+            }
+            let dasha_style_menu = dasha_style_builder.build()?;
+
             // Calculation → Chara Karakas → 8 / 7 (checkable radio group).
             let mut karaka_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             let mut karaka_builder = SubmenuBuilder::new(handle, "Chara Karakas");
@@ -7437,6 +7671,7 @@ pub fn run() {
                 label_karakas: label_karakas.clone(),
                 planet_symbols: planet_symbols.clone(),
                 chart_theme: theme_items,
+                dasha_style: dasha_style_items,
             });
 
             // View holds only display options; everything that changes the
@@ -7445,6 +7680,7 @@ pub fn run() {
                 .item(&style_menu)
                 .item(&font_menu)
                 .item(&theme_menu)
+                .item(&dasha_style_menu)
                 .separator()
                 .item(&label_nakshatras)
                 .item(&label_karakas)
@@ -7514,6 +7750,10 @@ pub fn run() {
             let _ = checks.label_karakas.set_checked(saved.chart_karakas.unwrap_or(false));
             let _ = checks.planet_symbols.set_checked(saved.planet_symbols.unwrap_or(false));
             check_only(&checks.chart_theme, &format!("theme:{}", saved.chart_theme.as_deref().unwrap_or("light")));
+            check_only(
+                &checks.dasha_style,
+                &format!("dashastyle:{}", saved.dasha_style.as_deref().unwrap_or("tree")),
+            );
             check_only(&checks.arudha, &format!("arudha:{}", saved.arudha_mode.as_deref().unwrap_or("degree")));
             Ok(())
         })
@@ -7538,6 +7778,7 @@ pub fn run() {
             progressed_chart,
             get_dasha,
             expand_dasha,
+            dasha_window,
             assess_conditional_dashas,
             list_rasi_dashas,
             get_patyayini,
