@@ -61,6 +61,9 @@ pub(crate) fn governing_sunrise(
                 gov = Some(sr);
                 probe = sr + 0.01;
             }
+            // No sunrise within a day of the probe (polar night ending):
+            // look a day later, while that is still before the moment.
+            None if probe + 1.0 < jd_ut => probe += 1.0,
             _ => break,
         }
     }
@@ -129,6 +132,17 @@ mod tests {
     use jyotish_core::Graha;
 
     use crate::SIDEREAL_TEST_LOCK;
+
+    #[test]
+    fn sunrise_found_at_the_end_of_the_polar_night() {
+        let _g = SIDEREAL_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // Tromsø, 2024-01-20 11:00 UT: the first sunrise after the polar night
+        // was that morning (~10:25 UT), but none in the 24 h before -1.5 days.
+        let jd = jyotish_ephemeris::julian_day_ut(2024, 1, 20, 11, 0, 0.0);
+        let sr = governing_sunrise(jd, 69.65, 18.96, Settings::default()).unwrap();
+        let sr = sr.expect("a sunrise precedes the moment");
+        assert!(jd - sr > 0.0 && jd - sr < 0.1, "sunrise {sr} vs moment {jd}");
+    }
 
     fn delhi_1990() -> BirthData {
         BirthData {
