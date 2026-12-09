@@ -16,8 +16,8 @@ export function zonedYmd(
 ): { year: number; month: number; day: number } {
   const g = gregorianYmd(jd, zone);
   if (calendar === "Gregorian") return g;
-  const [year, month, day] = convertDate("Gregorian", calendar, g.year, g.month, g.day)!;
-  return { year, month, day };
+  const c = convertDate("Gregorian", calendar, g.year, g.month, g.day);
+  return c ? { year: c[0], month: c[1], day: c[2] } : g; // NaN in, NaN out
 }
 
 function gregorianYmd(jd: number, zone: string): { year: number; month: number; day: number } {
@@ -42,15 +42,25 @@ function gregorianYmd(jd: number, zone: string): { year: number; month: number; 
 /** A date for display (in the user's locale), as the calendar date in the
  * chart's `zone` — not the computer's — so a period starting late in the UT
  * day shows the day it starts where the chart is. Without a zone, UTC. */
-export function fmtDate(jd: number, zone = "+00:00", calendar: Calendar = "Gregorian"): string {
+export function fmtDate(
+  jd: number,
+  zone = "+00:00",
+  calendar: Calendar = "Gregorian",
+  locale: string | undefined = undefined,
+): string {
   const { year, month, day } = zonedYmd(jd, zone, calendar);
   // Laid out by the locale on a stand-in day in leap year 2000 (Date can't
   // hold Julian-only days such as 29 Feb 1500), with the real year put back.
   const d = new Date(Date.UTC(2000, month - 1, day));
-  const opts = { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" } as const;
-  return new Intl.DateTimeFormat(undefined, opts)
+  // `calendar: "gregory"`: a locale whose own calendar differs (Persian,
+  // Hijri, Buddhist, Japanese eras) would otherwise lay out *its* day and month
+  // around our year. The year is written in the locale's digits, ungrouped.
+  const opts = { year: "numeric", month: "short", day: "numeric", timeZone: "UTC", calendar: "gregory" } as const;
+  const yearText = new Intl.NumberFormat(locale, { useGrouping: false }).format(year);
+  return new Intl.DateTimeFormat(locale, opts)
     .formatToParts(d)
-    .map((p) => (p.type === "year" ? String(year) : p.value))
+    .filter((p) => p.type !== "era")
+    .map((p) => (p.type === "year" ? yearText : p.value))
     .join("");
 }
 

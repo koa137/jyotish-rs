@@ -2,7 +2,7 @@ import { Show, For } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { City, DstWarning } from "../lib/types";
 import { INPUT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, SELECT_FIELD } from "../lib/ui";
-import type { Calendar } from "../lib/calendar";
+import { pickerCanShow, type Calendar } from "../lib/calendar";
 import { RODDEN_RATINGS, parseRoddenRating, type RoddenRating } from "../lib/rodden";
 import { DmsInput } from "./DmsInput";
 
@@ -159,10 +159,10 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
             <span class={FIELD_LABEL}>Date</span>
             {/* The browser's date picker only knows the Gregorian calendar
                 (it refuses Julian-only days such as 29 Feb 1500), so a Julian
-                date is typed as text. */}
+                date — or any value it would blank out — is typed as text. */}
             <input
               class={INPUT}
-              type={props.calendar() === "Julian" ? "text" : "date"}
+              type={props.calendar() === "Julian" || !pickerCanShow(props.date()) ? "text" : "date"}
               placeholder="YYYY-MM-DD"
               value={props.date()}
               onInput={(e) => props.setDate(e.currentTarget.value)}

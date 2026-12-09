@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { convertDate, dateOf, dayNumber, inCalendar } from "./calendar";
+import { convertDate, dateOf, dayNumber, inCalendar, pickerCanShow } from "./calendar";
 
 describe("calendar", () => {
   it("lines the Julian and Gregorian calendars up", () => {
@@ -31,5 +31,14 @@ describe("inCalendar", () => {
     expect(inCalendar("2026-12-08", "Julian")).toBe("2026-11-25");
     expect(inCalendar("2026-12-08", "Gregorian")).toBe("2026-12-08");
     expect(inCalendar("not a date", "Julian")).toBe("not a date");
+  });
+});
+
+describe("pickerCanShow", () => {
+  it("only a padded, real Gregorian date can go in the browser's date picker", () => {
+    expect(pickerCanShow("2026-12-08")).toBe(true);
+    expect(pickerCanShow("1500-02-29")).toBe(false); // Julian-only day
+    expect(pickerCanShow("1500-1-5")).toBe(false); // unpadded
+    expect(pickerCanShow("")).toBe(true); // empty is fine
   });
 });

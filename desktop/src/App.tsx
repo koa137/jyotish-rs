@@ -383,6 +383,8 @@ function App() {
   const [timezone, setTimezone] = createSignal("Asia/Kolkata");
   // The calendar the birth date is written in (Julian for historical charts).
   const [calendar, setCalendar] = createSignal<Calendar>("Gregorian");
+  // Marks a date shown in the chart's Julian calendar (transits stay Gregorian).
+  const julianTag = () => (calendar() === "Julian" ? " (Julian)" : "");
   const [latitude, setLatitude] = createSignal(28.6139);
   const [longitude, setLongitude] = createSignal(77.209);
 
@@ -494,8 +496,8 @@ function App() {
   // Live DST-ambiguity check for the birth sheet: re-runs as the date/time/zone
   // fields change. Null for reliable zones/eras and unparsable partial input.
   const dstWarning = createFetched(
-    () => (sheetOpen() ? { tz: timezone(), d: date(), t: time() } : null),
-    async ({ tz, d, t }) => {
+    () => (sheetOpen() ? { tz: timezone(), d: date(), t: time(), cal: calendar() } : null),
+    async ({ tz, d, t, cal }) => {
       const [year, month, day] = d.split("-").map(Number);
       const [hour, minute, second = 0] = t.split(":").map(Number);
       if (![year, month, day, hour, minute].every(Number.isFinite)) return null;
@@ -507,6 +509,7 @@ function App() {
         hour,
         minute,
         second: second || 0,
+        calendar: cal,
       });
     },
   );
@@ -1475,8 +1478,9 @@ function App() {
                   command="tithi_pravesha"
                   summary={(t) => (
                     <>
-                      Entered <b class="text-fg">{t.moment}</b> · natal tithi <b class="text-fg">{t.natalTithi}</b> ·
-                      year of <b class="text-fg">{Math.round(t.yearLengthDays)} days</b>
+                      Entered <b class="text-fg">{t.moment}</b>
+                      {julianTag()} · natal tithi <b class="text-fg">{t.natalTithi}</b> · year of{" "}
+                      <b class="text-fg">{Math.round(t.yearLengthDays)} days</b>
                     </>
                   )}
                 />
@@ -1512,8 +1516,8 @@ function App() {
                   }
                   summary={(t) => (
                     <>
-                      Entered <b class="text-fg">{t.moment}</b> · year <b class="text-fg">{t.yearsCompleted + 1}</b>{" "}
-                      (age {t.yearsCompleted})
+                      Entered <b class="text-fg">{t.moment}</b>
+                      {julianTag()} · year <b class="text-fg">{t.yearsCompleted + 1}</b> (age {t.yearsCompleted})
                       {t.month ? (
                         <>
                           {" "}

@@ -57,3 +57,12 @@ export function inCalendar(gregorian: string, cal: Calendar): string {
   const pad = (n: number, w = 2) => String(n).padStart(w, "0");
   return `${pad(c[0], 4)}-${pad(c[1])}-${pad(c[2])}`;
 }
+
+/** Whether `<input type="date">` can hold `date`: the browser empties any
+ * value that isn't a padded, real Gregorian YYYY-MM-DD, which would hide the
+ * date still being cast. */
+export function pickerCanShow(date: string): boolean {
+  if (date === "") return true;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  return !!m && convertDate("Gregorian", "Gregorian", Number(m[1]), Number(m[2]), Number(m[3])) !== null;
+}

@@ -786,6 +786,7 @@ fn fmt_offset(d: chrono::Duration) -> String {
 /// the birth sheet as the user edits, so bad partial input returns `None`
 /// rather than erroring.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn check_dst_warning(
     timezone: String,
     year: i32,
@@ -794,7 +795,15 @@ fn check_dst_warning(
     hour: u32,
     minute: u32,
     second: u32,
+    calendar: Option<String>,
 ) -> Option<DstWarningDto> {
+    let (year, month, day) = jyotish_core::calendar::convert(
+        Calendar::from_name(calendar.as_deref()),
+        Calendar::Gregorian,
+        year,
+        month,
+        day,
+    )?;
     let tz: Tz = timezone.trim().parse().ok()?;
     let cutoff = DST_ADOPTION.iter().find(|(name, _)| *name == tz.name()).map(|(_, y)| *y)?;
     if year >= cutoff {
@@ -2917,7 +2926,8 @@ fn get_shadbala(birth: BirthInput) -> Result<ShadbalaResponse, String> {
         sunset,
         next_sunrise,
         geo_longitude: birth.longitude,
-        year: birth.year,
+        // The engine's (Gregorian) civil year, as the epoch tables expect.
+        year: bd.year,
     };
     let planets = shadbala(&input);
     let houses = bhava_bala(chart.lagna.longitude, &longitudes, &planets);
@@ -5919,7 +5929,7 @@ mod tests {
 
     #[test]
     fn dst_warning_flags_only_pre_standardization_dst() {
-        let check = |tz: &str, y, m, d| check_dst_warning(tz.into(), y, m, d, 12, 0, 0);
+        let check = |tz: &str, y, m, d| check_dst_warning(tz.into(), y, m, d, 12, 0, 0, None);
         // 1953 Nebraska (the Lehman case): IANA applies CDT before the Uniform
         // Time Act — warn, offering the flat standard offset.
         let w = check("America/Chicago", 1953, 9, 9).unwrap();

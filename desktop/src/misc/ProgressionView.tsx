@@ -136,7 +136,7 @@ export function ProgressionView(props: {
     castBirth,
     birthSummary: () => {
       const c = shown();
-      return c ? `${c.p.label} · ${c.when}` : props.natal.birthSummary();
+      return c ? `${c.p.label} · ${c.when}${cal() === "Julian" ? " (Julian)" : ""}` : props.natal.birthSummary();
     },
   };
 
@@ -273,6 +273,7 @@ export function ProgressionView(props: {
             {shownKind() === "solar" ? (
               <>
                 Sun moved <b class="text-fg">{p().arc.toFixed(2)}°</b> · chart for <b class="text-fg">{p().moment}</b>
+                {cal() === "Julian" ? " (Julian)" : ""}
               </>
             ) : shownKind() === "bhrigu" ? (
               <>planets advanced at their Bhrigu cycles · lagna and nodes natal</>
