@@ -1304,7 +1304,10 @@ fn transit_chart(natal: BirthInput, at: TransitAt) -> Result<TransitResponse, St
             .map_err(|e| e.to_string())?
             .into_iter()
             .map(|o| {
-                let nak = jyotish_core::NakshatraPosition::from_longitude(o.longitude);
+                // In the nakshatra frame, as the transiting grahas are (it
+                // differs from the signs' under Tropical + Spica).
+                let shift = transit[0].longitude - transit[0].nakshatra_longitude;
+                let nak = jyotish_core::NakshatraPosition::from_longitude(jyotish_core::normalize_degrees(o.longitude - shift));
                 OuterRowDto {
                     name: o.name.into(),
                     position: o.longitude,
