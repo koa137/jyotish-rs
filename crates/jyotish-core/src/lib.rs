@@ -21,6 +21,7 @@ pub mod aspect;
 pub mod ayanamsa;
 pub mod badhaka;
 pub mod bhava;
+pub mod calendar;
 pub mod chakra;
 pub mod chara_karaka;
 pub mod compare;
@@ -53,6 +54,7 @@ pub use ashtakavarga::{ashtakavarga, ashtakavarga_with, Ashtakavarga, Ashtakavar
 pub use aspect::{drishti_percent, drishti_virupas};
 pub use ayanamsa::Ayanamsa;
 pub use badhaka::{badhaka, Badhaka};
+pub use calendar::Calendar;
 pub use chara_karaka::{chara_karakas, karaka_full_name, KarakaScheme};
 pub use compare::{
     analyze_retrograde, analyze_varga, bhava_chalit, cell, house_of, shift_of, Body, BodyCells, BodyPlacement,
