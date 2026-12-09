@@ -4131,8 +4131,10 @@ fn run_analysis(
 }
 
 /// Comparative analysis over a category vs a baseline. Reads `charts.json`.
+/// It casts every chart in both sets, which can take seconds over a large
+/// library, so it runs off the main thread to keep the window responsive.
 #[tauri::command]
-fn analyze_category(
+async fn analyze_category(
     app: AppHandle,
     category: String,
     baseline: BaselineSpec,
@@ -4140,7 +4142,9 @@ fn analyze_category(
     min_support: u32,
 ) -> Result<AnalysisResponse, String> {
     let charts: Vec<SavedChart> = read_json(&config_dir(&app)?.join("charts.json"))?;
-    run_analysis(&charts, &category, &baseline, &settings, min_support)
+    tauri::async_runtime::spawn_blocking(move || run_analysis(&charts, &category, &baseline, &settings, min_support))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
