@@ -1777,6 +1777,44 @@ struct EphemerisSearchInput {
     end_date: String,
     ayanamsa: String,
     node: String,
+    /// The Calculation menu's preferences (true/apparent positions, nutation …).
+    #[serde(default)]
+    calc: Option<BTreeMap<String, u8>>,
+    /// The observer for topocentric positions and refraction: the open chart's
+    /// birthplace. Without one, positions are geocentric.
+    #[serde(default)]
+    latitude: Option<f64>,
+    #[serde(default)]
+    longitude: Option<f64>,
+}
+
+/// The ephemeris settings a search runs with: the same as a chart cast with
+/// the app's settings would use, so an ingress found here matches the chart
+/// cast at that moment.
+fn search_settings(input: &EphemerisSearchInput) -> Settings {
+    let place = input.latitude.zip(input.longitude);
+    let (latitude, longitude) = place.unwrap_or((0.0, 0.0));
+    let mut settings = settings_for(&BirthInput {
+        year: 2000,
+        month: 1,
+        day: 1,
+        hour: 0,
+        minute: 0,
+        second: 0,
+        timezone: "UTC".into(),
+        latitude,
+        longitude,
+        ayanamsa: Some(input.ayanamsa.clone()),
+        node: Some(input.node.clone()),
+        varga_methods: None,
+        karaka_scheme: None,
+        calc: input.calc.clone(),
+    });
+    if place.is_none() {
+        settings.positions.topocentric = None;
+        settings.positions.refraction = None;
+    }
+    settings
 }
 
 #[derive(Debug, Serialize)]
@@ -1818,13 +1856,7 @@ fn search_ephemeris_inner(input: EphemerisSearchInput) -> Result<Vec<EphemerisMa
     check_jd_range(start_jd)?;
     check_jd_range(end_jd)?;
 
-    let (ayanamsa, nakshatra_ayanamsa) = zodiac_from_name(&input.ayanamsa);
-    let settings = Settings {
-        ayanamsa,
-        nakshatra_ayanamsa,
-        node: node_from_name(&input.node),
-        ..Settings::default()
-    };
+    let settings = search_settings(&input);
     let matches = |jd: f64| -> Result<bool, String> {
         let p = graha_position(jd, body, settings).map_err(|e| e.to_string())?;
         Ok(match input.kind.as_str() {
@@ -4210,6 +4242,36 @@ mod tests {
         assert!(cast_chart(b).unwrap_err().contains("Longitude"));
     }
 
+    fn search_input(calc: &[(&str, u8)], place: Option<(f64, f64)>) -> EphemerisSearchInput {
+        EphemerisSearchInput {
+            body: "Sun".into(),
+            kind: "sign".into(),
+            target: "Aries".into(),
+            start_date: "2000-01-01".into(),
+            end_date: "2000-12-31".into(),
+            ayanamsa: "Lahiri".into(),
+            node: "True".into(),
+            calc: Some(calc.iter().map(|&(k, v)| (k.to_string(), v)).collect()),
+            latitude: place.map(|p| p.0),
+            longitude: place.map(|p| p.1),
+        }
+    }
+
+    #[test]
+    fn ephemeris_search_follows_the_calculation_settings() {
+        let s = search_settings(&search_input(&[("Nutation", 0), ("Aberration", 0)], None));
+        assert!(!s.positions.nutation && !s.positions.aberration);
+        assert_eq!(s.node, NodeModel::True);
+        // Default preferences when none are sent.
+        let s = search_settings(&search_input(&[], None));
+        assert!(s.positions.nutation);
+        // Topocentric needs a place: the chart's, if one is open; else geocentric.
+        let s = search_settings(&search_input(&[("TopocentricPositions", 1)], Some((28.6, 77.2))));
+        assert!(s.positions.topocentric.is_some());
+        let s = search_settings(&search_input(&[("TopocentricPositions", 1)], None));
+        assert!(s.positions.topocentric.is_none());
+    }
+
     #[test]
     fn node_from_name_parses_custom() {
         assert_eq!(node_from_name("Mean"), NodeModel::Mean);
@@ -5648,6 +5710,9 @@ mod tests {
             end_date: "2024-01-07".into(),
             ayanamsa: "Lahiri".into(),
             node: "Mean".into(),
+            calc: None,
+            latitude: None,
+            longitude: None,
         })
         .unwrap();
 

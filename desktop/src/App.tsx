@@ -1543,7 +1543,13 @@ function App() {
               </div>
 
               <div class={{ hidden: tab() !== "ephemeris" }}>
-                <EphemerisSearch ayanamsa={ayanamsa()} node={nodeWire(node(), nodeBlend())} nakshatras={nakshatras()} />
+                <EphemerisSearch
+                  ayanamsa={ayanamsa()}
+                  node={nodeWire(node(), nodeBlend())}
+                  nakshatras={nakshatras()}
+                  calc={calcPrefs()}
+                  place={chart() ? { latitude: latitude(), longitude: longitude() } : null}
+                />
               </div>
             </div>
           )}
