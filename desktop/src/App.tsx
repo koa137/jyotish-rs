@@ -9,6 +9,7 @@ import "./App.css";
 import { shiftBirthTime, formatOffset } from "./lib/rectify";
 import { nodeWire } from "./lib/node";
 import { throttle } from "./lib/throttle";
+import { latestOnly } from "./lib/latest";
 import type {
   VargaChart,
   BirthPayload,
@@ -644,19 +645,20 @@ function App() {
     },
   };
 
+  // Only the newest search's results show.
+  const citySearch = latestOnly();
   function onPlaceInput(value: string) {
     setPlace(value);
     if (searchTimer) clearTimeout(searchTimer);
     if (value.trim().length < 2) {
+      citySearch.cancel();
       setSuggestions([]);
       return;
     }
     searchTimer = setTimeout(async () => {
-      try {
-        setSuggestions(await invoke<City[]>("search_cities", { query: value, limit: 8 }));
-      } catch {
-        setSuggestions([]);
-      }
+      const isLatest = citySearch();
+      const found = await invoke<City[]>("search_cities", { query: value, limit: 8 }).catch(() => []);
+      if (isLatest()) setSuggestions(found);
     }, 180);
   }
 
