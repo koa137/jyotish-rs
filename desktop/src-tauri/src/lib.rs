@@ -3881,6 +3881,32 @@ fn save_settings(app: AppHandle, settings: AppSettings) -> Result<(), String> {
     write_json(&config_dir(&app)?.join("settings.json"), &settings)
 }
 
+/// The charts a fresh install starts with: the astrologers whose work the app
+/// follows, and its author.
+const DEFAULT_CHARTS: &str = include_str!("../default-charts.json");
+
+/// On a fresh install (no `charts.json` yet), save the default charts and add
+/// their categories. An existing library is never touched — including one the
+/// user has emptied, whose file still exists.
+fn seed_default_charts(dir: &std::path::Path) -> Result<(), String> {
+    let chart_path = dir.join("charts.json");
+    if chart_path.exists() {
+        return Ok(());
+    }
+    let charts: Vec<SavedChart> = serde_json::from_str(DEFAULT_CHARTS).map_err(|e| e.to_string())?;
+    // Their categories first: saving categories drops any chart whose
+    // category isn't listed.
+    let cat_path = dir.join("categories.json");
+    let mut cats: Vec<String> = read_json(&cat_path)?;
+    for c in charts.iter().filter_map(|c| c.category.clone()) {
+        if !cats.contains(&c) {
+            cats.push(c);
+        }
+    }
+    write_json(&cat_path, &cats)?;
+    write_json(&chart_path, &charts)
+}
+
 #[tauri::command]
 fn list_charts(app: AppHandle) -> Result<Vec<SavedChart>, String> {
     read_json(&config_dir(&app)?.join("charts.json"))
@@ -4520,6 +4546,45 @@ mod tests {
                 assert_eq!(page[0].lords, seen[step], "depth {depth} down {step}: not retracing");
             }
         }
+    }
+
+    #[test]
+    fn a_fresh_install_gets_the_default_charts_once() {
+        let d = scratch_dir("defaults");
+        seed_default_charts(&d).unwrap();
+        let charts: Vec<SavedChart> = read_json(&d.join("charts.json")).unwrap();
+        let names: Vec<&str> = charts.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["BV Raman", "KN Rao", "Nathan Bernhardt", "PVR Narasimha Rao", "Sanjay Rath"]);
+        let cats: Vec<String> = read_json(&d.join("categories.json")).unwrap();
+        assert_eq!(cats, ["Astrologers", "Author"]);
+        // Every default chart casts.
+        for c in &charts {
+            let _g = SIDEREAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let ok = cast_chart(saved_to_birth_input(
+                c,
+                &AnalysisSettings { ayanamsa: None, node: None, varga_methods: None, calc: None },
+            ))
+            .is_ok();
+            assert!(ok, "{} doesn't cast", c.name);
+        }
+        // Not again: a library the user emptied stays empty.
+        write_json(&d.join("charts.json"), &Vec::<SavedChart>::new()).unwrap();
+        seed_default_charts(&d).unwrap();
+        assert!(read_json::<Vec<SavedChart>>(&d.join("charts.json")).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_existing_library_is_left_alone() {
+        let d = scratch_dir("existing");
+        write_json(&d.join("charts.json"), &vec![saved("x", "Mine", Some("Friends"))]).unwrap();
+        write_json(&d.join("categories.json"), &vec!["Friends".to_string()]).unwrap();
+        seed_default_charts(&d).unwrap();
+        let charts: Vec<SavedChart> = read_json(&d.join("charts.json")).unwrap();
+        assert_eq!(charts.len(), 1);
+        let cats: Vec<String> = read_json(&d.join("categories.json")).unwrap();
+        assert_eq!(cats, ["Friends"]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -7742,6 +7807,10 @@ pub fn run() {
             for (_, key, _, _, default) in CALC_PREFS {
                 let v = calc.get(*key).copied().unwrap_or(*default);
                 check_varga(&checks.calc, &format!("calc:{key}:{v}"));
+            }
+            // A fresh install starts with the default charts.
+            if let Err(e) = config_dir(app.handle()).and_then(|d| seed_default_charts(&d)) {
+                eprintln!("[charts] couldn't add the default charts: {e}");
             }
             let saved: AppSettings =
                 config_dir(app.handle()).and_then(|d| read_json(&d.join("settings.json"))).unwrap_or_default();

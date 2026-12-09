@@ -1,0 +1,57 @@
+[
+  {
+    "id": "default-bv-raman",
+    "name": "BV Raman",
+    "place": "Bengaluru, Karnataka, India",
+    "date": "1912-08-08",
+    "time": "19:38:00",
+    "timezone": "Asia/Kolkata",
+    "latitude": 12.97194,
+    "longitude": 77.59369,
+    "category": "Astrologers"
+  },
+  {
+    "id": "default-kn-rao",
+    "name": "KN Rao",
+    "place": "Machilīpatnam, Andhra Pradesh, India",
+    "date": "1931-10-12",
+    "time": "07:55:00",
+    "timezone": "Asia/Kolkata",
+    "latitude": 16.18747,
+    "longitude": 81.13888,
+    "category": "Astrologers"
+  },
+  {
+    "id": "default-nathan-bernhardt",
+    "name": "Nathan Bernhardt",
+    "place": "Swindon, England, United Kingdom",
+    "date": "2000-09-10",
+    "time": "15:25:30",
+    "timezone": "Europe/London",
+    "latitude": 51.5175,
+    "longitude": -1.7988888888888888,
+    "category": "Author"
+  },
+  {
+    "id": "default-pvr-narasimha-rao",
+    "name": "PVR Narasimha Rao",
+    "place": "Machilīpatnam, Andhra Pradesh, India",
+    "date": "1970-04-04",
+    "time": "17:50:40",
+    "timezone": "Asia/Kolkata",
+    "latitude": 16.18747,
+    "longitude": 81.13888,
+    "category": "Astrologers"
+  },
+  {
+    "id": "default-sanjay-rath",
+    "name": "Sanjay Rath",
+    "place": "Sambalpur, Odisha, India",
+    "date": "1963-08-07",
+    "time": "21:15:00",
+    "timezone": "Asia/Kolkata",
+    "latitude": 21.46527,
+    "longitude": 83.97573,
+    "category": "Astrologers"
+  }
+]
