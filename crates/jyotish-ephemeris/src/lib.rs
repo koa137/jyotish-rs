@@ -405,9 +405,10 @@ thread_local! {
         const { std::cell::RefCell::new((0, None)) };
 }
 
-/// A hold on [`SWE_LOCK`]; the lock is released when this thread's last guard drops.
+/// A hold on [`SWE_LOCK`]; the lock is released when this thread's last guard
+/// drops. `!Send`: it counts this thread's holds, so it must drop here.
 #[must_use]
-struct SweGuard;
+struct SweGuard(std::marker::PhantomData<*const ()>);
 
 impl Drop for SweGuard {
     fn drop(&mut self) {
@@ -429,7 +430,7 @@ fn swe_lock() -> SweGuard {
         }
         h.0 += 1;
     });
-    SweGuard
+    SweGuard(std::marker::PhantomData)
 }
 
 /// `swe_calc_ut` with raw flags (the safe wrapper can't express aberration or
@@ -886,7 +887,9 @@ fn true_dasha(
     // the closure below could only panic.
     let total: f64 = scheme.periods.iter().map(|&(_, y)| y).sum();
     let longest = scheme.periods.iter().map(|&(_, y)| y).fold(0.0, f64::max);
-    let span = total.max(jyotish_core::dasha::CYCLE_YEARS) + longest;
+    // (Annual charts lay exactly one cycle.)
+    let laid = if annual_days.is_some() { total } else { total.max(jyotish_core::dasha::CYCLE_YEARS) };
+    let span = laid + longest;
     for jd in [jd_ut, jd_ut - longest * 366.0, jd_ut + span * 366.0] {
         graha_position(jd, Graha::Sun, settings)?;
     }

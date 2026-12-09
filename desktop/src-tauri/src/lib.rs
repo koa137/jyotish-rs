@@ -3696,7 +3696,10 @@ fn read_json<T: serde::de::DeserializeOwned + Default>(path: &PathBuf) -> Result
         Ok(s) => serde_json::from_str(&s).map_err(|e| {
             let mut aside = path.clone().into_os_string();
             aside.push(".corrupt");
-            let _ = std::fs::copy(path, &aside);
+            // Keep the first salvage copy if one is already there.
+            if !std::path::Path::new(&aside).exists() {
+                let _ = std::fs::copy(path, &aside);
+            }
             format!("{} could not be read ({e}); a copy was kept as {}", path.display(), PathBuf::from(aside).display())
         }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
@@ -4044,7 +4047,8 @@ fn run_analysis(
     };
 
     // Cast every needed chart once (each ephemeris call sets and uses the
-    // sidereal mode atomically, under jyotish-ephemeris's lock). Also carries each chart's per-graha retrograde flags and per-body
+    // sidereal mode atomically, under jyotish-ephemeris's lock). Also carries
+    // each chart's per-graha retrograde flags and per-body
     // D1 longitudes (grahas 0–8, Lagna 9) — the latter lets the frontend derive
     // presiding deities for any deity-carrying varga via `deities.ts`.
     let cast = |c: &SavedChart| -> Result<(Vec<VargaPlacements>, [bool; 9], [f64; 10]), String> {
@@ -4063,8 +4067,8 @@ fn run_analysis(
     };
 
     type Cast = (Vec<VargaPlacements>, [bool; 9], [f64; 10]);
-    let cat_cast: Vec<Cast> = category_charts.iter().map(|c| cast(c)).collect::<Result<_, _>>()?;
-    let base_cast: Vec<Cast> = baseline_charts.iter().map(|c| cast(c)).collect::<Result<_, _>>()?;
+    let cat_cast: Vec<Cast> = category_charts.iter().map(|c| cast(c).map_err(|e| format!("“{}”: {e}", c.name))).collect::<Result<_, _>>()?;
+    let base_cast: Vec<Cast> = baseline_charts.iter().map(|c| cast(c).map_err(|e| format!("“{}”: {e}", c.name))).collect::<Result<_, _>>()?;
     let cat_placements: Vec<&Vec<VargaPlacements>> = cat_cast.iter().map(|(p, ..)| p).collect();
     let base_placements: Vec<&Vec<VargaPlacements>> = base_cast.iter().map(|(p, ..)| p).collect();
     let cat_retro: Vec<[bool; 9]> = cat_cast.iter().map(|(_, r, _)| *r).collect();

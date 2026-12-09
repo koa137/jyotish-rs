@@ -21,8 +21,7 @@ use std::fmt;
 /// The numeric value for a given date is not encoded here — it comes from the
 /// ephemeris — but [`Ayanamsa::apply`] performs the sidereal conversion once a
 /// value is known.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Ayanamsa {
     /// Lahiri / Chitrapaksha — the Indian government standard, most common.
     #[default]

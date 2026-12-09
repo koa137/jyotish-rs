@@ -653,10 +653,10 @@ pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, op
             _ => {
                 let even = z % 2 == 1;
                 let d = if even { 30.0 - rem } else { rem };
-                // Half-open 6° bands on the forward degree, reversed for even
-                // signs, so a body exactly on an edge starts the next band.
-                let forward = ((rem / 6.0).floor() as usize).min(4);
-                let band = if even { 4 - forward } else { forward };
+                // Half-open 6° bands on the degree counted the sign's way
+                // (from its end for even signs), the same reckoning as the
+                // degree within the band below, so the two always agree.
+                let band = ((d / 6.0).floor() as usize).min(4);
                 const ODD: [usize; 5] = [0, 10, 8, 2, 6];
                 const EVEN: [usize; 5] = [7, 9, 11, 5, 1];
                 let sign = if even { EVEN[band] } else { ODD[band] };
@@ -765,10 +765,15 @@ mod tests {
         assert_eq!(sign_m(at(Rashi::Mesha, 18.0), Varga::D5, 1), Rashi::Mithuna);
         assert_eq!(sign_m(at(Rashi::Mesha, 24.0), Varga::D5, 1), Rashi::Tula);
         assert_eq!(sign_m(at(Rashi::Mesha, 6.0), Varga::D5, 1), Rashi::Kumbha);
-        // Even signs, counted from the end: [24,30) is Scorpio, [0,6) Taurus.
-        assert_eq!(sign_m(at(Rashi::Vrishabha, 24.0), Varga::D5, 1), Rashi::Vrishchika);
-        assert_eq!(sign_m(at(Rashi::Vrishabha, 0.0), Varga::D5, 1), Rashi::Vrishabha);
-        assert_eq!(sign_m(at(Rashi::Vrishabha, 6.0), Varga::D5, 1), Rashi::Kanya);
+        // Even signs are counted from the end of the sign (d = 30° − degree),
+        // with the same half-open bands on d: Sc Cp Pi Vi Ta over d in
+        // [0,6) … [24,30), so the band and the degree within it agree.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 25.0), Varga::D5, 1), Rashi::Vrishchika);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 24.0), Varga::D5, 1), Rashi::Makara);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 6.0), Varga::D5, 1), Rashi::Vrishabha);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 5.0), Varga::D5, 1), Rashi::Vrishabha);
+        let edge = varga_position(at(Rashi::Vrishabha, 24.0), Varga::D5, 1);
+        assert!(edge.degree_in_sign < 1e-6, "Capricorn 0°, got {}", edge.degree_in_sign);
     }
 
     #[test]
