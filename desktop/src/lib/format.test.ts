@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ageSpan, dms, zodiacLine, zodiacSettingLabel } from "./format";
+import { ageSpan, dms, dmsParts, fromDms, zodiacLine, zodiacSettingLabel } from "./format";
 
 describe("dms", () => {
   it("formats degrees as d°m'", () => {
@@ -47,5 +47,14 @@ describe("ageSpan", () => {
   });
   it("counts a period that began before birth from 0", () => {
     expect(ageSpan(birth, at(-4.2), at(6.5))).toBe("0–6");
+  });
+});
+
+describe("dmsParts", () => {
+  it("keeps S/W at exactly 0° (fromDms gives -0) so the hemisphere doesn't flip while typing", () => {
+    expect(dmsParts(fromDms(0, 0, 0, "W"), "lon").hemi).toBe("W");
+    expect(dmsParts(fromDms(0, 0, 0, "S"), "lat").hemi).toBe("S");
+    expect(dmsParts(0, "lon").hemi).toBe("E");
+    expect(dmsParts(-0.1278, "lon")).toEqual({ deg: 0, min: 7, sec: 40, hemi: "W" });
   });
 });

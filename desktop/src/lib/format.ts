@@ -40,7 +40,10 @@ export function dms(deg: number): string {
 
 /** Decimal degrees → {deg, min, sec, hemisphere} for a latitude/longitude axis. */
 export function dmsParts(dec: number, axis: "lat" | "lon") {
-  const hemi = dec < 0 ? (axis === "lat" ? "S" : "W") : axis === "lat" ? "N" : "E";
+  // -0 counts as south/west: it is what fromDms gives for 0° with S/W chosen,
+  // and reading it as N/E would flip the hemisphere while the user types.
+  const south = dec < 0 || Object.is(dec, -0);
+  const hemi = south ? (axis === "lat" ? "S" : "W") : axis === "lat" ? "N" : "E";
   const total = Math.round(Math.abs(dec || 0) * 3600);
   return {
     deg: Math.floor(total / 3600),
