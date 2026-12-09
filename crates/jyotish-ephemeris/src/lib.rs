@@ -664,12 +664,17 @@ pub fn outer_planets(jd_ut: f64, settings: Settings) -> Result<Vec<OuterPlanet>>
 /// first cusp too, except in systems such as axial rotation).
 pub fn house_cusps(jd_ut: f64, latitude: f64, longitude: f64, system: u8, settings: Settings) -> Result<[f64; 12]> {
     let _swe = swe_lock(); // one atomic step: mode + calculations
+    // Gauquelin sectors ('G') are 36 "houses": swe_houses would write 37
+    // cusps into the 13-slot buffer below.
+    if system == b'G' {
+        return Err(EphemerisError::Backend("Gauquelin sectors are not a 12-house system".into()));
+    }
     let first = lagna(jd_ut, latitude, longitude, settings)?.longitude;
     let _guard = swe_lock();
     let mut cusps = [0.0f64; 13];
     let mut ascmc = [0.0f64; 10];
     // SAFETY: 13 cusp slots and 10 ascmc slots, as swe_houses writes for any
-    // 12-house system.
+    // 12-house system ('G', the only other kind, is refused above).
     unsafe {
         sweph_sys::swe_houses(jd_ut, latitude, longitude, system as i32, cusps.as_mut_ptr(), ascmc.as_mut_ptr());
     }
@@ -1072,6 +1077,13 @@ mod tests {
             dasha_mahadashas(vim, jd, moon, s, vim.seed, vim.backward, None, Reckoning::default()).is_err()
         });
         assert_eq!(r.ok(), Some(true), "expected an Err, not a panic or a result");
+    }
+
+    #[test]
+    fn gauquelin_sectors_are_refused_not_written_past_the_buffer() {
+        let _g = serial();
+        assert!(house_cusps(j2000_ut(), 28.6, 77.2, b'G', Settings::default()).is_err());
+        assert!(house_cusps(j2000_ut(), 28.6, 77.2, b'P', Settings::default()).is_ok());
     }
 
     #[test]
