@@ -1,4 +1,5 @@
 import { createSignal, createEffect, Show, For } from "solid-js";
+import { latestOnly } from "../lib/latest";
 import { invoke } from "@tauri-apps/api/core";
 import type { BirthPayload, ConditionalAssessment, HouseRule, StrengthFactor } from "../lib/types";
 import { CONTROL } from "../lib/ui";
@@ -42,13 +43,15 @@ export function ConditionalPanel(p: {
   onUse: (dasha: string, seed: string) => void;
 }) {
   const [a, setA] = createSignal<ConditionalAssessment | null>(null);
+  const latest = latestOnly();
 
   createEffect(
     () => [p.birth, p.varga, p.houseRule] as const,
     ([birth, varga, houseRule]) => {
+      const isLatest = latest();
       invoke<ConditionalAssessment>("assess_conditional_dashas", { birth, varga, houseRule })
         .catch(() => null)
-        .then((r) => setA(r));
+        .then((r) => isLatest() && setA(r));
     },
   );
 

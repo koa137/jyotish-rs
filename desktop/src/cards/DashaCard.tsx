@@ -1,4 +1,5 @@
 import { createSignal, createEffect, createMemo, Show, For } from "solid-js";
+import { latestOnly } from "../lib/latest";
 import { rasiOverridesFor, storedRasiOverrides } from "../lib/rasiOverrides";
 import type { JSX } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
@@ -220,13 +221,15 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
         : (p.config.otherVarga ?? "D1");
   const grahaOptions = () => (mode() === "other" ? (p.config.grahaOptions ?? {}) : {});
   const [strengths, setStrengths] = createSignal<RasiStrengths | null>(null);
+  const strengthsReq = latestOnly();
   createEffect(
     () => [ctx.castBirth(), mode(), rasiSystem(), rasiVarga()] as const,
     ([birth, m, system, varga]) => {
-      if (!birth || m !== "rasi") return;
+      if (!birth || m !== "rasi") return strengthsReq.cancel();
+      const isLatest = strengthsReq();
       invoke<RasiStrengths>("rasi_dasha_strengths", { birth, system, varga })
         .catch(() => null)
-        .then((s) => setStrengths(s));
+        .then((s) => isLatest() && setStrengths(s));
     },
   );
 
@@ -285,20 +288,24 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
   }
 
   // Recompute the rasi dasha when the chart or the selected system changes.
+  const rasiReq = latestOnly();
   createEffect(rasiRequest, (req) => {
-    if (!req) return;
+    if (!req) return rasiReq.cancel();
+    const isLatest = rasiReq();
     invoke<RasiMahaSpan[]>(req.cmd, req.args)
       .catch(() => [])
-      .then((m) => setRasiMahas(m));
+      .then((m) => isLatest() && setRasiMahas(m));
   });
 
   // Recompute whenever the birth (chart) or any dasha option changes —
   // including the initial load.
+  const nakshatraReq = latestOnly();
   createEffect(nakshatraRequest, (req) => {
-    if (!req) return;
+    if (!req) return nakshatraReq.cancel();
+    const isLatest = nakshatraReq();
     invoke<DashaSpan[]>("get_dasha", req)
       .catch(() => [])
-      .then((mahas) => setNakshatraDasha({ req, mahas }));
+      .then((mahas) => isLatest() && setNakshatraDasha({ req, mahas }));
   });
   // If the scheme list arrives after mount, sync the seed/backward for the
   // current type (only if the card hasn't stored explicit values yet).
