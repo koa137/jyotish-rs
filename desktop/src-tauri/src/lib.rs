@@ -4008,8 +4008,8 @@ fn run_analysis(
         ),
     };
 
-    // Cast every needed chart once (the caller guards sweph's global sidereal
-    // mode). Also carries each chart's per-graha retrograde flags and per-body
+    // Cast every needed chart once (each ephemeris call sets and uses the
+    // sidereal mode atomically, under jyotish-ephemeris's lock). Also carries each chart's per-graha retrograde flags and per-body
     // D1 longitudes (grahas 0–8, Lagna 9) — the latter lets the frontend derive
     // presiding deities for any deity-carrying varga via `deities.ts`.
     let cast = |c: &SavedChart| -> Result<(Vec<VargaPlacements>, [bool; 9], [f64; 10]), String> {

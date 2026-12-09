@@ -321,6 +321,7 @@ static EPHE_AVAILABLE: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 /// [`Source::SwissWithFallback`] computes from the full Swiss Ephemeris; until
 /// then it uses the robust built-in Moshier ephemeris.
 pub fn set_ephemeris_path(path: &str) {
+    let _swe = swe_lock(); // one atomic step: mode + calculations
     sweph::set_ephe_path(path);
     EPHE_AVAILABLE.store(true, std::sync::atomic::Ordering::Relaxed);
 }
@@ -390,12 +391,45 @@ fn body_id(graha: Graha, node: NodeModel) -> i32 {
     }) as i32
 }
 
-/// The Swiss Ephemeris is not thread-safe: every call this crate makes into it
-/// directly holds this lock (the safe `sweph` wrapper keeps its own).
+/// The Swiss Ephemeris is not thread-safe, and its sidereal mode and observer
+/// are process-global. Every call this crate makes into it holds this lock,
+/// and every public entry point holds it from setting the mode to its last
+/// calculation, so a cast on one thread can't pick up another thread's
+/// ayanamsa. It is reentrant per thread, so entry points can nest. (The safe
+/// `sweph` wrapper keeps its own lock as well.)
 static SWE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn swe_lock() -> std::sync::MutexGuard<'static, ()> {
-    SWE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+thread_local! {
+    /// This thread's hold on [`SWE_LOCK`] and how many guards share it.
+    static SWE_HELD: std::cell::RefCell<(usize, Option<std::sync::MutexGuard<'static, ()>>)> =
+        const { std::cell::RefCell::new((0, None)) };
+}
+
+/// A hold on [`SWE_LOCK`]; the lock is released when this thread's last guard drops.
+#[must_use]
+struct SweGuard;
+
+impl Drop for SweGuard {
+    fn drop(&mut self) {
+        SWE_HELD.with(|h| {
+            let mut h = h.borrow_mut();
+            h.0 -= 1;
+            if h.0 == 0 {
+                h.1 = None;
+            }
+        });
+    }
+}
+
+fn swe_lock() -> SweGuard {
+    SWE_HELD.with(|h| {
+        let mut h = h.borrow_mut();
+        if h.0 == 0 {
+            h.1 = Some(SWE_LOCK.lock().unwrap_or_else(|e| e.into_inner()));
+        }
+        h.0 += 1;
+    });
+    SweGuard
 }
 
 /// `swe_calc_ut` with raw flags (the safe wrapper can't express aberration or
@@ -548,6 +582,7 @@ fn sun_longitude_in(jd_ut: f64, settings: Settings) -> Result<f64> {
 
 /// Compute a single graha's sidereal position at a Julian Day (UT).
 pub fn graha_position(jd_ut: f64, graha: Graha, settings: Settings) -> Result<GrahaPosition> {
+    let _swe = swe_lock(); // one atomic step: mode + calculations
     let offset = nakshatra_offset(jd_ut, settings)?;
     apply_sidereal_mode(settings.ayanamsa)?;
     calc_graha(jd_ut, graha, settings.node, flags_for(settings), offset, refraction_for(settings))
@@ -570,6 +605,7 @@ fn refraction_for(settings: Settings) -> Option<Observer> {
 /// uses the same offset, so one anchor fixes every point; a sidereal cast's
 /// ascendant instead omits nutation and so sits up to ~17" from it.
 pub fn nakshatra_offset(jd_ut: f64, settings: Settings) -> Result<f64> {
+    let _swe = swe_lock(); // one atomic step: mode + calculations
     if !settings.split_frames() {
         return Ok(0.0);
     }
@@ -581,6 +617,7 @@ pub fn nakshatra_offset(jd_ut: f64, settings: Settings) -> Result<f64> {
 /// Compute all nine grahas at a Julian Day (UT), in the conventional order
 /// ([`Graha::ALL`]).
 pub fn compute_grahas(jd_ut: f64, settings: Settings) -> Result<Vec<GrahaPosition>> {
+    let _swe = swe_lock(); // one atomic step: mode + calculations
     let offset = nakshatra_offset(jd_ut, settings)?;
     apply_sidereal_mode(settings.ayanamsa)?;
     let flags = flags_for(settings);
@@ -604,6 +641,7 @@ pub struct OuterPlanet {
 /// Uranus, Neptune and Pluto at a Julian Day (UT), reckoned like the grahas
 /// (same zodiac, position options and refraction).
 pub fn outer_planets(jd_ut: f64, settings: Settings) -> Result<Vec<OuterPlanet>> {
+    let _swe = swe_lock(); // one atomic step: mode + calculations
     apply_sidereal_mode(settings.ayanamsa)?;
     let flags = flags_for(settings);
     [("Uranus", sweph_sys::SE_URANUS), ("Neptune", sweph_sys::SE_NEPTUNE), ("Pluto", sweph_sys::SE_PLUTO)]
@@ -625,6 +663,7 @@ pub fn outer_planets(jd_ut: f64, settings: Settings) -> Result<Vec<OuterPlanet>>
 /// puts the ascendant on its lagna, so the ascendant here is [`lagna`] (the
 /// first cusp too, except in systems such as axial rotation).
 pub fn house_cusps(jd_ut: f64, latitude: f64, longitude: f64, system: u8, settings: Settings) -> Result<[f64; 12]> {
+    let _swe = swe_lock(); // one atomic step: mode + calculations
     let first = lagna(jd_ut, latitude, longitude, settings)?.longitude;
     let _guard = swe_lock();
     let mut cusps = [0.0f64; 13];
@@ -644,6 +683,7 @@ pub fn house_cusps(jd_ut: f64, latitude: f64, longitude: f64, system: u8, settin
 /// The ascendant longitude is independent of house system; whole-sign houses
 /// (the jyotish norm) are used internally.
 pub fn lagna(jd_ut: f64, latitude: f64, longitude: f64, settings: Settings) -> Result<Lagna> {
+    let _swe = swe_lock(); // one atomic step: mode + calculations
     let offset = nakshatra_offset(jd_ut, settings)?;
     let jhora = settings.ascendant == AscendantMethod::Jhora && !settings.ayanamsa.is_tropical();
     // JHora: the planets' ayanamsa, measured on the Sun.
@@ -777,6 +817,7 @@ pub fn sun_rise_set(
     longitude: f64,
     settings: Settings,
 ) -> Result<RiseSet> {
+    let _swe = swe_lock(); // one atomic step: mode + calculations
     // JHora passes its planet flags (true positions etc.), without the
     // sidereal bit, which rise/set has no use for.
     let epheflag = flags_for(Settings { ayanamsa: Ayanamsa::Tropical, ..settings });
@@ -789,6 +830,7 @@ pub fn sun_rise_set(
 /// The ayanamsa value (tropical minus sidereal longitude, in degrees) at a
 /// Julian Day (UT).
 pub fn ayanamsa_value(jd_ut: f64, ayanamsa: Ayanamsa) -> Result<f64> {
+    let _swe = swe_lock(); // one atomic step: mode + calculations
     let Some(mode) = raw_sid_mode(ayanamsa) else {
         return Ok(0.0); // Tropical
     };
@@ -862,6 +904,7 @@ pub fn dasha_mahadashas(
     annual_days: Option<f64>,
     reckoning: Reckoning,
 ) -> Result<Vec<DashaSpan>> {
+    let _swe = swe_lock(); // one atomic step: mode + calculations
     Ok(true_dasha(scheme, jd_ut, moon_longitude, settings, seed, backward, annual_days, reckoning)?.mahadashas())
 }
 
@@ -880,6 +923,7 @@ pub fn dasha_subdivide(
     span_end: f64,
     lord: Graha,
 ) -> Result<Vec<DashaSpan>> {
+    let _swe = swe_lock(); // one atomic step: mode + calculations
     Ok(true_dasha(scheme, jd_ut, moon_longitude, settings, seed, backward, annual_days, reckoning)?
         .subdivide(span_start, span_end, lord))
 }
@@ -1168,6 +1212,31 @@ mod tests {
             ketu.longitude,
             rahu.longitude
         );
+    }
+
+    /// Two threads casting in different ayanamsas must each get their own:
+    /// setting the global sidereal mode and calculating are one atomic step.
+    #[test]
+    fn concurrent_casts_keep_their_own_ayanamsa() {
+        let _g = serial();
+        let jd = j2000_ut();
+        let s = |ayanamsa| Settings { ayanamsa, ..Settings::default() };
+        let want = compute_grahas(jd, s(Ayanamsa::Lahiri)).unwrap();
+        let other = std::thread::spawn(move || {
+            for _ in 0..2000 {
+                compute_grahas(jd, s(Ayanamsa::FaganBradley)).unwrap();
+                ayanamsa_value(jd, Ayanamsa::Raman).unwrap();
+            }
+        });
+        let mut wrong = 0;
+        for _ in 0..2000 {
+            let got = compute_grahas(jd, s(Ayanamsa::Lahiri)).unwrap();
+            if got.iter().zip(&want).any(|(a, b)| (a.longitude - b.longitude).abs() > 1e-9) {
+                wrong += 1;
+            }
+        }
+        other.join().unwrap();
+        assert_eq!(wrong, 0, "{wrong} of 2000 Lahiri casts came out in another ayanamsa");
     }
 
     #[test]
