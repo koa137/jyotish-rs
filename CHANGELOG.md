@@ -5,6 +5,49 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [1.0.0] - 2026-12-08
+
+### Added
+- **Dasha list view:** **View → Dasha Style → List** shows dasha cards as JHora-style rows
+  instead of the tree. Each period at the chosen depth is shown as its chain of lords
+  (**Me-Ma-Sa**) in planet colours, with its weekday and start date. **− / +** change the depth,
+  **↑ / ↓** page through time, the scroll wheel steps a row, and **Now** returns to the running
+  period. Rasi dashas show their signs in element colours.
+- **Julian calendar:** the birth sheet has a **Calendar** choice (Gregorian or Julian) for dates
+  before 1582, and later where the switch came later (Britain 1752, Russia 1918). A Julian chart
+  also shows its dasha dates, annual-chart moments and progressions in the Julian calendar.
+- **Rectified node:** a **Custom (rectified)** node option and a **Node** card with a slider
+  between the mean and true nodes. Rahu and Ketu move live in every chart as you drag.
+
+### Changed
+- **Mercury in Virgo** shows as exalted from 0° to 15°, then moolatrikona to 20°, then own sign.
+- **Dasha dates** show the day where the chart is, rather than in your computer's time zone.
+- **The ephemeris search** follows your Calculation settings, so a time it finds matches a chart
+  cast at that moment.
+- **Panchottari's** description now says what it checks: the lagna's D12 is Cancer.
+- The comparison in the Compare tab no longer freezes the window while it works.
+
+### Fixed
+- **Wrong-ayanamsa charts:** a chart cast while the ephemeris search ran could come out in the
+  search's ayanamsa.
+- **Safer saving:** settings and charts are saved so that a crash mid-save can't empty them, and a
+  file that can't be read is kept aside instead of being overwritten.
+- **Chara dasa seed:** choosing Lagna again after changing a strength now takes effect.
+- **Sunrise near the poles:** the first sunrise after the polar night is found, so hora, ghati and
+  bhava lagna are right for such births.
+- **D5** placements exactly on a band edge.
+- **A dasha reaching past the year 3000** no longer crashes the app.
+- **Out-of-range coordinates** are refused with a clear message.
+- **Dashas and mixed charts** no longer briefly show the previous scheme's or moment's periods when
+  you switch quickly or rectify.
+- **Rotated charts:** a right-click rotation no longer carries over to another chart on the annual
+  tabs, or lights the "unsaved layout" dot.
+- **Undo** puts a removed card back in its own workspace.
+- **Southern and western coordinates** at exactly 0° keep their hemisphere while you type.
+- **Rectify keys:** **[ ]** and **{ }** no longer nudge the time with ⌘ held, or behind an open
+  dialog.
+- **Categories:** a failed load can no longer lead to your categories being overwritten.
+
 ## [0.9.0] - 2026-12-08
 
 ### Changed
