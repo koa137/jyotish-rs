@@ -4494,6 +4494,35 @@ mod tests {
     }
 
     #[test]
+    fn wheel_up_then_down_retraces_the_same_rows() {
+        let _g = SIDEREAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let b = delhi_1990();
+        let win = |depth, a, n, back| {
+            dasha_window(b.clone(), "Vimshottari".into(), vim_opts(), depth, a, n, back).unwrap()
+        };
+        for depth in 3..=6u8 {
+            let mut page = win(depth, 2461382.0, 12, false);
+            let mut seen = vec![page[0].lords.clone()];
+            // Wheel up 15 rows: one row back each time, then re-page from it.
+            for step in 0..15 {
+                let back = win(depth, page[0].start_jd, 1, true);
+                assert_eq!(back.len(), 1, "depth {depth} up {step}");
+                page = win(depth, back[0].start_jd, 12, false);
+                assert_eq!(page[0].lords, back[0].lords, "depth {depth} up {step}: re-page moved");
+                assert_eq!(page.len(), 12, "depth {depth} up {step}: short page");
+                seen.push(page[0].lords.clone());
+            }
+            // Wheel down 15 rows: the page from the second row.
+            for step in (0..15).rev() {
+                let next = page[1].lords.clone();
+                page = win(depth, page[1].start_jd, 12, false);
+                assert_eq!(page[0].lords, next, "depth {depth} down {step}: stuck at {:?}", page[0].lords);
+                assert_eq!(page[0].lords, seen[step], "depth {depth} down {step}: not retracing");
+            }
+        }
+    }
+
+    #[test]
     fn node_from_name_parses_custom() {
         assert_eq!(node_from_name("Mean"), NodeModel::Mean);
         assert_eq!(node_from_name("True"), NodeModel::True);

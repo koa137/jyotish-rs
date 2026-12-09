@@ -33,38 +33,53 @@ export function DashaList(p: {
   const [rows, setRows] = createSignal<DashaRow[]>([]);
 
   const page = latestOnly();
+  // While a page is loading, further wheel steps are dropped rather than
+  // stacked on rows that are about to change.
+  const [loading, setLoading] = createSignal(false);
   createEffect(
     () => ({ src: p.source, d: depth(), a: anchor() }),
     ({ src, d, a }) => {
       if (!src) return page.cancel();
       const isLatest = page();
+      setLoading(true);
       p.load(d, a, PAGE, false)
         .then((r) => isLatest() && setRows(r))
-        .catch(() => isLatest() && setRows([]));
+        .catch(() => isLatest() && setRows([]))
+        .finally(() => isLatest() && setLoading(false));
     },
   );
 
-  const later = () => {
+  // Every move goes through one guard: only the newest takes effect, so a
+  // slow "earlier" lookup can't land after a later move and pull the list back.
+  const nav = latestOnly();
+  const later = (count = PAGE) => {
     const r = rows();
-    if (r.length === PAGE) setAnchor(r[r.length - 1].endJd);
+    nav.cancel();
+    if (r.length === PAGE) setAnchor(count >= PAGE ? r[r.length - 1].endJd : r[count].startJd);
   };
   const earlier = (count = PAGE) => {
     const first = rows()[0];
     if (!first) return;
-    void p.load(depth(), first.startJd, count, true).then((r) => r.length && setAnchor(r[0].startJd));
+    const isLatest = nav();
+    void p
+      .load(depth(), first.startJd, count, true)
+      .then((r) => isLatest() && r.length && setAnchor(r[0].startJd))
+      .catch(() => {});
   };
   // The wheel steps a row at a time (a trackpad's many small deltas add up).
   let wheel = 0;
   const onWheel = (e: WheelEvent) => {
+    // The list handles the wheel itself: nothing else (the card, the page, the
+    // app's smooth-scroll shim) should scroll it away from under the pointer.
     e.preventDefault();
+    e.stopPropagation();
     wheel += e.deltaY;
     if (Math.abs(wheel) < 40) return;
     const down = wheel > 0;
     wheel = 0;
-    if (down) {
-      const next = rows()[1];
-      if (next && rows().length === PAGE) setAnchor(next.startJd);
-    } else earlier(1);
+    if (loading()) return;
+    if (down) later(1);
+    else earlier(1);
   };
 
   const zone = () => ctx.castBirth()?.timezone;
@@ -91,7 +106,7 @@ export function DashaList(p: {
         <button class={BTN} title="Earlier" onClick={() => earlier()}>
           ↑
         </button>
-        <button class={BTN} title="Later" disabled={rows().length < PAGE} onClick={later}>
+        <button class={BTN} title="Later" disabled={rows().length < PAGE} onClick={() => later()}>
           ↓
         </button>
         <button
