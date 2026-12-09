@@ -98,7 +98,7 @@ pub fn joins_or_aspects(a: usize, b: usize) -> bool {
     let adjacent = (a + 1) % 12 == b || (b + 1) % 12 == a;
     match a % 3 {
         0 => b % 3 == 1 && !adjacent,
-        1 => b % 3 == 0 && !adjacent,
+        1 => b.is_multiple_of(3) && !adjacent,
         _ => b % 3 == 2,
     }
 }
@@ -145,7 +145,7 @@ impl Placements {
     /// debilitation. The Narayana-style length of that co-lord's dasa.
     fn colord_count(&self, body: usize, own: usize) -> i32 {
         let s = self.signs[body];
-        let raw = if (own / 3) % 2 == 0 { (s + 12 - own) % 12 } else { (own + 12 - s) % 12 };
+        let raw = if (own / 3).is_multiple_of(2) { (s + 12 - own) % 12 } else { (own + 12 - s) % 12 };
         let mut n = if raw == 0 { 12 } else { raw as i32 };
         if self.exalted(body) && n < 12 {
             n += 1;
@@ -237,7 +237,7 @@ impl Placements {
     /// 1. more planets; 2. more of Mercury, Jupiter and the lord joining or
     ///    aspecting it; 3. more exalted planets; 4. fewer debilitated ones;
     /// 5. its lord in a sign of the opposite oddity; 6. dual over fixed over
-    /// movable; 7. its lord further advanced in its sign (nodes counted back).
+    ///    movable; 7. its lord further advanced in its sign (nodes counted back).
     pub fn stronger(&self, a: usize, b: usize) -> usize {
         if (a + 6) % 12 == b {
             if let Some(w) = self.overrides.stronger[a % 6] {

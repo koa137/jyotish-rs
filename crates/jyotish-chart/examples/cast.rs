@@ -43,7 +43,7 @@ fn main() {
         a.nakshatra.pada
     );
 
-    println!("{:<8} {:<12} {:<11} {:<20} {}", "Graha", "Rashi", "Deg", "Nakshatra (pada)", "Motion");
+    println!("{:<8} {:<12} {:<11} {:<20} Motion", "Graha", "Rashi", "Deg", "Nakshatra (pada)");
     println!("{}", "-".repeat(64));
     for p in &chart.grahas {
         println!(

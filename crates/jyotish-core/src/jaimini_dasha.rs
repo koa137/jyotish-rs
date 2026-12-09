@@ -32,7 +32,7 @@ fn step(base: usize, k: usize, dir: i32) -> usize {
 
 /// An odd sign (Aries, Gemini, …) — an even 0-based index.
 fn odd(sign: usize) -> bool {
-    sign % 2 == 0
+    sign.is_multiple_of(2)
 }
 
 /// Direction from a sign: `forward` unless JHora's override applies on

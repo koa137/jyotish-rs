@@ -287,7 +287,7 @@ pub fn special_points_with(
     let sree = norm(asc + moon_fraction * 360.0);
 
     // --- Varnada Lagna (BV Raman: JHora's default) ----------------------------
-    let odd = |r: usize| r % 2 == 0; // 0-based even index = odd sign (1-based)
+    let odd = |r: usize| r.is_multiple_of(2); // 0-based even index = odd sign (1-based)
     let l = asc_house as i32;
     let l_odd = odd(asc_house);
     let count1 = if l_odd { count_rasis(0, l, 1) } else { count_rasis(11, l, -1) };

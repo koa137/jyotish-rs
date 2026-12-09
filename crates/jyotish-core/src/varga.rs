@@ -246,7 +246,7 @@ fn element_start(z: usize, movable: usize, fixed: usize, dual: usize) -> usize {
 /// Starting sign by odd/even rasi. Even 0-based index = odd sign in 1-based
 /// numbering (Aries = 1st), so `z % 2 == 0` selects the odd-sign start.
 fn odd_even_start(z: usize, odd: usize, even: usize) -> usize {
-    if z % 2 == 0 {
+    if z.is_multiple_of(2) {
         odd
     } else {
         even
@@ -290,14 +290,14 @@ fn parivritti_sign(z: usize, div: usize, dcf: usize, kind: Parivritti) -> (usize
     match kind {
         Parivritti::Cyclic => ((dcf * z + div) % 12, false),
         Parivritti::EvenReverse => {
-            if z % 2 == 0 {
+            if z.is_multiple_of(2) {
                 ((dcf * z + div) % 12, false)
             } else {
                 ((dcf * z + (dcf - 1 - div)) % 12, true)
             }
         }
         Parivritti::Alternate => {
-            if z % 2 == 0 {
+            if z.is_multiple_of(2) {
                 ((dcf * (z / 2) + div) % 12, false)
             } else {
                 let s = (11 - (dcf * ((z - 1) / 2) + div) as isize).rem_euclid(12) as usize;
@@ -330,7 +330,7 @@ fn parasara_d7_d10(z: usize, div: usize, dcf: usize, method: u8) -> (usize, bool
     if method == parivritti_method {
         return parivritti_sign(z, div, dcf, Parivritti::Cyclic);
     }
-    if z % 2 == 0 {
+    if z.is_multiple_of(2) {
         return ((z + div) % 12, false); // odd sign: from the sign, forward
     }
     let (z, div) = (z as isize, div as isize);
@@ -384,7 +384,7 @@ fn trimsamsa(z: usize, deg_in_sign: f64) -> (usize, f64) {
         (20.0, 25.0, 9),  // Capricorn
         (25.0, 30.0, 7),  // Scorpio
     ];
-    let table = if z % 2 == 0 { &ODD } else { &EVEN };
+    let table = if z.is_multiple_of(2) { &ODD } else { &EVEN };
     let band = table.iter().find(|b| deg_in_sign < b.1).unwrap_or(&table[4]);
     let frac = (deg_in_sign - band.0) / (band.1 - band.0);
     (band.2, frac * 30.0)
@@ -500,7 +500,7 @@ pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, op
                     // 1st/7th pair.
                     const MOON: [usize; 12] = [0, 1, 2, 3, 10, 11, 0, 1, 2, 3, 10, 11];
                     const SUN: [usize; 12] = [6, 7, 8, 9, 4, 5, 6, 7, 8, 9, 4, 5];
-                    let sun = if z % 2 == 0 { div == 0 } else { div == 1 };
+                    let sun = if z.is_multiple_of(2) { div == 0 } else { div == 1 };
                     (if sun { SUN[z] } else { MOON[z] }, false)
                 }
                 7 => ((z + 6 * div) % 12, false),  // Samasaptaka: the sign, then its 7th
@@ -520,7 +520,7 @@ pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, op
                 }
                 // 1: Traditional Parasara — Sun's hora is Leo, Moon's is Cancer.
                 _ => {
-                    let is_sun_hora = if z % 2 == 0 { div == 0 } else { div == 1 };
+                    let is_sun_hora = if z.is_multiple_of(2) { div == 0 } else { div == 1 };
                     (if is_sun_hora { 4 } else { 3 }, false)
                 }
             };
@@ -600,7 +600,7 @@ pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, op
             // Siddhamsa: odd signs always Leo→ (4+l). Even signs: 1 traditional
             // Cancer→ (3+l), 2 even-reversal Cancer← (3-l), 3 double-reversal
             // Leo→ (4+l, same as odd).
-            let (sign, reversed) = if z % 2 == 0 {
+            let (sign, reversed) = if z.is_multiple_of(2) {
                 ((4 + div) % 12, false)
             } else {
                 match method {
@@ -619,7 +619,7 @@ pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, op
             2 => {
                 let width = 60.0; // 1°
                 let div = ((total_min / width).floor() as usize).min(29);
-                let start = if z % 2 == 0 { 0 } else { 6 };
+                let start = if z.is_multiple_of(2) { 0 } else { 6 };
                 ((start + div) % 12, amsa_deg(total_min, width, div, false))
             }
             // Shashtyamsa-like: thirty 1° parts counted from the sign itself.

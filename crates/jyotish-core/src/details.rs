@@ -160,7 +160,7 @@ pub fn baladi(lon: f64) -> &'static str {
     const NAMES: [&str; 5] = ["Baala (infant)", "Kumara (adolescent)", "Yuva (young)", "Vriddha (old)", "Mrita (dead)"];
     let lon = lon.rem_euclid(360.0);
     let step = ((lon % 30.0) / 6.0) as usize % 5;
-    let odd_sign = (lon / 30.0) as usize % 2 == 0;
+    let odd_sign = ((lon / 30.0) as usize).is_multiple_of(2);
     NAMES[if odd_sign { step } else { 4 - step }]
 }
 

@@ -263,7 +263,7 @@ fn rasi_drishti(a: usize, b: usize) -> bool {
     let adjacent = (a + 1) % 12 == b || (b + 1) % 12 == a;
     match a % 3 {
         0 => b % 3 == 1 && !adjacent,
-        1 => b % 3 == 0 && !adjacent,
+        1 => b.is_multiple_of(3) && !adjacent,
         _ => b % 3 == 2,
     }
 }
@@ -326,7 +326,7 @@ impl Ctx<'_> {
     }
     fn kendra_kona(&self, b: usize) -> bool {
         let h = self.house0(b);
-        h % 3 == 0 || h % 4 == 0
+        h.is_multiple_of(3) || h.is_multiple_of(4)
     }
     /// JHora's compound relationship: 0 self, 1 adhimitra, 2 mitra, 3 sama,
     /// 4 satru, 5 adhisatru.
@@ -415,7 +415,7 @@ fn mahapurusha(cx: &mut Ctx) {
     let rules: [(usize, &[usize], u8); 5] =
         [(5, &[8, 11, 3], 0), (6, &[1, 6, 11], 1), (4, &[2, 5], 2), (3, &[0, 7, 9], 3), (7, &[9, 10, 6], 4)];
     for (b, signs, idx) in rules {
-        if cx.house0(b) % 3 == 0 && signs.contains(&cx.s[b]) {
+        if cx.house0(b).is_multiple_of(3) && signs.contains(&cx.s[b]) {
             cx.add(1, idx, &[b]);
         }
     }
@@ -455,7 +455,7 @@ fn lunar(cx: &mut Ctx) {
         (true, false) => cx.add(3, 2, &twelfth),
         // JHora tests the kendras from the lagna here.
         (true, true) => {
-            if (1..=7).all(|b| b == 2 || cx.house0(b) % 3 != 0) {
+            if (1..=7).all(|b| b == 2 || !cx.house0(b).is_multiple_of(3)) {
                 cx.add(3, 3, &[2]);
             }
         }
@@ -463,7 +463,7 @@ fn lunar(cx: &mut Ctx) {
     if matches!(rel(cx.s[2], cx.s[3]), 0 | 6) {
         cx.add(3, 4, &[2, 3]);
     }
-    if rel(cx.s[2], cx.s[5]) % 3 == 0 {
+    if rel(cx.s[2], cx.s[5]).is_multiple_of(3) {
         cx.add(3, 5, &[2, 5]);
     }
     let (mut good, mut bad) = (Vec::new(), 0);
@@ -616,26 +616,26 @@ fn other(cx: &mut Ctx) {
         let p = in_signs(&BENEFICS, &[h(1), h(4), h(7), h(10)]);
         cx.add(5, 4, &p);
     }
-    if l4 != 5 && rel(s[l4], s[5]) % 3 == 0 && cx.strong(ll) {
+    if l4 != 5 && rel(s[l4], s[5]).is_multiple_of(3) && cx.strong(ll) {
         cx.add(5, 5, &[l4, 5]);
     } else if s[l4] == s[l10] && cx.own_or_exalt(l4) {
         cx.add(5, 6, &[l4, l10]);
     }
-    if cx.exalted(ll) && cx.house0(ll) % 3 == 0 && cx.aspects(ll, 5) {
+    if cx.exalted(ll) && cx.house0(ll).is_multiple_of(3) && cx.aspects(ll, 5) {
         cx.add(5, 7, &[ll, 5]);
     } else if cx.ben[h(10)] + cx.ben[h(9)] + cx.ben[h(7)] > 1 {
         let p = in_signs(&BENEFICS, &[h(7), h(9), h(10)]);
         cx.add(5, 8, &p);
     }
-    if l5 != l6 && rel(s[l6], s[l5]) % 3 == 0 && cx.strong(ll) {
+    if l5 != l6 && rel(s[l6], s[l5]).is_multiple_of(3) && cx.strong(ll) {
         cx.add(5, 9, &[l5, l6]);
-    } else if s[ll] == s[l10] && s[ll] % 3 == 0 && ll != l10 && cx.strong(l9) {
+    } else if s[ll] == s[l10] && s[ll].is_multiple_of(3) && ll != l10 && cx.strong(l9) {
         cx.add(5, 10, &[ll, l10, l9]);
     }
     if [1, 2, 7, 12].iter().all(|&n| cx.all9[h(n)] > 0) && cx.strong(l9) {
         let p: Vec<usize> = (1..=9).filter(|&b| matches!(cx.house0(b), 0 | 1 | 6 | 11)).collect();
         cx.add(5, 11, &p);
-    } else if rel(s[5], s[ll]) % 3 == 0 && rel(s[5], s[6]) % 3 == 0 && cx.strong(l9) {
+    } else if rel(s[5], s[ll]).is_multiple_of(3) && rel(s[5], s[6]).is_multiple_of(3) && cx.strong(l9) {
         cx.add(5, 12, &[ll, 5, 6, l9]);
     }
     let dignified: Vec<usize> = (1..=9).filter(|&b| cx.kendra_kona(b) && cx.own_or_exalt(b)).collect();
@@ -657,7 +657,7 @@ fn other(cx: &mut Ctx) {
     if s[l2] == h(9) && s[l9] == h(2) && cx.kendra_kona(ll) {
         cx.add(5, 17, &[l2, l9, ll]);
     }
-    if rel(lagna, s[7]) == 9 && rel(lagna, s[2]) % 4 == 0 && lagna % 3 == 1 && cx.house0(6) % 3 == 0 && cx.ben[s[2]] > 1 {
+    if rel(lagna, s[7]) == 9 && rel(lagna, s[2]).is_multiple_of(4) && lagna % 3 == 1 && cx.house0(6).is_multiple_of(3) && cx.ben[s[2]] > 1 {
         cx.add(5, 18, &[6, 7, 2]);
     }
     if cx.house0(5) == 1 && cx.aspects(5, 4) && cx.aspects(5, 6) {
@@ -678,7 +678,7 @@ fn other(cx: &mut Ctx) {
     if s[5] == 8 && s[l2] == 8 && cx.exalted(ll) {
         cx.add(5, 23, &[5, l2, ll]);
     }
-    if cx.exalted(l11) && s[l11] == s[6] && rel(s[ll], s[l11]) % 3 == 0 {
+    if cx.exalted(l11) && s[l11] == s[6] && rel(s[ll], s[l11]).is_multiple_of(3) {
         cx.add(5, 24, &[l11, 6]);
     }
     if s[l4] == h(10) && s[l10] == h(4) && cx.exalted(ll) {
@@ -688,7 +688,7 @@ fn other(cx: &mut Ctx) {
         let d = LORDS[s[ll]];
         let e = LORDS[s[d]];
         if s[ll] == s[2]
-            && (cx.house0(d) % 3 == 0 || matches!(cx.compound(d, e), 0 | 1))
+            && (cx.house0(d).is_multiple_of(3) || matches!(cx.compound(d, e), 0 | 1))
             && cx.aspects(0, d)
             && cx.all9[lagna] > 0
         {
@@ -708,7 +708,7 @@ fn other(cx: &mut Ctx) {
     }
     if cx.aspects(6, 7) && cx.aspects(7, 9) && cx.aspects(9, 6) {
         cx.add(5, 32, &[6, 7, 9]);
-    } else if rel(s[6], s[7]) % 4 == 0 && rel(s[6], s[9]) % 4 == 0 {
+    } else if rel(s[6], s[7]).is_multiple_of(4) && rel(s[6], s[9]).is_multiple_of(4) {
         cx.add(5, 33, &[6, 7, 9]);
     }
     {
@@ -729,7 +729,7 @@ fn other(cx: &mut Ctx) {
             cx.add(5, idx, &p);
         }
     }
-    if rel(s[l9], s[5]) % 3 == 0 && rel(s[l11], s[6]) % 3 == 0 && (rel(s[ll], s[4]) % 3 == 0 || rel(s[l10], s[4]) % 3 == 0)
+    if rel(s[l9], s[5]).is_multiple_of(3) && rel(s[l11], s[6]).is_multiple_of(3) && (rel(s[ll], s[4]).is_multiple_of(3) || rel(s[l10], s[4]).is_multiple_of(3))
     {
         cx.add(5, 38, &[5, 6, 4]);
     }
@@ -742,7 +742,7 @@ fn other(cx: &mut Ctx) {
     if s[l5] == h(9) && s[l9] == h(10) && s[l10] == h(5) {
         cx.add(5, 40, &[l5, l9, l10]);
     }
-    if rel(s[2], s[1]) % 4 == 0 && rel(s[2], s[3]) % 4 == 0 {
+    if rel(s[2], s[1]).is_multiple_of(4) && rel(s[2], s[3]).is_multiple_of(4) {
         cx.add(5, 41, &[1, 2, 3]);
     }
     {
@@ -757,13 +757,13 @@ fn other(cx: &mut Ctx) {
             cx.add(5, 43, &[l6, n6, n9, 1]);
         }
     }
-    if cx.house0(l9) % 3 == 0 && cx.own_or_exalt(l9) && cx.strong(ll) {
+    if cx.house0(l9).is_multiple_of(3) && cx.own_or_exalt(l9) && cx.strong(ll) {
         cx.add(5, 44, &[l9]);
     }
     if s[l10] == h(5)
-        && cx.house0(4) % 3 == 0
+        && cx.house0(4).is_multiple_of(3)
         && s[1] == 4
-        && (rel(s[2], s[4]) % 4 == 0 || rel(s[2], s[5]) % 4 == 0)
+        && (rel(s[2], s[4]).is_multiple_of(4) || rel(s[2], s[5]).is_multiple_of(4))
         && s[3] == h(11)
     {
         cx.add(5, 45, &[l10, 5, 4, 1]);
@@ -777,12 +777,12 @@ fn other(cx: &mut Ctx) {
     }
     if [4, 5, 6].iter().all(|&b| {
         let hh = cx.house0(b);
-        hh == 1 || hh % 3 == 0 || hh % 4 == 0
+        hh == 1 || hh.is_multiple_of(3) || hh.is_multiple_of(4)
     }) && (cx.own_or_exalt(5) || cx.friendly_sign(5))
     {
         cx.add(5, 49, &[4, 5, 6]);
     }
-    if cx.exalted(7) && [7, 5, 6].iter().all(|&b| cx.house0(b) % 3 == 0) {
+    if cx.exalted(7) && [7, 5, 6].iter().all(|&b| cx.house0(b).is_multiple_of(3)) {
         cx.add(5, 50, &[5, 6, 7]);
     }
     if s[l2] == h(10) && s[l10] == h(2) && s[ll] == h(11) && s[l11] == lagna && lagna % 3 == 1 {
@@ -811,7 +811,7 @@ fn other(cx: &mut Ctx) {
             cx.add(5, 55, &b);
         }
     }
-    if rel(h(7), s[l10]) % 4 == 0 && s[1] == EXALT[1] && cx.house0(2) == 8 && cx.aspects(ll, 5) {
+    if rel(h(7), s[l10]).is_multiple_of(4) && s[1] == EXALT[1] && cx.house0(2) == 8 && cx.aspects(ll, 5) {
         cx.add(5, 56, &[2, 1, ll]);
     }
 }
@@ -960,7 +960,7 @@ fn raja_sambandha(cx: &mut Ctx) {
         cx.add(7, 4, &[amk]);
     }
     let d = rel(sak, samk);
-    if d % 4 == 0 || d % 3 == 0 {
+    if d.is_multiple_of(4) || d.is_multiple_of(3) {
         cx.add(7, 5, &[ak, amk]);
     }
     let al = cx.c.arudha_lagna;
@@ -997,7 +997,7 @@ fn raja_sambandha(cx: &mut Ctx) {
         cx.add(7, 13, &[ak, l5]);
     }
     let hll = cx.house0(ll);
-    if s[ll] == s[l5] && (hll % 4 == 0 || hll % 3 == 0) {
+    if s[ll] == s[l5] && (hll.is_multiple_of(4) || hll.is_multiple_of(3)) {
         cx.add(7, 14, &[ll, l5]);
     }
 }

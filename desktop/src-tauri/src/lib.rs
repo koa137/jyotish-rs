@@ -1034,8 +1034,8 @@ impl From<jyotish_core::Badhaka> for BadhakaDto {
     }
 }
 
-/// One divisional chart. `planets`/`ascendant` (synthetic longitudes, sign * 30
-/// + amsa degree) feed the whole-sign wheel; `grahas`/`lagna` feed the details
+/// One divisional chart. `planets`/`ascendant` (synthetic longitudes,
+/// sign × 30 + amsa degree) feed the whole-sign wheel; `grahas`/`lagna` feed the details
 /// table; `special_points` are the upagrahas and special lagnas; `arudhas` are
 /// the bhava arudha padas.
 #[derive(Debug, Serialize)]
@@ -3750,7 +3750,7 @@ fn save_chart(app: AppHandle, chart: SavedChart) -> Result<Vec<SavedChart>, Stri
         Some(existing) => *existing = chart,
         None => charts.push(chart),
     }
-    charts.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    charts.sort_by_key(|a| a.name.to_lowercase());
     write_json(&path, &charts)?;
     Ok(charts)
 }

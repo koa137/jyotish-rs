@@ -77,8 +77,8 @@ pub fn narayana(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize) -> Ve
         let start = signs[p.lord(strong, CoLordRules::General)];
         let fwd = match p.direction_override(strong) {
             Some(true) => true,
-            Some(false) => start % 2 != 0,
-            None => start % 2 == 0,
+            Some(false) => !start.is_multiple_of(2),
+            None => start.is_multiple_of(2),
         };
         (0..12)
             .map(|j| RasiAntar { sign: Rashi::ALL[at(start, j, fwd)], years: years / 12.0 })
@@ -96,13 +96,13 @@ pub fn narayana(signs: &[usize; 9], degrees: &[f64; 9], lagna_sign: usize) -> Ve
 /// Mahadasha direction for Chara dasa (JHora): forward from Aries, Leo, Virgo,
 /// Libra, Aquarius and Pisces; backward from the other six.
 pub(crate) fn chara_forward(sign: usize) -> bool {
-    ((sign + 8) / 3) % 2 == 0
+    ((sign + 8) / 3).is_multiple_of(2)
 }
 
 /// Years of a Chara dasha: signs from the dasha sign to its lord's sign —
 /// forward from odd-footed signs, backward from even-footed — with 0 as 12.
 pub(crate) fn chara_count(sign: usize, lord_sign: usize) -> i32 {
-    let raw = if (sign / 3) % 2 == 0 { (lord_sign + 12 - sign) % 12 } else { (sign + 12 - lord_sign) % 12 };
+    let raw = if (sign / 3).is_multiple_of(2) { (lord_sign + 12 - sign) % 12 } else { (sign + 12 - lord_sign) % 12 };
     if raw == 0 { 12 } else { raw as i32 }
 }
 
@@ -178,7 +178,7 @@ pub fn chara_parasara(
         (0..12)
             .map(|j| {
                 let k = order[j];
-                let a = if sign % 2 == 0 { (seed + k) % 12 } else { (seed + 12 - k) % 12 };
+                let a = if sign.is_multiple_of(2) { (seed + k) % 12 } else { (seed + 12 - k) % 12 };
                 RasiAntar { sign: Rashi::ALL[a], years: years / 12.0 }
             })
             .collect()

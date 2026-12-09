@@ -176,7 +176,7 @@ pub fn stronger_rasi(
     }
     // Rule 4: a rasi whose lord sits in a sign of the *opposite* oddity is
     // stronger. (Odd signs are the 0-indexed-even ones: Aries, Gemini, …)
-    let is_odd = |s: usize| s % 2 == 0;
+    let is_odd = |s: usize| s.is_multiple_of(2);
     let has_oddity = |r: usize| is_odd(r) != is_odd(signs[SIGN_LORD[r]]);
     let (o1, o2) = (has_oddity(rasi1), has_oddity(rasi2));
     if o1 && !o2 {

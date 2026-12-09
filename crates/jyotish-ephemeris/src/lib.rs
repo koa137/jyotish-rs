@@ -346,22 +346,22 @@ fn flags_for(settings: Settings) -> i32 {
     let p = settings.positions;
     let mut flags = zodiac_flag(settings.ayanamsa).bits() | ephe_flag(settings.source);
     if p.true_positions {
-        flags |= sweph_sys::SEFLG_TRUEPOS as i32;
+        flags |= sweph_sys::SEFLG_TRUEPOS;
     }
     if !p.nutation {
-        flags |= sweph_sys::SEFLG_NONUT as i32;
+        flags |= sweph_sys::SEFLG_NONUT;
     }
     if !p.aberration {
-        flags |= sweph_sys::SEFLG_NOABERR as i32;
+        flags |= sweph_sys::SEFLG_NOABERR;
     }
     if !p.deflection {
-        flags |= sweph_sys::SEFLG_NOGDEFL as i32;
+        flags |= sweph_sys::SEFLG_NOGDEFL;
     }
     if let Some(o) = p.topocentric {
         let (lat, lon, alt) = o.degrees();
         let _guard = swe_lock();
         unsafe { sweph_sys::swe_set_topo(lon, lat, alt) };
-        flags |= sweph_sys::SEFLG_TOPOCTR as i32;
+        flags |= sweph_sys::SEFLG_TOPOCTR;
     }
     flags
 }
@@ -370,12 +370,12 @@ fn flags_for(settings: Settings) -> i32 {
 fn ephe_flag(source: Source) -> i32 {
     let use_swiss = matches!(source, Source::SwissWithFallback)
         && EPHE_AVAILABLE.load(std::sync::atomic::Ordering::Relaxed);
-    (if use_swiss { sweph_sys::SEFLG_SWIEPH } else { sweph_sys::SEFLG_MOSEPH }) as i32
+    if use_swiss { sweph_sys::SEFLG_SWIEPH } else { sweph_sys::SEFLG_MOSEPH }
 }
 
 /// The Swiss Ephemeris body id (`SE_*`) of a graha's body.
 fn body_id(graha: Graha, node: NodeModel) -> i32 {
-    (match graha {
+    match graha {
         Graha::Sun => sweph_sys::SE_SUN,
         Graha::Moon => sweph_sys::SE_MOON,
         Graha::Mars => sweph_sys::SE_MARS,
@@ -388,7 +388,7 @@ fn body_id(graha: Graha, node: NodeModel) -> i32 {
             NodeModel::Mean | NodeModel::Custom(_) => sweph_sys::SE_MEAN_NODE,
             NodeModel::True => sweph_sys::SE_TRUE_NODE,
         },
-    }) as i32
+    }
 }
 
 /// The Swiss Ephemeris is not thread-safe, and its sidereal mode and observer
@@ -439,7 +439,7 @@ fn calc_raw(jd_ut: f64, body: i32, flags: i32) -> Result<(f64, f64)> {
     let mut serr = [0 as std::os::raw::c_char; 256];
     let _guard = swe_lock();
     let ret = unsafe {
-        sweph_sys::swe_calc_ut(jd_ut, body, flags | sweph_sys::SEFLG_SPEED as i32, xx.as_mut_ptr(), serr.as_mut_ptr())
+        sweph_sys::swe_calc_ut(jd_ut, body, flags | sweph_sys::SEFLG_SPEED, xx.as_mut_ptr(), serr.as_mut_ptr())
     };
     if ret < 0 {
         let msg = unsafe { std::ffi::CStr::from_ptr(serr.as_ptr()) }.to_string_lossy().into_owned();
@@ -514,7 +514,7 @@ const REFRACTION_TEMPERATURE: f64 = 20.0;
 /// altitude refracted, and turned back; returned in the zodiac of `flags`
 /// (whose own position is `longitude`).
 fn refracted(jd_ut: f64, body: i32, flags: i32, longitude: f64, observer: Observer) -> Result<f64> {
-    let tropical = flags & !(sweph_sys::SEFLG_SIDEREAL as i32);
+    let tropical = flags & !sweph_sys::SEFLG_SIDEREAL;
     let mut xx = [0.0f64; 6];
     let mut serr = [0 as std::os::raw::c_char; 256];
     let _guard = swe_lock();
@@ -575,7 +575,7 @@ fn calc_graha(
 /// global sidereal mode, so callers must re-apply theirs afterwards.
 fn sun_longitude_in(jd_ut: f64, settings: Settings) -> Result<f64> {
     apply_sidereal_mode(settings.ayanamsa)?;
-    Ok(calc_raw(jd_ut, sweph_sys::SE_SUN as i32, flags_for(settings))?.0)
+    Ok(calc_raw(jd_ut, sweph_sys::SE_SUN, flags_for(settings))?.0)
 }
 
 // --- public API --------------------------------------------------------------
@@ -647,9 +647,9 @@ pub fn outer_planets(jd_ut: f64, settings: Settings) -> Result<Vec<OuterPlanet>>
     [("Uranus", sweph_sys::SE_URANUS), ("Neptune", sweph_sys::SE_NEPTUNE), ("Pluto", sweph_sys::SE_PLUTO)]
         .iter()
         .map(|&(name, body)| {
-            let (lon, speed) = calc_raw(jd_ut, body as i32, flags)?;
+            let (lon, speed) = calc_raw(jd_ut, body, flags)?;
             let longitude = match refraction_for(settings) {
-                Some(o) => refracted(jd_ut, body as i32, flags, lon, o)?,
+                Some(o) => refracted(jd_ut, body, flags, lon, o)?,
                 None => normalize_degrees(lon),
             };
             Ok(OuterPlanet { name, longitude, speed })

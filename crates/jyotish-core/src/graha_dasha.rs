@@ -76,7 +76,7 @@ fn planets_from(p: &Placements, from: usize, forward: bool) -> Vec<usize> {
 }
 
 fn odd(sign: usize) -> bool {
-    sign % 2 == 0
+    sign.is_multiple_of(2)
 }
 
 /// Sub-periods of `years` over `lords` in the given proportions.
@@ -316,7 +316,7 @@ pub fn tara(
     let (which, _) = moola_seed(&p, lagna, [true; 3]);
     let forward = if opts.tara_nakshatra_direction {
         let g = strongest_kendra_planet().unwrap_or(1);
-        (nakshatras[g] / 3) % 2 == 0
+        (nakshatras[g] / 3).is_multiple_of(2)
     } else {
         match p.direction_override(lagna) {
             Some(true) => true,
@@ -340,7 +340,7 @@ fn kendradi_graha_years(signs: &[usize; 9], g: usize) -> f64 {
     const OWN: [[usize; 2]; 9] = [[4, 4], [3, 3], [0, 7], [2, 5], [8, 11], [1, 6], [9, 10], [10, 10], [7, 7]];
     let s = signs[g];
     let count = |own: usize| {
-        let raw = if (s / 3) % 2 == 0 { (own + 12 - s) % 12 } else { (s + 12 - own) % 12 };
+        let raw = if (s / 3).is_multiple_of(2) { (own + 12 - s) % 12 } else { (s + 12 - own) % 12 };
         let mut n = if raw == 0 { 12 } else { raw as i32 };
         if s == EXALTATION_SIGN[g] && n < 12 {
             n += 1;

@@ -22,8 +22,10 @@ use std::fmt;
 /// ephemeris — but [`Ayanamsa::apply`] performs the sidereal conversion once a
 /// value is known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Default)]
 pub enum Ayanamsa {
     /// Lahiri / Chitrapaksha — the Indian government standard, most common.
+    #[default]
     Lahiri,
     /// B. V. Raman's ayanamsa.
     Raman,
@@ -164,11 +166,6 @@ impl fmt::Display for Ayanamsa {
     }
 }
 
-impl Default for Ayanamsa {
-    fn default() -> Self {
-        Ayanamsa::Lahiri
-    }
-}
 
 #[cfg(test)]
 mod tests {
