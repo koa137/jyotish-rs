@@ -12,7 +12,53 @@
   <meta property="og:type" content="website" />
   <meta property="og:image" content="https://jyotish-rs.org/img/hero.jpg" />
   <meta name="theme-color" content="#0c0c11" />
-  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <!-- Raster icons too: search engines want one of at least 48px. -->
+  <link rel="icon" href="/icon-48.png" sizes="48x48" type="image/png" />
+  <link rel="icon" href="/icon-96.png" sizes="96x96" type="image/png" />
+  <link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <!-- What the site is, for search engines: its name, and the app itself. -->
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://jyotish-rs.org/#website",
+      "url": "https://jyotish-rs.org/",
+      "name": "jyotish-rs",
+      "alternateName": "jyotish-rs.org"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://jyotish-rs.org/#app",
+      "name": "jyotish-rs",
+      "url": "https://jyotish-rs.org/",
+      "description": "A native Vedic astrology workstation for macOS and Windows with a Rust engine matched to Jagannatha Hora: every divisional chart, 40+ dashas, Tajaka, Tithi Pravesha, chakras and strengths.",
+      "applicationCategory": "LifestyleApplication",
+      "operatingSystem": "macOS, Windows",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "isAccessibleForFree": true,
+      "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+      "downloadUrl": "https://github.com/koa137/jyotish-rs-releases/releases/latest",
+      "image": "https://jyotish-rs.org/img/hero.jpg",
+      "screenshot": [
+        "https://jyotish-rs.org/img/hero.jpg",
+        "https://jyotish-rs.org/img/dasha.jpg",
+        "https://jyotish-rs.org/img/tajaka.jpg",
+        "https://jyotish-rs.org/img/strength.jpg"
+      ],
+      "logo": "https://jyotish-rs.org/icon-512.png"
+    }
+  ]
+}
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
