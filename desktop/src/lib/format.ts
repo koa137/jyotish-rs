@@ -4,12 +4,36 @@ function jdToDate(jd: number): Date {
   return new Date((jd - 2440587.5) * 86400000);
 }
 
-export function fmtDate(jd: number): string {
-  return jdToDate(jd).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+/** The calendar date of a Julian Day (UT) in a chart's time zone: an IANA
+ * name (its historical offsets and DST apply) or a fixed offset such as
+ * "+05:30". An unknown zone falls back to UTC. */
+export function zonedYmd(jd: number, zone: string): { year: number; month: number; day: number } {
+  // Fixed offsets in the forms the backend accepts: an optional UTC/GMT
+  // prefix, then ±H or ±H:MM.
+  const fixed = /^\s*[A-Za-z]*\s*([+-]?)\s*(\d{1,2})(?::(\d{2}))?\s*$/.exec(zone);
+  if (fixed) {
+    const minutes = (fixed[1] === "-" ? -1 : 1) * (Number(fixed[2]) * 60 + Number(fixed[3] ?? 0));
+    const d = jdToDate(jd + minutes / 1440);
+    return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+  }
+  let fmt: Intl.DateTimeFormat;
+  try {
+    fmt = new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "numeric", day: "numeric" });
+  } catch {
+    return zonedYmd(jd, "+00:00");
+  }
+  const part = (t: string) => Number(fmt.formatToParts(jdToDate(jd)).find((p) => p.type === t)?.value);
+  return { year: part("year"), month: part("month"), day: part("day") };
+}
+
+/** A date for display (in the user's locale), as the calendar date in the
+ * chart's `zone` — not the computer's — so a period starting late in the UT
+ * day shows the day it starts where the chart is. Without a zone, UTC. */
+export function fmtDate(jd: number, zone = "+00:00"): string {
+  const { year, month, day } = zonedYmd(jd, zone);
+  const d = new Date(Date.UTC(year, month - 1, day));
+  d.setUTCFullYear(year); // years 0–99 would otherwise map to 1900–1999
+  return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 }
 
 /** The native's age over a period, in whole years from the natal birth: "23–39",

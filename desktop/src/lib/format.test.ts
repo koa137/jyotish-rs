@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ageSpan, dms, dmsParts, fromDms, zodiacLine, zodiacSettingLabel } from "./format";
+import { ageSpan, dms, dmsParts, fmtDate, fromDms, zodiacLine, zodiacSettingLabel, zonedYmd } from "./format";
 
 describe("dms", () => {
   it("formats degrees as d°m'", () => {
@@ -56,5 +56,34 @@ describe("dmsParts", () => {
     expect(dmsParts(fromDms(0, 0, 0, "S"), "lat").hemi).toBe("S");
     expect(dmsParts(0, "lon").hemi).toBe("E");
     expect(dmsParts(-0.1278, "lon")).toEqual({ deg: 0, min: 7, sec: 40, hemi: "W" });
+  });
+});
+
+describe("dates in the chart's time zone", () => {
+  // 2000-01-01 20:00 UT: already 2 January in India, still 1 January in UTC
+  // and New York.
+  const jd = 2451545.0 + 8 / 24;
+  it("uses an IANA zone", () => {
+    expect(zonedYmd(jd, "Asia/Kolkata")).toEqual({ year: 2000, month: 1, day: 2 });
+    expect(zonedYmd(jd, "America/New_York")).toEqual({ year: 2000, month: 1, day: 1 });
+  });
+  it("uses a fixed UTC offset, either side", () => {
+    expect(zonedYmd(jd, "+05:30")).toEqual({ year: 2000, month: 1, day: 2 });
+    // 02:00 UT on 1 January is 22:30 on 31 December at -03:30.
+    expect(zonedYmd(2451545.0 - 10 / 24, "-03:30")).toEqual({ year: 1999, month: 12, day: 31 });
+  });
+  it("reads every offset form the backend accepts (UTC-6, -6, GMT+5:30, 5:30)", () => {
+    expect(zonedYmd(jd, "GMT+5:30")).toEqual({ year: 2000, month: 1, day: 2 });
+    expect(zonedYmd(jd, "5:30")).toEqual({ year: 2000, month: 1, day: 2 });
+    expect(zonedYmd(2451545.0 - 10 / 24, "UTC-6")).toEqual({ year: 1999, month: 12, day: 31 });
+    expect(zonedYmd(2451545.0 - 10 / 24, "-6")).toEqual({ year: 1999, month: 12, day: 31 });
+    expect(zonedYmd(jd, "UTC")).toEqual({ year: 2000, month: 1, day: 1 });
+  });
+  it("falls back to UTC for an unknown zone rather than throwing", () => {
+    expect(zonedYmd(jd, "Nowhere/Atlantis")).toEqual({ year: 2000, month: 1, day: 1 });
+  });
+  it("fmtDate shows the zoned day whatever the computer's own zone", () => {
+    expect(fmtDate(jd, "Asia/Kolkata")).toMatch(/\b2\b/);
+    expect(fmtDate(jd, "America/New_York")).toMatch(/\b1\b/);
   });
 });
