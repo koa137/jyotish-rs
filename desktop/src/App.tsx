@@ -508,6 +508,18 @@ function App() {
   const [pickerOpen, setPickerOpen] = createSignal(false);
   const [savedCharts, setSavedCharts] = createSignal<SavedChart[]>([]);
   const [categories, setCategories] = createSignal<string[]>([]);
+  // Whether `categories` holds the real list. If loading it failed, saving a
+  // list built from it would overwrite categories.json with a partial one (and
+  // the backend then moves charts in the missing categories to Uncategorized).
+  const [categoriesLoaded, setCategoriesLoaded] = createSignal(false);
+  const loadCategories = async () => {
+    setCategories(await invoke<string[]>("list_categories"));
+    setCategoriesLoaded(true);
+  };
+  const saveCategories = async (list: string[]) => {
+    if (!categoriesLoaded()) throw new Error("Your categories couldn't be loaded, so they can't be changed right now.");
+    return invoke<string[]>("save_categories", { categories: list });
+  };
   const [category, setCategory] = createSignal<string | null>(null);
   const [roddenRating, setRoddenRating] = createSignal<RoddenRating | null>(null);
   const [chartSearch, setChartSearch] = createSignal("");
@@ -899,7 +911,7 @@ function App() {
       // Register a brand-new category (e.g. typed on the birth sheet) so it
       // shows up as its own group and survives.
       if (cat && !categories().includes(cat)) {
-        setCategories(await invoke<string[]>("save_categories", { categories: [...categories(), cat] }));
+        setCategories(await saveCategories([...categories(), cat]));
       }
       setSavedCharts(await invoke<SavedChart[]>("save_chart", { chart: record }));
       toast(`Saved “${record.name}”`, { kind: "success" });
@@ -910,16 +922,12 @@ function App() {
   }
 
   async function openPicker() {
-    try {
-      const [charts, cats] = await Promise.all([
-        invoke<SavedChart[]>("list_charts"),
-        invoke<string[]>("list_categories"),
-      ]);
-      setSavedCharts(charts);
-      setCategories(cats);
-    } catch {
-      setSavedCharts([]);
-      setCategories([]);
+    // Loaded separately: one failing (an unreadable file) must not blank the
+    // other, and a failure is shown rather than looking like an empty library.
+    const [charts, cats] = await Promise.allSettled([invoke<SavedChart[]>("list_charts"), loadCategories()]);
+    if (charts.status === "fulfilled") setSavedCharts(charts.value);
+    for (const r of [charts, cats]) {
+      if (r.status === "rejected") toast(String(r.reason), { kind: "error" });
     }
     setChartSearch("");
     setNewCategory("");
@@ -941,7 +949,7 @@ function App() {
       return;
     }
     try {
-      setCategories(await invoke<string[]>("save_categories", { categories: [...categories(), cat] }));
+      setCategories(await saveCategories([...categories(), cat]));
       setNewCategory("");
     } catch (err) {
       setError(String(err));
@@ -950,11 +958,7 @@ function App() {
 
   async function deleteCategory(cat: string) {
     try {
-      setCategories(
-        await invoke<string[]>("save_categories", {
-          categories: categories().filter((c) => c !== cat),
-        }),
-      );
+      setCategories(await saveCategories(categories().filter((c) => c !== cat)));
       // The backend resets affected charts to Uncategorized; refresh the list.
       setSavedCharts(await invoke<SavedChart[]>("list_charts"));
     } catch (err) {
@@ -1145,7 +1149,7 @@ function App() {
     try {
       setDashaList(await invoke<DashaScheme[]>("list_dashas"));
       setNakshatras(await invoke<string[]>("list_nakshatras"));
-      setCategories(await invoke<string[]>("list_categories"));
+      await loadCategories();
       // Per-varga method labels (varga code → { number → label }).
       const vm = await invoke<{ varga: string; methods: [number, string, string][] }[]>("list_varga_methods");
       const names: Record<string, Record<number, string>> = {};
