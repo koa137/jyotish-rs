@@ -1928,7 +1928,7 @@ fn seed_context(birth: &BirthInput, opts: &DashaOpts) -> Result<(f64, f64, Naksh
     // The seed comes from `seed_birth` when given (the dasha still starts at
     // `birth`'s moment).
     let birth = opts.seed_birth.as_ref().unwrap_or(birth);
-    let bd = birthdata_from(&birth)?;
+    let bd = birthdata_from(birth)?;
     let chart = engine_cast(&bd, settings_for(birth)).map_err(|e| e.to_string())?;
 
     // D1 longitude of the starting point, and how many stars on from it the
