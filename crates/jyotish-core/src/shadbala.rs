@@ -20,15 +20,8 @@ use crate::graha::Graha;
 use crate::rashi::Rashi;
 
 /// The seven planets that take Shadbala, Sun..Saturn.
-pub const PLANETS: [Graha; 7] = [
-    Graha::Sun,
-    Graha::Moon,
-    Graha::Mars,
-    Graha::Mercury,
-    Graha::Jupiter,
-    Graha::Venus,
-    Graha::Saturn,
-];
+pub const PLANETS: [Graha; 7] =
+    [Graha::Sun, Graha::Moon, Graha::Mars, Graha::Mercury, Graha::Jupiter, Graha::Venus, Graha::Saturn];
 
 /// Everything Shadbala needs about one chart.
 #[derive(Debug, Clone)]
@@ -117,7 +110,11 @@ pub struct HouseBala {
 /// Fold an angle to its distance from 0°, `[0, 180]`.
 fn fold(a: f64) -> f64 {
     let a = a.rem_euclid(360.0);
-    if a > 180.0 { 360.0 - a } else { a }
+    if a > 180.0 {
+        360.0 - a
+    } else {
+        a
+    }
 }
 
 const DEBILITATION: [f64; 7] = [190.0, 213.0, 118.0, 345.0, 275.0, 177.0, 20.0];
@@ -141,7 +138,13 @@ pub fn benefics(longitudes: &[f64; 7]) -> [bool; 7] {
     let flag = |p: usize| -> f64 {
         match p {
             0 | 2 | 6 => -1.0,
-            1 => if moon { 1.0 } else { -1.0 },
+            1 => {
+                if moon {
+                    1.0
+                } else {
+                    -1.0
+                }
+            }
             _ => 1.0,
         }
     };
@@ -322,7 +325,13 @@ pub fn shadbala(input: &ShadbalaInput) -> [PlanetShadbala; 7] {
         let drik: f64 = (0..7)
             .map(|q| {
                 let v = drishti_virupas(l - lon[q], PLANETS[q]) / 4.0;
-                if q == p { 0.0 } else if ben[q] { v } else { -v }
+                if q == p {
+                    0.0
+                } else if ben[q] {
+                    v
+                } else {
+                    -v
+                }
             })
             .sum();
 
@@ -433,9 +442,8 @@ pub fn vimsopaka(signs: &[[usize; 9]; 16]) -> [Vimsopaka; 9] {
     // Weights per scheme, as (varga index into VIMSOPAKA_VARGAS, weight).
     const SHAD: [(usize, f64); 6] = [(0, 6.0), (1, 2.0), (2, 4.0), (5, 5.0), (7, 2.0), (12, 1.0)];
     const SAPTA: [(usize, f64); 7] = [(0, 5.0), (1, 2.0), (2, 3.0), (4, 2.5), (5, 4.5), (7, 2.0), (12, 1.0)];
-    const DASA: [(usize, f64); 10] = [
-        (0, 3.0), (1, 1.5), (2, 1.5), (4, 1.5), (5, 1.5), (6, 1.5), (7, 1.5), (8, 1.5), (12, 1.5), (15, 5.0),
-    ];
+    const DASA: [(usize, f64); 10] =
+        [(0, 3.0), (1, 1.5), (2, 1.5), (4, 1.5), (5, 1.5), (6, 1.5), (7, 1.5), (8, 1.5), (12, 1.5), (15, 5.0)];
     const SHODASA: [f64; 16] = [3.5, 1.0, 1.0, 0.5, 0.5, 3.0, 0.5, 0.5, 2.0, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5, 4.0];
     let points = |g: Graha, v: usize| -> f64 {
         let lord = Rashi::ALL[signs[v][g.index()]].lord();
@@ -485,8 +493,10 @@ pub fn vaiseshikamsa(signs: &[[usize; 9]; 16]) -> [Vaiseshikamsa; 9] {
     const SAPTA: [usize; 7] = [0, 1, 2, 4, 5, 7, 12];
     const DASA: [usize; 10] = [0, 1, 2, 4, 5, 6, 7, 8, 12, 15];
     const SHAD_NAMES: [&str; 6] = ["Kimshuka", "Vyanjana", "Chaamara", "Chatra", "Kundala", "Mukuta"];
-    const DASA_NAMES: [&str; 9] =
-        ["Paarijaata", "Uttama", "Gopura", "Simhasana", "Paaraavata", "Devaloka", "Brahmaloka", "Airaavata", "Sreedhaama"];
+    const DASA_NAMES: [&str; 9] = [
+        "Paarijaata", "Uttama", "Gopura", "Simhasana", "Paaraavata", "Devaloka", "Brahmaloka", "Airaavata",
+        "Sreedhaama",
+    ];
     const SHODASA_NAMES: [&str; 15] = [
         "Bhedaka", "Kusuma", "Nagapurusha", "Kanduka", "Kerala", "Kalpavriksha", "ChandanaVana", "PurnaChandra",
         "Uchchaisrava", "Dhanvantari", "Suryakanta", "Vidruma", "Indraasana", "Goloka", "Srivallabha",
@@ -496,7 +506,9 @@ pub fn vaiseshikamsa(signs: &[[usize; 9]; 16]) -> [Vaiseshikamsa; 9] {
         own || s == EXALT[g] || s == MT[g]
     };
     let count = |g: usize, set: &[usize]| set.iter().filter(|&&v| good(g, signs[v][g])).count();
-    let named = |n: usize, names: &'static [&'static str]| (n, if n >= 2 { names.get(n - 2).copied().unwrap_or("") } else { "" });
+    let named = |n: usize, names: &'static [&'static str]| {
+        (n, if n >= 2 { names.get(n - 2).copied().unwrap_or("") } else { "" })
+    };
     Graha::ALL.map(|graha| {
         let g = graha.index();
         let all: Vec<usize> = (0..16).collect();
@@ -560,12 +572,22 @@ mod tests {
             assert!((0.0..=60.0).contains(&p.cheshta), "{:?}", p);
             let sthana = p.uchcha + p.saptavargaja + p.ojayugma + p.kendradi + p.drekkana;
             assert!((p.sthana - sthana).abs() < 1e-9);
-            let total = p.sthana + p.dig + p.kala + if p.graha == Graha::Sun || p.graha == Graha::Moon { 0.0 } else { p.cheshta } + p.naisargika + p.drik;
+            let total = p.sthana
+                + p.dig
+                + p.kala
+                + if p.graha == Graha::Sun || p.graha == Graha::Moon { 0.0 } else { p.cheshta }
+                + p.naisargika
+                + p.drik;
             assert!((p.total - total).abs() < 1e-9);
             assert!((p.rupas - p.total / 60.0).abs() < 1e-12);
         }
         // Exactly one planet takes each of abda, masa, vara and hora.
-        for f in [|p: &PlanetShadbala| p.abda, |p: &PlanetShadbala| p.masa, |p: &PlanetShadbala| p.vara, |p: &PlanetShadbala| p.hora] {
+        for f in [
+            |p: &PlanetShadbala| p.abda,
+            |p: &PlanetShadbala| p.masa,
+            |p: &PlanetShadbala| p.vara,
+            |p: &PlanetShadbala| p.hora,
+        ] {
             assert_eq!(s.iter().filter(|p| f(p) > 0.0).count(), 1);
         }
     }

@@ -6,14 +6,14 @@ use chrono::Datelike;
 use jyotish_chart::{
     cast_chart as engine_cast, panchanga as compute_panchanga, BirthData, Chart, Panchanga, Tz, Zone,
 };
+use jyotish_core::jaimini_strength::StrengthOverrides;
 use jyotish_core::{
     chara_karakas, varga_position, varga_position_with, Ayanamsa, BodyPlacement, Graha, KarakaScheme, Nakshatra,
     Rashi, Varga, VargaPlacements,
 };
-use jyotish_core::jaimini_strength::StrengthOverrides;
 use jyotish_ephemeris::{
-    ayanamsa_value, compute_grahas, dasha_mahadashas, dasha_subdivide, graha_position,
-    julian_day_ut, lagna as compute_lagna, scheme_by_name, DashaScheme, NodeModel, Reckoning, Settings, SCHEMES,
+    ayanamsa_value, compute_grahas, dasha_mahadashas, dasha_subdivide, graha_position, julian_day_ut,
+    lagna as compute_lagna, scheme_by_name, DashaScheme, NodeModel, Reckoning, Settings, SCHEMES,
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -72,7 +72,10 @@ const CALC_PREFS: &[(&str, &str, &str, &[(u8, &str)], u8)] = &[
         "Planet Positions",
         "AscendantMethod",
         "Lagna",
-        &[(0, "As JHora (tropical ascendant, planets' ayanamsa, nutation)"), (1, "Swiss Ephemeris sidereal ascendant")],
+        &[
+            (0, "As JHora (tropical ascendant, planets' ayanamsa, nutation)"),
+            (1, "Swiss Ephemeris sidereal ascendant"),
+        ],
         0,
     ),
     (
@@ -155,12 +158,48 @@ const CALC_PREFS: &[(&str, &str, &str, &[(u8, &str)], u8)] = &[
         &[(0, "Starts there (19°–20°)"), (1, "Centred on it (18.5°–19.5°)"), (2, "The 19th degree (18°–19°)")],
         2,
     ),
-    ("Ashtakavarga", "AVMoon9FromMoon", "Moon in the 9th from the Moon", &[(1, "Benefic (Parasara)"), (0, "Malefic (Varahamihira)")], 1),
-    ("Ashtakavarga", "AVMoon9FromMars", "Moon in the 9th from Mars", &[(1, "Malefic (Parasara)"), (0, "Benefic (Varahamihira)")], 1),
-    ("Ashtakavarga", "AVMoon2FromJupiter", "Moon in the 2nd from Jupiter", &[(1, "Benefic (Parasara)"), (0, "Malefic (Varahamihira)")], 1),
-    ("Ashtakavarga", "AVMoon12FromJupiter", "Moon in the 12th from Jupiter", &[(1, "Malefic (Parasara)"), (0, "Benefic (Varahamihira)")], 1),
-    ("Ashtakavarga", "AVVenus4FromMars", "Venus in the 4th from Mars", &[(1, "Benefic (Parasara)"), (0, "Malefic (Varahamihira)")], 1),
-    ("Ashtakavarga", "AVVenus5FromMars", "Venus in the 5th from Mars", &[(1, "Malefic (Parasara)"), (0, "Benefic (Varahamihira)")], 1),
+    (
+        "Ashtakavarga",
+        "AVMoon9FromMoon",
+        "Moon in the 9th from the Moon",
+        &[(1, "Benefic (Parasara)"), (0, "Malefic (Varahamihira)")],
+        1,
+    ),
+    (
+        "Ashtakavarga",
+        "AVMoon9FromMars",
+        "Moon in the 9th from Mars",
+        &[(1, "Malefic (Parasara)"), (0, "Benefic (Varahamihira)")],
+        1,
+    ),
+    (
+        "Ashtakavarga",
+        "AVMoon2FromJupiter",
+        "Moon in the 2nd from Jupiter",
+        &[(1, "Benefic (Parasara)"), (0, "Malefic (Varahamihira)")],
+        1,
+    ),
+    (
+        "Ashtakavarga",
+        "AVMoon12FromJupiter",
+        "Moon in the 12th from Jupiter",
+        &[(1, "Malefic (Parasara)"), (0, "Benefic (Varahamihira)")],
+        1,
+    ),
+    (
+        "Ashtakavarga",
+        "AVVenus4FromMars",
+        "Venus in the 4th from Mars",
+        &[(1, "Benefic (Parasara)"), (0, "Malefic (Varahamihira)")],
+        1,
+    ),
+    (
+        "Ashtakavarga",
+        "AVVenus5FromMars",
+        "Venus in the 5th from Mars",
+        &[(1, "Malefic (Parasara)"), (0, "Benefic (Varahamihira)")],
+        1,
+    ),
     (
         "Ashtakavarga",
         "EightAVInSAV",
@@ -189,13 +228,7 @@ const CALC_PREFS: &[(&str, &str, &str, &[(u8, &str)], u8)] = &[
         &[(1, "One year more / less (JHora's default)"), (0, "No adjustment")],
         1,
     ),
-    (
-        "Upagrahas",
-        "VyatipataMethod",
-        "Vyatipata",
-        &[(0, "360° − Dhuma"), (1, "Dhuma + 53°20′")],
-        0,
-    ),
+    ("Upagrahas", "VyatipataMethod", "Vyatipata", &[(0, "360° − Dhuma"), (1, "Dhuma + 53°20′")], 0),
     (
         "Houses",
         "HouseTypeWanted",
@@ -341,7 +374,8 @@ fn preset_payload(p: &CalcPreset) -> CalcPresetPayload {
     for (k, v) in PRESET_COMMON.iter().chain(p.calc) {
         calc.insert(k.to_string(), *v);
     }
-    let mut varga_methods: BTreeMap<String, u8> = VARGA_METHODS.iter().map(|(code, _)| (code.to_string(), 1)).collect();
+    let mut varga_methods: BTreeMap<String, u8> =
+        VARGA_METHODS.iter().map(|(code, _)| (code.to_string(), 1)).collect();
     for (code, m) in p.vargas {
         varga_methods.insert(code.to_string(), *m);
     }
@@ -373,7 +407,14 @@ fn varga_options(birth: &BirthInput) -> jyotish_core::VargaOptions {
 
 /// The ashtakavarga options from the chart's preferences.
 fn ashtakavarga_options(birth: &BirthInput) -> jyotish_core::AshtakavargaOptions {
-    let keys = ["AVMoon9FromMoon", "AVMoon9FromMars", "AVMoon2FromJupiter", "AVMoon12FromJupiter", "AVVenus4FromMars", "AVVenus5FromMars"];
+    let keys = [
+        "AVMoon9FromMoon",
+        "AVMoon9FromMars",
+        "AVMoon2FromJupiter",
+        "AVMoon12FromJupiter",
+        "AVVenus4FromMars",
+        "AVVenus5FromMars",
+    ];
     jyotish_core::AshtakavargaOptions {
         parasara: keys.map(|k| calc_pref(birth, k) == 1),
         lagna_in_sav: calc_pref(birth, "EightAVInSAV") == 1,
@@ -430,8 +471,7 @@ fn karaka_scheme_of(count: Option<u8>) -> KarakaScheme {
 // shown in the native Calculation → Varga Methods menu; the short code is shown on the
 // on-chart badge (with the full label as its tooltip). Method 1 (traditional)
 // never shows a badge, so its short code is empty.
-const OJHA: &[(u8, &str, &str)] =
-    &[(1, "Traditional Parasara", ""), (2, "Parivritti (Ojha)", "PV")];
+const OJHA: &[(u8, &str, &str)] = &[(1, "Traditional Parasara", ""), (2, "Parivritti (Ojha)", "PV")];
 const VARGA_METHODS: &[(&str, &[(u8, &str, &str)])] = &[
     (
         "D2",
@@ -491,30 +531,9 @@ const VARGA_METHODS: &[(&str, &[(u8, &str, &str)])] = &[
             (5, "Parivritti (Ojha)", "PV"),
         ],
     ),
-    (
-        "D12",
-        &[
-            (1, "Traditional Parasara", ""),
-            (2, "Even-sign reversal", "Rev"),
-            (3, "Parivritti (Ojha)", "PV"),
-        ],
-    ),
-    (
-        "D16",
-        &[
-            (1, "Traditional Parasara", ""),
-            (2, "Parivritti (Ojha)", "PV"),
-            (3, "Even-sign reversal", "Rev"),
-        ],
-    ),
-    (
-        "D20",
-        &[
-            (1, "Traditional Parasara", ""),
-            (2, "Parivritti (Ojha)", "PV"),
-            (3, "Even-sign reversal", "Rev"),
-        ],
-    ),
+    ("D12", &[(1, "Traditional Parasara", ""), (2, "Even-sign reversal", "Rev"), (3, "Parivritti (Ojha)", "PV")]),
+    ("D16", &[(1, "Traditional Parasara", ""), (2, "Parivritti (Ojha)", "PV"), (3, "Even-sign reversal", "Rev")]),
+    ("D20", &[(1, "Traditional Parasara", ""), (2, "Parivritti (Ojha)", "PV"), (3, "Even-sign reversal", "Rev")]),
     (
         "D24",
         &[
@@ -523,14 +542,7 @@ const VARGA_METHODS: &[(&str, &[(u8, &str, &str)])] = &[
             (3, "Even-sign double reversal (Even Le→Cn)", "Rev2"),
         ],
     ),
-    (
-        "D27",
-        &[
-            (1, "Traditional Parasara", ""),
-            (2, "Parivritti (Ojha)", "PV"),
-            (3, "Even-sign reversal", "Rev"),
-        ],
-    ),
+    ("D27", &[(1, "Traditional Parasara", ""), (2, "Parivritti (Ojha)", "PV"), (3, "Even-sign reversal", "Rev")]),
     (
         "D30",
         &[
@@ -550,57 +562,17 @@ const VARGA_METHODS: &[(&str, &[(u8, &str, &str)])] = &[
             (4, "Even reversal (from Aries)", "Rev-Ar"),
         ],
     ),
-    (
-        "D5",
-        &[
-            (1, "Standard (trimsamsa-like bands)", ""),
-            (2, "Parivritti (Ojha)", "PV"),
-        ],
-    ),
-    (
-        "D8",
-        &[
-            (1, "Regular (from Aries)", ""),
-            (2, "Raman (by tattva)", "Rm"),
-        ],
-    ),
-    (
-        "D11",
-        &[
-            (1, "Rudramsa (Sanjay Rath)", ""),
-            (2, "Ekadasamsa (B.V. Raman)", "Rm"),
-        ],
-    ),
-    (
-        "D81",
-        &[
-            (1, "Normal", ""),
-            (2, "Kalachakra nava-navamsa", "KC"),
-        ],
-    ),
-    (
-        "D108",
-        &[
-            (1, "D12 of the navamsa", ""),
-            (2, "From the sign", "Sg"),
-        ],
-    ),
-    (
-        "D150",
-        &[
-            (1, "Non-uniform (Chandra Kala Nadi)", ""),
-            (2, "Uniform (12′ parts)", "Un"),
-        ],
-    ),
+    ("D5", &[(1, "Standard (trimsamsa-like bands)", ""), (2, "Parivritti (Ojha)", "PV")]),
+    ("D8", &[(1, "Regular (from Aries)", ""), (2, "Raman (by tattva)", "Rm")]),
+    ("D11", &[(1, "Rudramsa (Sanjay Rath)", ""), (2, "Ekadasamsa (B.V. Raman)", "Rm")]),
+    ("D81", &[(1, "Normal", ""), (2, "Kalachakra nava-navamsa", "KC")]),
+    ("D108", &[(1, "D12 of the navamsa", ""), (2, "From the sign", "Sg")]),
+    ("D150", &[(1, "Non-uniform (Chandra Kala Nadi)", ""), (2, "Uniform (12′ parts)", "Un")]),
 ];
 
 /// The calculation method to use for a given varga; missing = 1 (standard).
 fn varga_method(birth: &BirthInput, varga: Varga) -> u8 {
-    birth
-        .varga_methods
-        .as_ref()
-        .and_then(|m| m.get(varga.code()).copied())
-        .unwrap_or(1)
+    birth.varga_methods.as_ref().and_then(|m| m.get(varga.code()).copied()).unwrap_or(1)
 }
 
 /// Map an ayanamsa menu name to the zodiac signs are reckoned in and, when it
@@ -700,16 +672,11 @@ fn check_jd_range(jd: f64) -> Result<(), String> {
 
 /// Calculation settings for a birth, honoring its selected ayanamsa and node.
 fn settings_for(birth: &BirthInput) -> Settings {
-    let (ayanamsa, nakshatra_ayanamsa) =
-        zodiac_from_name(birth.ayanamsa.as_deref().unwrap_or("Lahiri"));
+    let (ayanamsa, nakshatra_ayanamsa) = zodiac_from_name(birth.ayanamsa.as_deref().unwrap_or("Lahiri"));
     Settings {
         ayanamsa,
         nakshatra_ayanamsa,
-        node: birth
-            .node
-            .as_deref()
-            .map(node_from_name)
-            .unwrap_or(NodeModel::Mean),
+        node: birth.node.as_deref().map(node_from_name).unwrap_or(NodeModel::Mean),
         positions: jyotish_ephemeris::PositionOptions {
             true_positions: calc_pref(birth, "TruePositions") == 1,
             nutation: calc_pref(birth, "Nutation") == 1,
@@ -825,15 +792,11 @@ fn check_dst_warning(
     second: u32,
 ) -> Option<DstWarningDto> {
     let tz: Tz = timezone.trim().parse().ok()?;
-    let cutoff = DST_ADOPTION
-        .iter()
-        .find(|(name, _)| *name == tz.name())
-        .map(|(_, y)| *y)?;
+    let cutoff = DST_ADOPTION.iter().find(|(name, _)| *name == tz.name()).map(|(_, y)| *y)?;
     if year >= cutoff {
         return None;
     }
-    let naive =
-        chrono::NaiveDate::from_ymd_opt(year, month, day)?.and_hms_opt(hour, minute, second)?;
+    let naive = chrono::NaiveDate::from_ymd_opt(year, month, day)?.and_hms_opt(hour, minute, second)?;
     use chrono::TimeZone;
     let offset = match tz.offset_from_local_datetime(&naive) {
         chrono::LocalResult::Single(o) => o,
@@ -846,10 +809,7 @@ fn check_dst_warning(
         return None;
     }
     let base = offset.base_utc_offset();
-    Some(DstWarningDto {
-        iana_offset: fmt_offset(base + dst),
-        standard_offset: fmt_offset(base),
-    })
+    Some(DstWarningDto { iana_offset: fmt_offset(base + dst), standard_offset: fmt_offset(base) })
 }
 
 /// Build engine [`BirthData`] from a UI [`BirthInput`], resolving its time zone.
@@ -1026,11 +986,7 @@ struct BadhakaDto {
 
 impl From<jyotish_core::Badhaka> for BadhakaDto {
     fn from(b: jyotish_core::Badhaka) -> Self {
-        BadhakaDto {
-            house: b.house,
-            rashi: b.sthana.to_string(),
-            badhakesh: b.badhakesh.to_string(),
-        }
+        BadhakaDto { house: b.house, rashi: b.sthana.to_string(), badhakesh: b.badhakesh.to_string() }
     }
 }
 
@@ -1253,8 +1209,8 @@ fn transit_chart(natal: BirthInput, at: TransitAt) -> Result<TransitResponse, St
     check_jd_range(transit_jd)?;
     let transit = compute_grahas(transit_jd, settings).map_err(|e| e.to_string())?;
     // The ascendant rising at the transit place and moment.
-    let transit_lagna = compute_lagna(transit_jd, at.latitude, at.longitude, settings)
-        .map_err(|e| e.to_string())?;
+    let transit_lagna =
+        compute_lagna(transit_jd, at.latitude, at.longitude, settings).map_err(|e| e.to_string())?;
     let mut transit_signs = [Rashi::Mesha; 9];
     for p in &transit {
         transit_signs[p.graha as usize] = p.rashi;
@@ -1263,10 +1219,7 @@ fn transit_chart(natal: BirthInput, at: TransitAt) -> Result<TransitResponse, St
     // Transit planet longitudes, for the gochara wheel.
     let mut planets = BTreeMap::new();
     for p in &transit {
-        planets.insert(
-            p.graha.to_string(),
-            PlanetDto { position: p.longitude, is_retrograde: p.retrograde },
-        );
+        planets.insert(p.graha.to_string(), PlanetDto { position: p.longitude, is_retrograde: p.retrograde });
     }
     let moon_longitude = natal_chart.grahas[Graha::Moon as usize].longitude;
 
@@ -1307,7 +1260,9 @@ fn transit_chart(natal: BirthInput, at: TransitAt) -> Result<TransitResponse, St
                 // In the nakshatra frame, as the transiting grahas are (it
                 // differs from the signs' under Tropical + Spica).
                 let shift = transit[0].longitude - transit[0].nakshatra_longitude;
-                let nak = jyotish_core::NakshatraPosition::from_longitude(jyotish_core::normalize_degrees(o.longitude - shift));
+                let nak = jyotish_core::NakshatraPosition::from_longitude(jyotish_core::normalize_degrees(
+                    o.longitude - shift,
+                ));
                 OuterRowDto {
                     name: o.name.into(),
                     position: o.longitude,
@@ -1398,13 +1353,7 @@ fn build_chart_response_rotated(
     let mut grahas = Vec::with_capacity(chart.grahas.len());
     for p in &chart.grahas {
         let name = p.graha.to_string();
-        planets.insert(
-            name.clone(),
-            PlanetDto {
-                position: p.longitude,
-                is_retrograde: p.retrograde,
-            },
-        );
+        planets.insert(name.clone(), PlanetDto { position: p.longitude, is_retrograde: p.retrograde });
         grahas.push(GrahaRow {
             graha: name,
             longitude: p.longitude,
@@ -1429,14 +1378,18 @@ fn build_chart_response_rotated(
     let zone = parse_zone(&birth.timezone)?;
     // Upagrahas and special lagnas (D1 longitudes); mapped into each varga below.
     let specials_chart = rotation.map_or(chart, |(c, _)| c);
-    let mut specials =
-        jyotish_chart::special_points_with(specials_chart, birth.latitude, birth.longitude, zone, upagraha_options(birth))
-            .map_err(|e| e.to_string())?;
+    let mut specials = jyotish_chart::special_points_with(
+        specials_chart,
+        birth.latitude,
+        birth.longitude,
+        zone,
+        upagraha_options(birth),
+    )
+    .map_err(|e| e.to_string())?;
     // Tajika sahamas share the special-point shape, so they ride the same path
     // into every varga and onto the wheel.
     specials.extend(
-        jyotish_chart::sahamas(specials_chart, birth.latitude, birth.longitude)
-            .map_err(|e| e.to_string())?,
+        jyotish_chart::sahamas(specials_chart, birth.latitude, birth.longitude).map_err(|e| e.to_string())?,
     );
     if let Some((_, delta)) = rotation {
         for sp in &mut specials {
@@ -1447,9 +1400,11 @@ fn build_chart_response_rotated(
     // Degree-method bhava arudhas are found from the RASI (D1) longitudes and
     // then mapped into each divisional chart — JHora's default (the "use
     // divisional longitudes" option is off), not recomputed per varga.
-    let d1_arudha_lons = jyotish_core::bhava_arudha_longitudes_with(chart.lagna.longitude, &d1_lons, arudha_options(birth));
+    let d1_arudha_lons =
+        jyotish_core::bhava_arudha_longitudes_with(chart.lagna.longitude, &d1_lons, arudha_options(birth));
     // The D1 signs, for PVR Rao's varga arudhas (lords' positions read from the rasi).
-    let d1_signs: [usize; 9] = std::array::from_fn(|i| (d1_lons[i].rem_euclid(360.0) / 30.0).floor() as usize % 12);
+    let d1_signs: [usize; 9] =
+        std::array::from_fn(|i| (d1_lons[i].rem_euclid(360.0) / 30.0).floor() as usize % 12);
 
     // Compute every divisional chart from the D1 longitudes (the Shodasavarga
     // first, so index-aligned consumers keep working).
@@ -1466,13 +1421,7 @@ fn build_chart_response_rotated(
                 let nak = chart.nakshatra_of(vp.longitude());
                 let name = p.graha.to_string();
                 alongs[p.graha as usize] = vp.longitude();
-                planets.insert(
-                    name.clone(),
-                    PlanetDto {
-                        position: vp.longitude(),
-                        is_retrograde: p.retrograde,
-                    },
-                );
+                planets.insert(name.clone(), PlanetDto { position: vp.longitude(), is_retrograde: p.retrograde });
                 graha_rows.push(VargaGrahaRow {
                     graha: name,
                     rashi: vp.rashi.to_string(),
@@ -1512,8 +1461,15 @@ fn build_chart_response_rotated(
             }
             // Sign method: counted from this varga's signs. Degree method: the
             // D1 arudha longitude mapped into this varga (JHora default).
-            let sign_arudhas = jyotish_core::bhava_arudhas_with(vlagna.rashi, &asigns, &adegs, arudha_options(birth));
-            let rao_arudhas = jyotish_core::varga_arudhas_from_rasi(vlagna.rashi, &asigns, &adegs, &d1_signs, arudha_options(birth));
+            let sign_arudhas =
+                jyotish_core::bhava_arudhas_with(vlagna.rashi, &asigns, &adegs, arudha_options(birth));
+            let rao_arudhas = jyotish_core::varga_arudhas_from_rasi(
+                vlagna.rashi,
+                &asigns,
+                &adegs,
+                &d1_signs,
+                arudha_options(birth),
+            );
             let arudhas = (0..12)
                 .map(|i| {
                     let lon = varga_position_with(d1_arudha_lons[i], v, method, varga_options(birth)).longitude();
@@ -1541,9 +1497,8 @@ fn build_chart_response_rotated(
             let aspects: Vec<Vec<u8>> = (0..9)
                 .map(|asp| {
                     let g = Graha::ALL[asp];
-                    let mut row: Vec<u8> = (0..9)
-                        .map(|t| jyotish_core::drishti_percent(alongs[t] - alongs[asp], g))
-                        .collect();
+                    let mut row: Vec<u8> =
+                        (0..9).map(|t| jyotish_core::drishti_percent(alongs[t] - alongs[asp], g)).collect();
                     for h in 0..12 {
                         let cusp = asc_lon + h as f64 * 30.0;
                         row.push(jyotish_core::drishti_percent(cusp - alongs[asp], g));
@@ -1560,9 +1515,7 @@ fn build_chart_response_rotated(
                 .map(|asp| {
                     let g = Graha::ALL[asp];
                     let mut row: Vec<u8> = (0..9)
-                        .map(|t| {
-                            jyotish_core::compound_relationship(g, Graha::ALL[t], &asigns).code()
-                        })
+                        .map(|t| jyotish_core::compound_relationship(g, Graha::ALL[t], &asigns).code())
                         .collect();
                     for h in 0..12 {
                         let sign = (asc_sign + h) % 12;
@@ -1580,9 +1533,7 @@ fn build_chart_response_rotated(
             let sun_lon = alongs[0];
             let dignities: Vec<DignityDto> = (0..9)
                 .map(|i| DignityDto {
-                    state: jyotish_core::dignity(Graha::ALL[i], &asigns, adegs[i])
-                        .code()
-                        .to_string(),
+                    state: jyotish_core::dignity(Graha::ALL[i], &asigns, adegs[i]).code().to_string(),
                     combust: jyotish_core::is_combust(Graha::ALL[i], alongs[i], sun_lon),
                 })
                 .collect();
@@ -1641,9 +1592,9 @@ fn build_chart_response_rotated(
         Reckoning::default(),
     )
     .map_err(|e| e.to_string())?
-        .into_iter()
-        .map(DashaSpanDto::from)
-        .collect();
+    .into_iter()
+    .map(DashaSpanDto::from)
+    .collect();
 
     // Panchanga (five limbs) for the chart moment (`tz` parsed above), from
     // the nakshatra-frame longitudes its nakshatra and yoga are reckoned in.
@@ -1659,16 +1610,9 @@ fn build_chart_response_rotated(
         .find(|p| p.graha == Graha::Moon)
         .map(|p| p.nakshatra_longitude)
         .expect("chart always contains the Moon");
-    let pan: Panchanga = compute_panchanga(
-        chart.jd_ut,
-        birth.latitude,
-        birth.longitude,
-        zone,
-        sun_lon,
-        moon_lon,
-        chart.settings,
-    )
-    .map_err(|e| e.to_string())?;
+    let pan: Panchanga =
+        compute_panchanga(chart.jd_ut, birth.latitude, birth.longitude, zone, sun_lon, moon_lon, chart.settings)
+            .map_err(|e| e.to_string())?;
     let panchanga = PanchangaDto {
         tithi: pan.tithi.to_string(),
         vara: pan.vara.to_string(),
@@ -1714,11 +1658,8 @@ fn chart_placements_for(chart: &Chart, birth: &BirthInput) -> Vec<VargaPlacement
             for p in &chart.grahas {
                 let vp = varga_position_with(p.longitude, v, method, varga_options(birth));
                 let nak = chart.nakshatra_of(vp.longitude());
-                bodies[p.graha as usize] = Some(BodyPlacement {
-                    sign: vp.rashi,
-                    nakshatra: nak.nakshatra,
-                    longitude: vp.longitude(),
-                });
+                bodies[p.graha as usize] =
+                    Some(BodyPlacement { sign: vp.rashi, nakshatra: nak.nakshatra, longitude: vp.longitude() });
             }
             let vl = varga_position_with(chart.lagna.longitude, v, method, varga_options(birth));
             let vl_nak = chart.nakshatra_of(vl.longitude());
@@ -1825,8 +1766,7 @@ struct EphemerisMatch {
 }
 
 fn search_ephemeris_inner(input: EphemerisSearchInput) -> Result<Vec<EphemerisMatch>, String> {
-    let body =
-        graha_from_name(&input.body).ok_or_else(|| format!("Unknown planet: {}", input.body))?;
+    let body = graha_from_name(&input.body).ok_or_else(|| format!("Unknown planet: {}", input.body))?;
     match input.kind.as_str() {
         "sign" if Rashi::ALL.iter().any(|r| r.to_string() == input.target) => {}
         "nakshatra" if nakshatra_from_name(&input.target).is_some() => {}
@@ -1838,9 +1778,7 @@ fn search_ephemeris_inner(input: EphemerisSearchInput) -> Result<Vec<EphemerisMa
         .map_err(|_| "Invalid start date".to_string())?;
     let end = chrono::NaiveDate::parse_from_str(&input.end_date, "%Y-%m-%d")
         .map_err(|_| "Invalid end date".to_string())?;
-    let end_exclusive = end
-        .succ_opt()
-        .ok_or_else(|| "Invalid end date".to_string())?;
+    let end_exclusive = end.succ_opt().ok_or_else(|| "Invalid end date".to_string())?;
     let days = end_exclusive.signed_duration_since(start).num_days();
     if days <= 0 {
         return Err("End date must not be before start date".into());
@@ -1850,9 +1788,7 @@ fn search_ephemeris_inner(input: EphemerisSearchInput) -> Result<Vec<EphemerisMa
     }
 
     let start_jd = julian_day_ut(start.year(), start.month(), start.day(), 0, 0, 0.0);
-    let end_jd = julian_day_ut(
-        end_exclusive.year(), end_exclusive.month(), end_exclusive.day(), 0, 0, 0.0,
-    );
+    let end_jd = julian_day_ut(end_exclusive.year(), end_exclusive.month(), end_exclusive.day(), 0, 0, 0.0);
     check_jd_range(start_jd)?;
     check_jd_range(end_jd)?;
 
@@ -1907,9 +1843,7 @@ fn search_ephemeris_inner(input: EphemerisSearchInput) -> Result<Vec<EphemerisMa
 
 #[tauri::command]
 async fn search_ephemeris(input: EphemerisSearchInput) -> Result<Vec<EphemerisMatch>, String> {
-    tauri::async_runtime::spawn_blocking(move || search_ephemeris_inner(input))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || search_ephemeris_inner(input)).await.map_err(|e| e.to_string())?
 }
 
 /// Nakshatra-dasha options mirroring JHora's dialog: which point seeds the
@@ -2029,27 +1963,21 @@ fn seed_context(birth: &BirthInput, opts: &DashaOpts) -> Result<(f64, f64, Naksh
         }
     };
     // …mapped into the chosen divisional chart (D1 is the identity).
-    let varga =
-        varga_from_code(&opts.varga).ok_or_else(|| format!("Unknown chart: {}", opts.varga))?;
+    let varga = varga_from_code(&opts.varga).ok_or_else(|| format!("Unknown chart: {}", opts.varga))?;
     // Nakshatra dashas are reckoned in the nakshatra frame, which sits apart
     // from the signs' when they are tropical.
-    let longitude = (chart
-        .nakshatra_longitude(varga_position_with(d1, varga, varga_method(birth, varga), varga_options(birth)).longitude())
-        + (opts.seed_shift + tara_shift) as f64 * (360.0 / 27.0))
+    let longitude = (chart.nakshatra_longitude(
+        varga_position_with(d1, varga, varga_method(birth, varga), varga_options(birth)).longitude(),
+    ) + (opts.seed_shift + tara_shift) as f64 * (360.0 / 27.0))
         .rem_euclid(360.0);
-    let seed =
-        nakshatra_from_name(&opts.seed).ok_or_else(|| format!("Unknown nakshatra: {}", opts.seed))?;
+    let seed = nakshatra_from_name(&opts.seed).ok_or_else(|| format!("Unknown nakshatra: {}", opts.seed))?;
     Ok((jd, longitude, seed))
 }
 
 /// The top-level mahadashas for a chosen dasha system + options — for switching
 /// the dasha view without recasting the whole chart.
 #[tauri::command]
-fn get_dasha(
-    birth: BirthInput,
-    dasha: String,
-    opts: DashaOpts,
-) -> Result<Vec<DashaSpanDto>, String> {
+fn get_dasha(birth: BirthInput, dasha: String, opts: DashaOpts) -> Result<Vec<DashaSpanDto>, String> {
     let scheme = scheme_by_name(&dasha).ok_or_else(|| format!("Unknown dasha: {dasha}"))?;
     let (jd, seed_lon, seed) = seed_context(&birth, &opts)?;
     let md = dasha_mahadashas(
@@ -2358,7 +2286,11 @@ fn exception_from(name: &str) -> Result<jyotish_core::jaimini_strength::Exceptio
 impl RasiOverridesDto {
     /// The overrides for the engine. As in JHora, the start sign's exception
     /// is set first and each pair's then lands on its (chosen) stronger sign.
-    fn resolve(&self, system: &str, p: &jyotish_core::jaimini_strength::Placements) -> Result<StrengthOverrides, String> {
+    fn resolve(
+        &self,
+        system: &str,
+        p: &jyotish_core::jaimini_strength::Placements,
+    ) -> Result<StrengthOverrides, String> {
         let body = |name: &Option<String>, allowed: [Graha; 2]| -> Result<Option<usize>, String> {
             match name {
                 None => Ok(None),
@@ -2474,7 +2406,10 @@ fn rasi_varga(system: &str, varga: Option<&str>) -> Result<Varga, String> {
 
 /// The natal chart in a varga as the Jaimini strength rules see it: the
 /// varga signs, with the rasi degrees (as JHora's strength rules read them).
-fn rasi_placements(birth: &BirthInput, varga: Varga) -> Result<jyotish_core::jaimini_strength::Placements, String> {
+fn rasi_placements(
+    birth: &BirthInput,
+    varga: Varga,
+) -> Result<jyotish_core::jaimini_strength::Placements, String> {
     let bd = birthdata_from(birth)?;
     let chart = engine_cast(&bd, settings_for(birth)).map_err(|e| e.to_string())?;
     let method = varga_method(birth, varga);
@@ -2506,18 +2441,16 @@ struct RasiStrengthsDto {
 
 /// The rasi dashas whose start sign JHora lets you set.
 const STARTABLE_RASI_DASHAS: [&str; 8] = [
-    "Chara",
-    "Chara (K.N. Rao)",
-    "Navamsa",
-    "Niryana Shoola",
-    "Brahma",
-    "Lagna Kendradi",
-    "AK Kendradi",
+    "Chara", "Chara (K.N. Rao)", "Navamsa", "Niryana Shoola", "Brahma", "Lagna Kendradi", "AK Kendradi",
     "Yogardha",
 ];
 
 #[tauri::command]
-fn rasi_dasha_strengths(birth: BirthInput, system: String, varga: Option<String>) -> Result<RasiStrengthsDto, String> {
+fn rasi_dasha_strengths(
+    birth: BirthInput,
+    system: String,
+    varga: Option<String>,
+) -> Result<RasiStrengthsDto, String> {
     use jyotish_core::jaimini_strength::CoLordRules;
     let p = rasi_placements(&birth, rasi_varga(&system, varga.as_deref())?)?;
     let rules = match system.as_str() {
@@ -2619,9 +2552,10 @@ fn rasi_dasha_natal(
                 .collect()
         };
         let day_time = || -> Result<gd::DayTime, String> {
-            let (rise, set, next) = jyotish_chart::day_bounds(jd, birth.latitude, birth.longitude, settings_for(&birth))
-                .map_err(|e| e.to_string())?
-                .ok_or("no sunrise at this latitude")?;
+            let (rise, set, next) =
+                jyotish_chart::day_bounds(jd, birth.latitude, birth.longitude, settings_for(&birth))
+                    .map_err(|e| e.to_string())?
+                    .ok_or("no sunrise at this latitude")?;
             Ok(gd::DayTime {
                 since_sunrise: (jd - rise) * 60.0,
                 since_sunset: (jd - set) * 60.0,
@@ -2714,9 +2648,7 @@ fn rasi_dasha_natal(
 
     if system == "Sudarsana Chakra" {
         let refs = [lagna_sign, signs[Graha::Moon as usize], signs[Graha::Sun as usize]];
-        let label = |offset: usize| {
-            refs.map(|r| Rashi::ALL[(r + offset) % 12].to_string()).join(" / ")
-        };
+        let label = |offset: usize| refs.map(|r| Rashi::ALL[(r + offset) % 12].to_string()).join(" / ");
         return Ok((0..108usize)
             .map(|n| {
                 let start = jd + n as f64 * YEAR_DAYS;
@@ -2762,7 +2694,12 @@ fn rasi_dasha_natal(
         // Narayana dasa of the navamsa, from the navamsa sign of the Arudha
         // Lagna's lord.
         "Padanathamsa" => {
-            let al = jyotish_core::bhava_arudhas_with(Rashi::ALL[d1_lagna], &d1_signs, &degrees, arudha_options(&birth))[0];
+            let al = jyotish_core::bhava_arudhas_with(
+                Rashi::ALL[d1_lagna],
+                &d1_signs,
+                &degrees,
+                arudha_options(&birth),
+            )[0];
             let (d9, _) = in_varga(Varga::D9);
             jyotish_core::narayana(&d9, &degrees, d9[al.lord() as usize])
         }
@@ -2955,10 +2892,9 @@ fn get_shadbala(birth: BirthInput) -> Result<ShadbalaResponse, String> {
     check_jd_range(jd)?;
     let settings = settings_for(&birth);
     let chart = engine_cast(&bd, settings).map_err(|e| e.to_string())?;
-    let (sunrise, sunset, next_sunrise) =
-        jyotish_chart::day_bounds(jd, birth.latitude, birth.longitude, settings)
-            .map_err(|e| e.to_string())?
-            .ok_or("No sunrise at this latitude on this date (polar day or night)")?;
+    let (sunrise, sunset, next_sunrise) = jyotish_chart::day_bounds(jd, birth.latitude, birth.longitude, settings)
+        .map_err(|e| e.to_string())?
+        .ok_or("No sunrise at this latitude on this date (polar day or night)")?;
     let mut longitudes = [0.0; 7];
     for p in chart.grahas.iter().filter(|p| (p.graha as usize) < 7) {
         longitudes[p.graha as usize] = p.longitude;
@@ -2982,7 +2918,8 @@ fn get_shadbala(birth: BirthInput) -> Result<ShadbalaResponse, String> {
     let mut vsigns = [[0usize; 9]; 16];
     for (v, varga) in Varga::SHODASAVARGA.iter().enumerate() {
         for p in &chart.grahas {
-            vsigns[v][p.graha as usize] = varga_position(p.longitude, *varga, varga_method(&birth, *varga)).rashi.index();
+            vsigns[v][p.graha as usize] =
+                varga_position(p.longitude, *varga, varga_method(&birth, *varga)).rashi.index();
         }
     }
     let vimsopaka = jyotish_core::shadbala::vimsopaka(&vsigns);
@@ -3102,8 +3039,14 @@ fn get_yogas(birth: BirthInput) -> Result<Vec<YogaRow>, String> {
     }
     let arudhas = jyotish_core::bhava_arudhas_with(chart.lagna.rashi, &signs, &degrees, arudha_options(&birth));
     let zone = parse_zone(&birth.timezone)?;
-    let specials = jyotish_chart::special_points_with(&chart, birth.latitude, birth.longitude, zone, upagraha_options(&birth))
-        .map_err(|e| e.to_string())?;
+    let specials = jyotish_chart::special_points_with(
+        &chart,
+        birth.latitude,
+        birth.longitude,
+        zone,
+        upagraha_options(&birth),
+    )
+    .map_err(|e| e.to_string())?;
     let special_sign = |name: &str| {
         specials
             .iter()
@@ -3180,10 +3123,14 @@ fn bhava_signs(birth: &BirthInput, chart: &Chart, v: Varga, extra: &[f64]) -> Re
         let kind = HouseType::from_jhora(calc_pref(birth, "HouseTypeWanted"));
         let lagna = chart.lagna.longitude;
         let cusps = match kind {
-            HouseType::Swiss(letter) => {
-                jyotish_ephemeris::house_cusps(chart.jd_ut, birth.latitude, birth.longitude, letter, settings_for(birth))
-                    .map_err(|e| e.to_string())?
-            }
+            HouseType::Swiss(letter) => jyotish_ephemeris::house_cusps(
+                chart.jd_ut,
+                birth.latitude,
+                birth.longitude,
+                letter,
+                settings_for(birth),
+            )
+            .map_err(|e| e.to_string())?,
             _ => std::array::from_fn(|i| (lagna + 30.0 * i as f64).rem_euclid(360.0)),
         };
         let spans = house_spans(kind, lagna, &cusps, middle);
@@ -3355,8 +3302,10 @@ fn get_chakras(birth: BirthInput) -> Result<ChakrasResponse, String> {
         ChakraBodyDto { graha: graha.to_string(), row, col, retrograde: retro }
     };
     let sbc_cell = |n: usize| chakra::sbc_nakshatra_cell(n);
-    let sbc_natal = chart.grahas.iter().map(|p| place(p.graha, p.nakshatra_longitude, p.retrograde, &sbc_cell)).collect();
-    let sbc_transit = transit.iter().map(|p| place(p.graha, p.nakshatra_longitude, p.retrograde, &sbc_cell)).collect();
+    let sbc_natal =
+        chart.grahas.iter().map(|p| place(p.graha, p.nakshatra_longitude, p.retrograde, &sbc_cell)).collect();
+    let sbc_transit =
+        transit.iter().map(|p| place(p.graha, p.nakshatra_longitude, p.retrograde, &sbc_cell)).collect();
 
     let moon = &chart.grahas[Graha::Moon as usize];
     let janma = chakra::nakshatra_28(moon.nakshatra_longitude);
@@ -3365,8 +3314,10 @@ fn get_chakras(birth: BirthInput) -> Result<ChakrasResponse, String> {
         let c = k.cells.iter().find(|c| c.nakshatra == n).expect("28 kota cells");
         (c.row, c.col)
     };
-    let kota_natal = chart.grahas.iter().map(|p| place(p.graha, p.nakshatra_longitude, p.retrograde, &kota_cell)).collect();
-    let kota_transit = transit.iter().map(|p| place(p.graha, p.nakshatra_longitude, p.retrograde, &kota_cell)).collect();
+    let kota_natal =
+        chart.grahas.iter().map(|p| place(p.graha, p.nakshatra_longitude, p.retrograde, &kota_cell)).collect();
+    let kota_transit =
+        transit.iter().map(|p| place(p.graha, p.nakshatra_longitude, p.retrograde, &kota_cell)).collect();
     // The figure chakras. JHora counts the 28-star ones from the Sun's
     // nakshatra, Tripataki from the lagna's sign, and Sudarsana's rings from
     // the lagna (inner), Moon and Sun (outer).
@@ -3386,7 +3337,8 @@ fn get_chakras(birth: BirthInput) -> Result<ChakrasResponse, String> {
             .enumerate()
             .map(|(k, &(x, y))| FigureLabelDto { x, y, label: NAKSHATRAS_28[(sun_n28 + k) % 28].into() })
             .collect();
-        let mut natal = vec![SlotBodyDto { graha: "Lagna".into(), slot: star_slot(lagna_n28, sun_n28), retrograde: false }];
+        let mut natal =
+            vec![SlotBodyDto { graha: "Lagna".into(), slot: star_slot(lagna_n28, sun_n28), retrograde: false }];
         natal.extend(chart.grahas.iter().map(|p| SlotBodyDto {
             graha: p.graha.to_string(),
             slot: star_slot(chakra::nakshatra_28(p.nakshatra_longitude), sun_n28),
@@ -3421,7 +3373,11 @@ fn get_chakras(birth: BirthInput) -> Result<ChakrasResponse, String> {
         let mut natal = Vec::new();
         let mut trans = Vec::new();
         for (r, &start) in rings.iter().enumerate() {
-            natal.push(SlotBodyDto { graha: "Lagna".into(), slot: sign_slot(lagna_sign, start, r), retrograde: false });
+            natal.push(SlotBodyDto {
+                graha: "Lagna".into(),
+                slot: sign_slot(lagna_sign, start, r),
+                retrograde: false,
+            });
             for p in &chart.grahas {
                 natal.push(SlotBodyDto {
                     graha: p.graha.to_string(),
@@ -3732,7 +3688,11 @@ fn read_json<T: serde::de::DeserializeOwned + Default>(path: &PathBuf) -> Result
             if !std::path::Path::new(&aside).exists() {
                 let _ = std::fs::copy(path, &aside);
             }
-            format!("{} could not be read ({e}); a copy was kept as {}", path.display(), PathBuf::from(aside).display())
+            format!(
+                "{} could not be read ({e}); a copy was kept as {}",
+                path.display(),
+                PathBuf::from(aside).display()
+            )
         }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
         Err(e) => Err(e.to_string()),
@@ -3920,7 +3880,6 @@ struct ConjCellDto {
     cell: CellDto,
 }
 
-
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct VargaAnalysisDto {
@@ -4010,7 +3969,11 @@ fn nak_label(i: usize) -> String {
     Nakshatra::ALL[i].name().to_string()
 }
 fn retro_label(i: usize) -> String {
-    if i == 1 { "Retrograde".into() } else { "Direct".into() }
+    if i == 1 {
+        "Retrograde".into()
+    } else {
+        "Direct".into()
+    }
 }
 /// Shift buckets are counted like houses — the body's own D1 sign is the 1st —
 /// so label them as ordinals, naming the 1st for what it is.
@@ -4072,10 +4035,7 @@ fn run_analysis(
             )
         }
         // "allOthers" (default)
-        _ => (
-            charts.iter().filter(|c| !in_category(c)).collect(),
-            "all other charts".into(),
-        ),
+        _ => (charts.iter().filter(|c| !in_category(c)).collect(), "all other charts".into()),
     };
 
     // Cast every needed chart once (each ephemeris call sets and uses the
@@ -4099,8 +4059,14 @@ fn run_analysis(
     };
 
     type Cast = (Vec<VargaPlacements>, [bool; 9], [f64; 10]);
-    let cat_cast: Vec<Cast> = category_charts.iter().map(|c| cast(c).map_err(|e| format!("“{}”: {e}", c.name))).collect::<Result<_, _>>()?;
-    let base_cast: Vec<Cast> = baseline_charts.iter().map(|c| cast(c).map_err(|e| format!("“{}”: {e}", c.name))).collect::<Result<_, _>>()?;
+    let cat_cast: Vec<Cast> = category_charts
+        .iter()
+        .map(|c| cast(c).map_err(|e| format!("“{}”: {e}", c.name)))
+        .collect::<Result<_, _>>()?;
+    let base_cast: Vec<Cast> = baseline_charts
+        .iter()
+        .map(|c| cast(c).map_err(|e| format!("“{}”: {e}", c.name)))
+        .collect::<Result<_, _>>()?;
     let cat_placements: Vec<&Vec<VargaPlacements>> = cat_cast.iter().map(|(p, ..)| p).collect();
     let base_placements: Vec<&Vec<VargaPlacements>> = base_cast.iter().map(|(p, ..)| p).collect();
     let cat_retro: Vec<[bool; 9]> = cat_cast.iter().map(|(_, r, _)| *r).collect();
@@ -4189,9 +4155,11 @@ async fn analyze_category(
     min_support: u32,
 ) -> Result<AnalysisResponse, String> {
     let charts: Vec<SavedChart> = read_json(&config_dir(&app)?.join("charts.json"))?;
-    tauri::async_runtime::spawn_blocking(move || run_analysis(&charts, &category, &baseline, &settings, min_support))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        run_analysis(&charts, &category, &baseline, &settings, min_support)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -4315,7 +4283,8 @@ mod tests {
             ayanamsa: None,
             node: None,
             varga_methods: None,
-            karaka_scheme: None, calc: None,
+            karaka_scheme: None,
+            calc: None,
         }
     }
 
@@ -4415,15 +4384,15 @@ mod tests {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let nar = get_rasi_dasha(delhi_1990(), "Narayana".into(), None, None, None, None).unwrap();
         assert!(nar.len() > 12 && nar.len() <= 24); // two cycles (zero-length remainders dropped)
-        // Parasara's Chara: two cycles (the second the rest of each sign's 12
-        // years; signs with a full 12 drop out of it).
+                                                    // Parasara's Chara: two cycles (the second the rest of each sign's 12
+                                                    // years; signs with a full 12 drop out of it).
         let chara = get_rasi_dasha(delhi_1990(), "Chara".into(), None, None, None, None).unwrap();
         assert!(chara.len() > 12 && chara.len() <= 24);
         let total: f64 = chara.iter().map(|m| m.end_jd - m.start_jd).sum();
         assert!((total / 365.2563627 - 144.0).abs() < 1e-6);
         let kn = get_rasi_dasha(delhi_1990(), "Chara (K.N. Rao)".into(), None, None, None, None).unwrap();
         assert_eq!(kn.len(), 12); // one cycle
-        // K. N. Rao: antardasas end with the dasha sign.
+                                  // K. N. Rao: antardasas end with the dasha sign.
         for m in &kn {
             assert_eq!(m.antars[11].lord, m.lord);
         }
@@ -4447,9 +4416,20 @@ mod tests {
     fn narayana_matches_pvr_book_examples() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let mk = |y, mo, d, h, mi, tz: &str, lat, lon| BirthInput {
-            year: y, month: mo, day: d, hour: h, minute: mi, second: 0,
-            timezone: tz.into(), latitude: lat, longitude: lon,
-            ayanamsa: Some("Lahiri".into()), node: None, varga_methods: None, karaka_scheme: None, calc: None,
+            year: y,
+            month: mo,
+            day: d,
+            hour: h,
+            minute: mi,
+            second: 0,
+            timezone: tz.into(),
+            latitude: lat,
+            longitude: lon,
+            ayanamsa: Some("Lahiri".into()),
+            node: None,
+            varga_methods: None,
+            karaka_scheme: None,
+            calc: None,
         };
         let got = |b: BirthInput| -> Vec<(usize, i32)> {
             get_rasi_dasha(b, "Narayana".into(), None, None, None, None)
@@ -4464,10 +4444,58 @@ mod tests {
         };
         // Example 66 / Chart 23.
         let a = got(mk(1912, 8, 8, 19, 38, "+05:30", 13.0, 77.0 + 35.0 / 60.0));
-        assert_eq!(a, vec![(4,1),(9,8),(2,2),(7,9),(0,4),(5,1),(10,9),(3,3),(8,11),(1,3),(6,10),(11,4),(4,11),(9,4),(2,10),(7,3),(0,8),(5,11),(10,3),(3,9)]);
+        assert_eq!(
+            a,
+            vec![
+                (4, 1),
+                (9, 8),
+                (2, 2),
+                (7, 9),
+                (0, 4),
+                (5, 1),
+                (10, 9),
+                (3, 3),
+                (8, 11),
+                (1, 3),
+                (6, 10),
+                (11, 4),
+                (4, 11),
+                (9, 4),
+                (2, 10),
+                (7, 3),
+                (0, 8),
+                (5, 11),
+                (10, 3),
+                (3, 9)
+            ]
+        );
         // Exercise 27 / Chart 21.
         let b = got(mk(1960, 11, 25, 0, 22, "-05:00", 38.0 + 54.0 / 60.0, -(77.0 + 2.0 / 60.0)));
-        assert_eq!(b, vec![(10,2),(5,11),(0,2),(7,3),(2,4),(9,1),(4,9),(11,3),(6,2),(1,7),(8,12),(3,5),(10,10),(5,1),(0,10),(7,9),(2,8),(9,11),(4,3),(11,9)]);
+        assert_eq!(
+            b,
+            vec![
+                (10, 2),
+                (5, 11),
+                (0, 2),
+                (7, 3),
+                (2, 4),
+                (9, 1),
+                (4, 9),
+                (11, 3),
+                (6, 2),
+                (1, 7),
+                (8, 12),
+                (3, 5),
+                (10, 10),
+                (5, 1),
+                (0, 10),
+                (7, 9),
+                (2, 8),
+                (9, 11),
+                (4, 3),
+                (11, 9)
+            ]
+        );
     }
 
     /// PyJHora's JHora-derived example: Chennai 1996-12-07 10:34 IST.
@@ -4475,15 +4503,34 @@ mod tests {
     fn chara_matches_jhora_chennai() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let birth = BirthInput {
-            year: 1996, month: 12, day: 7, hour: 10, minute: 34, second: 0,
-            timezone: "+05:30".into(), latitude: 13.0878, longitude: 80.2785,
-            ayanamsa: Some("Lahiri".into()), node: None, varga_methods: None, karaka_scheme: None, calc: None,
+            year: 1996,
+            month: 12,
+            day: 7,
+            hour: 10,
+            minute: 34,
+            second: 0,
+            timezone: "+05:30".into(),
+            latitude: 13.0878,
+            longitude: 80.2785,
+            ayanamsa: Some("Lahiri".into()),
+            node: None,
+            varga_methods: None,
+            karaka_scheme: None,
+            calc: None,
         };
-        let years = |v: &[RasiMahaDto]| v.iter().map(|m| ((m.end_jd - m.start_jd) / 365.2563627).round() as i32).collect::<Vec<_>>();
+        let years = |v: &[RasiMahaDto]| {
+            v.iter().map(|m| ((m.end_jd - m.start_jd) / 365.2563627).round() as i32).collect::<Vec<_>>()
+        };
         let signs = |v: &[RasiMahaDto]| v.iter().map(|m| m.lord.clone()).collect::<Vec<_>>();
         let kn = get_rasi_dasha(birth.clone(), "Chara (K.N. Rao)".into(), None, None, None, None).unwrap();
         let pa = get_rasi_dasha(birth.clone(), "Chara".into(), None, None, None, None).unwrap();
-        eprintln!("KN signs {:?}\nKN years {:?}\nPA signs {:?}\nPA years {:?}", signs(&kn), years(&kn), signs(&pa), years(&pa));
+        eprintln!(
+            "KN signs {:?}\nKN years {:?}\nPA signs {:?}\nPA years {:?}",
+            signs(&kn),
+            years(&kn),
+            signs(&pa),
+            years(&pa)
+        );
         assert_eq!(years(&kn), vec![10, 12, 4, 12, 9, 9, 9, 6, 5, 4, 3, 11]);
         // Parasara: the same first cycle, then the remainders (zero-length ones dropped).
         assert_eq!(years(&pa), vec![10, 12, 4, 12, 9, 9, 9, 6, 5, 4, 3, 11, 2, 8, 3, 3, 3, 6, 7, 8, 9, 1]);
@@ -4495,9 +4542,20 @@ mod tests {
     fn jaimini_dashas_match_jhora_chennai() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let birth = BirthInput {
-            year: 1996, month: 12, day: 7, hour: 10, minute: 34, second: 0,
-            timezone: "+05:30".into(), latitude: 13.0878, longitude: 80.2785,
-            ayanamsa: Some("Lahiri".into()), node: None, varga_methods: None, karaka_scheme: None, calc: None,
+            year: 1996,
+            month: 12,
+            day: 7,
+            hour: 10,
+            minute: 34,
+            second: 0,
+            timezone: "+05:30".into(),
+            latitude: 13.0878,
+            longitude: 80.2785,
+            ayanamsa: Some("Lahiri".into()),
+            node: None,
+            varga_methods: None,
+            karaka_scheme: None,
+            calc: None,
         };
         let run = |sys: &str, n: usize| -> Vec<(usize, f64)> {
             get_rasi_dasha(birth.clone(), sys.into(), None, None, None, None)
@@ -4512,13 +4570,113 @@ mod tests {
         };
         let exp = |v: &[(usize, f64)]| v.to_vec();
         assert_eq!(run("Navamsa", 12), (0..12).map(|i| ((10 + i) % 12, 9.0)).collect::<Vec<_>>());
-        assert_eq!(run("Sthira", 12), exp(&[(8, 9.), (9, 7.), (10, 8.), (11, 9.), (0, 7.), (1, 8.), (2, 9.), (3, 7.), (4, 8.), (5, 9.), (6, 7.), (7, 8.)]));
-        assert_eq!(run("Trikona", 12), exp(&[(5, 9.), (4, 9.), (3, 9.), (2, 6.), (1, 5.), (0, 4.), (11, 3.), (10, 11.), (9, 10.), (8, 12.), (7, 4.), (6, 12.)]));
-        assert_eq!(run("Mandooka (K.N. Rao)", 12), exp(&[(3, 10.), (0, 5.), (9, 11.), (6, 12.), (2, 10.), (11, 4.), (8, 12.), (5, 10.), (1, 8.), (10, 2.), (7, 4.), (4, 4.)]));
-        assert_eq!(run("Lagnamsaka", 17), exp(&[(3, 9.), (2, 6.), (1, 5.), (0, 4.), (11, 3.), (10, 11.), (9, 10.), (8, 12.), (7, 4.), (6, 12.), (5, 9.), (4, 9.), (3, 3.), (2, 6.), (1, 7.), (0, 8.), (11, 9.)]));
+        assert_eq!(
+            run("Sthira", 12),
+            exp(&[
+                (8, 9.),
+                (9, 7.),
+                (10, 8.),
+                (11, 9.),
+                (0, 7.),
+                (1, 8.),
+                (2, 9.),
+                (3, 7.),
+                (4, 8.),
+                (5, 9.),
+                (6, 7.),
+                (7, 8.)
+            ])
+        );
+        assert_eq!(
+            run("Trikona", 12),
+            exp(&[
+                (5, 9.),
+                (4, 9.),
+                (3, 9.),
+                (2, 6.),
+                (1, 5.),
+                (0, 4.),
+                (11, 3.),
+                (10, 11.),
+                (9, 10.),
+                (8, 12.),
+                (7, 4.),
+                (6, 12.)
+            ])
+        );
+        assert_eq!(
+            run("Mandooka (K.N. Rao)", 12),
+            exp(&[
+                (3, 10.),
+                (0, 5.),
+                (9, 11.),
+                (6, 12.),
+                (2, 10.),
+                (11, 4.),
+                (8, 12.),
+                (5, 10.),
+                (1, 8.),
+                (10, 2.),
+                (7, 4.),
+                (4, 4.)
+            ])
+        );
+        assert_eq!(
+            run("Lagnamsaka", 17),
+            exp(&[
+                (3, 9.),
+                (2, 6.),
+                (1, 5.),
+                (0, 4.),
+                (11, 3.),
+                (10, 11.),
+                (9, 10.),
+                (8, 12.),
+                (7, 4.),
+                (6, 12.),
+                (5, 9.),
+                (4, 9.),
+                (3, 3.),
+                (2, 6.),
+                (1, 7.),
+                (0, 8.),
+                (11, 9.)
+            ])
+        );
         // Varnada: Sagittarius holds the Varnada Lagna, so its first period is empty.
-        assert_eq!(run("Varnada", 11), exp(&[(11, 3.), (10, 2.), (9, 1.), (7, 11.), (6, 10.), (5, 9.), (4, 8.), (3, 7.), (2, 6.), (1, 5.), (0, 4.)]));
-        assert_eq!(run("Yogardha", 12), exp(&[(3, 8.), (2, 7.5), (1, 6.5), (0, 5.5), (11, 6.), (10, 9.5), (9, 8.5), (8, 10.5), (7, 6.), (6, 9.5), (5, 9.), (4, 8.5)]));
+        assert_eq!(
+            run("Varnada", 11),
+            exp(&[
+                (11, 3.),
+                (10, 2.),
+                (9, 1.),
+                (7, 11.),
+                (6, 10.),
+                (5, 9.),
+                (4, 8.),
+                (3, 7.),
+                (2, 6.),
+                (1, 5.),
+                (0, 4.)
+            ])
+        );
+        assert_eq!(
+            run("Yogardha", 12),
+            exp(&[
+                (3, 8.),
+                (2, 7.5),
+                (1, 6.5),
+                (0, 5.5),
+                (11, 6.),
+                (10, 9.5),
+                (9, 8.5),
+                (8, 10.5),
+                (7, 6.),
+                (6, 9.5),
+                (5, 9.),
+                (4, 8.5)
+            ])
+        );
         // PyJHora's chart is a woman's: JHora's Iranganti durations for it.
         let ir: Vec<f64> = run("Chara (Iranganti, female)", 15).iter().map(|x| x.1).collect();
         assert_eq!(ir, vec![12., 3., 9., 3., 10., 5., 8., 9., 11., 2., 12., 9., 9., 3., 9.]);
@@ -4534,16 +4692,32 @@ mod tests {
         // Moon, Saturn with JHora's years; the AK's sub-periods begin with the
         // AmK (Mars, 7/67 of 11 years) and end with the AK.
         let kd = get_rasi_dasha(birth.clone(), "Karaka".into(), None, None, None, None).unwrap();
-        let yrs: Vec<(String, i64)> = kd.iter().take(8).map(|m| (m.lord.clone(), ((m.end_jd - m.start_jd) / 365.2563627).round() as i64)).collect();
-        let want = [("Jupiter", 11), ("Mars", 7), ("Venus", 9), ("Sun", 10), ("Rahu", 8), ("Mercury", 11), ("Moon", 9), ("Saturn", 2)];
+        let yrs: Vec<(String, i64)> = kd
+            .iter()
+            .take(8)
+            .map(|m| (m.lord.clone(), ((m.end_jd - m.start_jd) / 365.2563627).round() as i64))
+            .collect();
+        let want = [
+            ("Jupiter", 11),
+            ("Mars", 7),
+            ("Venus", 9),
+            ("Sun", 10),
+            ("Rahu", 8),
+            ("Mercury", 11),
+            ("Moon", 9),
+            ("Saturn", 2),
+        ];
         assert_eq!(yrs, want.iter().map(|(l, y)| (l.to_string(), *y)).collect::<Vec<_>>());
         assert_eq!(kd[0].antars[0].lord, "Mars");
-        assert!(((kd[0].antars[0].end_jd - kd[0].antars[0].start_jd) / 365.2563627 - 7.0 * 11.0 / 67.0).abs() < 1e-6);
+        assert!(
+            ((kd[0].antars[0].end_jd - kd[0].antars[0].start_jd) / 365.2563627 - 7.0 * 11.0 / 67.0).abs() < 1e-6
+        );
         assert_eq!(kd[0].antars[7].lord, "Jupiter");
         // In an annual chart the whole sequence fits the year about the chart
         // moment, keeping a running dasha's proportion before it.
         let natal = get_rasi_dasha(birth.clone(), "Tithi Ashtottari".into(), None, None, None, None).unwrap();
-        let annual = get_rasi_dasha(birth.clone(), "Tithi Ashtottari".into(), Some(365.0), None, None, None).unwrap();
+        let annual =
+            get_rasi_dasha(birth.clone(), "Tithi Ashtottari".into(), Some(365.0), None, None, None).unwrap();
         let span = |v: &[RasiMahaDto]| v.last().unwrap().end_jd - v[0].start_jd;
         assert!((span(&annual) - 365.0).abs() < 1e-6);
         let before = |v: &[RasiMahaDto]| (v[0].end_jd - v[0].start_jd, v[1].start_jd - v[0].start_jd);
@@ -4551,7 +4725,8 @@ mod tests {
         assert!((n0.0 / span(&natal) - a0.0 / 365.0).abs() < 1e-9 && (n0.1 / n0.0 - a0.1 / a0.0).abs() < 1e-9);
         // Every listed system computes, its antardasas filling each maha.
         for sys in RASI_DASHAS {
-            let v = get_rasi_dasha(birth.clone(), sys.into(), None, None, None, None).unwrap_or_else(|e| panic!("{sys}: {e}"));
+            let v = get_rasi_dasha(birth.clone(), sys.into(), None, None, None, None)
+                .unwrap_or_else(|e| panic!("{sys}: {e}"));
             assert!(!v.is_empty(), "{sys}");
             for m in &v {
                 let last = m.antars.last().map_or(m.end_jd, |a| a.end_jd);
@@ -4560,7 +4735,11 @@ mod tests {
         }
         // Drigdasa: JHora's verified antardasa order in the first (Virgo) dasa.
         let drig = get_rasi_dasha(birth.clone(), "Drig".into(), None, None, None, None).unwrap();
-        let ads: Vec<usize> = drig[0].antars.iter().map(|a| Rashi::ALL.iter().position(|r| r.to_string() == a.lord).unwrap()).collect();
+        let ads: Vec<usize> = drig[0]
+            .antars
+            .iter()
+            .map(|a| Rashi::ALL.iter().position(|r| r.to_string() == a.lord).unwrap())
+            .collect();
         assert_eq!(ads, vec![11, 8, 5, 2, 7, 4, 1, 10, 3, 0, 9, 6]);
     }
 
@@ -4579,7 +4758,11 @@ mod tests {
                 assert!(methods.iter().any(|x| x.0 == *m), "{code}:{m}");
             }
             // A real ayanamsa name (unknown names fall back to Lahiri).
-            assert!(p.ayanamsa == "Lahiri" || ayanamsa_from_name(p.ayanamsa) != Ayanamsa::Lahiri, "{}", p.ayanamsa);
+            assert!(
+                p.ayanamsa == "Lahiri" || ayanamsa_from_name(p.ayanamsa) != Ayanamsa::Lahiri,
+                "{}",
+                p.ayanamsa
+            );
         }
     }
 
@@ -4604,10 +4787,7 @@ mod tests {
         let mut b = delhi_1990();
         b.karaka_scheme = Some(7);
         let seven = cast_chart(b).unwrap();
-        assert_eq!(
-            seven.grahas.iter().filter(|g| g.karaka.is_some()).count(),
-            7
-        );
+        assert_eq!(seven.grahas.iter().filter(|g| g.karaka.is_some()).count(), 7);
         let rahu = seven.grahas.iter().find(|g| g.graha == "Rahu").unwrap();
         assert_eq!(rahu.karaka, None);
     }
@@ -4619,10 +4799,7 @@ mod tests {
         for v in &res.vargas {
             // The sthana's house follows the varga lagna's modality, and its
             // sign sits that many signs from the lagna (whole-sign).
-            let lagna = Rashi::ALL
-                .iter()
-                .position(|r| r.to_string() == v.lagna.rashi)
-                .unwrap();
+            let lagna = Rashi::ALL.iter().position(|r| r.to_string() == v.lagna.rashi).unwrap();
             let want_house = match lagna % 3 {
                 0 => 11,
                 1 => 9,
@@ -4643,7 +4820,7 @@ mod tests {
         let chart = engine_cast(&bd, settings_for(&birth)).unwrap();
         let placements = chart_placements_for(&chart, &birth);
         assert_eq!(placements.len(), 16); // Shodasavarga
-        // D1 is first; its lagna sign must equal the cast chart's lagna sign.
+                                          // D1 is first; its lagna sign must equal the cast chart's lagna sign.
         assert_eq!(placements[0].lagna.sign, chart.lagna.rashi);
         // Every graha's D1 sign matches the cast chart.
         for p in &chart.grahas {
@@ -4891,7 +5068,12 @@ mod tests {
     fn solar_progression_moves_the_sun_a_sign_a_year() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let natal = cast_chart(delhi_1990()).unwrap();
-        let opts = |v: &str| ProgressionOpts { kind: "solar".into(), varga: Some(v.into()), dasha: None, seed_body: None };
+        let opts = |v: &str| ProgressionOpts {
+            kind: "solar".into(),
+            varga: Some(v.into()),
+            dasha: None,
+            seed_body: None,
+        };
         let p = progressed_chart(delhi_1990(), at_after_birth(10.0 * 365.2564), opts("D1")).unwrap();
         assert!((p.age_years - 10.0).abs() < 0.01, "age {}", p.age_years);
         assert!((p.arc - p.age_years * 30.0).abs() < 1e-9);
@@ -4935,7 +5117,12 @@ mod tests {
         let p = progressed_chart(
             delhi_1990(),
             at_after_birth(days),
-            ProgressionOpts { kind: "nakshatra".into(), varga: None, dasha: Some("Yogini".into()), seed_body: None },
+            ProgressionOpts {
+                kind: "nakshatra".into(),
+                varga: None,
+                dasha: Some("Yogini".into()),
+                seed_body: None,
+            },
         )
         .unwrap();
         assert_eq!(p.label, "Progressed (Yogini)");
@@ -4951,7 +5138,10 @@ mod tests {
         let natal_moon = natal.planets["Moon"].position;
         let prog_moon = p.chart.planets["Moon"].position;
         let start_next = ((natal_moon / span).floor() + 1.0) * span;
-        assert!(prog_moon >= start_next - 1e-9 && prog_moon - start_next < 0.05, "moon {prog_moon} vs {start_next}");
+        assert!(
+            prog_moon >= start_next - 1e-9 && prog_moon - start_next < 0.05,
+            "moon {prog_moon} vs {start_next}"
+        );
         // Every body moved by the same arc.
         for g in ["Sun", "Mars", "Saturn"] {
             let moved = (p.chart.planets[g].position - natal.planets[g].position).rem_euclid(360.0);
@@ -4978,7 +5168,8 @@ mod tests {
             ayanamsa: Some("Raman".into()),
             node: None,
             varga_methods: None,
-            karaka_scheme: None, calc: None,
+            karaka_scheme: None,
+            calc: None,
         };
         let s = get_shadbala(birth).unwrap();
         let col = |f: fn(&ShadbalaRow) -> f64| s.planets.iter().map(f).collect::<Vec<_>>();
@@ -5062,8 +5253,9 @@ mod tests {
             seed_context(&birth, &o).unwrap().1
         };
         for sp in [
-            "Moon", "Utpanna", "Kshema", "Aadhaana", "Lagna", "Maandi", "Gulika", "Sookshma Trisphuta", "Sun", "Mars",
-            "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu", "Bhrigu Bindu", "Indu Lagna", "Pranapada",
+            "Moon", "Utpanna", "Kshema", "Aadhaana", "Lagna", "Maandi", "Gulika", "Sookshma Trisphuta", "Sun",
+            "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu", "Bhrigu Bindu", "Indu Lagna",
+            "Pranapada",
         ] {
             assert!((0.0..360.0).contains(&lon(sp)), "{sp}");
         }
@@ -5095,8 +5287,12 @@ mod tests {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let birth = delhi_1990();
         let d1 = get_rasi_dasha(birth.clone(), "Narayana".into(), None, None, None, None).unwrap();
-        let explicit = get_rasi_dasha(birth.clone(), "Narayana".into(), None, None, Some("D1".into()), None).unwrap();
-        assert_eq!(d1.iter().map(|m| &m.lord).collect::<Vec<_>>(), explicit.iter().map(|m| &m.lord).collect::<Vec<_>>());
+        let explicit =
+            get_rasi_dasha(birth.clone(), "Narayana".into(), None, None, Some("D1".into()), None).unwrap();
+        assert_eq!(
+            d1.iter().map(|m| &m.lord).collect::<Vec<_>>(),
+            explicit.iter().map(|m| &m.lord).collect::<Vec<_>>()
+        );
         // On the D9 the dasha follows the navamsa: Narayana starts from the
         // stronger of the navamsa lagna and its 7th.
         let d9 = get_rasi_dasha(birth.clone(), "Narayana".into(), None, None, Some("D9".into()), None).unwrap();
@@ -5111,7 +5307,9 @@ mod tests {
                 .unwrap_or_else(|e| panic!("{sys}: {e}"));
         }
         // The ones tied to their own chart ignore the choice.
-        let own = |v: Option<&str>| get_rasi_dasha(birth.clone(), "Paryaya (D-6)".into(), None, None, v.map(String::from), None).unwrap();
+        let own = |v: Option<&str>| {
+            get_rasi_dasha(birth.clone(), "Paryaya (D-6)".into(), None, None, v.map(String::from), None).unwrap()
+        };
         assert_eq!(own(None)[0].lord, own(Some("D9"))[0].lord);
         assert!(!rasi_dasha_strengths(birth.clone(), "Kalachakra".into(), None).unwrap().any_chart);
     }
@@ -5160,7 +5358,10 @@ mod tests {
         let chart = engine_cast(&bd, settings_for(&birth)).unwrap();
         let resp = build_chart_response(&chart, &birth).unwrap();
         for v in &resp.vargas {
-            assert_eq!(v.outer.iter().map(|o| o.name.as_str()).collect::<Vec<_>>(), ["Uranus", "Neptune", "Pluto"]);
+            assert_eq!(
+                v.outer.iter().map(|o| o.name.as_str()).collect::<Vec<_>>(),
+                ["Uranus", "Neptune", "Pluto"]
+            );
         }
         // D1 rows are the planets' own longitudes.
         let d1 = &resp.vargas[0].outer;
@@ -5233,10 +5434,15 @@ mod tests {
         assert_eq!(kaala(None), kaala(Some("D9")));
         // Tara without a dasa sesham starts at birth.
         let jd = birthdata_from(&birth).unwrap().julian_day_ut().unwrap();
-        let none = run("Tara", None, Some(GrahaOptionsDto { tara_sesham: Some("none".into()), ..Default::default() }));
+        let none =
+            run("Tara", None, Some(GrahaOptionsDto { tara_sesham: Some("none".into()), ..Default::default() }));
         assert!((none[0].start_jd - jd).abs() < 1e-6);
         // Parasara's Tara follows the Vimsottari cycle.
-        let par = run("Tara", None, Some(GrahaOptionsDto { tara_definition: Some("parasara".into()), ..Default::default() }));
+        let par = run(
+            "Tara",
+            None,
+            Some(GrahaOptionsDto { tara_definition: Some("parasara".into()), ..Default::default() }),
+        );
         let cycle = ["Ketu", "Venus", "Sun", "Moon", "Mars", "Rahu", "Jupiter", "Saturn", "Mercury"];
         let at = cycle.iter().position(|c| *c == par[0].lord).unwrap();
         for (k, m) in par.iter().take(9).enumerate() {
@@ -5278,7 +5484,8 @@ mod tests {
         .unwrap();
         assert_eq!(first(&moved), Rashi::ALL[start].to_string());
         // Flipping a pair's stronger sign changes Chara's antardasa seeds.
-        let flipped: Vec<Option<usize>> = computed.stronger.iter().enumerate().map(|(i, &s)| Some(if s == i { i + 6 } else { i })).collect();
+        let flipped: Vec<Option<usize>> =
+            computed.stronger.iter().enumerate().map(|(i, &s)| Some(if s == i { i + 6 } else { i })).collect();
         let swapped = get_rasi_dasha(
             birth.clone(),
             "Chara".into(),
@@ -5395,15 +5602,8 @@ mod tests {
         // One level down: nine antardashas that tile the mahadasha exactly and
         // begin with the mahadasha lord.
         let v = "Vimshottari".to_string();
-        let ad = expand_dasha(
-            delhi_1990(),
-            v.clone(),
-            opts_for(&v),
-            md.span_start,
-            md.span_end,
-            md.lord.clone(),
-        )
-        .unwrap();
+        let ad = expand_dasha(delhi_1990(), v.clone(), opts_for(&v), md.span_start, md.span_end, md.lord.clone())
+            .unwrap();
         assert_eq!(ad.len(), 9);
         assert_eq!(ad[0].lord, md.lord);
         assert!((ad[0].start_jd - md.start_jd).abs() < 1e-3);
@@ -5485,8 +5685,7 @@ mod tests {
         birth.varga_methods = Some(std::collections::BTreeMap::from([("D3".to_string(), 2u8)]));
         let cyclic = get_dasha(birth, "Vimshottari".into(), d3_opts()).unwrap();
         assert!(
-            default[0].lord != cyclic[0].lord
-                || (default[0].start_jd - cyclic[0].start_jd).abs() > 1.0,
+            default[0].lord != cyclic[0].lord || (default[0].start_jd - cyclic[0].start_jd).abs() > 1.0,
             "D3 method change should shift the dasha"
         );
     }
@@ -5500,8 +5699,7 @@ mod tests {
         // Its Moon−Sun elongation equals the natal one (the defining property).
         let natal = cast_chart(delhi_1990()).unwrap();
         let phi_n = (natal.planets["Moon"].position - natal.planets["Sun"].position).rem_euclid(360.0);
-        let phi_t =
-            (tp.chart.planets["Moon"].position - tp.chart.planets["Sun"].position).rem_euclid(360.0);
+        let phi_t = (tp.chart.planets["Moon"].position - tp.chart.planets["Sun"].position).rem_euclid(360.0);
         assert!(angular_diff(phi_t, phi_n).abs() < 0.02, "elong natal {phi_n} tp {phi_t}");
         assert_eq!(tp.natal_tithi, tithi_name(phi_n));
     }
@@ -5511,11 +5709,7 @@ mod tests {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let natal = cast_chart(delhi_1990()).unwrap();
         let opts = |motion: &str, solar_year: &str| {
-            Some(TajakaOpts {
-                motion: Some(motion.into()),
-                solar_year: Some(solar_year.into()),
-                muntha: None,
-            })
+            Some(TajakaOpts { motion: Some(motion.into()), solar_year: Some(solar_year.into()), muntha: None })
         };
         let n = 2026 - 1990;
         // Exact sidereal: the annual Sun sits on the natal sidereal Sun.
@@ -5548,8 +5742,14 @@ mod tests {
             assert!((1..=12).contains(&st.house));
         }
         let ob = &trop.office_bearers;
-        assert!([&ob.muntha_lord, &ob.janma_lagna_lord, &ob.varsha_lagna_lord, &ob.tri_rasi_lord, &ob.dina_ratri_lord]
-            .contains(&&trop.year_lord));
+        assert!([
+            &ob.muntha_lord,
+            &ob.janma_lagna_lord,
+            &ob.varsha_lagna_lord,
+            &ob.tri_rasi_lord,
+            &ob.dina_ratri_lord
+        ]
+        .contains(&&trop.year_lord));
     }
 
     #[test]
@@ -5620,7 +5820,8 @@ mod tests {
             ayanamsa: None,
             node: None,
             varga_methods: None,
-            karaka_scheme: None, calc: None,
+            karaka_scheme: None,
+            calc: None,
         };
         let at = TransitAt {
             year: 2026,
@@ -5641,7 +5842,7 @@ mod tests {
             assert!((1..=12).contains(&row.house_from_moon));
             assert!((1..=12).contains(&row.house_from_lagna));
             assert!(row.sav <= 56); // no sign exceeds its max bindu load
-            // A benefic result can only be obstructed when the house is favorable.
+                                    // A benefic result can only be obstructed when the house is favorable.
             assert!(!row.obstructed || row.favorable);
         }
         // The Moon's house from the natal Moon is self-consistent: whatever sign
@@ -5698,10 +5899,7 @@ mod tests {
     fn ephemeris_search_returns_matching_intervals() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let start_jd = julian_day_ut(2024, 1, 1, 0, 0, 0.0);
-        let target = graha_position(start_jd, Graha::Moon, Settings::default())
-            .unwrap()
-            .rashi
-            .to_string();
+        let target = graha_position(start_jd, Graha::Moon, Settings::default()).unwrap().rashi.to_string();
         let results = search_ephemeris_inner(EphemerisSearchInput {
             body: "Moon".into(),
             kind: "sign".into(),
@@ -5720,12 +5918,8 @@ mod tests {
         assert!((results[0].start_jd - start_jd).abs() < 1e-9);
         for interval in results {
             assert!(interval.start_jd < interval.end_jd);
-            let p = graha_position(
-                (interval.start_jd + interval.end_jd) / 2.0,
-                Graha::Moon,
-                Settings::default(),
-            )
-            .unwrap();
+            let p = graha_position((interval.start_jd + interval.end_jd) / 2.0, Graha::Moon, Settings::default())
+                .unwrap();
             assert_eq!(p.rashi.to_string(), target);
         }
     }
@@ -5867,7 +6061,12 @@ fn nav_menu_model(menus: tauri::State<NavMenus>, name: String) -> Result<Vec<Nav
 /// Pick a menu item from the in-app menu bar: a checkbox flips as it would in
 /// the native menu, then the item acts exactly as if picked there.
 #[tauri::command]
-fn activate_nav_item(app: AppHandle, window: tauri::Window, menus: tauri::State<NavMenus>, id: String) -> Result<(), String> {
+fn activate_nav_item(
+    app: AppHandle,
+    window: tauri::Window,
+    menus: tauri::State<NavMenus>,
+    id: String,
+) -> Result<(), String> {
     if id == "__close_window" {
         return window.close().map_err(|e| e.to_string());
     }
@@ -5878,10 +6077,8 @@ fn activate_nav_item(app: AppHandle, window: tauri::Window, menus: tauri::State<
             _ => None,
         })
     }
-    let all: Vec<_> = [&menus.file, &menus.view, &menus.calc]
-        .into_iter()
-        .flat_map(|m| m.items().unwrap_or_default())
-        .collect();
+    let all: Vec<_> =
+        [&menus.file, &menus.view, &menus.calc].into_iter().flat_map(|m| m.items().unwrap_or_default()).collect();
     let item = find(all, &id).ok_or_else(|| format!("no menu item {id}"))?;
     if let tauri::menu::MenuItemKind::Check(c) = &item {
         let _ = c.set_checked(!c.is_checked().unwrap_or(false));
@@ -6008,9 +6205,8 @@ fn check_varga(group: &[(String, CheckMenuItem<Wry>)], selected: &str) {
 fn saved_selection(
     handle: &AppHandle,
 ) -> (String, String, String, BTreeMap<String, u8>, f64, u8, BTreeMap<String, u8>) {
-    let settings: AppSettings = config_dir(handle)
-        .and_then(|d| read_json(&d.join("settings.json")))
-        .unwrap_or_default();
+    let settings: AppSettings =
+        config_dir(handle).and_then(|d| read_json(&d.join("settings.json"))).unwrap_or_default();
     (
         settings.style.unwrap_or_else(|| "north".into()),
         settings.ayanamsa.unwrap_or_else(|| "Lahiri".into()),
@@ -6084,11 +6280,7 @@ fn find_lagna_change<F: Fn(f64) -> Result<Rashi, String>>(
 /// `base` (optional) makes this a sub-divisional lagna: the ascendant is mapped
 /// through `base` then `varga` (e.g. the lagna of the D10-of-D9).
 #[tauri::command]
-fn lagna_transit(
-    birth: BirthInput,
-    varga: String,
-    base: Option<String>,
-) -> Result<LagnaTransit, String> {
+fn lagna_transit(birth: BirthInput, varga: String, base: Option<String>) -> Result<LagnaTransit, String> {
     let sub_v = varga_from_code(&varga).ok_or_else(|| format!("Unknown chart: {varga}"))?;
     let base_v = match base.as_deref() {
         Some(b) => Some(varga_from_code(b).ok_or_else(|| format!("Unknown chart: {b}"))?),
@@ -6112,9 +6304,7 @@ fn lagna_transit(
     let base_m = base_v.map(|bv| varga_method(&birth, bv));
     let (lat, lon) = (birth.latitude, birth.longitude);
     let sign_at = |t: f64| -> Result<Rashi, String> {
-        let asc = jyotish_ephemeris::lagna(t, lat, lon, settings)
-            .map_err(|e| e.to_string())?
-            .longitude;
+        let asc = jyotish_ephemeris::lagna(t, lat, lon, settings).map_err(|e| e.to_string())?.longitude;
         // Apply the base varga first (if any), then the (sub) varga.
         let l = match (base_v, base_m) {
             (Some(bv), Some(bm)) => varga_position_with(asc, bv, bm, varga_options(&birth)).longitude(),
@@ -6173,9 +6363,7 @@ fn rotate_chart(chart: &Chart, delta: f64) -> Chart {
             longitude: mv(chart.lagna.longitude),
             rashi: Rashi::from_longitude(mv(chart.lagna.longitude)),
             nakshatra_longitude: mv(chart.lagna.nakshatra_longitude),
-            nakshatra: jyotish_core::NakshatraPosition::from_longitude(mv(
-                chart.lagna.nakshatra_longitude,
-            )),
+            nakshatra: jyotish_core::NakshatraPosition::from_longitude(mv(chart.lagna.nakshatra_longitude)),
         },
         settings: chart.settings,
     }
@@ -6229,7 +6417,11 @@ struct ProgressionResponse {
 ///   its own cycle — Sun 19, Moon 45, Mars 14, Mercury 46, Jupiter 83, Venus
 ///   27, Saturn 30 years; the lagna, nodes and special points stay natal.
 #[tauri::command]
-fn progressed_chart(birth: BirthInput, at: TransitAt, opts: ProgressionOpts) -> Result<ProgressionResponse, String> {
+fn progressed_chart(
+    birth: BirthInput,
+    at: TransitAt,
+    opts: ProgressionOpts,
+) -> Result<ProgressionResponse, String> {
     let bd = birthdata_from(&birth)?;
     let zone = bd.zone;
     let birth_jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
@@ -6294,7 +6486,14 @@ fn progressed_chart(birth: BirthInput, at: TransitAt, opts: ProgressionOpts) -> 
             } else {
                 format!("Progressed ({}:{:02} deg)", rate.trunc() as i64, (rate.fract() * 60.0).round() as i64)
             };
-            Ok(ProgressionResponse { label, moment, parts, age_years, arc, chart: build_chart_response(&chart, &birth)? })
+            Ok(ProgressionResponse {
+                label,
+                moment,
+                parts,
+                age_years,
+                arc,
+                chart: build_chart_response(&chart, &birth)?,
+            })
         }
         "nakshatra" => {
             let dasha = opts.dasha.unwrap_or_else(|| "Vimshottari".into());
@@ -6319,8 +6518,17 @@ fn progressed_chart(birth: BirthInput, at: TransitAt, opts: ProgressionOpts) -> 
             } else {
                 ((seed_lon / span).floor() * span, span)
             };
-            let mut level = dasha_mahadashas(scheme, jd, seed_lon, settings, seed, scheme.backward, None, Reckoning::default())
-                .map_err(|e| e.to_string())?;
+            let mut level = dasha_mahadashas(
+                scheme,
+                jd,
+                seed_lon,
+                settings,
+                seed,
+                scheme.backward,
+                None,
+                Reckoning::default(),
+            )
+            .map_err(|e| e.to_string())?;
             const DEPTH: usize = 5;
             for depth in 0..=DEPTH {
                 let i = level
@@ -6452,9 +6660,7 @@ fn jd_to_local(jd: f64, zone: Zone) -> Option<chrono::DateTime<chrono::FixedOffs
     let utc = chrono::DateTime::from_timestamp(unix.round() as i64, 0)?;
     Some(match zone {
         Zone::Iana(tz) => utc.with_timezone(&tz).fixed_offset(),
-        Zone::FixedMinutes(mins) => {
-            utc.with_timezone(&chrono::FixedOffset::east_opt(mins.checked_mul(60)?)?)
-        }
+        Zone::FixedMinutes(mins) => utc.with_timezone(&chrono::FixedOffset::east_opt(mins.checked_mul(60)?)?),
     })
 }
 
@@ -6494,8 +6700,9 @@ fn tithi_pravesha(birth: BirthInput, year: i32) -> Result<TithiPraveshaResponse,
         Ok(g.iter().find(|p| p.graha == graha).unwrap().longitude)
     };
     let sun_at = |jd: f64| lon_of(jd, Graha::Sun);
-    let elong_at =
-        |jd: f64| -> Result<f64, String> { Ok((lon_of(jd, Graha::Moon)? - lon_of(jd, Graha::Sun)?).rem_euclid(360.0)) };
+    let elong_at = |jd: f64| -> Result<f64, String> {
+        Ok((lon_of(jd, Graha::Moon)? - lon_of(jd, Graha::Sun)?).rem_euclid(360.0))
+    };
 
     let sun0 = sun_at(birth_jd)?;
     let phi0 = elong_at(birth_jd)?;
@@ -6514,18 +6721,11 @@ fn tithi_pravesha(birth: BirthInput, year: i32) -> Result<TithiPraveshaResponse,
 
     // Cast the full chart for the TP instant at the birth place.
     let grahas = compute_grahas(tp_jd, settings).map_err(|e| e.to_string())?;
-    let lg =
-        compute_lagna(tp_jd, birth.latitude, birth.longitude, settings).map_err(|e| e.to_string())?;
-    let chart = Chart {
-        jd_ut: tp_jd,
-        grahas,
-        lagna: lg,
-        settings,
-    };
+    let lg = compute_lagna(tp_jd, birth.latitude, birth.longitude, settings).map_err(|e| e.to_string())?;
+    let chart = Chart { jd_ut: tp_jd, grahas, lagna: lg, settings };
     let response = build_chart_response(&chart, &birth)?;
 
-    let local =
-        jd_to_local(tp_jd, zone).ok_or("Could not resolve the Tithi Pravesha moment")?;
+    let local = jd_to_local(tp_jd, zone).ok_or("Could not resolve the Tithi Pravesha moment")?;
     use chrono::{Datelike, Timelike};
     Ok(TithiPraveshaResponse {
         year,
@@ -6660,9 +6860,7 @@ fn tajaka_chart(
         let mean = birth_jd + k as f64 / 12.0 * year_days;
         match motion {
             SolarMotion::Mean => Ok(mean),
-            SolarMotion::Exact => {
-                refine_return(mean, sun0 + 30.0 * k.rem_euclid(12) as f64, 0.985_647, &sun_at)
-            }
+            SolarMotion::Exact => refine_return(mean, sun0 + 30.0 * k.rem_euclid(12) as f64, 0.985_647, &sun_at),
         }
     };
     let n = year - birth.year;
@@ -6721,7 +6919,8 @@ fn tajaka_chart(
     // degree), or the rasi Muntha in every varga.
     for (v, dto) in Varga::ALL.iter().zip(response.vargas.iter_mut()) {
         let m = if per_varga_muntha {
-            varga_position_with(natal_lagna.longitude, *v, varga_method(&birth, *v), varga_options(&birth)).longitude()
+            varga_position_with(natal_lagna.longitude, *v, varga_method(&birth, *v), varga_options(&birth))
+                .longitude()
                 + 30.0 * muntha_signs as f64
         } else {
             natal_lagna.longitude + rasi_progress
@@ -6815,13 +7014,7 @@ fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChar
         }
         let nak = chart.nakshatra_of(vp.longitude());
         let name = p.graha.to_string();
-        planets.insert(
-            name.clone(),
-            PlanetDto {
-                position: vp.longitude(),
-                is_retrograde: p.retrograde,
-            },
-        );
+        planets.insert(name.clone(), PlanetDto { position: vp.longitude(), is_retrograde: p.retrograde });
         grahas.push(VargaGrahaRow {
             graha: name,
             rashi: vp.rashi.to_string(),
@@ -6869,10 +7062,7 @@ fn list_varga_methods() -> Vec<VargaMethodInfo> {
         .iter()
         .map(|(code, methods)| VargaMethodInfo {
             varga: code.to_string(),
-            methods: methods
-                .iter()
-                .map(|(n, l, a)| (*n, l.to_string(), a.to_string()))
-                .collect(),
+            methods: methods.iter().map(|(n, l, a)| (*n, l.to_string(), a.to_string())).collect(),
         })
         .collect()
 }
@@ -6941,20 +7131,15 @@ pub fn run() {
                 .quit()
                 .build()?;
 
-            let new_chart = MenuItemBuilder::with_id("new_chart", "New Chart…")
-                .accelerator("CmdOrCtrl+N")
-                .build(handle)?;
-            let open_chart = MenuItemBuilder::with_id("open_chart", "Open Chart…")
-                .accelerator("CmdOrCtrl+O")
-                .build(handle)?;
-            let save_chart = MenuItemBuilder::with_id("save_chart", "Save Chart")
-                .accelerator("CmdOrCtrl+S")
-                .build(handle)?;
+            let new_chart =
+                MenuItemBuilder::with_id("new_chart", "New Chart…").accelerator("CmdOrCtrl+N").build(handle)?;
+            let open_chart =
+                MenuItemBuilder::with_id("open_chart", "Open Chart…").accelerator("CmdOrCtrl+O").build(handle)?;
+            let save_chart =
+                MenuItemBuilder::with_id("save_chart", "Save Chart").accelerator("CmdOrCtrl+S").build(handle)?;
             #[allow(unused_mut)]
-            let mut file_builder = SubmenuBuilder::new(handle, "File")
-                .item(&new_chart)
-                .item(&open_chart)
-                .item(&save_chart);
+            let mut file_builder =
+                SubmenuBuilder::new(handle, "File").item(&new_chart).item(&open_chart).item(&save_chart);
             // Off macOS there's no app menu to hold Check for Updates (the
             // in-app menu bar shows File, View and Calculation), so File does.
             #[cfg(not(target_os = "macos"))]
@@ -6985,9 +7170,7 @@ pub fn run() {
                 ("style_circle", "Circle (Western)"),
             ] {
                 let value = id.trim_start_matches("style_"); // "north" / "south" / "circle"
-                let item = CheckMenuItemBuilder::with_id(id, label)
-                    .checked(value == "north")
-                    .build(handle)?;
+                let item = CheckMenuItemBuilder::with_id(id, label).checked(value == "north").build(handle)?;
                 style_builder = style_builder.item(&item);
                 style_items.push((id.to_string(), item));
             }
@@ -7024,9 +7207,7 @@ pub fn run() {
             let mut ayan_builder = SubmenuBuilder::new(handle, "Ayanamsa");
             for (scheme, label) in ayan_defs {
                 let id = format!("ayan:{scheme}");
-                let item = CheckMenuItemBuilder::with_id(&id, label)
-                    .checked(scheme == "Lahiri")
-                    .build(handle)?;
+                let item = CheckMenuItemBuilder::with_id(&id, label).checked(scheme == "Lahiri").build(handle)?;
                 ayan_builder = ayan_builder.item(&item);
                 ayan_items.push((id, item));
             }
@@ -7034,10 +7215,7 @@ pub fn run() {
             // nakshatras kept sidereal (anchored to Spica) so they don't follow
             // the tropical signs.
             ayan_builder = ayan_builder.separator();
-            for (scheme, label) in [
-                ("Tropical", "Tropical"),
-                ("TropicalSpica", "Tropical + Spica nakshatras"),
-            ] {
+            for (scheme, label) in [("Tropical", "Tropical"), ("TropicalSpica", "Tropical + Spica nakshatras")] {
                 let id = format!("ayan:{scheme}");
                 let item = CheckMenuItemBuilder::with_id(&id, label).checked(false).build(handle)?;
                 ayan_builder = ayan_builder.item(&item);
@@ -7048,11 +7226,10 @@ pub fn run() {
             // Calculation → Node → Mean / True (Rahu & Ketu model; checkable group).
             let mut node_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             let mut node_builder = SubmenuBuilder::new(handle, "Node (Rahu/Ketu)");
-            for (scheme, label) in [("Mean", "Mean Node"), ("True", "True Node"), ("Custom", "Custom (rectified)")] {
+            for (scheme, label) in [("Mean", "Mean Node"), ("True", "True Node"), ("Custom", "Custom (rectified)")]
+            {
                 let id = format!("node:{scheme}");
-                let item = CheckMenuItemBuilder::with_id(&id, label)
-                    .checked(scheme == "Mean")
-                    .build(handle)?;
+                let item = CheckMenuItemBuilder::with_id(&id, label).checked(scheme == "Mean").build(handle)?;
                 node_builder = node_builder.item(&item);
                 node_items.push((id, item));
             }
@@ -7065,9 +7242,7 @@ pub fn run() {
                 let mut sub = SubmenuBuilder::new(handle, *code);
                 for (num, label, _abbr) in *methods {
                     let id = format!("vm:{code}:{num}");
-                    let item = CheckMenuItemBuilder::with_id(&id, *label)
-                        .checked(*num == 1)
-                        .build(handle)?;
+                    let item = CheckMenuItemBuilder::with_id(&id, *label).checked(*num == 1).build(handle)?;
                     sub = sub.item(&item);
                     varga_items.push((id, item));
                 }
@@ -7081,9 +7256,7 @@ pub fn run() {
             let mut font_builder = SubmenuBuilder::new(handle, "Chart Text Size");
             for (scale, label) in [("0.85", "Small"), ("1", "Medium"), ("1.2", "Large"), ("1.4", "Extra Large")] {
                 let id = format!("font:{scale}");
-                let item = CheckMenuItemBuilder::with_id(&id, label)
-                    .checked(scale == "1")
-                    .build(handle)?;
+                let item = CheckMenuItemBuilder::with_id(&id, label).checked(scale == "1").build(handle)?;
                 font_builder = font_builder.item(&item);
                 font_items.push((id, item));
             }
@@ -7093,7 +7266,13 @@ pub fn run() {
             // chart colours by a data attribute on the document).
             let mut theme_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             let mut theme_builder = SubmenuBuilder::new(handle, "Chart Theme");
-            for (key, label) in [("light", "Light"), ("dark", "Dark"), ("midnight", "Midnight"), ("ink", "Ink"), ("cosmic", "Cosmic")] {
+            for (key, label) in [
+                ("light", "Light"),
+                ("dark", "Dark"),
+                ("midnight", "Midnight"),
+                ("ink", "Ink"),
+                ("cosmic", "Cosmic"),
+            ] {
                 let id = format!("theme:{key}");
                 let item = CheckMenuItemBuilder::with_id(&id, label).checked(key == "light").build(handle)?;
                 theme_builder = theme_builder.item(&item);
@@ -7111,9 +7290,7 @@ pub fn run() {
                 ("3", "Mixed 7/8 Karakas (Parasara)"),
             ] {
                 let id = format!("karaka:{n}");
-                let item = CheckMenuItemBuilder::with_id(&id, label)
-                    .checked(n == "8")
-                    .build(handle)?;
+                let item = CheckMenuItemBuilder::with_id(&id, label).checked(n == "8").build(handle)?;
                 karaka_builder = karaka_builder.item(&item);
                 karaka_items.push((id, item));
             }
@@ -7129,9 +7306,7 @@ pub fn run() {
                 ("rao", "PVR Rao Varga (lords from D1)"),
             ] {
                 let id = format!("arudha:{key}");
-                let item = CheckMenuItemBuilder::with_id(&id, label)
-                    .checked(key == "degree")
-                    .build(handle)?;
+                let item = CheckMenuItemBuilder::with_id(&id, label).checked(key == "degree").build(handle)?;
                 arudha_builder = arudha_builder.item(&item);
                 arudha_items.push((id, item));
             }
@@ -7143,8 +7318,8 @@ pub fn run() {
             // grouped preferences follow, then its two presets.
             // Calculation → Special Points… opens the frontend's picker for the
             // special lagnas and upagrahas drawn on the charts.
-            let special_points_item = MenuItemBuilder::with_id("special-points", "Special Points on Charts…")
-                .build(handle)?;
+            let special_points_item =
+                MenuItemBuilder::with_id("special-points", "Special Points on Charts…").build(handle)?;
             // Calculation → Uranus, Neptune and Pluto (shown alongside the grahas).
             let outer_item = CheckMenuItemBuilder::with_id("outer-planets", "Uranus, Neptune and Pluto")
                 .checked(false)
@@ -7170,9 +7345,8 @@ pub fn run() {
                     let mut sub = SubmenuBuilder::new(handle, *label);
                     for (value, text) in *choices {
                         let id = format!("calc:{key}:{value}");
-                        let item = CheckMenuItemBuilder::with_id(&id, *text)
-                            .checked(value == default)
-                            .build(handle)?;
+                        let item =
+                            CheckMenuItemBuilder::with_id(&id, *text).checked(value == default).build(handle)?;
                         sub = sub.item(&item);
                         calc_items.push((id, item));
                     }
@@ -7180,23 +7354,26 @@ pub fn run() {
                 }
                 calc_builder = calc_builder.item(&gsub.build()?);
             }
-            let preset_default = MenuItemBuilder::with_id("preset:default", "Restore JHora's Default Calculation Options")
-                .build(handle)?;
-            let preset_author =
-                MenuItemBuilder::with_id("preset:author", "Set Calculation Options as Recommended by JHora's Author")
+            let preset_default =
+                MenuItemBuilder::with_id("preset:default", "Restore JHora's Default Calculation Options")
                     .build(handle)?;
+            let preset_author = MenuItemBuilder::with_id(
+                "preset:author",
+                "Set Calculation Options as Recommended by JHora's Author",
+            )
+            .build(handle)?;
             let calc_menu = calc_builder.separator().item(&preset_default).item(&preset_author).build()?;
 
             // View → what the chart labels show besides each body's degree.
-            let label_nakshatras = CheckMenuItemBuilder::with_id("label-nakshatras", "Nakshatras Instead of Signs")
-                .checked(false)
-                .build(handle)?;
+            let label_nakshatras =
+                CheckMenuItemBuilder::with_id("label-nakshatras", "Nakshatras Instead of Signs")
+                    .checked(false)
+                    .build(handle)?;
             let label_karakas = CheckMenuItemBuilder::with_id("label-karakas", "Chara Karakas on Charts")
                 .checked(false)
                 .build(handle)?;
-            let planet_symbols = CheckMenuItemBuilder::with_id("planet-symbols", "Planet Symbols")
-                .checked(false)
-                .build(handle)?;
+            let planet_symbols =
+                CheckMenuItemBuilder::with_id("planet-symbols", "Planet Symbols").checked(false).build(handle)?;
 
             handle.manage(MenuChecks {
                 style: style_items,
@@ -7228,11 +7405,7 @@ pub fn run() {
 
             handle.manage(NavMenus { file: file_menu.clone(), view: view_menu.clone(), calc: calc_menu.clone() });
 
-            let window_menu = SubmenuBuilder::new(handle, "Window")
-                .minimize()
-                .separator()
-                .fullscreen()
-                .build()?;
+            let window_menu = SubmenuBuilder::new(handle, "Window").minimize().separator().fullscreen().build()?;
 
             MenuBuilder::new(handle)
                 .items(&[&app_menu, &file_menu, &edit_menu, &view_menu, &calc_menu, &window_menu])
@@ -7254,10 +7427,9 @@ pub fn run() {
                         eprintln!("[ephemeris] full Swiss Ephemeris loaded from {path}");
                     }
                 }
-                Ok(dir) => eprintln!(
-                    "[ephemeris] .se1 files not found at {} — using Moshier fallback",
-                    dir.display()
-                ),
+                Ok(dir) => {
+                    eprintln!("[ephemeris] .se1 files not found at {} — using Moshier fallback", dir.display())
+                }
                 Err(e) => eprintln!("[ephemeris] resource dir unresolved ({e}) — using Moshier fallback"),
             }
 
@@ -7287,9 +7459,8 @@ pub fn run() {
                 let v = calc.get(*key).copied().unwrap_or(*default);
                 check_varga(&checks.calc, &format!("calc:{key}:{v}"));
             }
-            let saved: AppSettings = config_dir(app.handle())
-                .and_then(|d| read_json(&d.join("settings.json")))
-                .unwrap_or_default();
+            let saved: AppSettings =
+                config_dir(app.handle()).and_then(|d| read_json(&d.join("settings.json"))).unwrap_or_default();
             let _ = checks.outer.set_checked(saved.outer_planets.unwrap_or(false));
             let _ = checks.label_nakshatras.set_checked(saved.chart_nakshatras.unwrap_or(false));
             let _ = checks.label_karakas.set_checked(saved.chart_karakas.unwrap_or(false));

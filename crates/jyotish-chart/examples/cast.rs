@@ -25,7 +25,7 @@ fn main() {
         minute: 30,
         second: 0,
         zone: Zone::Iana(Kolkata),
-        latitude: 28.6139,  // New Delhi
+        latitude: 28.6139, // New Delhi
         longitude: 77.2090,
     };
 

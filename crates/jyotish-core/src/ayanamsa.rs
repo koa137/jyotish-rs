@@ -165,7 +165,6 @@ impl fmt::Display for Ayanamsa {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

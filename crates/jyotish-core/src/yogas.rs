@@ -28,7 +28,8 @@ const NATURAL: [[u8; 9]; 9] = [
 ];
 const BENEFICS: [usize; 4] = [2, 4, 5, 6];
 const MALEFICS: [usize; 5] = [1, 3, 7, 8, 9];
-const NAMES: [&str; 10] = ["Lagna", "Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"];
+const NAMES: [&str; 10] =
+    ["Lagna", "Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"];
 
 /// The chart a yoga search reads: signs (0 = Aries) of the lagna then
 /// Sun..Ketu in the vargas JHora's checks use, and a few special points.
@@ -68,16 +69,7 @@ pub struct Yoga {
 }
 
 pub const GROUPS: [&str; 11] = [
-    "",
-    "Pancha Mahapurusha",
-    "Solar",
-    "Lunar",
-    "Nabhasa",
-    "Other",
-    "Raja",
-    "Raja Sambandha",
-    "Dhana",
-    "Daridra",
+    "", "Pancha Mahapurusha", "Solar", "Lunar", "Nabhasa", "Other", "Raja", "Raja Sambandha", "Dhana", "Daridra",
     "Pravrajya",
 ];
 /// JHora's yoga texts by (group, index): name, definition, result.
@@ -243,11 +235,7 @@ const TEXTS: &[(u8, u8, &str, &str, &str)] = &[
 ];
 
 fn text(group: u8, idx: u8) -> (&'static str, &'static str, &'static str) {
-    TEXTS
-        .iter()
-        .find(|t| t.0 == group && t.1 == idx)
-        .map(|t| (t.2, t.3, t.4))
-        .unwrap_or(("", "", ""))
+    TEXTS.iter().find(|t| t.0 == group && t.1 == idx).map(|t| (t.2, t.3, t.4)).unwrap_or(("", "", ""))
 }
 
 /// Whether `p` owns `sign` (Rahu co-owns Aquarius, Ketu Scorpio).
@@ -589,7 +577,8 @@ fn other(cx: &mut Ctx) {
     let lagna = cx.lagna();
     let ll = cx.lord_of(1);
     let l = |n: usize| cx.lord_of(n);
-    let (l2, l4, l5, l6, l7, l8, l9, l10, l11, l12) = (l(2), l(4), l(5), l(6), l(7), l(8), l(9), l(10), l(11), l(12));
+    let (l2, l4, l5, l6, l7, l8, l9, l10, l11, l12) =
+        (l(2), l(4), l(5), l(6), l(7), l(8), l(9), l(10), l(11), l(12));
     let h = |n: usize| (lagna + n - 1) % 12; // sign of the nth house
     let in_signs = |list: &[usize], signs: &[usize]| -> Vec<usize> {
         list.iter().copied().filter(|&b| signs.contains(&s[b])).collect()
@@ -650,14 +639,20 @@ fn other(cx: &mut Ctx) {
     }
     let good = |b: usize| cx.own_or_exalt(b) || cx.friendly_sign(b);
     let kb: Vec<usize> = BENEFICS.iter().copied().filter(|&b| good(b) && matches!(cx.house0(b), 4..=6)).collect();
-    let km: Vec<usize> = MALEFICS.iter().copied().filter(|&b| good(b) && matches!(cx.house0(b), 0 | 2 | 10)).collect();
+    let km: Vec<usize> =
+        MALEFICS.iter().copied().filter(|&b| good(b) && matches!(cx.house0(b), 0 | 2 | 10)).collect();
     if kb.len() > 1 && km.len() > 1 {
         cx.add(5, 16, &[kb, km].concat());
     }
     if s[l2] == h(9) && s[l9] == h(2) && cx.kendra_kona(ll) {
         cx.add(5, 17, &[l2, l9, ll]);
     }
-    if rel(lagna, s[7]) == 9 && rel(lagna, s[2]).is_multiple_of(4) && lagna % 3 == 1 && cx.house0(6).is_multiple_of(3) && cx.ben[s[2]] > 1 {
+    if rel(lagna, s[7]) == 9
+        && rel(lagna, s[2]).is_multiple_of(4)
+        && lagna % 3 == 1
+        && cx.house0(6).is_multiple_of(3)
+        && cx.ben[s[2]] > 1
+    {
         cx.add(5, 18, &[6, 7, 2]);
     }
     if cx.house0(5) == 1 && cx.aspects(5, 4) && cx.aspects(5, 6) {
@@ -729,7 +724,9 @@ fn other(cx: &mut Ctx) {
             cx.add(5, idx, &p);
         }
     }
-    if rel(s[l9], s[5]).is_multiple_of(3) && rel(s[l11], s[6]).is_multiple_of(3) && (rel(s[ll], s[4]).is_multiple_of(3) || rel(s[l10], s[4]).is_multiple_of(3))
+    if rel(s[l9], s[5]).is_multiple_of(3)
+        && rel(s[l11], s[6]).is_multiple_of(3)
+        && (rel(s[ll], s[4]).is_multiple_of(3) || rel(s[l10], s[4]).is_multiple_of(3))
     {
         cx.add(5, 38, &[5, 6, 4]);
     }

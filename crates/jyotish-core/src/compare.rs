@@ -93,14 +93,7 @@ pub struct Cell {
 }
 
 /// Build a [`Cell`] from raw counts and group sizes.
-pub fn cell(
-    bucket: usize,
-    cat_count: u32,
-    cat_n: u32,
-    base_count: u32,
-    base_n: u32,
-    min_support: u32,
-) -> Cell {
+pub fn cell(bucket: usize, cat_count: u32, cat_n: u32, base_count: u32, base_n: u32, min_support: u32) -> Cell {
     let cat_pct = if cat_n > 0 { cat_count as f64 / cat_n as f64 } else { 0.0 };
     let base_pct = if base_n > 0 { base_count as f64 / base_n as f64 } else { 0.0 };
     let only_in_group = base_count == 0 && cat_count > 0;
@@ -200,9 +193,8 @@ fn counts_to_cells(
     for b in base_buckets {
         base_counts[b] += 1;
     }
-    let cells = (0..n_buckets)
-        .map(|b| cell(b, cat_counts[b], cat_n, base_counts[b], base_n, min_support))
-        .collect();
+    let cells =
+        (0..n_buckets).map(|b| cell(b, cat_counts[b], cat_n, base_counts[b], base_n, min_support)).collect();
     BodyCells { body, cells }
 }
 
@@ -242,9 +234,7 @@ pub fn analyze_varga(
 ) -> MetricTables {
     let sign = ANALYZED_BODIES
         .iter()
-        .map(|&body| {
-            body_cells(body, 12, category, baseline, |vp| placement(vp, body).sign.index(), min_support)
-        })
+        .map(|&body| body_cells(body, 12, category, baseline, |vp| placement(vp, body).sign.index(), min_support))
         .collect();
 
     let element = ANALYZED_BODIES
@@ -258,7 +248,14 @@ pub fn analyze_varga(
         .iter()
         .map(|&g| {
             let body = Body::Graha(g);
-            body_cells(body, 12, category, baseline, |vp| house_of(vp.bodies[g.index()].sign, vp.lagna.sign), min_support)
+            body_cells(
+                body,
+                12,
+                category,
+                baseline,
+                |vp| house_of(vp.bodies[g.index()].sign, vp.lagna.sign),
+                min_support,
+            )
         })
         .collect();
 
@@ -335,45 +332,22 @@ pub fn analyze_varga(
             let share = |vp: &VargaPlacements| vp.bodies[i].sign == vp.bodies[j].sign;
             let cat_count = category.iter().filter(|vp| share(vp)).count() as u32;
             let base_count = baseline.iter().filter(|vp| share(vp)).count() as u32;
-            conjunctions.push(ConjCell {
-                a,
-                b,
-                cell: cell(0, cat_count, cat_n, base_count, base_n, min_support),
-            });
+            conjunctions.push(ConjCell { a, b, cell: cell(0, cat_count, cat_n, base_count, base_n, min_support) });
         }
     }
 
-    MetricTables {
-        sign,
-        element,
-        house,
-        house_chalit,
-        nakshatra,
-        shift,
-        vargottama_signs,
-        conjunctions,
-    }
+    MetricTables { sign, element, house, house_chalit, nakshatra, shift, vargottama_signs, conjunctions }
 }
 
 /// The grahas that can be retrograde. Sun and Moon never are; Rahu and Ketu are
 /// always retrograde — all four are excluded, leaving these five.
-pub const RETRO_GRAHAS: [Graha; 5] = [
-    Graha::Mars,
-    Graha::Mercury,
-    Graha::Jupiter,
-    Graha::Venus,
-    Graha::Saturn,
-];
+pub const RETRO_GRAHAS: [Graha; 5] = [Graha::Mars, Graha::Mercury, Graha::Jupiter, Graha::Venus, Graha::Saturn];
 
 /// For each retrograde-capable graha, its **Direct** (bucket 0) and
 /// **Retrograde** (bucket 1) frequencies, so the two can be compared. Retrograde
 /// is a natal (chart-level) property, so `category` / `baseline` give one flag
 /// array per chart (indexed by [`Graha::index`]).
-pub fn analyze_retrograde(
-    category: &[[bool; 9]],
-    baseline: &[[bool; 9]],
-    min_support: u32,
-) -> Vec<BodyCells> {
+pub fn analyze_retrograde(category: &[[bool; 9]], baseline: &[[bool; 9]], min_support: u32) -> Vec<BodyCells> {
     let cat_n = category.len() as u32;
     let base_n = baseline.len() as u32;
     RETRO_GRAHAS
@@ -435,11 +409,7 @@ mod tests {
     // Build a VargaPlacements with every graha and the lagna in `sign` (at 0° of
     // that sign), and a fixed nakshatra, for concise fixtures.
     fn all_in(sign: Rashi) -> VargaPlacements {
-        let p = BodyPlacement {
-            sign,
-            nakshatra: Nakshatra::Ashwini,
-            longitude: sign.index() as f64 * 30.0,
-        };
+        let p = BodyPlacement { sign, nakshatra: Nakshatra::Ashwini, longitude: sign.index() as f64 * 30.0 };
         VargaPlacements::new(p, [p; 9])
     }
 
@@ -545,11 +515,8 @@ mod tests {
         // So the Sun moved to the 8th sign (bucket 7) and the rest are
         // vargottama (bucket 0).
         let mut d1 = all_in(Rashi::Mesha);
-        d1.bodies[Graha::Sun.index()] = BodyPlacement {
-            sign: Rashi::Kanya,
-            nakshatra: Nakshatra::Ashwini,
-            longitude: 5.0 * 30.0,
-        };
+        d1.bodies[Graha::Sun.index()] =
+            BodyPlacement { sign: Rashi::Kanya, nakshatra: Nakshatra::Ashwini, longitude: 5.0 * 30.0 };
         let varga = all_in(Rashi::Mesha);
         let tables = analyze_varga(&[varga], &[varga], &[d1], &[d1], 1);
 

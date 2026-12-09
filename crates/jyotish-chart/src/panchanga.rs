@@ -34,8 +34,7 @@ pub(crate) fn local_weekday(jd_ut: f64, zone: Zone) -> Weekday {
     match zone {
         Zone::Iana(tz) => utc.with_timezone(&tz).weekday(),
         Zone::FixedMinutes(mins) => {
-            let off = FixedOffset::east_opt(mins * 60)
-                .unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
+            let off = FixedOffset::east_opt(mins * 60).unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
             utc.with_timezone(&off).weekday()
         }
     }
@@ -164,16 +163,8 @@ mod tests {
         let chart = cast_chart(&delhi_1990(), Settings::default()).unwrap();
         let sun = chart.grahas.iter().find(|p| p.graha == Graha::Sun).unwrap().longitude;
         let moon = chart.grahas.iter().find(|p| p.graha == Graha::Moon).unwrap().longitude;
-        let p = panchanga(
-            chart.jd_ut,
-            28.6139,
-            77.2090,
-            Zone::Iana(Kolkata),
-            sun,
-            moon,
-            Settings::default(),
-        )
-        .unwrap();
+        let p =
+            panchanga(chart.jd_ut, 28.6139, 77.2090, Zone::Iana(Kolkata), sun, moon, Settings::default()).unwrap();
         // 1990-03-15 was a Thursday; birth 14:30 IST is after sunrise, so the
         // governing sunrise is that morning -> Thursday / Guru.
         assert_eq!(p.vara, Vara::Thursday);

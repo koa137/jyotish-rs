@@ -335,8 +335,8 @@ fn parasara_d7_d10(z: usize, div: usize, dcf: usize, method: u8) -> (usize, bool
     }
     let (z, div) = (z as isize, div as isize);
     let (sign, reversed) = match (dcf, method) {
-        (7, 2) => (z - div - 6, true), // even from 7th, reverse
-        (7, 3) => (z - div, true),     // even reverse, ending at the 7th
+        (7, 2) => (z - div - 6, true),  // even from 7th, reverse
+        (7, 3) => (z - div, true),      // even reverse, ending at the 7th
         (7, _) => (z + div + 6, false), // method 1: even from 7th, forward
         (10, 2) => (z - div - 4, true), // even from 9th, reverse
         (10, 3) => (z - div - 7, true), // even, go reverse & end in the 9th
@@ -400,7 +400,11 @@ fn kashinatha_hora(sign: usize, solar: bool, sjc: bool) -> usize {
     if !sjc && (sign == 3 || sign == 4) {
         return sign;
     }
-    if solar { ROW1[sign] } else { ROW0[sign] }
+    if solar {
+        ROW1[sign]
+    } else {
+        ROW0[sign]
+    }
 }
 
 /// Kalachakra navamsa mapping for apasavya blocks (JHora).
@@ -469,7 +473,12 @@ impl Default for VargaOptions {
 }
 
 /// [`varga_position`] under the given preferences.
-pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, opts: VargaOptions) -> VargaPosition {
+pub fn varga_position_with(
+    sidereal_longitude: f64,
+    varga: Varga,
+    method: u8,
+    opts: VargaOptions,
+) -> VargaPosition {
     let long = normalize_degrees(sidereal_longitude);
     let z = ((long / 30.0) as usize).min(11);
     let rem = long - 30.0 * z as f64; // degrees into the sign, [0, 30)
@@ -480,8 +489,18 @@ pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, op
         Varga::D2 => {
             // (1st-hora sign, 2nd-hora sign) per rasi — Raman's Hora (PyJHora).
             const HORA_RAMAN: [(usize, usize); 12] = [
-                (7, 9), (1, 11), (5, 0), (3, 6), (4, 2), (2, 3),
-                (6, 4), (0, 5), (11, 1), (9, 7), (10, 8), (8, 10),
+                (7, 9),
+                (1, 11),
+                (5, 0),
+                (3, 6),
+                (4, 2),
+                (2, 3),
+                (6, 4),
+                (0, 5),
+                (11, 1),
+                (9, 7),
+                (10, 8),
+                (8, 10),
             ];
             let width = 900.0; // 15°
             let div = ((total_min / width).floor() as usize).min(1);
@@ -503,8 +522,8 @@ pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, op
                     let sun = if z.is_multiple_of(2) { div == 0 } else { div == 1 };
                     (if sun { SUN[z] } else { MOON[z] }, false)
                 }
-                7 => ((z + 6 * div) % 12, false),  // Samasaptaka: the sign, then its 7th
-                8 => ((z + 2 * div) % 12, false),  // Mandooka: the sign, then its 3rd
+                7 => ((z + 6 * div) % 12, false), // Samasaptaka: the sign, then its 7th
+                8 => ((z + 2 * div) % 12, false), // Mandooka: the sign, then its 3rd
                 9 => (kashinatha_hora(z, z % 2 == div, true), false), // Kashinatha
                 10 => ((z + 10 * div) % 12, false), // Labha Mandooka: the sign, then its 11th
                 11 => {
@@ -735,10 +754,7 @@ pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, op
         }
     };
 
-    VargaPosition {
-        rashi: Rashi::ALL[sign_index],
-        degree_in_sign,
-    }
+    VargaPosition { rashi: Rashi::ALL[sign_index], degree_in_sign }
 }
 
 #[cfg(test)]
@@ -901,20 +917,14 @@ mod tests {
     fn traditional_even_reversal_variants() {
         // Method 1 is identical to the plain default for these vargas.
         for v in [Varga::D7, Varga::D10, Varga::D12, Varga::D60] {
-            for (r, d) in [
-                (Rashi::Mesha, 3.0),
-                (Rashi::Vrishabha, 7.0),
-                (Rashi::Mithuna, 20.0),
-                (Rashi::Vrishabha, 25.0),
-            ] {
+            for (r, d) in
+                [(Rashi::Mesha, 3.0), (Rashi::Vrishabha, 7.0), (Rashi::Mithuna, 20.0), (Rashi::Vrishabha, 25.0)]
+            {
                 assert_eq!(sign_m(at(r, d), v, 1), sign(at(r, d), v), "{v:?} method 1");
             }
         }
         // Odd signs are unaffected by the even-reversal variants.
-        assert_eq!(
-            sign_m(at(Rashi::Mesha, 7.0), Varga::D10, 2),
-            sign_m(at(Rashi::Mesha, 7.0), Varga::D10, 1)
-        );
+        assert_eq!(sign_m(at(Rashi::Mesha, 7.0), Varga::D10, 2), sign_m(at(Rashi::Mesha, 7.0), Varga::D10, 1));
         // D10 Taurus at 7° (div 2): m1 = 1+2+8 = 11 (Pi); m2 = 1-2-4 = 7 (Sc).
         assert_eq!(sign_m(at(Rashi::Vrishabha, 7.0), Varga::D10, 1), Rashi::Meena);
         assert_eq!(sign_m(at(Rashi::Vrishabha, 7.0), Varga::D10, 2), Rashi::Vrishchika);
@@ -950,10 +960,7 @@ mod tests {
         let odd = at(Rashi::Mesha, 4.0);
         assert_eq!(sign_m(odd, Varga::D10, 3), sign_m(odd, Varga::D10, 1));
         // Method 5 is now Parivritti (Ojha).
-        assert_eq!(
-            sign_m(lon, Varga::D10, 5),
-            varga_position(lon, Varga::D10, 5).rashi
-        );
+        assert_eq!(sign_m(lon, Varga::D10, 5), varga_position(lon, Varga::D10, 5).rashi);
     }
 
     // D2 Hora methods (PyJHora).
@@ -1026,8 +1033,8 @@ mod tests {
         assert_eq!(sign_m(ta, Varga::D60, 2), Rashi::Kumbha); // Ojha cyclic (from Aries)
         assert_eq!(sign_m(ta, Varga::D60, 3), Rashi::Karka); // even reversal (from sign)
         assert_eq!(sign_m(ta, Varga::D60, 4), Rashi::Vrishabha); // even reversal (from Aries)
-        // Even signs count backward, so the degree is reckoned from the sign's
-        // end: the cyclic (forward) and Somanatha degrees sum to 30.
+                                                                 // Even signs count backward, so the degree is reckoned from the sign's
+                                                                 // end: the cyclic (forward) and Somanatha degrees sum to 30.
         let fwd = varga_position(ta, Varga::D60, 2).degree_in_sign;
         let rev = varga_position(ta, Varga::D60, 4).degree_in_sign;
         assert!((fwd + rev - 30.0).abs() < 1e-6, "fwd {fwd} + rev {rev} ≈ 30");
@@ -1039,10 +1046,7 @@ mod tests {
         // Taurus (r=1) navamsa div 0 → cyclic (9*1+0)%12 = 9 = Capricorn.
         assert_eq!(sign_m(at(Rashi::Vrishabha, 1.0), Varga::D9, 2), Rashi::Makara);
         // Method 1 (traditional) is unchanged from the plain default.
-        assert_eq!(
-            sign_m(at(Rashi::Vrishabha, 1.0), Varga::D9, 1),
-            sign(at(Rashi::Vrishabha, 1.0), Varga::D9)
-        );
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 1.0), Varga::D9, 1), sign(at(Rashi::Vrishabha, 1.0), Varga::D9));
     }
 
     #[test]

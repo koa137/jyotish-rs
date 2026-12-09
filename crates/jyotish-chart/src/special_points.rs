@@ -38,12 +38,7 @@ fn deg_in_sign(long: f64) -> f64 {
 
 /// The birth longitude of a graha in the cast chart.
 pub(crate) fn graha_long(chart: &Chart, g: Graha) -> f64 {
-    chart
-        .grahas
-        .iter()
-        .find(|p| p.graha == g)
-        .map(|p| p.longitude)
-        .unwrap_or(0.0)
+    chart.grahas.iter().find(|p| p.graha == g).map(|p| p.longitude).unwrap_or(0.0)
 }
 
 /// PyJHora `count_rasis`: inclusive count of signs from `from` to `to` going
@@ -191,11 +186,7 @@ fn kaala_vela(
 
 /// A special lagna that progresses from the Sun's sunrise position at a fixed
 /// rate per minute since sunrise (Bhava 0.25, Hora 0.5, Ghati 1.25, Vighati 15).
-fn progressed_lagna(
-    sun_at_sunrise: f64,
-    minutes_since_sunrise: f64,
-    rate: f64,
-) -> f64 {
+fn progressed_lagna(sun_at_sunrise: f64, minutes_since_sunrise: f64, rate: f64) -> f64 {
     norm(sun_at_sunrise + minutes_since_sunrise * rate)
 }
 
@@ -306,8 +297,10 @@ pub fn special_points_with(
     // --- Kaala-vela upagrahas -------------------------------------------------
     let part = day_part(chart, latitude, longitude, zone, opts.day_from_6am)?;
     let portion = |saturn: bool| if saturn { 6 } else { -1 };
-    let gulika = kaala_vela(chart, latitude, longitude, part, portion(opts.gulika_in_saturn_portion), opts.gulika_rise)?;
-    let maandi = kaala_vela(chart, latitude, longitude, part, portion(opts.mandi_in_saturn_portion), opts.mandi_rise)?;
+    let gulika =
+        kaala_vela(chart, latitude, longitude, part, portion(opts.gulika_in_saturn_portion), opts.gulika_rise)?;
+    let maandi =
+        kaala_vela(chart, latitude, longitude, part, portion(opts.mandi_in_saturn_portion), opts.mandi_rise)?;
     let kaala = kaala_vela(chart, latitude, longitude, part, 0, opts.others_rise)?; // Sun's part
     let mrityu = kaala_vela(chart, latitude, longitude, part, 2, opts.others_rise)?; // Mars's part
 
@@ -391,8 +384,15 @@ mod tests {
     fn upagraha_options_take_effect() {
         let _g = SIDEREAL_TEST_LOCK.lock().unwrap();
         let bd = BirthData {
-            year: 2000, month: 9, day: 23, hour: 1, minute: 15, second: 10,
-            zone: Zone::FixedMinutes(60), latitude: 51.75, longitude: -1.25,
+            year: 2000,
+            month: 9,
+            day: 23,
+            hour: 1,
+            minute: 15,
+            second: 10,
+            zone: Zone::FixedMinutes(60),
+            latitude: 51.75,
+            longitude: -1.25,
         };
         let chart = cast_chart(&bd, jhora_settings()).unwrap();
         let get = |o: UpagrahaOptions, name: &str| {
@@ -424,28 +424,40 @@ mod tests {
     #[test]
     fn oxford_matches_jhora() {
         let bd = BirthData {
-            year: 2000, month: 9, day: 23, hour: 1, minute: 15, second: 10,
-            zone: Zone::FixedMinutes(60), latitude: 51.75, longitude: -1.25,
+            year: 2000,
+            month: 9,
+            day: 23,
+            hour: 1,
+            minute: 15,
+            second: 10,
+            zone: Zone::FixedMinutes(60),
+            latitude: 51.75,
+            longitude: -1.25,
         };
-        check(&bd, 51.75, -1.25, &[
-            ("Maandi", Rashi::Karka, 12.0 + 26.0 / 60.0, true),
-            ("Gulika", Rashi::Karka, 4.0 + 18.0 / 60.0, true),
-            ("Bhava Lagna", Rashi::Mithuna, 12.0 + 9.0 / 60.0, true),
-            ("Hora Lagna", Rashi::Meena, 16.0 + 45.0 / 60.0, true),
-            ("Ghati Lagna", Rashi::Karka, 0.0 + 33.0 / 60.0, true),
-            ("Varnada Lagna", Rashi::Mithuna, 7.0 + 27.0 / 60.0, true),
-            ("Sree Lagna", Rashi::Karka, 5.0 + 13.0 / 60.0, true),
-            ("Pranapada Lagna", Rashi::Mesha, 9.0 + 35.0 / 60.0, true),
-            ("Indu Lagna", Rashi::Kumbha, 3.0 + 15.0 / 60.0, true),
-            ("Bhrigu Bindu", Rashi::Karka, 1.0 + 22.0 / 60.0, true),
-            ("Dhooma", Rashi::Makara, 20.0 + 53.0 / 60.0, true),
-            ("Vyatipata", Rashi::Mithuna, 9.0 + 6.0 / 60.0, true),
-            ("Parivesha", Rashi::Dhanu, 9.0 + 6.0 / 60.0, true),
-            ("Indra Chapa", Rashi::Karka, 20.0 + 53.0 / 60.0, true),
-            ("Upaketu", Rashi::Simha, 7.0 + 33.0 / 60.0, true),
-            ("Kaala", Rashi::Simha, 14.0 + 1.0 / 60.0, true),
-            ("Mrityu", Rashi::Mesha, 3.0 + 38.0 / 60.0, true),
-        ]);
+        check(
+            &bd,
+            51.75,
+            -1.25,
+            &[
+                ("Maandi", Rashi::Karka, 12.0 + 26.0 / 60.0, true),
+                ("Gulika", Rashi::Karka, 4.0 + 18.0 / 60.0, true),
+                ("Bhava Lagna", Rashi::Mithuna, 12.0 + 9.0 / 60.0, true),
+                ("Hora Lagna", Rashi::Meena, 16.0 + 45.0 / 60.0, true),
+                ("Ghati Lagna", Rashi::Karka, 0.0 + 33.0 / 60.0, true),
+                ("Varnada Lagna", Rashi::Mithuna, 7.0 + 27.0 / 60.0, true),
+                ("Sree Lagna", Rashi::Karka, 5.0 + 13.0 / 60.0, true),
+                ("Pranapada Lagna", Rashi::Mesha, 9.0 + 35.0 / 60.0, true),
+                ("Indu Lagna", Rashi::Kumbha, 3.0 + 15.0 / 60.0, true),
+                ("Bhrigu Bindu", Rashi::Karka, 1.0 + 22.0 / 60.0, true),
+                ("Dhooma", Rashi::Makara, 20.0 + 53.0 / 60.0, true),
+                ("Vyatipata", Rashi::Mithuna, 9.0 + 6.0 / 60.0, true),
+                ("Parivesha", Rashi::Dhanu, 9.0 + 6.0 / 60.0, true),
+                ("Indra Chapa", Rashi::Karka, 20.0 + 53.0 / 60.0, true),
+                ("Upaketu", Rashi::Simha, 7.0 + 33.0 / 60.0, true),
+                ("Kaala", Rashi::Simha, 14.0 + 1.0 / 60.0, true),
+                ("Mrityu", Rashi::Mesha, 3.0 + 38.0 / 60.0, true),
+            ],
+        );
     }
 
     /// JHora "Natal Chart": Swindon, 2000-09-10 15:25:28, +1:00 fixed (a daytime
@@ -453,27 +465,39 @@ mod tests {
     #[test]
     fn swindon_matches_jhora() {
         let bd = BirthData {
-            year: 2000, month: 9, day: 10, hour: 15, minute: 25, second: 28,
-            zone: Zone::FixedMinutes(60), latitude: 51.5167, longitude: -1.7833,
+            year: 2000,
+            month: 9,
+            day: 10,
+            hour: 15,
+            minute: 25,
+            second: 28,
+            zone: Zone::FixedMinutes(60),
+            latitude: 51.5167,
+            longitude: -1.7833,
         };
-        check(&bd, 51.5167, -1.7833, &[
-            ("Maandi", Rashi::Dhanu, 23.0 + 37.0 / 60.0, true),
-            ("Gulika", Rashi::Dhanu, 10.0 + 59.0 / 60.0, true),
-            ("Bhava Lagna", Rashi::Makara, 6.0 + 52.0 / 60.0, true),
-            ("Hora Lagna", Rashi::Vrishabha, 18.0 + 17.0 / 60.0, true),
-            ("Ghati Lagna", Rashi::Mithuna, 22.0 + 33.0 / 60.0, true),
-            ("Varnada Lagna", Rashi::Dhanu, 29.0 + 46.0 / 60.0, true),
-            ("Sree Lagna", Rashi::Simha, 3.0 + 33.0 / 60.0, true),
-            ("Pranapada Lagna", Rashi::Simha, 13.0 + 51.0 / 60.0, true),
-            ("Indu Lagna", Rashi::Dhanu, 19.0 + 1.0 / 60.0, true),
-            ("Bhrigu Bindu", Rashi::Tula, 9.0 + 50.0 / 60.0, true),
-            ("Dhooma", Rashi::Makara, 8.0 + 47.0 / 60.0, true),
-            ("Vyatipata", Rashi::Mithuna, 21.0 + 12.0 / 60.0, true),
-            ("Parivesha", Rashi::Dhanu, 21.0 + 12.0 / 60.0, true),
-            ("Indra Chapa", Rashi::Karka, 8.0 + 47.0 / 60.0, true),
-            ("Upaketu", Rashi::Karka, 25.0 + 27.0 / 60.0, true),
-            ("Kaala", Rashi::Kanya, 3.0 + 34.0 / 60.0, true),
-            ("Mrityu", Rashi::Tula, 7.0 + 22.0 / 60.0, true),
-        ]);
+        check(
+            &bd,
+            51.5167,
+            -1.7833,
+            &[
+                ("Maandi", Rashi::Dhanu, 23.0 + 37.0 / 60.0, true),
+                ("Gulika", Rashi::Dhanu, 10.0 + 59.0 / 60.0, true),
+                ("Bhava Lagna", Rashi::Makara, 6.0 + 52.0 / 60.0, true),
+                ("Hora Lagna", Rashi::Vrishabha, 18.0 + 17.0 / 60.0, true),
+                ("Ghati Lagna", Rashi::Mithuna, 22.0 + 33.0 / 60.0, true),
+                ("Varnada Lagna", Rashi::Dhanu, 29.0 + 46.0 / 60.0, true),
+                ("Sree Lagna", Rashi::Simha, 3.0 + 33.0 / 60.0, true),
+                ("Pranapada Lagna", Rashi::Simha, 13.0 + 51.0 / 60.0, true),
+                ("Indu Lagna", Rashi::Dhanu, 19.0 + 1.0 / 60.0, true),
+                ("Bhrigu Bindu", Rashi::Tula, 9.0 + 50.0 / 60.0, true),
+                ("Dhooma", Rashi::Makara, 8.0 + 47.0 / 60.0, true),
+                ("Vyatipata", Rashi::Mithuna, 21.0 + 12.0 / 60.0, true),
+                ("Parivesha", Rashi::Dhanu, 21.0 + 12.0 / 60.0, true),
+                ("Indra Chapa", Rashi::Karka, 8.0 + 47.0 / 60.0, true),
+                ("Upaketu", Rashi::Karka, 25.0 + 27.0 / 60.0, true),
+                ("Kaala", Rashi::Kanya, 3.0 + 34.0 / 60.0, true),
+                ("Mrityu", Rashi::Tula, 7.0 + 22.0 / 60.0, true),
+            ],
+        );
     }
 }

@@ -45,7 +45,12 @@ pub fn bhava_arudhas(lagna: Rashi, signs: &[usize; 9], degrees: &[f64; 9]) -> [R
 }
 
 /// [`bhava_arudhas`] under the given options.
-pub fn bhava_arudhas_with(lagna: Rashi, signs: &[usize; 9], degrees: &[f64; 9], opts: ArudhaOptions) -> [Rashi; 12] {
+pub fn bhava_arudhas_with(
+    lagna: Rashi,
+    signs: &[usize; 9],
+    degrees: &[f64; 9],
+    opts: ArudhaOptions,
+) -> [Rashi; 12] {
     let base = lagna.index();
     let mut out = [Rashi::Mesha; 12];
     for (i, slot) in out.iter_mut().enumerate() {

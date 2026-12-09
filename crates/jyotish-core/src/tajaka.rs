@@ -54,9 +54,15 @@ pub fn muntha(natal_lagna: Rashi, years_completed: i32) -> Rashi {
 /// The Tajaka tri-rasi lord of a sign, by day or by night.
 pub fn tri_rasi_lord(sign: Rashi, day: bool) -> Graha {
     use Graha::*;
-    const DAY: [Graha; 12] = [Sun, Venus, Saturn, Venus, Jupiter, Moon, Mercury, Mars, Saturn, Mars, Jupiter, Moon];
-    const NIGHT: [Graha; 12] = [Jupiter, Moon, Mercury, Mars, Sun, Venus, Saturn, Venus, Saturn, Mars, Jupiter, Moon];
-    if day { DAY[sign.index()] } else { NIGHT[sign.index()] }
+    const DAY: [Graha; 12] =
+        [Sun, Venus, Saturn, Venus, Jupiter, Moon, Mercury, Mars, Saturn, Mars, Jupiter, Moon];
+    const NIGHT: [Graha; 12] =
+        [Jupiter, Moon, Mercury, Mars, Sun, Venus, Saturn, Venus, Saturn, Mars, Jupiter, Moon];
+    if day {
+        DAY[sign.index()]
+    } else {
+        NIGHT[sign.index()]
+    }
 }
 
 /// Whether a chart is a day chart: the Sun above the horizon, i.e. in the half
@@ -290,7 +296,11 @@ pub fn patyayini(degrees: [f64; 8]) -> Vec<PatyayiniPeriod> {
         .enumerate()
         .map(|(i, &b)| {
             let prev = if i == 0 { 0.0 } else { degrees[order[i - 1]] };
-            if total > 0.0 { (degrees[b] - prev) / total } else { 1.0 / 8.0 }
+            if total > 0.0 {
+                (degrees[b] - prev) / total
+            } else {
+                1.0 / 8.0
+            }
         })
         .collect();
     (0..8)
@@ -409,8 +419,16 @@ mod tests {
         let b = office_bearers(Rashi::Karka, Rashi::Kanya, 5.0, 280.0, 50.0);
         // Candidates: Mercury, Moon, Mars, Sun, Saturn. Make Saturn strongest
         // but in the 8th (no aspect): Mars, next strongest, wins.
-        let strength = |g: Graha| match g { Saturn => 18.0, Mars => 12.0, Sun => 11.0, _ => 5.0 };
-        let house = |g: Graha| match g { Saturn => 8, _ => 1 };
+        let strength = |g: Graha| match g {
+            Saturn => 18.0,
+            Mars => 12.0,
+            Sun => 11.0,
+            _ => 5.0,
+        };
+        let house = |g: Graha| match g {
+            Saturn => 8,
+            _ => 1,
+        };
         assert_eq!(year_lord(&b, strength, house), Mars);
         // Nobody aspects: the strongest overall.
         assert_eq!(year_lord(&b, strength, |_| 6), Saturn);

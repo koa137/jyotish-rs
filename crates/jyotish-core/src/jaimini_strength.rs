@@ -174,13 +174,21 @@ impl Placements {
         }
         match rules {
             CoLordRules::KnRao => {
-                if self.degrees[a] < self.degrees[b] { b } else { a }
+                if self.degrees[a] < self.degrees[b] {
+                    b
+                } else {
+                    a
+                }
             }
             CoLordRules::Parasara => {
                 if sa % 3 != sb % 3 {
                     return if sa % 3 < sb % 3 { a } else { b };
                 }
-                if self.colord_count(b, own) <= self.colord_count(a, own) { a } else { b }
+                if self.colord_count(b, own) <= self.colord_count(a, own) {
+                    a
+                } else {
+                    b
+                }
             }
             CoLordRules::General | CoLordRules::Brahma => {
                 let (pa, pb) = (self.aspect_score(sa), self.aspect_score(sb));
@@ -201,10 +209,15 @@ impl Placements {
                     return if sa % 3 > sb % 3 { a } else { b };
                 }
                 if rules == CoLordRules::Brahma {
-                    let advanced = |p: usize| if p == RAHU || p == KETU { 30.0 - self.degrees[p] } else { self.degrees[p] };
+                    let advanced =
+                        |p: usize| if p == RAHU || p == KETU { 30.0 - self.degrees[p] } else { self.degrees[p] };
                     return if advanced(a) < advanced(b) { b } else { a };
                 }
-                if self.colord_count(a, own) >= self.colord_count(b, own) { a } else { b }
+                if self.colord_count(a, own) >= self.colord_count(b, own) {
+                    a
+                } else {
+                    b
+                }
             }
         }
     }
@@ -294,9 +307,17 @@ impl Placements {
         }
         let advanced = |lord: usize| {
             let d = self.degrees[lord];
-            if lord == RAHU || lord == KETU { 30.0 - d } else { d }
+            if lord == RAHU || lord == KETU {
+                30.0 - d
+            } else {
+                d
+            }
         };
-        if advanced(la) < advanced(lb) { b } else { a }
+        if advanced(la) < advanced(lb) {
+            b
+        } else {
+            a
+        }
     }
 
     /// The stronger of two planets (JHora): exalted, then not debilitated, then
@@ -308,12 +329,8 @@ impl Placements {
             let s = self.signs[p];
             LORD[s] == p || (s == AQUARIUS && p == RAHU) || (s == SCORPIO && p == KETU)
         };
-        let tests: [&dyn Fn(usize) -> bool; 4] = [
-            &|p| self.exalted(p),
-            &|p| !self.debilitated(p),
-            &|p| self.signs[p] == MOOLATRIKONA[p],
-            &own,
-        ];
+        let tests: [&dyn Fn(usize) -> bool; 4] =
+            [&|p| self.exalted(p), &|p| !self.debilitated(p), &|p| self.signs[p] == MOOLATRIKONA[p], &own];
         for t in tests {
             match (t(a), t(b)) {
                 (true, false) => return a,
@@ -322,7 +339,11 @@ impl Placements {
             }
         }
         let advanced = |p: usize| if p == RAHU || p == KETU { 30.0 - self.degrees[p] } else { self.degrees[p] };
-        if advanced(a) < advanced(b) { b } else { a }
+        if advanced(a) < advanced(b) {
+            b
+        } else {
+            a
+        }
     }
 
     /// JHora's direction override for counting from a sign: `Some(true)` —

@@ -72,9 +72,7 @@ fn database() -> &'static Database {
         // `&'static` (the database lives for the whole process anyway).
         let compressed: &'static [u8] = include_bytes!("../data/cities.tsv.gz");
         let mut decompressed = String::new();
-        GzDecoder::new(compressed)
-            .read_to_string(&mut decompressed)
-            .expect("embedded city dataset is valid gzip");
+        GzDecoder::new(compressed).read_to_string(&mut decompressed).expect("embedded city dataset is valid gzip");
         let raw: &'static str = Box::leak(decompressed.into_boxed_str());
 
         let mut cities = Vec::new();
@@ -98,28 +96,12 @@ fn database() -> &'static Database {
                 continue;
             }
 
-            cities.push(City {
-                name,
-                region,
-                country,
-                latitude,
-                longitude,
-                timezone,
-                population,
-            });
+            cities.push(City { name, region, country, latitude, longitude, timezone, population });
             name_lower.push(name.to_lowercase());
-            ascii_lower.push(if ascii.is_empty() {
-                String::new()
-            } else {
-                ascii.to_lowercase()
-            });
+            ascii_lower.push(if ascii.is_empty() { String::new() } else { ascii.to_lowercase() });
         }
 
-        Database {
-            cities,
-            name_lower,
-            ascii_lower,
-        }
+        Database { cities, name_lower, ascii_lower }
     })
 }
 
@@ -138,11 +120,7 @@ fn match_score(name_lower: &str, ascii_lower: &str, query: &str) -> Option<u8> {
         }
     }
     let a = score(name_lower, query);
-    let b = if ascii_lower.is_empty() {
-        None
-    } else {
-        score(ascii_lower, query)
-    };
+    let b = if ascii_lower.is_empty() { None } else { score(ascii_lower, query) };
     match (a, b) {
         (Some(x), Some(y)) => Some(x.min(y)),
         (Some(x), None) | (None, Some(x)) => Some(x),
@@ -168,11 +146,7 @@ pub fn search(query: &str, limit: usize) -> Vec<City> {
     }
     // Best score first; within a score, most populous first.
     matches.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
-    matches
-        .into_iter()
-        .take(limit)
-        .map(|(_, _, i)| db.cities[i])
-        .collect()
+    matches.into_iter().take(limit).map(|(_, _, i)| db.cities[i]).collect()
 }
 
 /// Number of cities in the embedded dataset.

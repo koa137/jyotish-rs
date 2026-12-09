@@ -205,10 +205,16 @@ mod tests {
         let signs = [Simha, Mesha, Dhanu, Kanya, Karka, Tula, Vrishchika, Kumbha];
         let base = ashtakavarga(signs);
         // Varahamihira's Moon: no bindu in the 9th from the Moon (Aries → Sg).
-        let v = ashtakavarga_with(signs, AshtakavargaOptions { parasara: [false, true, true, true, true, true], ..Default::default() });
+        let v = ashtakavarga_with(
+            signs,
+            AshtakavargaOptions { parasara: [false, true, true, true, true, true], ..Default::default() },
+        );
         assert_eq!(v.bav[1][8] + 1, base.bav[1][8]);
         // Venus gets the 5th from Mars (Sg → Aries) instead of the 4th (Pisces).
-        let v = ashtakavarga_with(signs, AshtakavargaOptions { parasara: [true, true, true, true, false, false], ..Default::default() });
+        let v = ashtakavarga_with(
+            signs,
+            AshtakavargaOptions { parasara: [true, true, true, true, false, false], ..Default::default() },
+        );
         assert_eq!(v.bav[5][0], base.bav[5][0] + 1);
         assert_eq!(v.bav[5][11] + 1, base.bav[5][11]);
         // Eight ashtakavargas in the SAV add the lagna's 49.
