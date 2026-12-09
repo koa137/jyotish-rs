@@ -653,17 +653,10 @@ pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, op
             _ => {
                 let even = z % 2 == 1;
                 let d = if even { 30.0 - rem } else { rem };
-                let band = if d < 6.0 {
-                    0
-                } else if d <= 12.0 {
-                    1
-                } else if d <= 18.0 {
-                    2
-                } else if d <= 24.0 {
-                    3
-                } else {
-                    4
-                };
+                // Half-open 6° bands on the forward degree, reversed for even
+                // signs, so a body exactly on an edge starts the next band.
+                let forward = ((rem / 6.0).floor() as usize).min(4);
+                let band = if even { 4 - forward } else { forward };
                 const ODD: [usize; 5] = [0, 10, 8, 2, 6];
                 const EVEN: [usize; 5] = [7, 9, 11, 5, 1];
                 let sign = if even { EVEN[band] } else { ODD[band] };
@@ -763,6 +756,19 @@ mod tests {
 
     fn sign_m(long: f64, v: Varga, method: u8) -> Rashi {
         varga_position(long, v, method).rashi
+    }
+
+    #[test]
+    fn d5_band_edges_are_half_open() {
+        // Odd signs: Ar Aq Sg Ge Li over [0,6) [6,12) [12,18) [18,24) [24,30).
+        assert_eq!(sign_m(at(Rashi::Mesha, 12.0), Varga::D5, 1), Rashi::Dhanu);
+        assert_eq!(sign_m(at(Rashi::Mesha, 18.0), Varga::D5, 1), Rashi::Mithuna);
+        assert_eq!(sign_m(at(Rashi::Mesha, 24.0), Varga::D5, 1), Rashi::Tula);
+        assert_eq!(sign_m(at(Rashi::Mesha, 6.0), Varga::D5, 1), Rashi::Kumbha);
+        // Even signs, counted from the end: [24,30) is Scorpio, [0,6) Taurus.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 24.0), Varga::D5, 1), Rashi::Vrishchika);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 0.0), Varga::D5, 1), Rashi::Vrishabha);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 6.0), Varga::D5, 1), Rashi::Kanya);
     }
 
     #[test]
