@@ -1,4 +1,5 @@
-# Lint, format-check, typecheck and test the desktop frontend on every PR and push to main.
+# Lint, format-check, typecheck and test the desktop frontend, and test the Rust
+# engine crates, on every PR and push to main.
 name: Check
 
 on:
@@ -20,3 +21,14 @@ jobs:
       - run: bun run fmt:check
       - run: bun run typecheck
       - run: bun run test
+
+  # The engine crates (not the Tauri app crate, which needs the webview system
+  # libraries). Their tests run on the built-in Moshier ephemeris, so the
+  # Swiss Ephemeris data files aren't needed.
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+      - run: cargo test -p jyotish-core -p jyotish-ephemeris -p jyotish-chart -p jyotish-geo
