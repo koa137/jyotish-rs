@@ -874,10 +874,20 @@ fn true_dasha(
     reckoning: Reckoning,
 ) -> Result<TrueDasha<impl Fn(f64) -> f64>> {
     let settings = settings.nakshatra_frame();
-    let _ = graha_position(jd_ut, Graha::Sun, settings)?;
+    // The dasha timeline asks for the Sun from the start of the birth's first
+    // period (up to one full period before birth) to the end of the span the
+    // periods are laid over (the cycle, repeated to ~120 years, overshooting
+    // by at most one period). Check both ends now: past the ephemeris's range
+    // the closure below could only panic.
+    let total: f64 = scheme.periods.iter().map(|&(_, y)| y).sum();
+    let longest = scheme.periods.iter().map(|&(_, y)| y).fold(0.0, f64::max);
+    let span = total.max(jyotish_core::dasha::CYCLE_YEARS) + longest;
+    for jd in [jd_ut, jd_ut - longest * 366.0, jd_ut + span * 366.0] {
+        graha_position(jd, Graha::Sun, settings)?;
+    }
     let sun_at = move |jd: f64| {
         graha_position(jd, Graha::Sun, settings)
-            .expect("sun position (settings validated above)")
+            .expect("sun position (the dasha's span was checked above)")
             .longitude
     };
     let td = TrueDasha::new_with(scheme, moon_longitude, jd_ut, sun_at, seed, backward).reckoned(reckoning);
@@ -1050,6 +1060,20 @@ mod tests {
     // Swindon 2000-09-10 15:25:30 BST (UT 14:25:30) chart, JHora places the
     // Rahu/Venus -> Rahu/Sun switch at 2026-04-25; a flat 365.25-day year gives
     // 2026-04-28.
+    #[test]
+    fn dasha_past_the_ephemeris_range_is_an_error_not_a_panic() {
+        let _g = serial();
+        // The birth is in range, but the 120-year cycle runs past it.
+        let jd = julian_day_ut(2950, 1, 1, 0, 0, 0.0);
+        let s = Settings { source: Source::Moshier, ..Settings::default() };
+        let moon = graha_position(jd, Graha::Moon, s).unwrap().longitude;
+        let vim = &jyotish_core::dasha::VIMSHOTTARI;
+        let r = std::panic::catch_unwind(|| {
+            dasha_mahadashas(vim, jd, moon, s, vim.seed, vim.backward, None, Reckoning::default()).is_err()
+        });
+        assert_eq!(r.ok(), Some(true), "expected an Err, not a panic or a result");
+    }
+
     #[test]
     fn true_dasha_matches_jhora_transition() {
         let _g = serial();
