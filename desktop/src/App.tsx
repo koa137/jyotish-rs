@@ -710,6 +710,10 @@ function App() {
   // mounted, so a per-card binding would nudge twice.
   const onRectifyKey = (e: KeyboardEvent) => {
     if (!workspaceTab()) return;
+    // Not with a modifier (Cmd+[ / Cmd+] are back/forward), and not behind an
+    // open dialog, where it would re-cast while the birth data is being edited.
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (sheetOpen() || pickerOpen() || pointsOpen() || confirmAction()) return;
     const el = e.target as HTMLElement | null;
     if (el && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable)) return;
     const d = ({ "[": -1, "]": 1, "{": -60, "}": 60 } as Record<string, number>)[e.key];
