@@ -854,6 +854,14 @@ fn check_dst_warning(
 
 /// Build engine [`BirthData`] from a UI [`BirthInput`], resolving its time zone.
 fn birthdata_from(birth: &BirthInput) -> Result<BirthData, String> {
+    // Out-of-range coordinates don't fail in the ephemeris; they give a
+    // silently meaningless lagna and sunrise.
+    if !(-90.0..=90.0).contains(&birth.latitude) {
+        return Err(format!("Latitude {} is outside −90° to 90°.", birth.latitude));
+    }
+    if !(-180.0..=180.0).contains(&birth.longitude) {
+        return Err(format!("Longitude {} is outside −180° to 180°.", birth.longitude));
+    }
     Ok(BirthData {
         year: birth.year,
         month: birth.month,
@@ -4183,6 +4191,16 @@ mod tests {
         assert!(read_json::<Vec<i32>>(&p).is_err());
         assert_eq!(std::fs::read_to_string(d.join("charts.json.corrupt")).unwrap(), "[{\"name\": ");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn out_of_range_coordinates_are_refused() {
+        let mut b = delhi_1990();
+        b.latitude = 95.0;
+        assert!(cast_chart(b).unwrap_err().contains("Latitude"));
+        let mut b = delhi_1990();
+        b.longitude = -181.0;
+        assert!(cast_chart(b).unwrap_err().contains("Longitude"));
     }
 
     #[test]
