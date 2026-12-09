@@ -2,6 +2,7 @@ import { Show, For } from "solid-js";
 import type { RasiMahaSpan, RasiSpan } from "../lib/types";
 import { ageSpan, fmtDate, isActive } from "../lib/format";
 import { useChart } from "../chart/ChartContext";
+import { calendarOf } from "../lib/calendar";
 import { childPath, periodKey, type OpenPaths } from "../lib/openPaths";
 
 /** One row of a rasi (sign-based) dasha. Mahadashas expand to their precomputed
@@ -20,6 +21,7 @@ export function RasiDashaNode(props: {
   const ctx = useChart();
   // Dates as the calendar reads where the chart is, not on this computer.
   const zone = () => ctx.castBirth()?.timezone;
+  const cal = () => calendarOf(ctx.castBirth()?.calendar);
   const age = () => {
     const jd = ctx.natalJd();
     return jd == null ? null : ageSpan(jd, props.node.startJd, props.node.endJd);
@@ -48,7 +50,7 @@ export function RasiDashaNode(props: {
           </span>
         </Show>
         <span class="flex-1 whitespace-nowrap text-right text-[0.76rem] text-muted tabular-nums">
-          {fmtDate(props.node.startJd, zone())} – {fmtDate(props.node.endJd, zone())}
+          {fmtDate(props.node.startJd, zone(), cal())} – {fmtDate(props.node.endJd, zone(), cal())}
         </span>
       </button>
       <Show when={open()}>

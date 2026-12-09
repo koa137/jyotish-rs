@@ -87,3 +87,32 @@ describe("dates in the chart's time zone", () => {
     expect(fmtDate(jd, "America/New_York")).toMatch(/\b1\b/);
   });
 });
+
+describe("fmtDate in a Julian chart", () => {
+  it("shows the Julian calendar date, including Julian-only leap days", () => {
+    // JDN 2268933 (noon UT) is 1 Jan 1500 Julian = 10 Jan 1500 Gregorian.
+    const jd = 2268933.0;
+    expect(zonedYmd(jd, "+00:00", "Julian")).toEqual({ year: 1500, month: 1, day: 1 });
+    expect(zonedYmd(jd, "+00:00")).toEqual({ year: 1500, month: 1, day: 10 });
+    // 29 Feb 1500 (Julian) = 10 Mar 1500 (Gregorian).
+    const leap = 2268933.0 + 59;
+    expect(zonedYmd(leap, "+00:00", "Julian")).toEqual({ year: 1500, month: 2, day: 29 });
+    expect(fmtDate(leap, "+00:00", "Julian")).toMatch(/29/);
+    expect(fmtDate(leap, "+00:00", "Julian")).toMatch(/1500/);
+  });
+});
+
+describe("fmtDate in locales whose own calendar isn't Gregorian", () => {
+  it("always lays out the Gregorian/Julian day and month, with the real year", () => {
+    const jd = 2451614.0; // 10 Mar 2000 (Gregorian), noon UT
+    for (const locale of ["fa-IR", "th-TH", "ar-SA", "ja-JP-u-ca-japanese"]) {
+      const s = fmtDate(jd, "+00:00", "Gregorian", locale);
+      expect(s, locale).not.toMatch(/1378|2543|1420|平成|اسفند|ذو/);
+      const digits = s
+        .replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c)))
+        .replace(/[۰-۹]/g, (c) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)));
+      expect(digits, locale).toMatch(/2000/);
+      expect(digits, locale).toMatch(/\b10\b/);
+    }
+  });
+});

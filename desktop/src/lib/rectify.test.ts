@@ -28,3 +28,14 @@ describe("formatOffset", () => {
     expect(formatOffset(7500)).toBe("+2h 05m");
   });
 });
+
+describe("shiftBirthTime in the Julian calendar", () => {
+  it("rolls over on the chart's own calendar (1500 is a Julian leap year)", () => {
+    expect(shiftBirthTime("1500-02-28", "23:59:59", 1, "Julian")).toEqual({ date: "1500-02-29", time: "00:00:00" });
+    expect(shiftBirthTime("1500-02-28", "23:59:59", 1, "Gregorian")).toEqual({ date: "1500-03-01", time: "00:00:00" });
+    expect(shiftBirthTime("1500-02-29", "00:00:00", -1, "Julian")).toEqual({ date: "1500-02-28", time: "23:59:59" });
+  });
+  it("refuses a date the calendar doesn't have", () => {
+    expect(shiftBirthTime("1500-02-29", "12:00", 1, "Gregorian")).toBeNull();
+  });
+});

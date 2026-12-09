@@ -8,8 +8,8 @@ use jyotish_chart::{
 };
 use jyotish_core::jaimini_strength::StrengthOverrides;
 use jyotish_core::{
-    chara_karakas, varga_position, varga_position_with, Ayanamsa, BodyPlacement, Graha, KarakaScheme, Nakshatra,
-    Rashi, Varga, VargaPlacements,
+    chara_karakas, varga_position, varga_position_with, Ayanamsa, BodyPlacement, Calendar, Graha, KarakaScheme,
+    Nakshatra, Rashi, Varga, VargaPlacements,
 };
 use jyotish_ephemeris::{
     ayanamsa_value, compute_grahas, dasha_mahadashas, dasha_subdivide, graha_position, julian_day_ut,
@@ -51,6 +51,10 @@ struct BirthInput {
     /// from the map takes its default.
     #[serde(default)]
     calc: Option<BTreeMap<String, u8>>,
+    /// The calendar the date is written in: "Gregorian" (the default) or
+    /// "Julian" (dates before 1582, and later where the switch came later).
+    #[serde(default)]
+    calendar: Option<String>,
 }
 
 /// Jagannatha Hora's calculation preferences that the app supports, keyed by
@@ -782,6 +786,7 @@ fn fmt_offset(d: chrono::Duration) -> String {
 /// the birth sheet as the user edits, so bad partial input returns `None`
 /// rather than erroring.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn check_dst_warning(
     timezone: String,
     year: i32,
@@ -790,7 +795,15 @@ fn check_dst_warning(
     hour: u32,
     minute: u32,
     second: u32,
+    calendar: Option<String>,
 ) -> Option<DstWarningDto> {
+    let (year, month, day) = jyotish_core::calendar::convert(
+        Calendar::from_name(calendar.as_deref()),
+        Calendar::Gregorian,
+        year,
+        month,
+        day,
+    )?;
     let tz: Tz = timezone.trim().parse().ok()?;
     let cutoff = DST_ADOPTION.iter().find(|(name, _)| *name == tz.name()).map(|(_, y)| *y)?;
     if year >= cutoff {
@@ -814,6 +827,18 @@ fn check_dst_warning(
 
 /// Build engine [`BirthData`] from a UI [`BirthInput`], resolving its time zone.
 fn birthdata_from(birth: &BirthInput) -> Result<BirthData, String> {
+    // The engine works in the Gregorian calendar: a Julian date becomes the
+    // same day written the Gregorian way (1 Jan 1500 → 10 Jan 1500).
+    let cal = Calendar::from_name(birth.calendar.as_deref());
+    let (year, month, day) =
+        jyotish_core::calendar::convert(cal, Calendar::Gregorian, birth.year, birth.month, birth.day).ok_or_else(
+            || {
+                format!(
+                    "{}-{:02}-{:02} is not a date in the {cal:?} calendar.",
+                    birth.year, birth.month, birth.day
+                )
+            },
+        )?;
     // Out-of-range coordinates don't fail in the ephemeris; they give a
     // silently meaningless lagna and sunrise.
     if !(-90.0..=90.0).contains(&birth.latitude) {
@@ -823,9 +848,9 @@ fn birthdata_from(birth: &BirthInput) -> Result<BirthData, String> {
         return Err(format!("Longitude {} is outside −180° to 180°.", birth.longitude));
     }
     Ok(BirthData {
-        year: birth.year,
-        month: birth.month,
-        day: birth.day,
+        year,
+        month,
+        day,
         hour: birth.hour,
         minute: birth.minute,
         second: birth.second,
@@ -1750,6 +1775,7 @@ fn search_settings(input: &EphemerisSearchInput) -> Settings {
         varga_methods: None,
         karaka_scheme: None,
         calc: input.calc.clone(),
+        calendar: None,
     });
     if place.is_none() {
         settings.positions.topocentric = None;
@@ -1911,17 +1937,7 @@ fn seed_context(birth: &BirthInput, opts: &DashaOpts) -> Result<(f64, f64, Naksh
     // The seed comes from `seed_birth` when given (the dasha still starts at
     // `birth`'s moment).
     let birth = opts.seed_birth.as_ref().unwrap_or(birth);
-    let bd = BirthData {
-        year: birth.year,
-        month: birth.month,
-        day: birth.day,
-        hour: birth.hour,
-        minute: birth.minute,
-        second: birth.second,
-        zone: parse_zone(&birth.timezone)?,
-        latitude: birth.latitude,
-        longitude: birth.longitude,
-    };
+    let bd = birthdata_from(birth)?;
     let chart = engine_cast(&bd, settings_for(birth)).map_err(|e| e.to_string())?;
 
     // D1 longitude of the starting point, and how many stars on from it the
@@ -2910,7 +2926,8 @@ fn get_shadbala(birth: BirthInput) -> Result<ShadbalaResponse, String> {
         sunset,
         next_sunrise,
         geo_longitude: birth.longitude,
-        year: birth.year,
+        // The engine's (Gregorian) civil year, as the epoch tables expect.
+        year: bd.year,
     };
     let planets = shadbala(&input);
     let houses = bhava_bala(chart.lagna.longitude, &longitudes, &planets);
@@ -3666,6 +3683,9 @@ struct SavedChart {
     /// imported `charts.json` round-trips instead of failing to deserialize.
     #[serde(default)]
     rodden_rating: Option<String>,
+    /// "Julian" when the date is written in the Julian calendar; absent means Gregorian.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    calendar: Option<String>,
 }
 
 /// The app's config directory, created if missing.
@@ -4008,6 +4028,7 @@ fn saved_to_birth_input(c: &SavedChart, settings: &AnalysisSettings) -> BirthInp
         // Karakas aren't used in comparative analysis.
         karaka_scheme: None,
         calc: settings.calc.clone(),
+        calendar: c.calendar.clone(),
     }
 }
 
@@ -4240,6 +4261,51 @@ mod tests {
         assert!(s.positions.topocentric.is_none());
     }
 
+    fn on_date(y: i32, m: u32, d: u32, calendar: &str) -> BirthInput {
+        BirthInput {
+            year: y,
+            month: m,
+            day: d,
+            timezone: "+00:00".into(),
+            calendar: Some(calendar.into()),
+            ..delhi_1990()
+        }
+    }
+
+    #[test]
+    fn julian_birth_dates_are_read_in_the_julian_calendar() {
+        let _g = SIDEREAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let jd = |b: BirthInput| cast_chart(b).unwrap().jd_ut;
+        // 1 Jan 1500 (Julian) is 10 Jan 1500 (Gregorian).
+        assert!((jd(on_date(1500, 1, 1, "Julian")) - jd(on_date(1500, 1, 10, "Gregorian"))).abs() < 1e-9);
+        // 29 Feb 1500 exists only in the Julian calendar.
+        assert!(cast_chart(on_date(1500, 2, 29, "Julian")).is_ok());
+        assert!(cast_chart(on_date(1500, 2, 29, "Gregorian")).is_err());
+        assert!(cast_chart(on_date(1500, 4, 31, "Julian")).is_err());
+    }
+
+    #[test]
+    fn julian_charts_get_their_annual_moments_in_the_julian_calendar() {
+        let _g = SIDEREAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let birth = on_date(1500, 1, 1, "Julian");
+        let tp = tithi_pravesha(birth.clone(), 1520).unwrap();
+        // Re-cast from the returned parts, read as Julian (as the app does):
+        // the same instant as the annual chart.
+        let p = &tp.parts;
+        let again = BirthInput {
+            year: p.year,
+            month: p.month,
+            day: p.day,
+            hour: p.hour,
+            minute: p.minute,
+            second: p.second,
+            ..birth.clone()
+        };
+        let jd = cast_chart(again).unwrap().jd_ut;
+        assert!((jd - tp.chart.jd_ut).abs() < 1.0 / 86400.0, "{jd} vs {}", tp.chart.jd_ut);
+        assert!(tp.moment.starts_with(&format!("{:04}-{:02}-{:02}", p.year, p.month, p.day)));
+    }
+
     #[test]
     fn node_from_name_parses_custom() {
         assert_eq!(node_from_name("Mean"), NodeModel::Mean);
@@ -4285,6 +4351,7 @@ mod tests {
             varga_methods: None,
             karaka_scheme: None,
             calc: None,
+            calendar: None,
         }
     }
 
@@ -4300,6 +4367,7 @@ mod tests {
             longitude: 77.209,
             category: category.map(|c| c.into()),
             rodden_rating: None,
+            calendar: None,
         }
     }
 
@@ -4430,6 +4498,7 @@ mod tests {
             varga_methods: None,
             karaka_scheme: None,
             calc: None,
+            calendar: None,
         };
         let got = |b: BirthInput| -> Vec<(usize, i32)> {
             get_rasi_dasha(b, "Narayana".into(), None, None, None, None)
@@ -4517,6 +4586,7 @@ mod tests {
             varga_methods: None,
             karaka_scheme: None,
             calc: None,
+            calendar: None,
         };
         let years = |v: &[RasiMahaDto]| {
             v.iter().map(|m| ((m.end_jd - m.start_jd) / 365.2563627).round() as i32).collect::<Vec<_>>()
@@ -4556,6 +4626,7 @@ mod tests {
             varga_methods: None,
             karaka_scheme: None,
             calc: None,
+            calendar: None,
         };
         let run = |sys: &str, n: usize| -> Vec<(usize, f64)> {
             get_rasi_dasha(birth.clone(), sys.into(), None, None, None, None)
@@ -5170,6 +5241,7 @@ mod tests {
             varga_methods: None,
             karaka_scheme: None,
             calc: None,
+            calendar: None,
         };
         let s = get_shadbala(birth).unwrap();
         let col = |f: fn(&ShadbalaRow) -> f64| s.planets.iter().map(f).collect::<Vec<_>>();
@@ -5822,6 +5894,7 @@ mod tests {
             varga_methods: None,
             karaka_scheme: None,
             calc: None,
+            calendar: None,
         };
         let at = TransitAt {
             year: 2026,
@@ -5856,7 +5929,7 @@ mod tests {
 
     #[test]
     fn dst_warning_flags_only_pre_standardization_dst() {
-        let check = |tz: &str, y, m, d| check_dst_warning(tz.into(), y, m, d, 12, 0, 0);
+        let check = |tz: &str, y, m, d| check_dst_warning(tz.into(), y, m, d, 12, 0, 0, None);
         // 1953 Nebraska (the Lehman case): IANA applies CDT before the Uniform
         // Time Act — warn, offering the flat standard offset.
         let w = check("America/Chicago", 1953, 9, 9).unwrap();
@@ -5949,6 +6022,7 @@ mod tests {
             longitude: 77.209,
             category: Some("Engineers".into()),
             rodden_rating: Some("AA".into()),
+            calendar: None,
         }];
         write_json(&path, &charts).unwrap();
         let back: Vec<SavedChart> = read_json(&path).unwrap();
@@ -6286,17 +6360,7 @@ fn lagna_transit(birth: BirthInput, varga: String, base: Option<String>) -> Resu
         Some(b) => Some(varga_from_code(b).ok_or_else(|| format!("Unknown chart: {b}"))?),
         None => None,
     };
-    let bd = BirthData {
-        year: birth.year,
-        month: birth.month,
-        day: birth.day,
-        hour: birth.hour,
-        minute: birth.minute,
-        second: birth.second,
-        zone: parse_zone(&birth.timezone)?,
-        latitude: birth.latitude,
-        longitude: birth.longitude,
-    };
+    let bd = birthdata_from(&birth)?;
     let jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
     check_jd_range(jd)?;
     let settings = settings_for(&birth);
@@ -6426,10 +6490,16 @@ fn progressed_chart(
     let zone = bd.zone;
     let birth_jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
     check_jd_range(birth_jd)?;
+    // The date to progress to is written in the chart's calendar.
+    let at_cal = Calendar::from_name(birth.calendar.as_deref());
+    let (at_year, at_month, at_day) =
+        jyotish_core::calendar::convert(at_cal, Calendar::Gregorian, at.year, at.month, at.day).ok_or_else(
+            || format!("{}-{:02}-{:02} is not a date in the {at_cal:?} calendar.", at.year, at.month, at.day),
+        )?;
     let at_bd = BirthData {
-        year: at.year,
-        month: at.month,
-        day: at.day,
+        year: at_year,
+        month: at_month,
+        day: at_day,
         hour: at.hour,
         minute: at.minute,
         second: at.second,
@@ -6454,20 +6524,10 @@ fn progressed_chart(
     let d = (sun_at(at_jd)? - sun0).rem_euclid(360.0);
     let travel = d + 360.0 * ((mean - d) / 360.0).round();
     let age_years = travel / 360.0;
+    let cal = Calendar::from_name(birth.calendar.as_deref());
     let parts_of = |jd: f64| -> Result<(String, MomentParts), String> {
-        use chrono::Timelike;
-        let local = jd_to_local(jd, zone).ok_or("Could not resolve the moment")?;
-        Ok((
-            local.format("%Y-%m-%d %H:%M:%S").to_string(),
-            MomentParts {
-                year: local.year(),
-                month: local.month(),
-                day: local.day(),
-                hour: local.hour(),
-                minute: local.minute(),
-                second: local.second(),
-            },
-        ))
+        let parts = local_parts(jd, zone, cal).ok_or("Could not resolve the moment")?;
+        Ok((parts.stamp(true), parts))
     };
 
     match opts.kind.as_str() {
@@ -6664,6 +6724,28 @@ fn jd_to_local(jd: f64, zone: Zone) -> Option<chrono::DateTime<chrono::FixedOffs
     })
 }
 
+/// A moment as local wall-clock parts in the chart's zone and calendar: what
+/// the frontend shows, and re-casts from (with the same zone and calendar).
+fn local_parts(jd: f64, zone: Zone, cal: Calendar) -> Option<MomentParts> {
+    use chrono::{Datelike, Timelike};
+    let local = jd_to_local(jd, zone)?;
+    let (year, month, day) =
+        jyotish_core::calendar::convert(Calendar::Gregorian, cal, local.year(), local.month(), local.day())?;
+    Some(MomentParts { year, month, day, hour: local.hour(), minute: local.minute(), second: local.second() })
+}
+
+impl MomentParts {
+    /// "YYYY-MM-DD HH:MM", with ":SS" when `seconds`.
+    fn stamp(&self, seconds: bool) -> String {
+        let hm = format!("{:04}-{:02}-{:02} {:02}:{:02}", self.year, self.month, self.day, self.hour, self.minute);
+        if seconds {
+            format!("{hm}:{:02}", self.second)
+        } else {
+            hm
+        }
+    }
+}
+
 fn jd_to_local_hm(jd: f64, zone: Zone) -> Option<String> {
     jd_to_local(jd, zone).map(|dt| dt.format("%H:%M").to_string())
 }
@@ -6679,17 +6761,7 @@ fn tithi_name(elongation: f64) -> String {
 #[tauri::command]
 fn tithi_pravesha(birth: BirthInput, year: i32) -> Result<TithiPraveshaResponse, String> {
     let zone = parse_zone(&birth.timezone)?;
-    let bd = BirthData {
-        year: birth.year,
-        month: birth.month,
-        day: birth.day,
-        hour: birth.hour,
-        minute: birth.minute,
-        second: birth.second,
-        zone,
-        latitude: birth.latitude,
-        longitude: birth.longitude,
-    };
+    let bd = birthdata_from(&birth)?;
     let birth_jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
     check_jd_range(birth_jd)?;
     let settings = settings_for(&birth);
@@ -6725,19 +6797,12 @@ fn tithi_pravesha(birth: BirthInput, year: i32) -> Result<TithiPraveshaResponse,
     let chart = Chart { jd_ut: tp_jd, grahas, lagna: lg, settings };
     let response = build_chart_response(&chart, &birth)?;
 
-    let local = jd_to_local(tp_jd, zone).ok_or("Could not resolve the Tithi Pravesha moment")?;
-    use chrono::{Datelike, Timelike};
+    let parts = local_parts(tp_jd, zone, Calendar::from_name(birth.calendar.as_deref()))
+        .ok_or("Could not resolve the Tithi Pravesha moment")?;
     Ok(TithiPraveshaResponse {
         year,
-        moment: local.format("%Y-%m-%d %H:%M").to_string(),
-        parts: MomentParts {
-            year: local.year(),
-            month: local.month(),
-            day: local.day(),
-            hour: local.hour(),
-            minute: local.minute(),
-            second: local.second(),
-        },
+        moment: parts.stamp(false),
+        parts,
         year_length_days,
         natal_tithi: tithi_name(phi0),
         chart: response,
@@ -6939,21 +7004,14 @@ fn tajaka_chart(
         );
     }
 
-    let local = jd_to_local(jd, zone).ok_or("Could not resolve the annual moment")?;
-    use chrono::Timelike;
+    let parts = local_parts(jd, zone, Calendar::from_name(birth.calendar.as_deref()))
+        .ok_or("Could not resolve the annual moment")?;
     Ok(TajakaResponse {
         year,
         month,
         years_completed: n,
-        moment: local.format("%Y-%m-%d %H:%M:%S").to_string(),
-        parts: MomentParts {
-            year: local.year(),
-            month: local.month(),
-            day: local.day(),
-            hour: local.hour(),
-            minute: local.minute(),
-            second: local.second(),
-        },
+        moment: parts.stamp(true),
+        parts,
         year_length_days,
         muntha: muntha_d1.to_string(),
         office_bearers: OfficeBearersDto {
@@ -6977,17 +7035,7 @@ fn tajaka_chart(
 fn mixed_chart(birth: BirthInput, base: String, sub: String) -> Result<VargaChartDto, String> {
     let base_v = varga_from_code(&base).ok_or_else(|| format!("Unknown chart: {base}"))?;
     let sub_v = varga_from_code(&sub).ok_or_else(|| format!("Unknown chart: {sub}"))?;
-    let bd = BirthData {
-        year: birth.year,
-        month: birth.month,
-        day: birth.day,
-        hour: birth.hour,
-        minute: birth.minute,
-        second: birth.second,
-        zone: parse_zone(&birth.timezone)?,
-        latitude: birth.latitude,
-        longitude: birth.longitude,
-    };
+    let bd = birthdata_from(&birth)?;
     check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
     let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
     let (bm, sm) = (varga_method(&birth, base_v), varga_method(&birth, sub_v));

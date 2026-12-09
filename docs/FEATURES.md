@@ -113,8 +113,11 @@ every dasha card.
 ## The app
 
 Birth data is entered with an offline city search (coordinates and IANA time
-zone, DMS entry, historical DST warnings) and a Rodden rating. Charts can be
-saved, categorized, searched, renamed and moved.
+zone, DMS entry, historical DST warnings) and a Rodden rating. The date can be
+**Gregorian or Julian** (for dates before 1582, and later where the switch came
+later); a Julian chart shows its dasha dates, annual-chart moments and
+progressions in the Julian calendar too. Charts can be saved, categorized,
+searched, renamed and moved.
 
 ### Tabs
 

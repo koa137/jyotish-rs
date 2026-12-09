@@ -8,6 +8,7 @@ import "vedic-astrology-chart-solid/styles";
 import "./App.css";
 import { shiftBirthTime, formatOffset } from "./lib/rectify";
 import { nodeWire } from "./lib/node";
+import { calendarOf, type Calendar } from "./lib/calendar";
 import { throttle } from "./lib/throttle";
 import { latestOnly } from "./lib/latest";
 import type {
@@ -64,6 +65,8 @@ type SavedChart = {
   category?: string | null;
   /** Rodden rating of the birth-time source; null/undefined = unrated. */
   roddenRating?: string | null;
+  /** "Julian" when the date is written in the Julian calendar; else Gregorian. */
+  calendar?: string | null;
 };
 
 const UNCATEGORIZED = "Uncategorized";
@@ -378,6 +381,10 @@ function App() {
   const [date, setDate] = createSignal(opening.date);
   const [time, setTime] = createSignal(`${opening.time}:00`);
   const [timezone, setTimezone] = createSignal("Asia/Kolkata");
+  // The calendar the birth date is written in (Julian for historical charts).
+  const [calendar, setCalendar] = createSignal<Calendar>("Gregorian");
+  // Marks a date shown in the chart's Julian calendar (transits stay Gregorian).
+  const julianTag = () => (calendar() === "Julian" ? " (Julian)" : "");
   const [latitude, setLatitude] = createSignal(28.6139);
   const [longitude, setLongitude] = createSignal(77.209);
 
@@ -434,7 +441,7 @@ function App() {
   // held apart from the birth data until applied.
   const [rectOffset, setRectOffset] = createSignal(0);
   // The wall-clock date/time actually cast (recorded time + rectification).
-  const castMoment = () => shiftBirthTime(date(), time(), rectOffset()) ?? { date: date(), time: time() };
+  const castMoment = () => shiftBirthTime(date(), time(), rectOffset(), calendar()) ?? { date: date(), time: time() };
 
   // Chart-tab workspace canvas: a set of draggable cards per workspace.
   const [dashboard, setDashboard] = createSignal<Dashboard>(defaultDashboard());
@@ -489,8 +496,8 @@ function App() {
   // Live DST-ambiguity check for the birth sheet: re-runs as the date/time/zone
   // fields change. Null for reliable zones/eras and unparsable partial input.
   const dstWarning = createFetched(
-    () => (sheetOpen() ? { tz: timezone(), d: date(), t: time() } : null),
-    async ({ tz, d, t }) => {
+    () => (sheetOpen() ? { tz: timezone(), d: date(), t: time(), cal: calendar() } : null),
+    async ({ tz, d, t, cal }) => {
       const [year, month, day] = d.split("-").map(Number);
       const [hour, minute, second = 0] = t.split(":").map(Number);
       if (![year, month, day, hour, minute].every(Number.isFinite)) return null;
@@ -502,6 +509,7 @@ function App() {
         hour,
         minute,
         second: second || 0,
+        calendar: cal,
       });
     },
   );
@@ -826,6 +834,7 @@ function App() {
         timezone: timezone(),
         latitude: latitude(),
         longitude: longitude(),
+        calendar: calendar(),
         ayanamsa: ayanamsa(),
         node: nodeWire(node(), nodeBlend()),
         varga_methods: vargaMethods(),
@@ -918,6 +927,7 @@ function App() {
       longitude: longitude(),
       category: cat,
       roddenRating: roddenRating(),
+      calendar: calendar() === "Julian" ? "Julian" : null,
     };
     try {
       // Register a brand-new category (e.g. typed on the birth sheet) so it
@@ -1004,6 +1014,7 @@ function App() {
     setDate(c.date);
     setTime(c.time);
     setTimezone(c.timezone);
+    setCalendar(calendarOf(c.calendar));
     setLatitude(c.latitude);
     setLongitude(c.longitude);
     setCategory(c.category ?? null);
@@ -1245,7 +1256,8 @@ function App() {
   const birthSummary = () => {
     const m = castMoment();
     const shift = rectOffset() ? ` (rectified ${formatOffset(rectOffset())})` : "";
-    return `${name() ? name() + " · " : ""}${place()} · ${m.date} ${m.time}${shift} · ${timezone()}`;
+    const cal = calendar() === "Julian" ? " (Julian)" : "";
+    return `${name() ? name() + " · " : ""}${place()} · ${m.date}${cal} ${m.time}${shift} · ${timezone()}`;
   };
 
   return (
@@ -1466,8 +1478,9 @@ function App() {
                   command="tithi_pravesha"
                   summary={(t) => (
                     <>
-                      Entered <b class="text-fg">{t.moment}</b> · natal tithi <b class="text-fg">{t.natalTithi}</b> ·
-                      year of <b class="text-fg">{Math.round(t.yearLengthDays)} days</b>
+                      Entered <b class="text-fg">{t.moment}</b>
+                      {julianTag()} · natal tithi <b class="text-fg">{t.natalTithi}</b> · year of{" "}
+                      <b class="text-fg">{Math.round(t.yearLengthDays)} days</b>
                     </>
                   )}
                 />
@@ -1503,8 +1516,8 @@ function App() {
                   }
                   summary={(t) => (
                     <>
-                      Entered <b class="text-fg">{t.moment}</b> · year <b class="text-fg">{t.yearsCompleted + 1}</b>{" "}
-                      (age {t.yearsCompleted})
+                      Entered <b class="text-fg">{t.moment}</b>
+                      {julianTag()} · year <b class="text-fg">{t.yearsCompleted + 1}</b> (age {t.yearsCompleted})
                       {t.month ? (
                         <>
                           {" "}
@@ -1576,6 +1589,8 @@ function App() {
             setTime={setTime}
             timezone={timezone}
             setTimezone={setTimezone}
+            calendar={calendar}
+            setCalendar={setCalendar}
             dstWarning={() => dstWarning() ?? null}
             latitude={latitude}
             setLatitude={setLatitude}
@@ -1732,7 +1747,8 @@ function App() {
                                       </Show>
                                     </span>
                                     <span class="w-full truncate text-[0.76rem] text-muted tabular-nums">
-                                      {c.place} · {c.date} {c.time}
+                                      {c.place} · {c.date}
+                                      {c.calendar === "Julian" ? " (Julian)" : ""} {c.time}
                                     </span>
                                   </button>
                                   <select
