@@ -61,6 +61,17 @@ pub enum NodeModel {
     Mean,
     /// True (osculating) lunar node.
     True,
+    /// A rectified node between the two: per-mille of the way from the mean
+    /// node (0) to the true node (1000), along the shorter arc. Values above
+    /// 1000 are treated as 1000.
+    Custom(u16),
+}
+
+/// The longitude `permille`/1000 of the way from `mean` to `true_`, along the
+/// shorter arc (so 359.5° → 0.8° passes through 0°, not 180°).
+fn blend_longitude(mean: f64, true_: f64, permille: u16) -> f64 {
+    let arc = (true_ - mean + 540.0).rem_euclid(360.0) - 180.0;
+    normalize_degrees(mean + arc * f64::from(permille.min(1000)) / 1000.0)
 }
 
 /// Which ephemeris source to request.
@@ -372,7 +383,8 @@ fn body_id(graha: Graha, node: NodeModel) -> i32 {
         Graha::Venus => sweph_sys::SE_VENUS,
         Graha::Saturn => sweph_sys::SE_SATURN,
         Graha::Rahu | Graha::Ketu => match node {
-            NodeModel::Mean => sweph_sys::SE_MEAN_NODE,
+            // A custom node is blended from both in `calc_graha`.
+            NodeModel::Mean | NodeModel::Custom(_) => sweph_sys::SE_MEAN_NODE,
             NodeModel::True => sweph_sys::SE_TRUE_NODE,
         },
     }) as i32
@@ -502,11 +514,23 @@ fn calc_graha(
     offset: f64,
     refraction: Option<Observer>,
 ) -> Result<GrahaPosition> {
-    let body = body_id(graha, node);
-    let (longitude, speed) = calc_raw(jd_ut, body, flags)?;
-    let longitude = match refraction {
-        Some(o) => refracted(jd_ut, body, flags, longitude, o)?,
-        None => longitude,
+    let raw = |node: NodeModel| -> Result<(f64, f64)> {
+        let body = body_id(graha, node);
+        let (longitude, speed) = calc_raw(jd_ut, body, flags)?;
+        let longitude = match refraction {
+            Some(o) => refracted(jd_ut, body, flags, longitude, o)?,
+            None => longitude,
+        };
+        Ok((longitude, speed))
+    };
+    let (longitude, speed) = match node {
+        NodeModel::Custom(p) if matches!(graha, Graha::Rahu | Graha::Ketu) => {
+            let (ml, ms) = raw(NodeModel::Mean)?;
+            let (tl, ts) = raw(NodeModel::True)?;
+            let f = f64::from(p.min(1000)) / 1000.0;
+            (blend_longitude(ml, tl, p), ms + f * (ts - ms))
+        }
+        _ => raw(node)?,
     };
     // Ketu: opposite Rahu, sharing its speed (they move together).
     let longitude = if graha == Graha::Ketu { longitude + 180.0 } else { longitude };
@@ -1144,6 +1168,45 @@ mod tests {
             ketu.longitude,
             rahu.longitude
         );
+    }
+
+    #[test]
+    fn custom_node_endpoints_match_mean_and_true() {
+        let _g = serial();
+        let jd = j2000_ut();
+        let s = |node| Settings { node, ..Settings::default() };
+        for g in [Graha::Rahu, Graha::Ketu] {
+            let m = graha_position(jd, g, s(NodeModel::Mean)).unwrap();
+            let t = graha_position(jd, g, s(NodeModel::True)).unwrap();
+            let c0 = graha_position(jd, g, s(NodeModel::Custom(0))).unwrap();
+            let c1 = graha_position(jd, g, s(NodeModel::Custom(1000))).unwrap();
+            assert!((c0.longitude - m.longitude).abs() < 1e-9 && (c0.speed - m.speed).abs() < 1e-12);
+            assert!((c1.longitude - t.longitude).abs() < 1e-9 && (c1.speed - t.speed).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn custom_node_halfway_and_ketu_opposite() {
+        let _g = serial();
+        let jd = j2000_ut();
+        let s = |node| Settings { node, ..Settings::default() };
+        let m = graha_position(jd, Graha::Rahu, s(NodeModel::Mean)).unwrap();
+        let t = graha_position(jd, Graha::Rahu, s(NodeModel::True)).unwrap();
+        let rahu = graha_position(jd, Graha::Rahu, s(NodeModel::Custom(500))).unwrap();
+        let ketu = graha_position(jd, Graha::Ketu, s(NodeModel::Custom(500))).unwrap();
+        let arc = (t.longitude - m.longitude + 540.0) % 360.0 - 180.0;
+        let want = (m.longitude + arc / 2.0).rem_euclid(360.0);
+        assert!((rahu.longitude - want).abs() < 1e-9, "rahu {} want {want}", rahu.longitude);
+        assert!((rahu.speed - (m.speed + t.speed) / 2.0).abs() < 1e-12);
+        let opp = (ketu.longitude - rahu.longitude).rem_euclid(360.0);
+        assert!((opp - 180.0).abs() < 1e-9, "Ketu {} not opposite Rahu {}", ketu.longitude, rahu.longitude);
+    }
+
+    #[test]
+    fn blend_takes_short_way_across_aries() {
+        assert!((blend_longitude(359.5, 0.8, 500) - 0.15).abs() < 1e-9);
+        assert!((blend_longitude(0.8, 359.5, 500) - 0.15).abs() < 1e-9);
+        assert!((blend_longitude(10.0, 12.0, 250) - 10.5).abs() < 1e-9);
     }
 
     #[test]

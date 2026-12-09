@@ -12,6 +12,7 @@ const ITEMS: { type: CardType; label: string }[] = [
   { type: "transitChart", label: "Transit chart" },
   { type: "birth", label: "Birth details" },
   { type: "rectify", label: "Rectify time" },
+  { type: "node", label: "Node" },
   { type: "shadbala", label: "Shadbala" },
   { type: "details", label: "Graha details" },
   { type: "chakras", label: "Chakras (SBC, Kota)" },

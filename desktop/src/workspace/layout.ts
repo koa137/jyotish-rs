@@ -21,6 +21,7 @@ export type CardType =
   | "transits"
   | "transitChart"
   | "rectify"
+  | "node"
   | "shadbala"
   | "details"
   | "chakras"
@@ -56,6 +57,7 @@ const TYPES: CardType[] = [
   "transits",
   "transitChart",
   "rectify",
+  "node",
   "shadbala",
   "details",
   "chakras",
@@ -73,6 +75,7 @@ export const MIN_SIZE: Record<CardType, { w: number; h: number }> = {
   transits: { w: 4, h: 5 },
   transitChart: { w: 4, h: 5 },
   rectify: { w: 4, h: 2 },
+  node: { w: 4, h: 2 },
   shadbala: { w: 6, h: 5 },
   details: { w: 6, h: 4 },
   chakras: { w: 4, h: 5 },
@@ -89,6 +92,7 @@ export const DEFAULT_SIZE: Record<CardType, { w: number; h: number }> = {
   transits: { w: 6, h: 7 },
   transitChart: { w: 5, h: 6 },
   rectify: { w: 6, h: 2 },
+  node: { w: 5, h: 2 },
   shadbala: { w: 7, h: 9 },
   details: { w: 10, h: 5 },
   chakras: { w: 6, h: 9 },

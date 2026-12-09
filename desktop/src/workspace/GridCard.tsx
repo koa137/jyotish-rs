@@ -11,6 +11,7 @@ import { TransitsCard } from "../cards/TransitsCard";
 import { TransitChartCard } from "../cards/TransitChartCard";
 import { BirthCard } from "../cards/BirthCard";
 import { RectifyCard } from "../cards/RectifyCard";
+import { NodeCard } from "../cards/NodeCard";
 import { ShadbalaCard } from "../cards/ShadbalaCard";
 import { DetailsCard } from "../cards/DetailsCard";
 import { ChakraCard } from "../cards/ChakraCard";
@@ -29,6 +30,7 @@ export const CARD_TITLES: Record<CardType, string> = {
   transits: "Transit table",
   transitChart: "Transit chart",
   rectify: "Rectify",
+  node: "Node",
   shadbala: "Shadbala",
   details: "Graha details",
   chakras: "Chakras",
@@ -124,6 +126,9 @@ export function GridCard(p: {
         </Show>
         <Show when={c().type === "rectify"}>
           <RectifyCard />
+        </Show>
+        <Show when={c().type === "node"}>
+          <NodeCard />
         </Show>
         <Show when={c().type === "details"}>
           <DetailsCard />

@@ -647,11 +647,46 @@ fn ayanamsa_from_name(name: &str) -> Ayanamsa {
 
 /// Map a node-model name to the engine enum, defaulting to Mean (the jyotish
 /// convention) for anything unknown or absent.
+/// `"Custom:<permille>"` is the rectified node, per-mille of the way from mean
+/// to true (clamped to 1000); a malformed number falls back to Mean.
 fn node_from_name(name: &str) -> NodeModel {
     match name {
         "True" => NodeModel::True,
-        _ => NodeModel::Mean,
+        _ => match name.strip_prefix("Custom:").and_then(|n| n.parse::<u32>().ok()) {
+            Some(p) => NodeModel::Custom(p.min(1000) as u16),
+            None => NodeModel::Mean,
+        },
     }
+}
+
+/// Rahu's longitude under the mean and the true node, for the rectified-node
+/// slider's two ends. Same zodiac and settings as a cast of `birth`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NodeSpan {
+    mean: f64,
+    true_node: f64,
+}
+
+/// Tick a Node menu item (`"Mean"`, `"True"` or `"Custom"`) when the choice is
+/// made outside the menu, e.g. by the rectified-node slider.
+#[tauri::command]
+fn check_node_menu(checks: tauri::State<MenuChecks>, node: String) {
+    check_only(&checks.node, &format!("node:{node}"));
+}
+
+#[tauri::command]
+fn node_span(birth: BirthInput) -> Result<NodeSpan, String> {
+    let bd = birthdata_from(&birth)?;
+    let jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
+    check_jd_range(jd)?;
+    let settings = settings_for(&birth);
+    let rahu = |node| {
+        graha_position(jd, Graha::Rahu, Settings { node, ..settings })
+            .map(|p| p.longitude)
+            .map_err(|e| e.to_string())
+    };
+    Ok(NodeSpan { mean: rahu(NodeModel::Mean)?, true_node: rahu(NodeModel::True)? })
 }
 
 /// Reject Julian Days outside the ephemeris' usable range (~3000 BC – 3000 AD)
@@ -3555,6 +3590,9 @@ struct AppSettings {
     ayanamsa: Option<String>,
     #[serde(default)]
     node: Option<String>,
+    /// The rectified node's position, per-mille from mean (0) to true (1000).
+    #[serde(default)]
+    node_blend: Option<u16>,
     /// Per-varga method (varga code → method number).
     #[serde(default)]
     varga_methods: Option<BTreeMap<String, u8>>,
@@ -4089,6 +4127,35 @@ mod tests {
     /// The Swiss Ephemeris sidereal mode is process-global, so tests that cast
     /// (and may set different ayanamsas/nodes) must not run concurrently.
     static SIDEREAL_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn node_from_name_parses_custom() {
+        assert_eq!(node_from_name("Mean"), NodeModel::Mean);
+        assert_eq!(node_from_name("True"), NodeModel::True);
+        assert_eq!(node_from_name("Custom:620"), NodeModel::Custom(620));
+        assert_eq!(node_from_name("Custom:5000"), NodeModel::Custom(1000));
+        assert_eq!(node_from_name("Custom:"), NodeModel::Mean);
+        assert_eq!(node_from_name("Custom:abc"), NodeModel::Mean);
+        assert_eq!(node_from_name("Custom"), NodeModel::Mean);
+    }
+
+    #[test]
+    fn old_settings_without_node_blend_load() {
+        let s: AppSettings = serde_json::from_str(r#"{"node":"True"}"#).unwrap();
+        assert_eq!(s.node_blend, None);
+    }
+
+    #[test]
+    fn node_span_gives_mean_and_true_rahu() {
+        let _g = SIDEREAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let span = node_span(delhi_1990()).unwrap();
+        let arc = (span.true_node - span.mean + 540.0).rem_euclid(360.0) - 180.0;
+        assert!(arc.abs() < 2.0, "mean {} true {}", span.mean, span.true_node);
+        let mut b = delhi_1990();
+        b.node = Some("True".into());
+        let rahu = cast_chart(b).unwrap().grahas.iter().find(|g| g.graha == "Rahu").unwrap().longitude;
+        assert!((rahu - span.true_node).abs() < 1e-6);
+    }
 
     fn delhi_1990() -> BirthInput {
         BirthInput {
@@ -6834,7 +6901,7 @@ pub fn run() {
             // Calculation → Node → Mean / True (Rahu & Ketu model; checkable group).
             let mut node_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             let mut node_builder = SubmenuBuilder::new(handle, "Node (Rahu/Ketu)");
-            for (scheme, label) in [("Mean", "Mean Node"), ("True", "True Node")] {
+            for (scheme, label) in [("Mean", "Mean Node"), ("True", "True Node"), ("Custom", "Custom (rectified)")] {
                 let id = format!("node:{scheme}");
                 let item = CheckMenuItemBuilder::with_id(&id, label)
                     .checked(scheme == "Mean")
@@ -7096,6 +7163,8 @@ pub fn run() {
             list_dashas,
             list_nakshatras,
             list_varga_methods,
+            node_span,
+            check_node_menu,
             mixed_chart,
             lagna_transit,
             tithi_pravesha,

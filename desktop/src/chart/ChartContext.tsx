@@ -40,6 +40,16 @@ export type RectifyCtx = {
   apply: () => void;
 };
 
+/** The rectified-node slider (Node card): the node model and its blend. */
+export type NodeCtl = {
+  /** "Mean", "True" or "Custom". */
+  node: () => string;
+  /** Per-mille from the mean node (0) to the true node (1000). */
+  blend: () => number;
+  /** Move the slider; switches the node to Custom and re-casts. */
+  setBlend: (permille: number) => void;
+};
+
 export type ChartCtx = {
   chart: () => ChartResponse | null;
   castBirth: () => BirthPayload | null;
@@ -78,6 +88,7 @@ export type ChartCtx = {
    * be seeded Mudda-style (natal seed progressed one nakshatra per year). */
   mudda?: () => { natal: BirthPayload; years: number } | null;
   rectify?: RectifyCtx;
+  nodeCtl?: NodeCtl;
 };
 
 const Ctx = createContext<ChartCtx>();
