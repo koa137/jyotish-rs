@@ -5,6 +5,13 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [1.1.0] - 2026-12-09
+
+### Added
+- **Starter charts:** a new install opens with five charts to explore: P.V.R. Narasimha Rao,
+  K.N. Rao, Sanjay Rath and B.V. Raman under **Astrologers**, and the app's author under
+  **Author**. If you already have charts, your library is left as it is.
+
 ## [1.0.0] - 2026-12-08
 
 ### Added
