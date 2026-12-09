@@ -29,7 +29,13 @@ One-time setup (repo secrets):
 | `TAURI_SIGNING_PRIVATE_KEY` | the updater private key, `~/.tauri/jyotish-rs.key` |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | its password, `~/.tauri/jyotish-rs.key.password` |
 | `RELEASES_TOKEN` | a fine-grained token with *Contents: read and write* on `jyotish-rs-releases` |
+| `VIRUSTOTAL_API_KEY` | optional: the API key of a free VirusTotal account (Profile → API key) |
 
 Keep a backup of the updater key: without it, installed apps can't receive further updates.
 The installers aren't yet signed with Apple or Microsoft certificates, so macOS and Windows each
 ask once before the first launch (see the releases repo's README).
+
+Because they're unsigned, each release's installers are also scanned on VirusTotal after it is
+published (`.github/workflows/virustotal.yml`): the results and links are added to the release
+notes, and the website links each download's report. To scan an existing release, run the
+**VirusTotal** workflow by hand with its tag. Without `VIRUSTOTAL_API_KEY` the scan is skipped.
