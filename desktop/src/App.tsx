@@ -7,6 +7,7 @@ import { listen } from "@tauri-apps/api/event";
 import "vedic-astrology-chart-solid/styles";
 import "./App.css";
 import { shiftBirthTime, formatOffset } from "./lib/rectify";
+import { nodeWire } from "./lib/node";
 import type {
   VargaChart,
   BirthPayload,
@@ -377,6 +378,9 @@ function App() {
   const [style, setStyle] = createSignal<Style>("north");
   const [ayanamsa, setAyanamsa] = createSignal("Lahiri");
   const [node, setNode] = createSignal("Mean");
+  // The rectified node's position, per-mille from mean (0) to true (1000);
+  // used when `node` is "Custom". Kept when switching to Mean/True and back.
+  const [nodeBlend, setNodeBlend] = createSignal(0);
   // Jaimini chara-karaka scheme: 7 or 8 karakas (default 8).
   const [karakaScheme, setKarakaScheme] = createSignal(8);
   // JHora calculation preferences chosen from the Calculation menu (key → value).
@@ -612,6 +616,7 @@ function App() {
       if (e) toast(e, { kind: "error" });
     },
     birthSummary: () => birthSummary(),
+    nodeCtl: { node, blend: nodeBlend, setBlend: (p) => setBlend(p) },
     rectify: {
       offset: rectOffset,
       setOffset: (offset) => nudgeOffset(offset),
@@ -681,6 +686,22 @@ function App() {
     if (!chart()) return;
     clearTimeout(rectTimer);
     rectTimer = setTimeout(() => castChart({ rectify: true }), 120) as unknown as number;
+  };
+
+  // The rectified-node slider: switches the node to Custom (ticking the menu),
+  // saves, and re-casts once the drag pauses, like the birth-time nudges.
+  let nodeTimer: number | undefined;
+  const setBlend = (permille: number) => {
+    setNodeBlend(Math.min(1000, Math.max(0, Math.round(permille))));
+    if (node() !== "Custom") {
+      setNode("Custom");
+      void invoke("check_node_menu", { node: "Custom" });
+    }
+    clearTimeout(nodeTimer);
+    nodeTimer = setTimeout(() => {
+      saveSettings();
+      if (chart()) castChart({ rectify: true });
+    }, 120) as unknown as number;
   };
 
   // `[ ]` nudge the birth time ±1s, `{ }` ±1m — on the chart tabs, outside
@@ -770,7 +791,7 @@ function App() {
         latitude: latitude(),
         longitude: longitude(),
         ayanamsa: ayanamsa(),
-        node: node(),
+        node: nodeWire(node(), nodeBlend()),
         varga_methods: vargaMethods(),
         karaka_scheme: karakaScheme(),
         calc: calcPrefs(),
@@ -811,6 +832,7 @@ function App() {
           style: style(),
           ayanamsa: ayanamsa(),
           node: node(),
+          nodeBlend: nodeBlend(),
           vargaMethods: vargaMethods(),
           arudhaMode: arudhaMode(),
           fontScale: fontScale(),
@@ -1138,6 +1160,7 @@ function App() {
         style?: string;
         ayanamsa?: string;
         node?: string;
+        nodeBlend?: number;
         vargaMethods?: Record<string, number>;
         arudhaMode?: string;
         fontScale?: number;
@@ -1158,6 +1181,7 @@ function App() {
       if (s.style === "north" || s.style === "south" || s.style === "circle") setStyle(s.style);
       if (s.ayanamsa) setAyanamsa(s.ayanamsa);
       if (s.node) setNode(s.node);
+      if (typeof s.nodeBlend === "number") setNodeBlend(s.nodeBlend);
       if (s.vargaMethods) setVargaMethods(s.vargaMethods);
       if (s.arudhaMode === "sign" || s.arudhaMode === "degree" || s.arudhaMode === "rao") setArudhaMode(s.arudhaMode);
       if (typeof s.fontScale === "number" && s.fontScale > 0) setFontScale(s.fontScale);
@@ -1484,7 +1508,7 @@ function App() {
                   categories={categories()}
                   settings={() => ({
                     ayanamsa: ayanamsa(),
-                    node: node(),
+                    node: nodeWire(node(), nodeBlend()),
                     varga_methods: vargaMethods(),
                     calc: calcPrefs(),
                   })}
@@ -1492,7 +1516,7 @@ function App() {
               </div>
 
               <div class={{ hidden: tab() !== "ephemeris" }}>
-                <EphemerisSearch ayanamsa={ayanamsa()} node={node()} nakshatras={nakshatras()} />
+                <EphemerisSearch ayanamsa={ayanamsa()} node={nodeWire(node(), nodeBlend())} nakshatras={nakshatras()} />
               </div>
             </div>
           )}
