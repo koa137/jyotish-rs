@@ -218,7 +218,12 @@ function AnnualView<T extends AnnualChart>(props: {
 
       <Show when={annual()}>
         <ChartProvider value={ctx}>
-          <Workspace workspace={activeWs()} onChange={updateWs} paletteOpen={props.paletteOpen} />
+          <Workspace
+            workspace={activeWs()}
+            onChange={updateWs}
+            paletteOpen={props.paletteOpen}
+            lookup={(id) => props.dashboard.workspaces.find((w) => w.id === id)}
+          />
         </ChartProvider>
       </Show>
     </div>
@@ -513,8 +518,14 @@ function App() {
   // the backend then moves charts in the missing categories to Uncategorized).
   const [categoriesLoaded, setCategoriesLoaded] = createSignal(false);
   const loadCategories = async () => {
-    setCategories(await invoke<string[]>("list_categories"));
-    setCategoriesLoaded(true);
+    try {
+      setCategories(await invoke<string[]>("list_categories"));
+      setCategoriesLoaded(true);
+    } catch (err) {
+      // A later failure (the file became unreadable) also blocks saves.
+      setCategoriesLoaded(false);
+      throw err;
+    }
   };
   const saveCategories = async (list: string[]) => {
     if (!categoriesLoaded()) throw new Error("Your categories couldn't be loaded, so they can't be changed right now.");
@@ -758,7 +769,8 @@ function App() {
   // workspaces doesn't count).
   // Rotations are per chart and never saved, so they don't count as a change.
   const unsaved = (k: LayoutTab) =>
-    JSON.stringify(clearRotations(liveLayout(k)).workspaces) !== JSON.stringify(savedLayouts()[k].workspaces);
+    JSON.stringify(clearRotations(liveLayout(k)).workspaces) !==
+    JSON.stringify(clearRotations(savedLayouts()[k]).workspaces);
   function saveLayout() {
     const k = layoutTab();
     setSavedLayouts((sv) => ({ ...sv, [k]: clearRotations(liveLayout(k)) }));
@@ -1434,7 +1446,12 @@ function App() {
                 — computed TP charts, panel selections — persists across switches. */}
               <div class={{ hidden: tab() !== "chart" }}>
                 <Show when={chart()} fallback={<p class="p-6 text-faint">No chart yet — File → New.</p>}>
-                  <Workspace workspace={activeWs()} onChange={updateWs} paletteOpen={paletteOpen()} />
+                  <Workspace
+                    workspace={activeWs()}
+                    onChange={updateWs}
+                    paletteOpen={paletteOpen()}
+                    lookup={(id) => dashboard().workspaces.find((w) => w.id === id)}
+                  />
                 </Show>
               </div>
 

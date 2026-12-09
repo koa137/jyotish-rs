@@ -276,7 +276,12 @@ export function ProgressionView(props: {
 
       <Show when={prog()}>
         <ChartProvider value={ctx}>
-          <Workspace workspace={activeWs()} onChange={updateWs} paletteOpen={props.paletteOpen} />
+          <Workspace
+            workspace={activeWs()}
+            onChange={updateWs}
+            paletteOpen={props.paletteOpen}
+            lookup={(id) => props.dashboard.workspaces.find((w) => w.id === id)}
+          />
         </ChartProvider>
       </Show>
     </div>

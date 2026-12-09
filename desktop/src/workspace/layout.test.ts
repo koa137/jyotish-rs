@@ -326,8 +326,16 @@ describe("clearRotations", () => {
       ],
     };
     const out = clearRotations(d);
-    expect(out.workspaces[0].cards[0].config).toEqual({ varga: "D9", lagna: null });
+    // The key goes too, so a cleared card matches a saved one that never had it.
+    expect(out.workspaces[0].cards[0].config).toEqual({ varga: "D9" });
     expect(out.workspaces[0].cards[1]).toBe(d.workspaces[0].cards[1]);
+  });
+  it("also drops a reset rotation's leftover null", () => {
+    const d: Dashboard = {
+      active: "a",
+      workspaces: [{ id: "a", name: "A", cols: 12, cards: [card("1", { varga: "D1", lagna: null })] }],
+    };
+    expect(clearRotations(d).workspaces[0].cards[0].config).toEqual({ varga: "D1" });
   });
   it("returns the same layout when nothing is rotated", () => {
     const d: Dashboard = {

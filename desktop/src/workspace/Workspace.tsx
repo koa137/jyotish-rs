@@ -36,7 +36,14 @@ export function revealCard(id: string) {
   );
 }
 
-export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; paletteOpen: boolean }) {
+export function Workspace(p: {
+  workspace: WS;
+  onChange: (ws: WS) => void;
+  paletteOpen: boolean;
+  /** A workspace of this dashboard as it stands now, by id (for Undo after
+   * switching workspaces). */
+  lookup: (id: string) => WS | undefined;
+}) {
   let outer!: HTMLDivElement;
   let host!: HTMLDivElement;
   // Both 0 until measured; the reflow effect waits for a real width.
@@ -131,16 +138,16 @@ export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; palett
       action: {
         label: "Undo",
         run: () => {
-          // Into the workspace it came from, even if another is showing now
-          // (updates go to a workspace by id). That one can't have changed
-          // since unless it is the one showing, so its state is `after`.
-          const ws = p.workspace.id === after.id ? p.workspace : after;
+          // Into the workspace it came from, as it stands now, even if another
+          // is showing (updates go to a workspace by id).
+          const ws = p.lookup(after.id);
+          if (!ws) return toast("That workspace no longer exists", { kind: "error" });
           // Back where it was, unless another card has taken that spot since.
           const cards = ws.cards;
           const spot = cards.some((c) => overlaps(c, card)) ? nextFreeSlot(cards, card.w, card.h, cols()) : card;
           const restored = { ...card, x: spot.x, y: spot.y };
           p.onChange({ ...ws, cards: [...cards, restored] });
-          if (ws === p.workspace) revealCard(card.id);
+          if (ws.id === p.workspace.id) revealCard(card.id);
         },
       },
     });

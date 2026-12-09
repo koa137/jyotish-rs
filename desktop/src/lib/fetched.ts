@@ -15,7 +15,11 @@ export function createFetched<S, T>(
   let run = 0;
   createEffect(source, (s) => {
     // An empty source also makes a reply still in flight stale.
-    if (s === null || s === undefined || s === false) return void ++run;
+    if (s === null || s === undefined || s === false) {
+      ++run;
+      setLoading(false);
+      return;
+    }
     const id = ++run;
     setLoading(true);
     fetcher(s).then(
