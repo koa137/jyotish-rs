@@ -62,11 +62,16 @@ export function ProgressionView(props: {
   // they were for, so a previous chart's progression never shows.
   const [computedFor, setComputedFor] = createSignal<number | null>(null);
   const computed = () => computedFor() === props.chartKey;
-  const [cast, setCast] = createSignal<{ key: number; p: Progression } | null>(null);
-  const prog = () => {
+  // Each result carries the kind and moment it was cast for, so while a new
+  // request is in flight (or after one fails) the cards and summary describe
+  // the chart actually shown, not the controls' new values.
+  const [cast, setCast] = createSignal<{ key: number; p: Progression; kind: Kind; when: string } | null>(null);
+  const shown = () => {
     const c = cast();
-    return computed() && c?.key === props.chartKey ? c.p : null;
+    return computed() && c?.key === props.chartKey ? c : null;
   };
+  const prog = () => shown()?.p ?? null;
+  const shownKind = () => shown()?.kind ?? kind();
   const [loading, setLoading] = createSignal(false);
 
   // A newer request supersedes a slower earlier one.
@@ -93,14 +98,15 @@ export function ProgressionView(props: {
       },
       opts: { kind: kind(), varga: varga(), dasha: dasha(), seedBody: seedBody() },
       key: props.chartKey,
+      when: `${date()} ${time()}`,
     };
   };
-  async function calculate({ key, ...req }: NonNullable<ReturnType<typeof request>>) {
+  async function calculate({ key, when, ...req }: NonNullable<ReturnType<typeof request>>) {
     const mine = ++seq;
     setLoading(true);
     try {
       const p = await invoke<Progression>("progressed_chart", req);
-      if (mine === seq) setCast({ key, p });
+      if (mine === seq) setCast({ key, p, kind: req.opts.kind, when });
     } catch (err) {
       if (mine === seq) props.natal.setError(String(err));
     } finally {
@@ -117,15 +123,15 @@ export function ProgressionView(props: {
     const p = prog();
     const b = natalBirth();
     if (!p || !b) return null;
-    return kind() === "solar" ? { ...b, ...p.parts } : b;
+    return shownKind() === "solar" ? { ...b, ...p.parts } : b;
   });
   const ctx: ChartCtx = {
     ...props.natal,
     chart: () => prog()?.chart ?? null,
     castBirth,
     birthSummary: () => {
-      const p = prog();
-      return p ? `${p.label} · ${date()} ${time()}` : props.natal.birthSummary();
+      const c = shown();
+      return c ? `${c.p.label} · ${c.when}` : props.natal.birthSummary();
     },
   };
 
@@ -253,11 +259,11 @@ export function ProgressionView(props: {
         {(p) => (
           <p class={["text-[0.82rem] text-muted", { "opacity-60": loading() }]}>
             <b class="text-fg">{p().label}</b> · age <b class="text-fg">{p().ageYears.toFixed(2)}</b> yrs ·{" "}
-            {kind() === "solar" ? (
+            {shownKind() === "solar" ? (
               <>
                 Sun moved <b class="text-fg">{p().arc.toFixed(2)}°</b> · chart for <b class="text-fg">{p().moment}</b>
               </>
-            ) : kind() === "bhrigu" ? (
+            ) : shownKind() === "bhrigu" ? (
               <>planets advanced at their Bhrigu cycles · lagna and nodes natal</>
             ) : (
               <>
