@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Download jyotish-rs for macOS and Windows</title>
+  <meta name="description" content="Download jyotish-rs, a free and open-source Vedic astrology workstation for macOS (Apple Silicon and Intel) and Windows 10 and 11. Installers are scanned on VirusTotal." />
+  <link rel="canonical" href="https://jyotish-rs.org/download" />
+  <meta property="og:title" content="Download jyotish-rs for macOS and Windows" />
+  <meta property="og:description" content="A free, open-source Vedic astrology workstation matched to Jagannatha Hora." />
+  <meta property="og:url" content="https://jyotish-rs.org/download" />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://jyotish-rs.org/img/hero.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#0c0c11" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/icon-48.png" sizes="48x48" type="image/png" />
+  <link rel="icon" href="/icon-96.png" sizes="96x96" type="image/png" />
+  <link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <canvas id="stars" aria-hidden="true"></canvas>
+
+  <nav>
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="jyotish-rs home">
+        <img src="favicon.svg" alt="" width="26" height="26" />
+        jyotish-rs
+      </a>
+      <button class="menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="navlinks">
+        <svg class="open-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg class="close-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div class="navlinks" id="navlinks">
+        <a href="/#charts">Charts</a>
+        <a href="/#dashas">Dashas</a>
+        <a href="/#annual">Annual charts</a>
+        <a href="/#analysis">Analysis</a>
+        <a href="/#compare">Compare</a>
+        <a href="/#engine">Engine</a>
+        <a href="/#author">Author</a>
+        <a href="/download" aria-current="page">Download</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="wrap dl-page">
+    <section class="dl-hero">
+      <span class="kicker">Download</span>
+      <h1>Get <em>jyotish-rs</em></h1>
+      <p class="lede">Free and open source, for macOS and Windows. Once installed, it keeps itself up to date.</p>
+
+      <div class="mobile-note" id="mobile-note" hidden>
+        <p><b>jyotish-rs is a desktop app.</b> Open this page on your Mac or PC to install it, or send yourself the link.</p>
+        <button type="button">Share link</button>
+      </div>
+
+      <div class="downloads" id="download">
+        <div class="dl-item">
+          <a class="btn dl" data-os="mac" href="https://github.com/koa137/jyotish-rs-releases/releases/latest"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c-.02-2.33 1.9-3.45 1.99-3.5-1.09-1.59-2.78-1.8-3.38-1.83-1.44-.15-2.8.85-3.53.85-.73 0-1.85-.83-3.04-.81-1.56.02-3 .91-3.8 2.31-1.62 2.81-.41 6.97 1.17 9.25.77 1.12 1.69 2.37 2.9 2.33 1.17-.05 1.6-.75 3.01-.75 1.4 0 1.8.75 3.03.73 1.25-.02 2.04-1.14 2.8-2.26.88-1.3 1.25-2.55 1.27-2.62-.03-.01-2.43-.93-2.42-3.7zM14.05 5.75c.64-.78 1.07-1.85.95-2.93-.92.04-2.04.61-2.7 1.39-.59.69-1.11 1.79-.97 2.85 1.03.08 2.07-.52 2.72-1.31z"/></svg><span>Download for macOS<small>Apple Silicon &amp; Intel · .dmg</small></span></a>
+          <a class="vt-badge" id="vt-mac" target="_blank" rel="noopener" hidden></a>
+        </div>
+        <div class="dl-item">
+          <a class="btn dl" data-os="win" href="https://github.com/koa137/jyotish-rs-releases/releases/latest"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3zM11.5 4.4L21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></svg><span>Download for Windows<small>Windows 10 &amp; 11 · installer</small></span></a>
+          <a class="vt-badge" id="vt-win" target="_blank" rel="noopener" hidden></a>
+        </div>
+      </div>
+      <p class="dl-meta"><span id="dl-version"></span><a href="https://github.com/koa137/jyotish-rs-releases/releases/latest">All files &amp; release notes</a></p>
+    </section>
+
+    <section class="dl-grid" aria-label="Installing jyotish-rs">
+      <article class="dl-card">
+        <h2>First launch</h2>
+        <p>The installers aren't signed with an Apple or Microsoft certificate, so your system asks once before the first launch.</p>
+        <p><span class="os">macOS</span> Open the <code>.dmg</code> and drag jyotish-rs into Applications. Then right-click it in Applications and choose <b>Open</b> (or use <b>System Settings → Privacy &amp; Security → Open Anyway</b>).</p>
+        <p><span class="os">Windows</span> Run the installer. If SmartScreen appears, choose <b>More info → Run anyway</b>.</p>
+      </article>
+      <article class="dl-card">
+        <h2>Safe to install</h2>
+        <p>Every installer is scanned by VirusTotal's antivirus engines when it's released; the badge under each button links its full report.</p>
+        <p>jyotish-rs is open source under the AGPL: the <a href="https://github.com/koa137/jyotish-rs" target="_blank" rel="noopener">source code is on GitHub</a>.</p>
+      </article>
+      <article class="dl-card">
+        <h2>System requirements</h2>
+        <ul>
+          <li><span class="os">macOS</span> Apple Silicon or Intel (one universal app)</li>
+          <li><span class="os">Windows</span> Windows 10 or 11, 64-bit</li>
+        </ul>
+        <p>Charts are calculated on your computer, offline; city search works without an internet connection too.</p>
+      </article>
+      <article class="dl-card">
+        <h2>Updates</h2>
+        <p>jyotish-rs checks for a new version when it starts and offers to install it. You can also choose <b>Check for Updates…</b> in the app menu.</p>
+        <p>What changed in each version is in the <a href="https://github.com/koa137/jyotish-rs-releases/releases" target="_blank" rel="noopener">release notes</a>.</p>
+      </article>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 jyotish-rs · Built by <a href="https://github.com/koa137" target="_blank" rel="noopener">Nathan Bernhardt</a> · AGPL-3.0 · Built on the Swiss Ephemeris · City data © GeoNames, CC BY 4.0</span>
+      <span>Made with gratitude to P.V.R. Narasimha Rao, creator of Jagannatha Hora · an independent project, not affiliated with JHora.</span>
+    </div>
+  </footer>
+
+  <script src="/common.js"></script>
+</body>
+</html>
