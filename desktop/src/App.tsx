@@ -128,9 +128,10 @@ function AnnualView<T extends AnnualChart>(props: {
       const a = await invoke<T>(props.command, request);
       if (mine === seq) setCast({ key, a });
     } catch (err) {
-      props.natal.setError(String(err));
+      if (mine === seq) props.natal.setError(String(err));
     } finally {
-      setLoading(false);
+      // A superseded request leaves the newer one's loading state alone.
+      if (mine === seq) setLoading(false);
     }
   }
   const stepYear = (d: number) => setYear(year() + d);
@@ -785,6 +786,9 @@ function App() {
       return;
     }
     setLoading(true);
+    // This cast's ticket: only the newest cast may show its result, error or
+    // loading state.
+    const mine = ++castSeq;
     try {
       const birth: BirthPayload = {
         year,
@@ -802,9 +806,8 @@ function App() {
         karaka_scheme: karakaScheme(),
         calc: calcPrefs(),
       };
-      const seq = ++castSeq;
       const result = await invoke<ChartResponse>("cast_chart", { birth });
-      if (seq !== castSeq) return;
+      if (mine !== castSeq) return;
       setChart(result);
       setCastBirth(birth);
       if (opts.rectify) return;
@@ -816,11 +819,13 @@ function App() {
       setMiscDashboard(clearRotations);
       setSheetOpen(false);
     } catch (err) {
+      // A superseded cast's failure is moot: a newer one is in flight or done.
+      if (mine !== castSeq) return;
       setError(String(err));
       // The birth sheet shows its own errors; otherwise nothing on screen would.
       if (!sheetOpen()) toast(`Couldn't cast the chart: ${err}`, { kind: "error" });
     } finally {
-      setLoading(false);
+      if (mine === castSeq) setLoading(false);
     }
   }
 
