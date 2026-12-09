@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/koa137/jyotish-rs-releases/releases/latest"><b>Download for macOS</b></a> ·
   <a href="https://github.com/koa137/jyotish-rs-releases/releases/latest"><b>Download for Windows</b></a> ·
-  <a href="https://jyotish-rs.netlify.app/">Website</a>
+  <a href="https://jyotish-rs.org/">Website</a>
 </p>
 
 <p align="center">
