@@ -126,6 +126,8 @@ export type BirthPayload = {
   /** Calculation preferences, keyed by JHora's preference names (backend
    * `CALC_PREFS`); an absent key takes its default. */
   calc?: Record<string, number>;
+  /** The calendar the date is written in; absent means Gregorian. */
+  calendar?: "Gregorian" | "Julian";
 };
 
 export type Panchanga = {

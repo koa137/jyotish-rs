@@ -1,7 +1,8 @@
 import { Show, For } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { City, DstWarning } from "../lib/types";
-import { INPUT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL } from "../lib/ui";
+import { INPUT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, SELECT_FIELD } from "../lib/ui";
+import type { Calendar } from "../lib/calendar";
 import { RODDEN_RATINGS, parseRoddenRating, type RoddenRating } from "../lib/rodden";
 import { DmsInput } from "./DmsInput";
 
@@ -31,6 +32,9 @@ export interface BirthSheetProps {
   setTime: (v: string) => void;
   timezone: () => string;
   setTimezone: (v: string) => void;
+  /** The calendar the date is written in (Julian for historical records). */
+  calendar: () => Calendar;
+  setCalendar: (v: Calendar) => void;
   /** Set when IANA guesses DST for this date/zone (pre-standardization era) —
    * rendered as a warning with a one-click switch to the standard offset. */
   dstWarning: () => DstWarning | null;
@@ -153,12 +157,28 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
         <div class="flex gap-[0.7rem]">
           <label class="min-w-0 flex-1">
             <span class={FIELD_LABEL}>Date</span>
+            {/* The browser's date picker only knows the Gregorian calendar
+                (it refuses Julian-only days such as 29 Feb 1500), so a Julian
+                date is typed as text. */}
             <input
               class={INPUT}
-              type="date"
+              type={props.calendar() === "Julian" ? "text" : "date"}
+              placeholder="YYYY-MM-DD"
               value={props.date()}
               onInput={(e) => props.setDate(e.currentTarget.value)}
             />
+          </label>
+          <label class="shrink-0">
+            <span class={FIELD_LABEL}>Calendar</span>
+            <select
+              class={SELECT_FIELD}
+              title="The calendar the date is recorded in: Julian for dates before 1582, and later where the switch came later (Britain 1752, Russia 1918)"
+              value={props.calendar()}
+              onChange={(e) => props.setCalendar(e.currentTarget.value as Calendar)}
+            >
+              <option value="Gregorian">Gregorian</option>
+              <option value="Julian">Julian</option>
+            </select>
           </label>
           <label class="min-w-0 flex-1">
             <span class={FIELD_LABEL}>Time</span>

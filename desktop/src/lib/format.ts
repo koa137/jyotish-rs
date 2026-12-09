@@ -1,3 +1,5 @@
+import { convertDate, type Calendar } from "./calendar";
+
 // --- formatting helpers ------------------------------------------------------
 
 function jdToDate(jd: number): Date {
@@ -7,7 +9,18 @@ function jdToDate(jd: number): Date {
 /** The calendar date of a Julian Day (UT) in a chart's time zone: an IANA
  * name (its historical offsets and DST apply) or a fixed offset such as
  * "+05:30". An unknown zone falls back to UTC. */
-export function zonedYmd(jd: number, zone: string): { year: number; month: number; day: number } {
+export function zonedYmd(
+  jd: number,
+  zone: string,
+  calendar: Calendar = "Gregorian",
+): { year: number; month: number; day: number } {
+  const g = gregorianYmd(jd, zone);
+  if (calendar === "Gregorian") return g;
+  const [year, month, day] = convertDate("Gregorian", calendar, g.year, g.month, g.day)!;
+  return { year, month, day };
+}
+
+function gregorianYmd(jd: number, zone: string): { year: number; month: number; day: number } {
   // Fixed offsets in the forms the backend accepts: an optional UTC/GMT
   // prefix, then ±H or ±H:MM.
   const fixed = /^\s*[A-Za-z]*\s*([+-]?)\s*(\d{1,2})(?::(\d{2}))?\s*$/.exec(zone);
@@ -20,7 +33,7 @@ export function zonedYmd(jd: number, zone: string): { year: number; month: numbe
   try {
     fmt = new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "numeric", day: "numeric" });
   } catch {
-    return zonedYmd(jd, "+00:00");
+    return gregorianYmd(jd, "+00:00");
   }
   const part = (t: string) => Number(fmt.formatToParts(jdToDate(jd)).find((p) => p.type === t)?.value);
   return { year: part("year"), month: part("month"), day: part("day") };
@@ -29,11 +42,16 @@ export function zonedYmd(jd: number, zone: string): { year: number; month: numbe
 /** A date for display (in the user's locale), as the calendar date in the
  * chart's `zone` — not the computer's — so a period starting late in the UT
  * day shows the day it starts where the chart is. Without a zone, UTC. */
-export function fmtDate(jd: number, zone = "+00:00"): string {
-  const { year, month, day } = zonedYmd(jd, zone);
-  const d = new Date(Date.UTC(year, month - 1, day));
-  d.setUTCFullYear(year); // years 0–99 would otherwise map to 1900–1999
-  return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+export function fmtDate(jd: number, zone = "+00:00", calendar: Calendar = "Gregorian"): string {
+  const { year, month, day } = zonedYmd(jd, zone, calendar);
+  // Laid out by the locale on a stand-in day in leap year 2000 (Date can't
+  // hold Julian-only days such as 29 Feb 1500), with the real year put back.
+  const d = new Date(Date.UTC(2000, month - 1, day));
+  const opts = { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" } as const;
+  return new Intl.DateTimeFormat(undefined, opts)
+    .formatToParts(d)
+    .map((p) => (p.type === "year" ? String(year) : p.value))
+    .join("");
 }
 
 /** The native's age over a period, in whole years from the natal birth: "23–39",

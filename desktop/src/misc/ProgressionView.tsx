@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { BirthPayload, Progression } from "../lib/types";
 import { COMPUTE_BTN, SELECT } from "../lib/ui";
 import { nowInZone } from "../lib/nowInZone";
+import { calendarOf, inCalendar } from "../lib/calendar";
 import { ChartProvider, type ChartCtx } from "../chart/ChartContext";
 import { Workspace } from "../workspace/Workspace";
 import type { Dashboard, Workspace as WS } from "../workspace/layout";
@@ -52,7 +53,11 @@ export function ProgressionView(props: {
   const zone = createMemo(() => natalBirth()?.timezone ?? "+00:00");
   const [kind, setKind] = createSignal<Kind>("solar");
   // "Now" in the natal zone; editable, and reset when a chart in another zone is cast.
-  const [date, setDate] = createSignal(() => nowInZone(zone()).date);
+  // Dates here are in the chart's calendar (a Julian chart progresses to a
+  // Julian date), so "now" is today written in that calendar.
+  const cal = () => calendarOf(natalBirth()?.calendar);
+  const today = () => inCalendar(nowInZone(zone()).date, cal());
+  const [date, setDate] = createSignal(() => today());
   const [time, setTime] = createSignal(() => nowInZone(zone()).time);
   const [varga, setVarga] = createSignal("D1");
   const [dasha, setDasha] = createSignal("Vimshottari");
@@ -179,13 +184,19 @@ export function ProgressionView(props: {
         </div>
         <div class="flex items-center gap-1.5">
           <span class="text-[0.72rem] text-faint">Progress to</span>
-          <input class={SELECT} type="date" value={date()} onChange={(e) => setDate(e.currentTarget.value)} />
+          <input
+            class={SELECT}
+            type={cal() === "Julian" ? "text" : "date"}
+            placeholder="YYYY-MM-DD"
+            value={date()}
+            onChange={(e) => setDate(e.currentTarget.value)}
+          />
           <input class={SELECT} type="time" step="1" value={time()} onChange={(e) => setTime(e.currentTarget.value)} />
           <button
             class="rounded-md px-2 py-1 text-[0.78rem] text-muted hover:bg-panel-2 hover:text-fg"
             onClick={() => {
               const n = nowInZone(zone());
-              setDate(n.date);
+              setDate(inCalendar(n.date, cal()));
               setTime(n.time);
             }}
           >

@@ -6480,10 +6480,16 @@ fn progressed_chart(
     let zone = bd.zone;
     let birth_jd = bd.julian_day_ut().map_err(|e| e.to_string())?;
     check_jd_range(birth_jd)?;
+    // The date to progress to is written in the chart's calendar.
+    let at_cal = Calendar::from_name(birth.calendar.as_deref());
+    let (at_year, at_month, at_day) =
+        jyotish_core::calendar::convert(at_cal, Calendar::Gregorian, at.year, at.month, at.day).ok_or_else(
+            || format!("{}-{:02}-{:02} is not a date in the {at_cal:?} calendar.", at.year, at.month, at.day),
+        )?;
     let at_bd = BirthData {
-        year: at.year,
-        month: at.month,
-        day: at.day,
+        year: at_year,
+        month: at_month,
+        day: at_day,
         hour: at.hour,
         minute: at.minute,
         second: at.second,

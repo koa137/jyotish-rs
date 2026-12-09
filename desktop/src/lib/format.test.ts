@@ -87,3 +87,17 @@ describe("dates in the chart's time zone", () => {
     expect(fmtDate(jd, "America/New_York")).toMatch(/\b1\b/);
   });
 });
+
+describe("fmtDate in a Julian chart", () => {
+  it("shows the Julian calendar date, including Julian-only leap days", () => {
+    // JDN 2268933 (noon UT) is 1 Jan 1500 Julian = 10 Jan 1500 Gregorian.
+    const jd = 2268933.0;
+    expect(zonedYmd(jd, "+00:00", "Julian")).toEqual({ year: 1500, month: 1, day: 1 });
+    expect(zonedYmd(jd, "+00:00")).toEqual({ year: 1500, month: 1, day: 10 });
+    // 29 Feb 1500 (Julian) = 10 Mar 1500 (Gregorian).
+    const leap = 2268933.0 + 59;
+    expect(zonedYmd(leap, "+00:00", "Julian")).toEqual({ year: 1500, month: 2, day: 29 });
+    expect(fmtDate(leap, "+00:00", "Julian")).toMatch(/29/);
+    expect(fmtDate(leap, "+00:00", "Julian")).toMatch(/1500/);
+  });
+});
