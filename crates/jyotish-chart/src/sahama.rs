@@ -120,11 +120,7 @@ fn compute(a: f64, b: f64, c: f64, lagna: f64) -> f64 {
 }
 
 /// Compute the 36 sahamas for a cast chart, as D1 sidereal longitudes.
-pub fn sahamas(
-    chart: &Chart,
-    latitude: f64,
-    longitude: f64,
-) -> Result<Vec<SpecialPoint>, ChartError> {
+pub fn sahamas(chart: &Chart, latitude: f64, longitude: f64) -> Result<Vec<SpecialPoint>, ChartError> {
     let day = is_day_birth(chart, latitude, longitude)?;
     let lagna = chart.lagna.longitude;
     let lagna_sign = Rashi::from_longitude(lagna);
@@ -160,11 +156,7 @@ pub fn sahamas(
         }
         out.push(compute(a, b, c, lagna));
     }
-    Ok(SAHAMAS
-        .iter()
-        .zip(out)
-        .map(|(def, longitude)| SpecialPoint { name: def.name, longitude })
-        .collect())
+    Ok(SAHAMAS.iter().zip(out).map(|(def, longitude)| SpecialPoint { name: def.name, longitude }).collect())
 }
 
 #[cfg(test)]
@@ -231,8 +223,15 @@ mod tests {
     #[test]
     fn oxford_is_a_night_birth() {
         let bd = BirthData {
-            year: 2000, month: 9, day: 23, hour: 1, minute: 15, second: 10,
-            zone: Zone::FixedMinutes(60), latitude: 51.75, longitude: -1.25,
+            year: 2000,
+            month: 9,
+            day: 23,
+            hour: 1,
+            minute: 15,
+            second: 10,
+            zone: Zone::FixedMinutes(60),
+            latitude: 51.75,
+            longitude: -1.25,
         };
         check(&bd, 51.75, -1.25, false);
     }
@@ -241,8 +240,15 @@ mod tests {
     #[test]
     fn swindon_is_a_day_birth() {
         let bd = BirthData {
-            year: 2000, month: 9, day: 10, hour: 15, minute: 25, second: 28,
-            zone: Zone::FixedMinutes(60), latitude: 51.5167, longitude: -1.7833,
+            year: 2000,
+            month: 9,
+            day: 10,
+            hour: 15,
+            minute: 25,
+            second: 28,
+            zone: Zone::FixedMinutes(60),
+            latitude: 51.5167,
+            longitude: -1.7833,
         };
         check(&bd, 51.5167, -1.7833, true);
     }

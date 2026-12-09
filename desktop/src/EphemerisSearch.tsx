@@ -39,7 +39,15 @@ const fmtDuration = (start: number, end: number) => {
   return hours >= 48 ? `${(hours / 24).toFixed(1)} days` : `${hours.toFixed(1)} hours`;
 };
 
-export function EphemerisSearch(props: { ayanamsa: string; node: string; nakshatras: string[] }) {
+export function EphemerisSearch(props: {
+  ayanamsa: string;
+  node: string;
+  nakshatras: string[];
+  /** The Calculation menu's preferences, so results match a chart cast then. */
+  calc: Record<string, number>;
+  /** The open chart's place, the observer for topocentric positions/refraction. */
+  place: { latitude: number; longitude: number } | null;
+}) {
   const [body, setBody] = createSignal("Moon");
   const [kind, setKind] = createSignal<PlacementKind>("sign");
   const [target, setTarget] = createSignal("Aries");
@@ -70,6 +78,9 @@ export function EphemerisSearch(props: { ayanamsa: string; node: string; nakshat
             endDate: endDate(),
             ayanamsa: props.ayanamsa,
             node: props.node,
+            calc: props.calc,
+            latitude: props.place?.latitude ?? null,
+            longitude: props.place?.longitude ?? null,
           },
         }),
       );

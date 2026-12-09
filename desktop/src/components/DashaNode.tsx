@@ -56,6 +56,8 @@ export function DashaNode(props: {
 
   const running = () => isActive(props.node.startJd, props.node.endJd);
   const ctx = useChart();
+  // Dates as the calendar reads where the chart is, not on this computer.
+  const zone = () => ctx.castBirth()?.timezone;
   const age = () => {
     const jd = ctx.natalJd();
     return jd == null ? null : ageSpan(jd, props.node.startJd, props.node.endJd);
@@ -83,7 +85,7 @@ export function DashaNode(props: {
           </span>
         </Show>
         <span class="flex-1 whitespace-nowrap text-right text-[0.76rem] text-muted tabular-nums">
-          {fmtDate(props.node.startJd)} – {fmtDate(props.node.endJd)}
+          {fmtDate(props.node.startJd, zone())} – {fmtDate(props.node.endJd, zone())}
         </span>
       </button>
       <Show when={open() && children()}>

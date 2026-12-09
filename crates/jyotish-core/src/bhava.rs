@@ -56,7 +56,11 @@ pub fn house_spans(kind: HouseType, lagna: f64, cusps: &[f64; 12], lagna_in_midd
             let anchor = (lagna / (40.0 / 12.0)).floor() * (40.0 / 12.0) + 20.0 / 12.0;
             std::array::from_fn(|i| {
                 let c = anchor + 30.0 * i as f64;
-                if lagna_in_middle { (n(c - 15.0), n(c + 15.0)) } else { (n(c), n(c + 30.0)) }
+                if lagna_in_middle {
+                    (n(c - 15.0), n(c + 15.0))
+                } else {
+                    (n(c), n(c + 30.0))
+                }
             })
         }
         HouseType::Equal | HouseType::Swiss(_) => std::array::from_fn(|i| {
@@ -73,10 +77,7 @@ pub fn house_spans(kind: HouseType, lagna: f64, cusps: &[f64; 12], lagna_in_midd
 /// The house (0 = the first) holding `longitude` (a house includes its end,
 /// as in JHora).
 pub fn house_of(longitude: f64, spans: &[(f64, f64); 12]) -> usize {
-    spans
-        .iter()
-        .position(|&(s, e)| normalize_degrees(longitude - s) <= normalize_degrees(e - s))
-        .unwrap_or(0)
+    spans.iter().position(|&(s, e)| normalize_degrees(longitude - s) <= normalize_degrees(e - s)).unwrap_or(0)
 }
 
 /// The sign a body takes in the bhava chakra when the houses are equal and

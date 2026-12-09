@@ -307,12 +307,10 @@ const SEED_EXCEPTIONS: &[(u32, &str)] = &[
 
 fn at(s: &str) -> f64 {
     let p: Vec<&str> = s.split_whitespace().collect();
-    let sign = [
-        "Ar", "Ta", "Ge", "Cn", "Le", "Vi", "Li", "Sc", "Sg", "Cp", "Aq", "Pi",
-    ]
-    .iter()
-    .position(|&x| x == p[1])
-    .unwrap();
+    let sign = ["Ar", "Ta", "Ge", "Cn", "Le", "Vi", "Li", "Sc", "Sg", "Cp", "Aq", "Pi"]
+        .iter()
+        .position(|&x| x == p[1])
+        .unwrap();
     sign as f64 * 30.0 + p[0].parse::<f64>().unwrap() + p[2].parse::<f64>().unwrap() / 60.0
 }
 
@@ -325,12 +323,7 @@ fn rao_examples_pick_raos_dasha_and_seed() {
         for r in e.retro {
             retrograde[names.iter().position(|n| n == r).unwrap()] = true;
         }
-        let p = ChartPoints {
-            lagna: at(e.lagna),
-            grahas: e.grahas.map(at),
-            retrograde,
-            chalit: None,
-        };
+        let p = ChartPoints { lagna: at(e.lagna), grahas: e.grahas.map(at), retrograde, chalit: None };
         let a = assess(&p, HouseRule::Rao);
         let seed = match a.recommended_seed {
             SeedPoint::Moon => "Moon",
@@ -348,11 +341,7 @@ fn rao_examples_pick_raos_dasha_and_seed() {
                 e.chart,
                 a.recommended.name,
                 e.dasha,
-                if dasha_exc {
-                    " (listed as an exception but now agrees)"
-                } else {
-                    ""
-                }
+                if dasha_exc { " (listed as an exception but now agrees)" } else { "" }
             ));
         }
         if seed_ok == seed_exc {
@@ -361,11 +350,7 @@ fn rao_examples_pick_raos_dasha_and_seed() {
                 e.n,
                 e.chart,
                 e.seed,
-                if seed_exc {
-                    " (listed as an exception but now agrees)"
-                } else {
-                    ""
-                }
+                if seed_exc { " (listed as an exception but now agrees)" } else { "" }
             ));
         }
     }

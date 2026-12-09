@@ -13,8 +13,8 @@ pub enum Paksha {
 
 /// The 15 tithi names within a paksha (index 14 = the full/new-moon tithi).
 const TITHI_NAMES: [&str; 15] = [
-    "Pratipada", "Dwitiya", "Tritiya", "Chaturthi", "Panchami", "Shashthi", "Saptami", "Ashtami",
-    "Navami", "Dashami", "Ekadashi", "Dwadashi", "Trayodashi", "Chaturdashi", "Purnima",
+    "Pratipada", "Dwitiya", "Tritiya", "Chaturthi", "Panchami", "Shashthi", "Saptami", "Ashtami", "Navami",
+    "Dashami", "Ekadashi", "Dwadashi", "Trayodashi", "Chaturdashi", "Purnima",
 ];
 
 /// A tithi (lunar day): 0..30 over the synodic month.
@@ -62,10 +62,9 @@ pub fn tithi(sun_longitude: f64, moon_longitude: f64) -> Tithi {
 
 /// The 27 nitya-yogas, from `(Sun + Moon)` sidereal longitude / 13°20′.
 const YOGA_NAMES: [&str; 27] = [
-    "Vishkambha", "Priti", "Ayushman", "Saubhagya", "Shobhana", "Atiganda", "Sukarma", "Dhriti",
-    "Shula", "Ganda", "Vriddhi", "Dhruva", "Vyaghata", "Harshana", "Vajra", "Siddhi", "Vyatipata",
-    "Variyana", "Parigha", "Shiva", "Siddha", "Sadhya", "Shubha", "Shukla", "Brahma", "Indra",
-    "Vaidhriti",
+    "Vishkambha", "Priti", "Ayushman", "Saubhagya", "Shobhana", "Atiganda", "Sukarma", "Dhriti", "Shula", "Ganda",
+    "Vriddhi", "Dhruva", "Vyaghata", "Harshana", "Vajra", "Siddhi", "Vyatipata", "Variyana", "Parigha", "Shiva",
+    "Siddha", "Sadhya", "Shubha", "Shukla", "Brahma", "Indra", "Vaidhriti",
 ];
 
 /// A nitya-yoga: 0..27.
@@ -95,8 +94,7 @@ pub fn yoga(sun_longitude: f64, moon_longitude: f64) -> Yoga {
 }
 
 /// The 7 movable (chara) karanas, cycling through the month.
-const MOVABLE_KARANAS: [&str; 7] =
-    ["Bava", "Balava", "Kaulava", "Taitila", "Gara", "Vanija", "Vishti"];
+const MOVABLE_KARANAS: [&str; 7] = ["Bava", "Balava", "Kaulava", "Taitila", "Gara", "Vanija", "Vishti"];
 
 /// A karana (half-tithi). The four fixed karanas bookend the month; the seven
 /// movable karanas repeat eight times between them.
@@ -141,15 +139,8 @@ pub enum Vara {
 }
 
 impl Vara {
-    pub const ALL: [Vara; 7] = [
-        Vara::Sunday,
-        Vara::Monday,
-        Vara::Tuesday,
-        Vara::Wednesday,
-        Vara::Thursday,
-        Vara::Friday,
-        Vara::Saturday,
-    ];
+    pub const ALL: [Vara; 7] =
+        [Vara::Sunday, Vara::Monday, Vara::Tuesday, Vara::Wednesday, Vara::Thursday, Vara::Friday, Vara::Saturday];
 
     /// From a weekday index, 0 = Sunday … 6 = Saturday (wraps modulo 7).
     pub fn from_index(index: u8) -> Vara {
@@ -216,7 +207,7 @@ mod tests {
     fn yoga_from_sum() {
         assert_eq!(yoga(0.0, 0.0).to_string(), "Vishkambha");
         assert_eq!(yoga(10.0, 10.0).to_string(), "Priti"); // sum 20° -> index 1
-        // Sum just under 360° stays in the last yoga.
+                                                           // Sum just under 360° stays in the last yoga.
         assert_eq!(yoga(359.0, 0.9).to_string(), "Vaidhriti");
     }
 

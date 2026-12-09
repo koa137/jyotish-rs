@@ -36,7 +36,14 @@ export function revealCard(id: string) {
   );
 }
 
-export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; paletteOpen: boolean }) {
+export function Workspace(p: {
+  workspace: WS;
+  onChange: (ws: WS) => void;
+  paletteOpen: boolean;
+  /** A workspace of this dashboard as it stands now, by id (for Undo after
+   * switching workspaces). */
+  lookup: (id: string) => WS | undefined;
+}) {
   let outer!: HTMLDivElement;
   let host!: HTMLDivElement;
   // Both 0 until measured; the reflow effect waits for a real width.
@@ -98,15 +105,21 @@ export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; palett
       const ghost = applyDrag(orig, mode, Math.round(dx / cell()), Math.round(dy / ROW_H), cols());
       setLive({ id, mode, dx, dy, ghost });
     };
-    const up = () => {
+    const end = (commit: boolean) => () => {
       const l = live();
-      if (l) update(id, () => l.ghost); // commit the snapped position once
+      if (commit && l) update(id, () => l.ghost); // commit the snapped position once
       setLive(null);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
     };
+    const up = end(true);
+    // An interrupted drag (a system gesture, lost capture) is abandoned, not
+    // left armed for the next click anywhere to drop a stale ghost.
+    const cancel = end(false);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
   };
 
   const rows = () => Math.max(6, ...p.workspace.cards.map((c) => c.y + c.h)) + 2;
@@ -118,18 +131,23 @@ export function Workspace(p: { workspace: WS; onChange: (ws: WS) => void; palett
   };
   const removeCard = (id: string) => {
     const card = p.workspace.cards.find((c) => c.id === id);
-    p.onChange({ ...p.workspace, cards: p.workspace.cards.filter((c) => c.id !== id) });
+    const after = { ...p.workspace, cards: p.workspace.cards.filter((c) => c.id !== id) };
+    p.onChange(after);
     if (!card) return;
     toast(`Removed ${CARD_TITLES[card.type]} card`, {
       action: {
         label: "Undo",
         run: () => {
+          // Into the workspace it came from, as it stands now, even if another
+          // is showing (updates go to a workspace by id).
+          const ws = p.lookup(after.id);
+          if (!ws) return toast("That workspace no longer exists", { kind: "error" });
           // Back where it was, unless another card has taken that spot since.
-          const cards = p.workspace.cards;
+          const cards = ws.cards;
           const spot = cards.some((c) => overlaps(c, card)) ? nextFreeSlot(cards, card.w, card.h, cols()) : card;
           const restored = { ...card, x: spot.x, y: spot.y };
-          p.onChange({ ...p.workspace, cards: [...cards, restored] });
-          revealCard(card.id);
+          p.onChange({ ...ws, cards: [...cards, restored] });
+          if (ws.id === p.workspace.id) revealCard(card.id);
         },
       },
     });

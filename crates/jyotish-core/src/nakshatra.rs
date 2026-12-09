@@ -150,11 +150,7 @@ impl NakshatraPosition {
         let index = ((long / NAKSHATRA_SPAN_DEG) as usize).min(NAKSHATRA_COUNT - 1);
         let within = long - index as f64 * NAKSHATRA_SPAN_DEG;
         let pada = ((within / PADA_SPAN_DEG) as u8 + 1).min(4);
-        NakshatraPosition {
-            nakshatra: Nakshatra::ALL[index],
-            pada,
-            fraction: within / NAKSHATRA_SPAN_DEG,
-        }
+        NakshatraPosition { nakshatra: Nakshatra::ALL[index], pada, fraction: within / NAKSHATRA_SPAN_DEG }
     }
 }
 

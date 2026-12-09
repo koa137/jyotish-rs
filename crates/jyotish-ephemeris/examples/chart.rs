@@ -30,10 +30,7 @@ fn main() {
         asc.nakshatra.pada
     );
 
-    println!(
-        "{:<8} {:<12} {:<10} {:<20} {}",
-        "Graha", "Rashi", "Deg", "Nakshatra (pada)", "Motion"
-    );
+    println!("{:<8} {:<12} {:<10} {:<20} Motion", "Graha", "Rashi", "Deg", "Nakshatra (pada)");
     println!("{}", "-".repeat(64));
     for p in compute_grahas(jd, settings).unwrap() {
         println!(

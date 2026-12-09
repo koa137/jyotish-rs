@@ -9,6 +9,7 @@ import "./App.css";
 import { shiftBirthTime, formatOffset } from "./lib/rectify";
 import { nodeWire } from "./lib/node";
 import { throttle } from "./lib/throttle";
+import { latestOnly } from "./lib/latest";
 import type {
   VargaChart,
   BirthPayload,
@@ -32,6 +33,7 @@ import { BirthSheet } from "./components/BirthSheet";
 import { SpecialPointsDialog } from "./components/SpecialPointsDialog";
 import { MenuBar } from "./components/MenuBar";
 import {
+  clearRotations,
   defaultDashboard,
   defaultTpDashboard,
   defaultTajakaDashboard,
@@ -127,9 +129,10 @@ function AnnualView<T extends AnnualChart>(props: {
       const a = await invoke<T>(props.command, request);
       if (mine === seq) setCast({ key, a });
     } catch (err) {
-      props.natal.setError(String(err));
+      if (mine === seq) props.natal.setError(String(err));
     } finally {
-      setLoading(false);
+      // A superseded request leaves the newer one's loading state alone.
+      if (mine === seq) setLoading(false);
     }
   }
   const stepYear = (d: number) => setYear(year() + d);
@@ -215,7 +218,12 @@ function AnnualView<T extends AnnualChart>(props: {
 
       <Show when={annual()}>
         <ChartProvider value={ctx}>
-          <Workspace workspace={activeWs()} onChange={updateWs} paletteOpen={props.paletteOpen} />
+          <Workspace
+            workspace={activeWs()}
+            onChange={updateWs}
+            paletteOpen={props.paletteOpen}
+            lookup={(id) => props.dashboard.workspaces.find((w) => w.id === id)}
+          />
         </ChartProvider>
       </Show>
     </div>
@@ -505,6 +513,24 @@ function App() {
   const [pickerOpen, setPickerOpen] = createSignal(false);
   const [savedCharts, setSavedCharts] = createSignal<SavedChart[]>([]);
   const [categories, setCategories] = createSignal<string[]>([]);
+  // Whether `categories` holds the real list. If loading it failed, saving a
+  // list built from it would overwrite categories.json with a partial one (and
+  // the backend then moves charts in the missing categories to Uncategorized).
+  const [categoriesLoaded, setCategoriesLoaded] = createSignal(false);
+  const loadCategories = async () => {
+    try {
+      setCategories(await invoke<string[]>("list_categories"));
+      setCategoriesLoaded(true);
+    } catch (err) {
+      // A later failure (the file became unreadable) also blocks saves.
+      setCategoriesLoaded(false);
+      throw err;
+    }
+  };
+  const saveCategories = async (list: string[]) => {
+    if (!categoriesLoaded()) throw new Error("Your categories couldn't be loaded, so they can't be changed right now.");
+    return invoke<string[]>("save_categories", { categories: list });
+  };
   const [category, setCategory] = createSignal<string | null>(null);
   const [roddenRating, setRoddenRating] = createSignal<RoddenRating | null>(null);
   const [chartSearch, setChartSearch] = createSignal("");
@@ -642,19 +668,20 @@ function App() {
     },
   };
 
+  // Only the newest search's results show.
+  const citySearch = latestOnly();
   function onPlaceInput(value: string) {
     setPlace(value);
     if (searchTimer) clearTimeout(searchTimer);
     if (value.trim().length < 2) {
+      citySearch.cancel();
       setSuggestions([]);
       return;
     }
     searchTimer = setTimeout(async () => {
-      try {
-        setSuggestions(await invoke<City[]>("search_cities", { query: value, limit: 8 }));
-      } catch {
-        setSuggestions([]);
-      }
+      const isLatest = citySearch();
+      const found = await invoke<City[]>("search_cities", { query: value, limit: 8 }).catch(() => []);
+      if (isLatest()) setSuggestions(found);
     }, 180);
   }
 
@@ -709,6 +736,10 @@ function App() {
   // mounted, so a per-card binding would nudge twice.
   const onRectifyKey = (e: KeyboardEvent) => {
     if (!workspaceTab()) return;
+    // Not with a modifier (Cmd+[ / Cmd+] are back/forward), and not behind an
+    // open dialog, where it would re-cast while the birth data is being edited.
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (sheetOpen() || pickerOpen() || pointsOpen() || confirmAction()) return;
     const el = e.target as HTMLElement | null;
     if (el && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable)) return;
     const d = ({ "[": -1, "]": 1, "{": -60, "}": 60 } as Record<string, number>)[e.key];
@@ -736,11 +767,13 @@ function App() {
     k === "tithi" ? tpDashboard() : k === "tajaka" ? tajakaDashboard() : k === "misc" ? miscDashboard() : dashboard();
   // Unsaved: the workspaces differ from the last save (switching between
   // workspaces doesn't count).
+  // Rotations are per chart and never saved, so they don't count as a change.
   const unsaved = (k: LayoutTab) =>
-    JSON.stringify(liveLayout(k).workspaces) !== JSON.stringify(savedLayouts()[k].workspaces);
+    JSON.stringify(clearRotations(liveLayout(k)).workspaces) !==
+    JSON.stringify(clearRotations(savedLayouts()[k]).workspaces);
   function saveLayout() {
     const k = layoutTab();
-    setSavedLayouts((sv) => ({ ...sv, [k]: liveLayout(k) }));
+    setSavedLayouts((sv) => ({ ...sv, [k]: clearRotations(liveLayout(k)) }));
     flush();
     void saveSettings();
     toast("Layout saved", { kind: "success" });
@@ -779,6 +812,9 @@ function App() {
       return;
     }
     setLoading(true);
+    // This cast's ticket: only the newest cast may show its result, error or
+    // loading state.
+    const mine = ++castSeq;
     try {
       const birth: BirthPayload = {
         year,
@@ -796,32 +832,26 @@ function App() {
         karaka_scheme: karakaScheme(),
         calc: calcPrefs(),
       };
-      const seq = ++castSeq;
       const result = await invoke<ChartResponse>("cast_chart", { birth });
-      if (seq !== castSeq) return;
+      if (mine !== castSeq) return;
       setChart(result);
       setCastBirth(birth);
       if (opts.rectify) return;
       // A stale per-card `lagna` rotation from a previous chart would rotate
-      // the newly cast chart to a meaningless longitude — clear it everywhere.
-      setDashboard((d) => ({
-        ...d,
-        workspaces: d.workspaces.map((ws) => ({
-          ...ws,
-          cards: ws.cards.map((c) =>
-            c.type === "chart" && (c.config as { lagna?: number | null }).lagna != null
-              ? { ...c, config: { ...c.config, lagna: null } }
-              : c,
-          ),
-        })),
-      }));
+      // the newly cast chart to a meaningless longitude — clear it on every tab.
+      setDashboard(clearRotations);
+      setTpDashboard(clearRotations);
+      setTajakaDashboard(clearRotations);
+      setMiscDashboard(clearRotations);
       setSheetOpen(false);
     } catch (err) {
+      // A superseded cast's failure is moot: a newer one is in flight or done.
+      if (mine !== castSeq) return;
       setError(String(err));
       // The birth sheet shows its own errors; otherwise nothing on screen would.
       if (!sheetOpen()) toast(`Couldn't cast the chart: ${err}`, { kind: "error" });
     } finally {
-      setLoading(false);
+      if (mine === castSeq) setLoading(false);
     }
   }
 
@@ -893,7 +923,7 @@ function App() {
       // Register a brand-new category (e.g. typed on the birth sheet) so it
       // shows up as its own group and survives.
       if (cat && !categories().includes(cat)) {
-        setCategories(await invoke<string[]>("save_categories", { categories: [...categories(), cat] }));
+        setCategories(await saveCategories([...categories(), cat]));
       }
       setSavedCharts(await invoke<SavedChart[]>("save_chart", { chart: record }));
       toast(`Saved “${record.name}”`, { kind: "success" });
@@ -904,16 +934,12 @@ function App() {
   }
 
   async function openPicker() {
-    try {
-      const [charts, cats] = await Promise.all([
-        invoke<SavedChart[]>("list_charts"),
-        invoke<string[]>("list_categories"),
-      ]);
-      setSavedCharts(charts);
-      setCategories(cats);
-    } catch {
-      setSavedCharts([]);
-      setCategories([]);
+    // Loaded separately: one failing (an unreadable file) must not blank the
+    // other, and a failure is shown rather than looking like an empty library.
+    const [charts, cats] = await Promise.allSettled([invoke<SavedChart[]>("list_charts"), loadCategories()]);
+    if (charts.status === "fulfilled") setSavedCharts(charts.value);
+    for (const r of [charts, cats]) {
+      if (r.status === "rejected") toast(String(r.reason), { kind: "error" });
     }
     setChartSearch("");
     setNewCategory("");
@@ -935,7 +961,7 @@ function App() {
       return;
     }
     try {
-      setCategories(await invoke<string[]>("save_categories", { categories: [...categories(), cat] }));
+      setCategories(await saveCategories([...categories(), cat]));
       setNewCategory("");
     } catch (err) {
       setError(String(err));
@@ -944,11 +970,7 @@ function App() {
 
   async function deleteCategory(cat: string) {
     try {
-      setCategories(
-        await invoke<string[]>("save_categories", {
-          categories: categories().filter((c) => c !== cat),
-        }),
-      );
+      setCategories(await saveCategories(categories().filter((c) => c !== cat)));
       // The backend resets affected charts to Uncategorized; refresh the list.
       setSavedCharts(await invoke<SavedChart[]>("list_charts"));
     } catch (err) {
@@ -1139,7 +1161,7 @@ function App() {
     try {
       setDashaList(await invoke<DashaScheme[]>("list_dashas"));
       setNakshatras(await invoke<string[]>("list_nakshatras"));
-      setCategories(await invoke<string[]>("list_categories"));
+      await loadCategories();
       // Per-varga method labels (varga code → { number → label }).
       const vm = await invoke<{ varga: string; methods: [number, string, string][] }[]>("list_varga_methods");
       const names: Record<string, Record<number, string>> = {};
@@ -1424,7 +1446,12 @@ function App() {
                 — computed TP charts, panel selections — persists across switches. */}
               <div class={{ hidden: tab() !== "chart" }}>
                 <Show when={chart()} fallback={<p class="p-6 text-faint">No chart yet — File → New.</p>}>
-                  <Workspace workspace={activeWs()} onChange={updateWs} paletteOpen={paletteOpen()} />
+                  <Workspace
+                    workspace={activeWs()}
+                    onChange={updateWs}
+                    paletteOpen={paletteOpen()}
+                    lookup={(id) => dashboard().workspaces.find((w) => w.id === id)}
+                  />
                 </Show>
               </div>
 
@@ -1516,7 +1543,13 @@ function App() {
               </div>
 
               <div class={{ hidden: tab() !== "ephemeris" }}>
-                <EphemerisSearch ayanamsa={ayanamsa()} node={nodeWire(node(), nodeBlend())} nakshatras={nakshatras()} />
+                <EphemerisSearch
+                  ayanamsa={ayanamsa()}
+                  node={nodeWire(node(), nodeBlend())}
+                  nakshatras={nakshatras()}
+                  calc={calcPrefs()}
+                  place={chart() ? { latitude: latitude(), longitude: longitude() } : null}
+                />
               </div>
             </div>
           )}

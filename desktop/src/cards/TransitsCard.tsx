@@ -1,4 +1,5 @@
 import { For, Show, createSignal } from "solid-js";
+import { latestOnly } from "../lib/latest";
 import type { JSX } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
 import { INPUT, TH_ROW } from "../lib/ui";
@@ -18,12 +19,20 @@ export function TransitsCard(): JSX.Element {
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
 
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  // Only the newest search's results show (a slow earlier one could otherwise
+  // land last, or reappear after the field was cleared).
+  const search = latestOnly();
   const onPlaceInput = (v: string) => {
     t.setPlace(v);
     clearTimeout(searchTimer);
-    if (v.trim().length < 2) return setSuggestions([]);
+    if (v.trim().length < 2) {
+      search.cancel();
+      return setSuggestions([]);
+    }
     searchTimer = setTimeout(async () => {
-      setSuggestions(await invoke<City[]>("search_cities", { query: v, limit: 8 }));
+      const isLatest = search();
+      const found = await invoke<City[]>("search_cities", { query: v, limit: 8 }).catch(() => []);
+      if (isLatest()) setSuggestions(found);
     }, 180);
   };
   const selectCity = (c: City) => {

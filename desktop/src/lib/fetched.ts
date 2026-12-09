@@ -14,7 +14,12 @@ export function createFetched<S, T>(
   const [loading, setLoading] = createSignal(false);
   let run = 0;
   createEffect(source, (s) => {
-    if (s === null || s === undefined || s === false) return;
+    // An empty source also makes a reply still in flight stale.
+    if (s === null || s === undefined || s === false) {
+      ++run;
+      setLoading(false);
+      return;
+    }
     const id = ++run;
     setLoading(true);
     fetcher(s).then(

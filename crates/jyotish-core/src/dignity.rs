@@ -89,6 +89,12 @@ pub fn dignity(planet: Graha, signs: &[usize; 9], degree_in_sign: f64) -> Dignit
             return Dignity::Moolatrikona;
         }
     }
+    // Virgo is Mercury's sign of exaltation as well as its own: exalted over
+    // its exaltation degrees (0–15°, deep at 15°), moolatrikona 15–20° (above),
+    // own beyond. The sign table alone would say own throughout.
+    if planet == Graha::Mercury && s == 5 && degree_in_sign < 15.0 {
+        return Dignity::Exalted;
+    }
     match HSTR[p][s] {
         4 => Dignity::Exalted,
         0 => Dignity::Debilitated,
@@ -119,11 +125,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn mercury_in_virgo_exalted_then_moolatrikona_then_own() {
+        let mut signs = [0usize; 9];
+        signs[Graha::Mercury.index()] = 5; // Virgo
+        assert_eq!(dignity(Graha::Mercury, &signs, 10.0), Dignity::Exalted);
+        assert_eq!(dignity(Graha::Mercury, &signs, 14.99), Dignity::Exalted);
+        assert_eq!(dignity(Graha::Mercury, &signs, 15.0), Dignity::Moolatrikona);
+        assert_eq!(dignity(Graha::Mercury, &signs, 20.0), Dignity::Moolatrikona);
+        assert_eq!(dignity(Graha::Mercury, &signs, 25.0), Dignity::Own);
+    }
+
+    #[test]
     fn dignity_matches_pyjhora_chennai() {
-        let lon: [f64; 9] = [
-            232.7004, 188.0946, 146.6749, 251.0716, 266.9632, 204.8523, 337.9424, 162.8372,
-            342.8372,
-        ];
+        let lon: [f64; 9] =
+            [232.7004, 188.0946, 146.6749, 251.0716, 266.9632, 204.8523, 337.9424, 162.8372, 342.8372];
         let mut signs = [0usize; 9];
         for i in 0..9 {
             signs[i] = (lon[i] / 30.0).floor() as usize % 12;
@@ -131,17 +146,7 @@ mod tests {
         // Compound-based griha per JHora: Sun & Mars sit in best-friend signs,
         // Moon & Mercury in enemy signs, Jupiter & Venus own theirs, the rest
         // in friend signs. None exalted/debilitated/moolatrikona/combust here.
-        let want = [
-            "best_friend",
-            "enemy",
-            "best_friend",
-            "enemy",
-            "own",
-            "own",
-            "friend",
-            "friend",
-            "friend",
-        ];
+        let want = ["best_friend", "enemy", "best_friend", "enemy", "own", "own", "friend", "friend", "friend"];
         for i in 0..9 {
             let d = dignity(Graha::ALL[i], &signs, lon[i] % 30.0);
             assert_eq!(d.code(), want[i], "planet {i}");

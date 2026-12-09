@@ -34,8 +34,7 @@ pub(crate) fn local_weekday(jd_ut: f64, zone: Zone) -> Weekday {
     match zone {
         Zone::Iana(tz) => utc.with_timezone(&tz).weekday(),
         Zone::FixedMinutes(mins) => {
-            let off = FixedOffset::east_opt(mins * 60)
-                .unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
+            let off = FixedOffset::east_opt(mins * 60).unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
             utc.with_timezone(&off).weekday()
         }
     }
@@ -61,6 +60,9 @@ pub(crate) fn governing_sunrise(
                 gov = Some(sr);
                 probe = sr + 0.01;
             }
+            // No sunrise within a day of the probe (polar night ending):
+            // look a day later, while that is still before the moment.
+            None if probe + 1.0 < jd_ut => probe += 1.0,
             _ => break,
         }
     }
@@ -130,6 +132,17 @@ mod tests {
 
     use crate::SIDEREAL_TEST_LOCK;
 
+    #[test]
+    fn sunrise_found_at_the_end_of_the_polar_night() {
+        let _g = SIDEREAL_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // Tromsø, 2024-01-20 11:00 UT: the first sunrise after the polar night
+        // was that morning (~10:25 UT), but none in the 24 h before -1.5 days.
+        let jd = jyotish_ephemeris::julian_day_ut(2024, 1, 20, 11, 0, 0.0);
+        let sr = governing_sunrise(jd, 69.65, 18.96, Settings::default()).unwrap();
+        let sr = sr.expect("a sunrise precedes the moment");
+        assert!(jd - sr > 0.0 && jd - sr < 0.1, "sunrise {sr} vs moment {jd}");
+    }
+
     fn delhi_1990() -> BirthData {
         BirthData {
             year: 1990,
@@ -150,16 +163,8 @@ mod tests {
         let chart = cast_chart(&delhi_1990(), Settings::default()).unwrap();
         let sun = chart.grahas.iter().find(|p| p.graha == Graha::Sun).unwrap().longitude;
         let moon = chart.grahas.iter().find(|p| p.graha == Graha::Moon).unwrap().longitude;
-        let p = panchanga(
-            chart.jd_ut,
-            28.6139,
-            77.2090,
-            Zone::Iana(Kolkata),
-            sun,
-            moon,
-            Settings::default(),
-        )
-        .unwrap();
+        let p =
+            panchanga(chart.jd_ut, 28.6139, 77.2090, Zone::Iana(Kolkata), sun, moon, Settings::default()).unwrap();
         // 1990-03-15 was a Thursday; birth 14:30 IST is after sunrise, so the
         // governing sunrise is that morning -> Thursday / Guru.
         assert_eq!(p.vara, Vara::Thursday);

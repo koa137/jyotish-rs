@@ -29,8 +29,15 @@ mod tests {
     fn chennai_bhava_arudhas_match_jhora() {
         let _g = SIDEREAL_TEST_LOCK.lock().unwrap();
         let bd = BirthData {
-            year: 1996, month: 12, day: 7, hour: 10, minute: 34, second: 0,
-            zone: Zone::FixedMinutes(330), latitude: 13.0878, longitude: 80.2785,
+            year: 1996,
+            month: 12,
+            day: 7,
+            hour: 10,
+            minute: 34,
+            second: 0,
+            zone: Zone::FixedMinutes(330),
+            latitude: 13.0878,
+            longitude: 80.2785,
         };
         let settings = Settings {
             ayanamsa: Ayanamsa::PushyaPaksha,

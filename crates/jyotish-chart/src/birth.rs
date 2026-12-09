@@ -7,9 +7,7 @@
 //! through the IANA time-zone database ([`chrono_tz::Tz`]), and also accept an
 //! explicit fixed offset for records that state one directly.
 
-use chrono::{
-    Datelike, FixedOffset, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc,
-};
+use chrono::{Datelike, FixedOffset, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 use std::fmt;
 
@@ -53,9 +51,7 @@ impl fmt::Display for BirthError {
             BirthError::InvalidDate => "invalid calendar date",
             BirthError::InvalidTime => "invalid clock time",
             BirthError::InvalidOffset => "UTC offset out of range",
-            BirthError::NonexistentLocalTime => {
-                "local time falls in a daylight-saving gap and never occurred"
-            }
+            BirthError::NonexistentLocalTime => "local time falls in a daylight-saving gap and never occurred",
         };
         f.write_str(s)
     }
@@ -84,10 +80,8 @@ pub struct BirthData {
 impl BirthData {
     /// The naive (zone-less) local date-time, validating the components.
     fn naive_local(&self) -> Result<NaiveDateTime, BirthError> {
-        let date =
-            NaiveDate::from_ymd_opt(self.year, self.month, self.day).ok_or(BirthError::InvalidDate)?;
-        let time = NaiveTime::from_hms_opt(self.hour, self.minute, self.second)
-            .ok_or(BirthError::InvalidTime)?;
+        let date = NaiveDate::from_ymd_opt(self.year, self.month, self.day).ok_or(BirthError::InvalidDate)?;
+        let time = NaiveTime::from_hms_opt(self.hour, self.minute, self.second).ok_or(BirthError::InvalidTime)?;
         Ok(NaiveDateTime::new(date, time))
     }
 
@@ -107,9 +101,8 @@ impl BirthData {
                 LocalResult::None => Err(BirthError::NonexistentLocalTime),
             },
             Zone::FixedMinutes(mins) => {
-                let offset =
-                    FixedOffset::east_opt(mins.checked_mul(60).ok_or(BirthError::InvalidOffset)?)
-                        .ok_or(BirthError::InvalidOffset)?;
+                let offset = FixedOffset::east_opt(mins.checked_mul(60).ok_or(BirthError::InvalidOffset)?)
+                    .ok_or(BirthError::InvalidOffset)?;
                 // A fixed offset is unambiguous and has no gaps.
                 match offset.from_local_datetime(&naive) {
                     LocalResult::Single(dt) => Ok(dt.with_timezone(&Utc)),
@@ -124,13 +117,6 @@ impl BirthData {
     pub fn julian_day_ut(&self) -> Result<f64, BirthError> {
         let utc = self.to_utc()?;
         let seconds = utc.second() as f64 + utc.nanosecond() as f64 / 1_000_000_000.0;
-        Ok(jyotish_ephemeris::julian_day_ut(
-            utc.year(),
-            utc.month(),
-            utc.day(),
-            utc.hour(),
-            utc.minute(),
-            seconds,
-        ))
+        Ok(jyotish_ephemeris::julian_day_ut(utc.year(), utc.month(), utc.day(), utc.hour(), utc.minute(), seconds))
     }
 }

@@ -181,6 +181,10 @@ fn jhora_lagna() {
     ] {
         let chart = cast_chart(&bd, settings()).unwrap();
         let diff = (chart.lagna.longitude - want) * 3600.0;
-        assert!(diff.abs() <= TOL_ARCSEC, "{ctx}: lagna {:.6}°, JHora {want:.6}° (diff {diff:+.2}\")", chart.lagna.longitude);
+        assert!(
+            diff.abs() <= TOL_ARCSEC,
+            "{ctx}: lagna {:.6}°, JHora {want:.6}° (diff {diff:+.2}\")",
+            chart.lagna.longitude
+        );
     }
 }

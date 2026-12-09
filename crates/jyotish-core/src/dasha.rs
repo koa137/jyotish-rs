@@ -129,10 +129,7 @@ impl DashaScheme {
     }
 
     fn index_of(&self, lord: Graha) -> usize {
-        self.periods
-            .iter()
-            .position(|(g, _)| *g == lord)
-            .expect("lord belongs to this dasha scheme")
+        self.periods.iter().position(|(g, _)| *g == lord).expect("lord belongs to this dasha scheme")
     }
 
     /// `(index of the starting lord in `periods`, fraction of that period
@@ -167,11 +164,7 @@ impl DashaScheme {
         // (mod 27 first, then mod len — matching JHora/PyJHora). Yogini instead
         // uses a continuous cycle. The two agree only when the Moon is at or
         // after the seed (or when len divides 27, e.g. Vimshottari's 9).
-        let index = if self.absolute_cycle {
-            raw.rem_euclid(len)
-        } else {
-            raw.rem_euclid(27) % len
-        };
+        let index = if self.absolute_cycle { raw.rem_euclid(len) } else { raw.rem_euclid(27) % len };
         (index as usize, np.fraction)
     }
 }
@@ -320,10 +313,11 @@ pub const SHODASOTTARI: DashaScheme = DashaScheme {
     absolute_cycle: false,
 };
 
-/// Panchottari (105) — Cancer lagna with Cancer dwadasamsa lagna.
+/// Panchottari (105) — the lagna's dwadasamsa (D12) is Cancer, whatever the
+/// lagna's own sign.
 pub const PANCHOTTARI: DashaScheme = DashaScheme {
     name: "Panchottari",
-    condition: "Lagna in Cancer dwadasamsa (lagna between Cancer 0° and 2°30′).",
+    condition: "Lagna's dwadasamsa (D12) is Cancer, in any rasi.",
     periods: &[
         (Graha::Sun, 12.0),
         (Graha::Mercury, 13.0),
@@ -432,17 +426,8 @@ pub const YOGINI: DashaScheme = DashaScheme {
 
 /// All nakshatra-dasha schemes, Vimshottari first.
 pub const SCHEMES: &[&DashaScheme] = &[
-    &VIMSHOTTARI,
-    &DWISAPTATI_SAMA,
-    &SHATTRIMSA_SAMA,
-    &DWADASOTTARI,
-    &CHATURASHITI_SAMA,
-    &SHATABDIKA,
-    &SHODASOTTARI,
-    &PANCHOTTARI,
-    &ASHTOTTARI,
-    &SHASHTIHAYANI,
-    &YOGINI,
+    &VIMSHOTTARI, &DWISAPTATI_SAMA, &SHATTRIMSA_SAMA, &DWADASOTTARI, &CHATURASHITI_SAMA, &SHATABDIKA,
+    &SHODASOTTARI, &PANCHOTTARI, &ASHTOTTARI, &SHASHTIHAYANI, &YOGINI,
 ];
 
 /// Look up a scheme by its `name`.
@@ -452,12 +437,7 @@ pub fn scheme_by_name(name: &str) -> Option<&'static DashaScheme> {
 
 /// Divide a mahadasha of `maha_lord` (starting at `start_jd`) into its nine
 /// antardashas, beginning with the mahadasha lord.
-fn antardashas(
-    maha_order_index: usize,
-    maha_lord: Graha,
-    start_jd: f64,
-    year_days: f64,
-) -> Vec<DashaPeriod> {
+fn antardashas(maha_order_index: usize, maha_lord: Graha, start_jd: f64, year_days: f64) -> Vec<DashaPeriod> {
     let maha_years = dasha_years(maha_lord);
     let mut periods = Vec::with_capacity(9);
     let mut cursor = start_jd;
@@ -466,11 +446,7 @@ fn antardashas(
         // AD length = (maha_years * sub_years / 120) years, in days.
         let days = maha_years * dasha_years(sub) / CYCLE_YEARS * year_days;
         let end = cursor + days;
-        periods.push(DashaPeriod {
-            lord: sub,
-            start_jd: cursor,
-            end_jd: end,
-        });
+        periods.push(DashaPeriod { lord: sub, start_jd: cursor, end_jd: end });
         cursor = end;
     }
     periods
@@ -624,20 +600,8 @@ pub struct TrueDasha<F: Fn(f64) -> f64> {
 impl<F: Fn(f64) -> f64> TrueDasha<F> {
     /// Build the context from a scheme, the natal sidereal Moon longitude, and
     /// the birth JD (UT), using the scheme's own seed nakshatra and direction.
-    pub fn new(
-        scheme: &'static DashaScheme,
-        moon_longitude: f64,
-        birth_jd: f64,
-        sun_at: F,
-    ) -> Self {
-        Self::new_with(
-            scheme,
-            moon_longitude,
-            birth_jd,
-            sun_at,
-            scheme.seed,
-            scheme.backward,
-        )
+    pub fn new(scheme: &'static DashaScheme, moon_longitude: f64, birth_jd: f64, sun_at: F) -> Self {
+        Self::new_with(scheme, moon_longitude, birth_jd, sun_at, scheme.seed, scheme.backward)
     }
 
     /// Like [`new`](Self::new) but with an explicit seed nakshatra and direction,
@@ -786,7 +750,7 @@ mod tests {
         assert_eq!(seq(3, false), [6, 5, 4, 3, 2, 1, 0, 7]); // G, F, E…
         assert_eq!(seq(4, false), [4, 5, 6, 7, 0, 1, 2, 3]); // E, F, G…
         assert_eq!(seq(5, false), [4, 3, 2, 1, 0, 7, 6, 5]); // E, D, C…
-        // Antizodiacal reckoning reverses the direction.
+                                                             // Antizodiacal reckoning reverses the direction.
         assert_eq!(seq(0, true), seq(1, false));
     }
 
@@ -827,10 +791,7 @@ mod tests {
         let md = vimshottari(at(Rashi::Kumbha, 2.0 + 23.0 / 60.0), 2_451_662.0);
         assert_eq!(md.len(), 9);
         let total = md.last().unwrap().end_jd - md[0].start_jd;
-        assert!(
-            (total - 120.0 * SOLAR_YEAR_DAYS).abs() < 1e-6,
-            "cycle was {total} days"
-        );
+        assert!((total - 120.0 * SOLAR_YEAR_DAYS).abs() < 1e-6, "cycle was {total} days");
     }
 
     #[test]
@@ -852,11 +813,7 @@ mod tests {
     #[test]
     fn vaia_example_50_mars_balance() {
         let birth = 2_451_662.9097; // arbitrary birth JD; balance is independent of it
-        let md = vimshottari_with(
-            at(Rashi::Kumbha, 2.0 + 23.0 / 60.0),
-            birth,
-            SAVANA_YEAR_DAYS,
-        );
+        let md = vimshottari_with(at(Rashi::Kumbha, 2.0 + 23.0 / 60.0), birth, SAVANA_YEAR_DAYS);
         assert_eq!(md[0].lord, Graha::Mars);
         let balance_days = md[0].end_jd - birth;
         let expected = 2.24875 * SAVANA_YEAR_DAYS; // 809.55 days
@@ -873,16 +830,16 @@ mod tests {
     #[test]
     fn seed_nakshatras_match_reference() {
         let expected = [
-            ("Vimshottari", Nakshatra::Krittika),   // Sun
-            ("Dwisaptati Sama", Nakshatra::Mula),   // Nirriti
+            ("Vimshottari", Nakshatra::Krittika),     // Sun
+            ("Dwisaptati Sama", Nakshatra::Mula),     // Nirriti
             ("Shattrimsa Sama", Nakshatra::Shravana), // Vishnu
-            ("Dwadasottari", Nakshatra::Revati),    // Pushan
-            ("Chaturashiti Sama", Nakshatra::Swati), // Vayu
-            ("Shatabdika", Nakshatra::Revati),      // Pushan
-            ("Shodasottari", Nakshatra::Pushya),    // Jupiter
-            ("Panchottari", Nakshatra::Anuradha),   // Mitra
-            ("Ashtottari", Nakshatra::Ardra),       // Rudra
-            ("Shashtihayani", Nakshatra::Ashwini),  // Ashwins
+            ("Dwadasottari", Nakshatra::Revati),      // Pushan
+            ("Chaturashiti Sama", Nakshatra::Swati),  // Vayu
+            ("Shatabdika", Nakshatra::Revati),        // Pushan
+            ("Shodasottari", Nakshatra::Pushya),      // Jupiter
+            ("Panchottari", Nakshatra::Anuradha),     // Mitra
+            ("Ashtottari", Nakshatra::Ardra),         // Rudra
+            ("Shashtihayani", Nakshatra::Ashwini),    // Ashwins
         ];
         for (name, seed) in expected {
             assert_eq!(scheme_by_name(name).unwrap().seed, seed, "{name} seed");
@@ -920,10 +877,7 @@ mod tests {
             assert!((sum - 360.0).abs() < 1e-9, "{name} spans sum to {sum}");
             for deg in 0..3600 {
                 let l = deg as f64 / 10.0;
-                let hits = arcs
-                    .iter()
-                    .filter(|(start, span)| (l - start).rem_euclid(360.0) < *span)
-                    .count();
+                let hits = arcs.iter().filter(|(start, span)| (l - start).rem_euclid(360.0) < *span).count();
                 assert!(hits >= 1, "{name} at {l}° is in no arc (gap)");
             }
         }
@@ -955,10 +909,7 @@ mod tests {
         let md = td.mahadashas();
         assert_eq!(md[0].lord, Graha::Saturn);
         let bal = (md[0].end_jd - birth) / sidereal_year;
-        assert!(
-            (bal - 2.0967).abs() < 2e-3,
-            "Shashtihayani Saturn balance {bal}"
-        );
+        assert!((bal - 2.0967).abs() < 2e-3, "Shashtihayani Saturn balance {bal}");
     }
 
     #[test]
@@ -996,8 +947,8 @@ mod tests {
         let rate = 360.0 / sidereal_year;
         let birth = 2_451_545.0;
         let uniform = |jd: f64| (100.0 + (jd - birth) * rate).rem_euclid(360.0);
-        let td = TrueDasha::new(&VIMSHOTTARI, at(Rashi::Makara, 17.0), birth, uniform)
-            .consolidated(SOLAR_YEAR_DAYS);
+        let td =
+            TrueDasha::new(&VIMSHOTTARI, at(Rashi::Makara, 17.0), birth, uniform).consolidated(SOLAR_YEAR_DAYS);
         let md = td.mahadashas();
         // Exactly one cycle (9 lords), spanning one year total.
         assert_eq!(md.len(), 9);
@@ -1038,7 +989,8 @@ mod tests {
         let birth = 2_451_545.0;
         let uniform = |jd: f64| (100.0 + (jd - birth) * rate).rem_euclid(360.0);
         // Shattrimsa's 8-lord cycle is only 36 years, so it repeats to cover ~120.
-        let td = TrueDasha::new(scheme_by_name("Shattrimsa Sama").unwrap(), at(Rashi::Makara, 17.0), birth, uniform);
+        let td =
+            TrueDasha::new(scheme_by_name("Shattrimsa Sama").unwrap(), at(Rashi::Makara, 17.0), birth, uniform);
         let md = td.mahadashas();
         assert!(md.len() > 8, "36-year cycle must repeat past one run");
         let span = md.last().unwrap().end_jd - md[0].start_jd;
@@ -1088,11 +1040,7 @@ mod tests {
     // Sun AD = 1y, Moon AD = 1y8m, and antardashas start from Venus.
     #[test]
     fn vaia_venus_mahadasha_antardashas() {
-        let md = vimshottari_with(
-            at(Rashi::Kumbha, 2.0 + 23.0 / 60.0),
-            2_451_662.0,
-            SAVANA_YEAR_DAYS,
-        );
+        let md = vimshottari_with(at(Rashi::Kumbha, 2.0 + 23.0 / 60.0), 2_451_662.0, SAVANA_YEAR_DAYS);
         let venus = md.iter().find(|m| m.lord == Graha::Venus).unwrap();
         assert_eq!(venus.antardashas.len(), 9);
         assert_eq!(venus.antardashas[0].lord, Graha::Venus);

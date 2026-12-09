@@ -1,4 +1,5 @@
 import { createSignal, createEffect, createMemo, onSettled, Show, For } from "solid-js";
+import { latestOnly } from "../lib/latest";
 import type { JSX } from "@solidjs/web";
 import { Portal } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
@@ -99,16 +100,20 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
   const mixedSpec = createMemo<{ base: string; sub: string } | null>(() => p.config.mixed ?? null, {
     equals: (a, b) => a?.base === b?.base && a?.sub === b?.sub,
   });
+  const mixedReq = latestOnly();
   createEffect(
     () => [mixedSpec(), ctx.castBirth(), ctx.chart()] as const,
     ([spec, birth]) => {
       if (!spec || !birth) {
+        mixedReq.cancel();
         setMixedChart(null);
         return;
       }
+      const isLatest = mixedReq();
       invoke<VargaChart>("mixed_chart", { birth, base: spec.base, sub: spec.sub })
-        .then(setMixedChart)
+        .then((c) => isLatest() && setMixedChart(c))
         .catch((e) => {
+          if (!isLatest()) return;
           ctx.setError(String(e));
           setMixedChart(null);
         });

@@ -67,7 +67,8 @@ fn stronger_natural(longitudes: &[f64; 9], a: Graha, b: Graha) -> Graha {
     const DEBIL: [usize; 7] = [6, 7, 3, 11, 9, 5, 0];
     const MT: [usize; 7] = [4, 1, 0, 5, 8, 6, 10];
     let sign = |g: Graha| (longitudes[g.index()].rem_euclid(360.0) / 30.0) as usize % 12;
-    let count = |g: Graha| longitudes.iter().filter(|l| (l.rem_euclid(360.0) / 30.0) as usize % 12 == sign(g)).count();
+    let count =
+        |g: Graha| longitudes.iter().filter(|l| (l.rem_euclid(360.0) / 30.0) as usize % 12 == sign(g)).count();
     let own = |g: Graha| Rashi::ALL[sign(g)].lord() == g;
     let tests: [&dyn Fn(Graha) -> i32; 5] = [
         &|g| count(g) as i32,
@@ -83,7 +84,11 @@ fn stronger_natural(longitudes: &[f64; 9], a: Graha, b: Graha) -> Graha {
             Ordering::Equal => {}
         }
     }
-    if longitudes[a.index()].rem_euclid(30.0) < longitudes[b.index()].rem_euclid(30.0) { b } else { a }
+    if longitudes[a.index()].rem_euclid(30.0) < longitudes[b.index()].rem_euclid(30.0) {
+        b
+    } else {
+        a
+    }
 }
 
 /// The karakas in rank order (AK first): each slot's abbreviation and graha.
@@ -99,7 +104,16 @@ pub fn karaka_slots(longitudes: &[f64; 9], scheme: KarakaScheme) -> Vec<(&'stati
         v
     };
     let merged = |v: &[Graha]| -> Vec<(&'static str, Graha)> {
-        vec![("AK", v[0]), ("AmK", v[1]), ("BK", v[2]), ("MK", v[3]), ("PiK", v[4]), ("PK", v[3]), ("GK", v[5]), ("DK", v[6])]
+        vec![
+            ("AK", v[0]),
+            ("AmK", v[1]),
+            ("BK", v[2]),
+            ("MK", v[3]),
+            ("PiK", v[4]),
+            ("PK", v[3]),
+            ("GK", v[5]),
+            ("DK", v[6]),
+        ]
     };
     match scheme {
         KarakaScheme::Eight => KARAKAS_8.iter().copied().zip(eight()).collect(),
@@ -107,7 +121,11 @@ pub fn karaka_slots(longitudes: &[f64; 9], scheme: KarakaScheme) -> Vec<(&'stati
         KarakaScheme::SevenPkWithMk => merged(&seven),
         KarakaScheme::Mixed => {
             let deg = |g: Graha| {
-                if g == Graha::Rahu { rahu } else { longitudes[g.index()].rem_euclid(30.0) }
+                if g == Graha::Rahu {
+                    rahu
+                } else {
+                    longitudes[g.index()].rem_euclid(30.0)
+                }
             };
             let tie = seven.windows(2).any(|w| deg(w[0]).floor() == deg(w[1]).floor());
             if !tie {

@@ -246,7 +246,7 @@ fn element_start(z: usize, movable: usize, fixed: usize, dual: usize) -> usize {
 /// Starting sign by odd/even rasi. Even 0-based index = odd sign in 1-based
 /// numbering (Aries = 1st), so `z % 2 == 0` selects the odd-sign start.
 fn odd_even_start(z: usize, odd: usize, even: usize) -> usize {
-    if z % 2 == 0 {
+    if z.is_multiple_of(2) {
         odd
     } else {
         even
@@ -290,14 +290,14 @@ fn parivritti_sign(z: usize, div: usize, dcf: usize, kind: Parivritti) -> (usize
     match kind {
         Parivritti::Cyclic => ((dcf * z + div) % 12, false),
         Parivritti::EvenReverse => {
-            if z % 2 == 0 {
+            if z.is_multiple_of(2) {
                 ((dcf * z + div) % 12, false)
             } else {
                 ((dcf * z + (dcf - 1 - div)) % 12, true)
             }
         }
         Parivritti::Alternate => {
-            if z % 2 == 0 {
+            if z.is_multiple_of(2) {
                 ((dcf * (z / 2) + div) % 12, false)
             } else {
                 let s = (11 - (dcf * ((z - 1) / 2) + div) as isize).rem_euclid(12) as usize;
@@ -330,13 +330,13 @@ fn parasara_d7_d10(z: usize, div: usize, dcf: usize, method: u8) -> (usize, bool
     if method == parivritti_method {
         return parivritti_sign(z, div, dcf, Parivritti::Cyclic);
     }
-    if z % 2 == 0 {
+    if z.is_multiple_of(2) {
         return ((z + div) % 12, false); // odd sign: from the sign, forward
     }
     let (z, div) = (z as isize, div as isize);
     let (sign, reversed) = match (dcf, method) {
-        (7, 2) => (z - div - 6, true), // even from 7th, reverse
-        (7, 3) => (z - div, true),     // even reverse, ending at the 7th
+        (7, 2) => (z - div - 6, true),  // even from 7th, reverse
+        (7, 3) => (z - div, true),      // even reverse, ending at the 7th
         (7, _) => (z + div + 6, false), // method 1: even from 7th, forward
         (10, 2) => (z - div - 4, true), // even from 9th, reverse
         (10, 3) => (z - div - 7, true), // even, go reverse & end in the 9th
@@ -384,7 +384,7 @@ fn trimsamsa(z: usize, deg_in_sign: f64) -> (usize, f64) {
         (20.0, 25.0, 9),  // Capricorn
         (25.0, 30.0, 7),  // Scorpio
     ];
-    let table = if z % 2 == 0 { &ODD } else { &EVEN };
+    let table = if z.is_multiple_of(2) { &ODD } else { &EVEN };
     let band = table.iter().find(|b| deg_in_sign < b.1).unwrap_or(&table[4]);
     let frac = (deg_in_sign - band.0) / (band.1 - band.0);
     (band.2, frac * 30.0)
@@ -400,7 +400,11 @@ fn kashinatha_hora(sign: usize, solar: bool, sjc: bool) -> usize {
     if !sjc && (sign == 3 || sign == 4) {
         return sign;
     }
-    if solar { ROW1[sign] } else { ROW0[sign] }
+    if solar {
+        ROW1[sign]
+    } else {
+        ROW0[sign]
+    }
 }
 
 /// Kalachakra navamsa mapping for apasavya blocks (JHora).
@@ -469,7 +473,12 @@ impl Default for VargaOptions {
 }
 
 /// [`varga_position`] under the given preferences.
-pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, opts: VargaOptions) -> VargaPosition {
+pub fn varga_position_with(
+    sidereal_longitude: f64,
+    varga: Varga,
+    method: u8,
+    opts: VargaOptions,
+) -> VargaPosition {
     let long = normalize_degrees(sidereal_longitude);
     let z = ((long / 30.0) as usize).min(11);
     let rem = long - 30.0 * z as f64; // degrees into the sign, [0, 30)
@@ -480,8 +489,18 @@ pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, op
         Varga::D2 => {
             // (1st-hora sign, 2nd-hora sign) per rasi — Raman's Hora (PyJHora).
             const HORA_RAMAN: [(usize, usize); 12] = [
-                (7, 9), (1, 11), (5, 0), (3, 6), (4, 2), (2, 3),
-                (6, 4), (0, 5), (11, 1), (9, 7), (10, 8), (8, 10),
+                (7, 9),
+                (1, 11),
+                (5, 0),
+                (3, 6),
+                (4, 2),
+                (2, 3),
+                (6, 4),
+                (0, 5),
+                (11, 1),
+                (9, 7),
+                (10, 8),
+                (8, 10),
             ];
             let width = 900.0; // 15°
             let div = ((total_min / width).floor() as usize).min(1);
@@ -500,11 +519,11 @@ pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, op
                     // 1st/7th pair.
                     const MOON: [usize; 12] = [0, 1, 2, 3, 10, 11, 0, 1, 2, 3, 10, 11];
                     const SUN: [usize; 12] = [6, 7, 8, 9, 4, 5, 6, 7, 8, 9, 4, 5];
-                    let sun = if z % 2 == 0 { div == 0 } else { div == 1 };
+                    let sun = if z.is_multiple_of(2) { div == 0 } else { div == 1 };
                     (if sun { SUN[z] } else { MOON[z] }, false)
                 }
-                7 => ((z + 6 * div) % 12, false),  // Samasaptaka: the sign, then its 7th
-                8 => ((z + 2 * div) % 12, false),  // Mandooka: the sign, then its 3rd
+                7 => ((z + 6 * div) % 12, false), // Samasaptaka: the sign, then its 7th
+                8 => ((z + 2 * div) % 12, false), // Mandooka: the sign, then its 3rd
                 9 => (kashinatha_hora(z, z % 2 == div, true), false), // Kashinatha
                 10 => ((z + 10 * div) % 12, false), // Labha Mandooka: the sign, then its 11th
                 11 => {
@@ -520,7 +539,7 @@ pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, op
                 }
                 // 1: Traditional Parasara — Sun's hora is Leo, Moon's is Cancer.
                 _ => {
-                    let is_sun_hora = if z % 2 == 0 { div == 0 } else { div == 1 };
+                    let is_sun_hora = if z.is_multiple_of(2) { div == 0 } else { div == 1 };
                     (if is_sun_hora { 4 } else { 3 }, false)
                 }
             };
@@ -600,7 +619,7 @@ pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, op
             // Siddhamsa: odd signs always Leo→ (4+l). Even signs: 1 traditional
             // Cancer→ (3+l), 2 even-reversal Cancer← (3-l), 3 double-reversal
             // Leo→ (4+l, same as odd).
-            let (sign, reversed) = if z % 2 == 0 {
+            let (sign, reversed) = if z.is_multiple_of(2) {
                 ((4 + div) % 12, false)
             } else {
                 match method {
@@ -619,7 +638,7 @@ pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, op
             2 => {
                 let width = 60.0; // 1°
                 let div = ((total_min / width).floor() as usize).min(29);
-                let start = if z % 2 == 0 { 0 } else { 6 };
+                let start = if z.is_multiple_of(2) { 0 } else { 6 };
                 ((start + div) % 12, amsa_deg(total_min, width, div, false))
             }
             // Shashtyamsa-like: thirty 1° parts counted from the sign itself.
@@ -653,17 +672,10 @@ pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, op
             _ => {
                 let even = z % 2 == 1;
                 let d = if even { 30.0 - rem } else { rem };
-                let band = if d < 6.0 {
-                    0
-                } else if d <= 12.0 {
-                    1
-                } else if d <= 18.0 {
-                    2
-                } else if d <= 24.0 {
-                    3
-                } else {
-                    4
-                };
+                // Half-open 6° bands on the degree counted the sign's way
+                // (from its end for even signs), the same reckoning as the
+                // degree within the band below, so the two always agree.
+                let band = ((d / 6.0).floor() as usize).min(4);
                 const ODD: [usize; 5] = [0, 10, 8, 2, 6];
                 const EVEN: [usize; 5] = [7, 9, 11, 5, 1];
                 let sign = if even { EVEN[band] } else { ODD[band] };
@@ -742,10 +754,7 @@ pub fn varga_position_with(sidereal_longitude: f64, varga: Varga, method: u8, op
         }
     };
 
-    VargaPosition {
-        rashi: Rashi::ALL[sign_index],
-        degree_in_sign,
-    }
+    VargaPosition { rashi: Rashi::ALL[sign_index], degree_in_sign }
 }
 
 #[cfg(test)]
@@ -763,6 +772,24 @@ mod tests {
 
     fn sign_m(long: f64, v: Varga, method: u8) -> Rashi {
         varga_position(long, v, method).rashi
+    }
+
+    #[test]
+    fn d5_band_edges_are_half_open() {
+        // Odd signs: Ar Aq Sg Ge Li over [0,6) [6,12) [12,18) [18,24) [24,30).
+        assert_eq!(sign_m(at(Rashi::Mesha, 12.0), Varga::D5, 1), Rashi::Dhanu);
+        assert_eq!(sign_m(at(Rashi::Mesha, 18.0), Varga::D5, 1), Rashi::Mithuna);
+        assert_eq!(sign_m(at(Rashi::Mesha, 24.0), Varga::D5, 1), Rashi::Tula);
+        assert_eq!(sign_m(at(Rashi::Mesha, 6.0), Varga::D5, 1), Rashi::Kumbha);
+        // Even signs are counted from the end of the sign (d = 30° − degree),
+        // with the same half-open bands on d: Sc Cp Pi Vi Ta over d in
+        // [0,6) … [24,30), so the band and the degree within it agree.
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 25.0), Varga::D5, 1), Rashi::Vrishchika);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 24.0), Varga::D5, 1), Rashi::Makara);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 6.0), Varga::D5, 1), Rashi::Vrishabha);
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 5.0), Varga::D5, 1), Rashi::Vrishabha);
+        let edge = varga_position(at(Rashi::Vrishabha, 24.0), Varga::D5, 1);
+        assert!(edge.degree_in_sign < 1e-6, "Capricorn 0°, got {}", edge.degree_in_sign);
     }
 
     #[test]
@@ -890,20 +917,14 @@ mod tests {
     fn traditional_even_reversal_variants() {
         // Method 1 is identical to the plain default for these vargas.
         for v in [Varga::D7, Varga::D10, Varga::D12, Varga::D60] {
-            for (r, d) in [
-                (Rashi::Mesha, 3.0),
-                (Rashi::Vrishabha, 7.0),
-                (Rashi::Mithuna, 20.0),
-                (Rashi::Vrishabha, 25.0),
-            ] {
+            for (r, d) in
+                [(Rashi::Mesha, 3.0), (Rashi::Vrishabha, 7.0), (Rashi::Mithuna, 20.0), (Rashi::Vrishabha, 25.0)]
+            {
                 assert_eq!(sign_m(at(r, d), v, 1), sign(at(r, d), v), "{v:?} method 1");
             }
         }
         // Odd signs are unaffected by the even-reversal variants.
-        assert_eq!(
-            sign_m(at(Rashi::Mesha, 7.0), Varga::D10, 2),
-            sign_m(at(Rashi::Mesha, 7.0), Varga::D10, 1)
-        );
+        assert_eq!(sign_m(at(Rashi::Mesha, 7.0), Varga::D10, 2), sign_m(at(Rashi::Mesha, 7.0), Varga::D10, 1));
         // D10 Taurus at 7° (div 2): m1 = 1+2+8 = 11 (Pi); m2 = 1-2-4 = 7 (Sc).
         assert_eq!(sign_m(at(Rashi::Vrishabha, 7.0), Varga::D10, 1), Rashi::Meena);
         assert_eq!(sign_m(at(Rashi::Vrishabha, 7.0), Varga::D10, 2), Rashi::Vrishchika);
@@ -939,10 +960,7 @@ mod tests {
         let odd = at(Rashi::Mesha, 4.0);
         assert_eq!(sign_m(odd, Varga::D10, 3), sign_m(odd, Varga::D10, 1));
         // Method 5 is now Parivritti (Ojha).
-        assert_eq!(
-            sign_m(lon, Varga::D10, 5),
-            varga_position(lon, Varga::D10, 5).rashi
-        );
+        assert_eq!(sign_m(lon, Varga::D10, 5), varga_position(lon, Varga::D10, 5).rashi);
     }
 
     // D2 Hora methods (PyJHora).
@@ -1015,8 +1033,8 @@ mod tests {
         assert_eq!(sign_m(ta, Varga::D60, 2), Rashi::Kumbha); // Ojha cyclic (from Aries)
         assert_eq!(sign_m(ta, Varga::D60, 3), Rashi::Karka); // even reversal (from sign)
         assert_eq!(sign_m(ta, Varga::D60, 4), Rashi::Vrishabha); // even reversal (from Aries)
-        // Even signs count backward, so the degree is reckoned from the sign's
-        // end: the cyclic (forward) and Somanatha degrees sum to 30.
+                                                                 // Even signs count backward, so the degree is reckoned from the sign's
+                                                                 // end: the cyclic (forward) and Somanatha degrees sum to 30.
         let fwd = varga_position(ta, Varga::D60, 2).degree_in_sign;
         let rev = varga_position(ta, Varga::D60, 4).degree_in_sign;
         assert!((fwd + rev - 30.0).abs() < 1e-6, "fwd {fwd} + rev {rev} ≈ 30");
@@ -1028,10 +1046,7 @@ mod tests {
         // Taurus (r=1) navamsa div 0 → cyclic (9*1+0)%12 = 9 = Capricorn.
         assert_eq!(sign_m(at(Rashi::Vrishabha, 1.0), Varga::D9, 2), Rashi::Makara);
         // Method 1 (traditional) is unchanged from the plain default.
-        assert_eq!(
-            sign_m(at(Rashi::Vrishabha, 1.0), Varga::D9, 1),
-            sign(at(Rashi::Vrishabha, 1.0), Varga::D9)
-        );
+        assert_eq!(sign_m(at(Rashi::Vrishabha, 1.0), Varga::D9, 1), sign(at(Rashi::Vrishabha, 1.0), Varga::D9));
     }
 
     #[test]

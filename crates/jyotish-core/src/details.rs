@@ -41,7 +41,11 @@ fn from_region_centre(lon: f64, degree: f64, region: BhagaRegion) -> f64 {
     };
     let centre = sign * 30.0 + degree + shift;
     let d = (lon - centre).rem_euclid(360.0);
-    if d > 180.0 { 360.0 - d } else { d }
+    if d > 180.0 {
+        360.0 - d
+    } else {
+        d
+    }
 }
 
 /// Distance from the sign's Pushkara bhaga (its degree's centre), and whether
@@ -97,7 +101,12 @@ const MRITYU_BHAGA_MOON_PHALA_DEEPIKA: [f64; 12] =
 
 /// [`mrityu_bhaga`] with JHora's preferences: the Moon's alternative table and
 /// where the one-degree region lies.
-pub fn mrityu_bhaga_with(body: Option<Graha>, lon: f64, phala_deepika_moon: bool, region: BhagaRegion) -> (f64, bool) {
+pub fn mrityu_bhaga_with(
+    body: Option<Graha>,
+    lon: f64,
+    phala_deepika_moon: bool,
+    region: BhagaRegion,
+) -> (f64, bool) {
     let row = body.map_or(9, |g| g.index());
     let sign = (lon.rem_euclid(360.0) / 30.0) as usize % 12;
     let degree = if phala_deepika_moon && body == Some(Graha::Moon) {
@@ -157,10 +166,11 @@ pub fn drekkana_nature(lon: f64) -> &'static str {
 /// Baladi avastha by degree in sign: 6° steps Baala, Kumara, Yuva, Vriddha,
 /// Mrita in odd signs, reversed in even signs.
 pub fn baladi(lon: f64) -> &'static str {
-    const NAMES: [&str; 5] = ["Baala (infant)", "Kumara (adolescent)", "Yuva (young)", "Vriddha (old)", "Mrita (dead)"];
+    const NAMES: [&str; 5] =
+        ["Baala (infant)", "Kumara (adolescent)", "Yuva (young)", "Vriddha (old)", "Mrita (dead)"];
     let lon = lon.rem_euclid(360.0);
     let step = ((lon % 30.0) / 6.0) as usize % 5;
-    let odd_sign = (lon / 30.0) as usize % 2 == 0;
+    let odd_sign = ((lon / 30.0) as usize).is_multiple_of(2);
     NAMES[if odd_sign { step } else { 4 - step }]
 }
 

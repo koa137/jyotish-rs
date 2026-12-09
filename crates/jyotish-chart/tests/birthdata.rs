@@ -61,15 +61,11 @@ fn fixed_offset_equals_named_zone_for_ist() {
 #[test]
 fn new_york_applies_daylight_saving() {
     // Summer: EDT = UTC-4, so 12:00 → 16:00 UTC same day.
-    let summer = birth(Zone::Iana(New_York), 2000, 7, 4, 12, 0, 0)
-        .to_utc()
-        .unwrap();
+    let summer = birth(Zone::Iana(New_York), 2000, 7, 4, 12, 0, 0).to_utc().unwrap();
     assert_eq!((summer.hour(), summer.day()), (16, 4));
 
     // Winter: EST = UTC-5, so 12:00 → 17:00 UTC same day.
-    let winter = birth(Zone::Iana(New_York), 2000, 1, 4, 12, 0, 0)
-        .to_utc()
-        .unwrap();
+    let winter = birth(Zone::Iana(New_York), 2000, 1, 4, 12, 0, 0).to_utc().unwrap();
     assert_eq!((winter.hour(), winter.day()), (17, 4));
 }
 
@@ -84,9 +80,7 @@ fn spring_forward_gap_is_rejected() {
 fn fall_back_ambiguity_picks_earlier_instant() {
     // US DST 2000 ended 2000-10-29 02:00 → 01:00; 01:30 occurs twice. The
     // earlier instant is still EDT (UTC-4): 01:30 → 05:30 UTC.
-    let utc = birth(Zone::Iana(New_York), 2000, 10, 29, 1, 30, 0)
-        .to_utc()
-        .unwrap();
+    let utc = birth(Zone::Iana(New_York), 2000, 10, 29, 1, 30, 0).to_utc().unwrap();
     assert_eq!((utc.hour(), utc.minute()), (5, 30));
 }
 
@@ -100,16 +94,6 @@ fn zone_parses_from_iana_name() {
 
 #[test]
 fn invalid_date_and_time_are_reported() {
-    assert_eq!(
-        birth(Zone::FixedMinutes(0), 2001, 2, 30, 12, 0, 0)
-            .to_utc()
-            .unwrap_err(),
-        BirthError::InvalidDate
-    );
-    assert_eq!(
-        birth(Zone::FixedMinutes(0), 2001, 1, 1, 25, 0, 0)
-            .to_utc()
-            .unwrap_err(),
-        BirthError::InvalidTime
-    );
+    assert_eq!(birth(Zone::FixedMinutes(0), 2001, 2, 30, 12, 0, 0).to_utc().unwrap_err(), BirthError::InvalidDate);
+    assert_eq!(birth(Zone::FixedMinutes(0), 2001, 1, 1, 25, 0, 0).to_utc().unwrap_err(), BirthError::InvalidTime);
 }

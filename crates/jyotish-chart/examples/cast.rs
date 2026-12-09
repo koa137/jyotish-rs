@@ -25,7 +25,7 @@ fn main() {
         minute: 30,
         second: 0,
         zone: Zone::Iana(Kolkata),
-        latitude: 28.6139,  // New Delhi
+        latitude: 28.6139, // New Delhi
         longitude: 77.2090,
     };
 
@@ -43,7 +43,7 @@ fn main() {
         a.nakshatra.pada
     );
 
-    println!("{:<8} {:<12} {:<11} {:<20} {}", "Graha", "Rashi", "Deg", "Nakshatra (pada)", "Motion");
+    println!("{:<8} {:<12} {:<11} {:<20} Motion", "Graha", "Rashi", "Deg", "Nakshatra (pada)");
     println!("{}", "-".repeat(64));
     for p in &chart.grahas {
         println!(

@@ -116,12 +116,7 @@ pub fn cast_chart(birth: &BirthData, settings: Settings) -> Result<Chart, ChartE
     let jd_ut = birth.julian_day_ut()?;
     let grahas = compute_grahas(jd_ut, settings)?;
     let lagna = lagna(jd_ut, birth.latitude, birth.longitude, settings)?;
-    Ok(Chart {
-        jd_ut,
-        grahas,
-        lagna,
-        settings,
-    })
+    Ok(Chart { jd_ut, grahas, lagna, settings })
 }
 
 #[cfg(test)]
@@ -132,26 +127,33 @@ mod tests {
 
     fn swindon() -> BirthData {
         BirthData {
-            year: 2000, month: 9, day: 10, hour: 15, minute: 25, second: 30,
+            year: 2000,
+            month: 9,
+            day: 10,
+            hour: 15,
+            minute: 25,
+            second: 30,
             zone: Zone::Iana(London),
-            latitude: 51.56, longitude: -1.78,
+            latitude: 51.56,
+            longitude: -1.78,
         }
     }
 
     #[test]
     fn tropical_spica_chart_reckons_nakshatras_from_spica() {
         let _g = SIDEREAL_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let hybrid = cast_chart(&swindon(), Settings {
-            ayanamsa: Ayanamsa::Tropical,
-            nakshatra_ayanamsa: Some(Ayanamsa::TrueChitraPaksha),
-            ..Settings::default()
-        })
+        let hybrid = cast_chart(
+            &swindon(),
+            Settings {
+                ayanamsa: Ayanamsa::Tropical,
+                nakshatra_ayanamsa: Some(Ayanamsa::TrueChitraPaksha),
+                ..Settings::default()
+            },
+        )
         .unwrap();
-        let sidereal = cast_chart(&swindon(), Settings {
-            ayanamsa: Ayanamsa::TrueChitraPaksha,
-            ..Settings::default()
-        })
-        .unwrap();
+        let sidereal =
+            cast_chart(&swindon(), Settings { ayanamsa: Ayanamsa::TrueChitraPaksha, ..Settings::default() })
+                .unwrap();
         // ~24° apart in 2000: the tropical Sun is in Virgo, the sidereal in Leo.
         assert!((23.5..24.5).contains(&hybrid.nakshatra_offset()));
         let sun = hybrid.grahas[Graha::Sun.index()];

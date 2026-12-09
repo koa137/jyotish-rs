@@ -4,7 +4,8 @@ Everything the app calculates and shows. For an overview, see the [README](../RE
 
 ## Positions and the zodiac
 
-- Grahas Sun–Ketu (mean or true nodes), with speed and retrograde state;
+- Grahas Sun–Ketu (mean, true or a **rectified node** anywhere between the
+  two, set with the Node card's slider), with speed and retrograde state;
   optionally **Uranus, Neptune and Pluto** for display (Calculation menu).
 - **24 ayanamsas** — Lahiri, True Chitra, Pushya-Paksha, True Revati, True
   Mula, Raman, KP, KP-Senthil, Fagan–Bradley, Usha–Shashi, Yukteshwar, Surya
@@ -120,8 +121,10 @@ saved, categorized, searched, renamed and moved.
 - **Chart** — named workspaces of draggable, resizable cards.
 - **Tithi Pravesha** and **Tajaka** — the annual (and Tajaka monthly) charts,
   with a year bar, the Tajaka calculation options and office-bearers, and
-  their own card workspaces.
-- **Progressions** — the progressed chart for a chosen date.
+  their own card workspaces. Cast on demand: press **Compute**, then the tab
+  stays up to date for that chart.
+- **Progressions** — the progressed chart for a chosen date, also on
+  **Compute**.
 - **Compare** — over- and under-represented placements in a category of saved
   charts versus a baseline (all other charts, the whole library or another
   category), per divisional chart: sign, element, house (whole-sign or
@@ -146,6 +149,7 @@ saved, categorized, searched, renamed and moved.
 | Transit table / Transit chart | Gochara for a chosen moment and place |
 | Birth details | Panchanga, janma essentials, sunrise/sunset, ayanamsa |
 | Rectify time | Nudge the birth time and watch every card re-cast |
+| Node | Slide Rahu/Ketu between the mean and true node (Custom node) and watch every card re-cast |
 
 Display options (chart style, chart text size, chart labels) are in the **View**
 menu; the outer planets are under **Calculation**. Settings, saved charts, categories and workspace layouts are

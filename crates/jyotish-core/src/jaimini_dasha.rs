@@ -32,7 +32,7 @@ fn step(base: usize, k: usize, dir: i32) -> usize {
 
 /// An odd sign (Aries, Gemini, …) — an even 0-based index.
 fn odd(sign: usize) -> bool {
-    sign % 2 == 0
+    sign.is_multiple_of(2)
 }
 
 /// Direction from a sign: `forward` unless JHora's override applies on
@@ -40,8 +40,20 @@ fn odd(sign: usize) -> bool {
 fn directed(p: &Placements, forward: bool, override_sign: usize) -> i32 {
     match p.direction_override(override_sign) {
         Some(true) => 1,
-        Some(false) => if forward { -1 } else { 1 },
-        None => if forward { 1 } else { -1 },
+        Some(false) => {
+            if forward {
+                -1
+            } else {
+                1
+            }
+        }
+        None => {
+            if forward {
+                1
+            } else {
+                -1
+            }
+        }
     }
 }
 
@@ -87,7 +99,11 @@ fn lord_antars(p: &Placements, md: usize, years: f64) -> Vec<RasiAntar> {
 
 /// Mahadashas from `(sign, years)`; with `residual`, a second cycle runs each
 /// sign's remaining `12 − years`. Zero-length periods are dropped.
-fn build(first: Vec<(usize, f64)>, residual: bool, antars: impl Fn(usize, f64) -> Vec<RasiAntar>) -> Vec<RasiMaha> {
+fn build(
+    first: Vec<(usize, f64)>,
+    residual: bool,
+    antars: impl Fn(usize, f64) -> Vec<RasiAntar>,
+) -> Vec<RasiMaha> {
     let second: Vec<(usize, f64)> =
         if residual { first.iter().map(|&(s, y)| (s, 12.0 - y)).collect() } else { Vec::new() };
     first
@@ -133,7 +149,11 @@ pub fn navamsa(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> Vec<Rasi
     let p = placements(signs, degrees);
     let start = |s: usize| {
         let x = p.stronger_of_axis(s);
-        if odd(x) { x } else { NAVAMSA_EVEN_START[x] }
+        if odd(x) {
+            x
+        } else {
+            NAVAMSA_EVEN_START[x]
+        }
     };
     let seed = start_or(start(lagna));
     let first = (0..12).map(|i| ((seed + i) % 12, 9.0)).collect();
@@ -154,10 +174,7 @@ pub fn varnada(
     let p = placements(signs, degrees);
     let seed = p.stronger(lagna, hora_lagna);
     let dir = if odd(seed) { 1 } else { -1 };
-    let first = (0..12)
-        .map(|i| step(seed, i, dir))
-        .map(|s| (s, ((s + 12 - varnada_lagna) % 12) as f64))
-        .collect();
+    let first = (0..12).map(|i| step(seed, i, dir)).map(|s| (s, ((s + 12 - varnada_lagna) % 12) as f64)).collect();
     build(first, true, |s, y| antars_of(twelve(s, if odd(s) { 1 } else { -1 }), y))
 }
 
@@ -278,15 +295,17 @@ pub fn drig(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> Vec<RasiMah
         let dir = match x % 3 {
             0 => -1,
             1 => 1,
-            _ => if odd(x) { 1 } else { -1 },
+            _ => {
+                if odd(x) {
+                    1
+                } else {
+                    -1
+                }
+            }
         };
         std::iter::once(x).chain((1..12).map(|k| step(x, k, dir)).filter(|&y| joins_or_aspects(y, x))).collect()
     };
-    let first = [8, 9, 10]
-        .iter()
-        .flat_map(|h| group((lagna + h) % 12))
-        .map(|s| (s, sthira_years(s)))
-        .collect();
+    let first = [8, 9, 10].iter().flat_map(|h| group((lagna + h) % 12)).map(|s| (s, sthira_years(s))).collect();
     build(first, false, |s, y| nature_antars(&p, s, y))
 }
 
@@ -411,11 +430,8 @@ pub fn yogardha(signs: &[usize; 9], degrees: &[f64; 9], lagna: usize) -> Vec<Ras
 /// odd lagna (the 10th from an even one) and counts from the sign to its lord
 /// (zodiacally from an even sign), at home 12 and a count of 6 giving 10.
 pub fn chara_iranganti(signs: &[usize; 9], lagna: usize, female: bool) -> Vec<RasiMaha> {
-    const ORDERS: [[usize; 12]; 3] = [
-        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
-        [0, 5, 10, 3, 8, 1, 6, 11, 4, 9, 2, 7],
-        TRINES,
-    ];
+    const ORDERS: [[usize; 12]; 3] =
+        [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [0, 5, 10, 3, 8, 1, 6, 11, 4, 9, 2, 7], TRINES];
     let dir = |s: usize| if odd(s) { 1 } else { -1 };
     let years = |s: usize| {
         let ls = signs[LORD[s]];

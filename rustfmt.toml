@@ -1,0 +1,6 @@
+# Line width and heuristics chosen to fit how the code was already written
+# (the fewest changed lines when rustfmt was adopted). Hand-laid grids
+# (e.g. the chakra figures) are marked #[rustfmt::skip].
+max_width = 115
+use_small_heuristics = "Max"
+short_array_element_width_threshold = 20

@@ -100,11 +100,7 @@ mod tests {
                 if tgt == asp {
                     continue;
                 }
-                let target = if tgt < 9 {
-                    lon[tgt]
-                } else {
-                    asc + (tgt - 9) as f64 * 30.0
-                };
+                let target = if tgt < 9 { lon[tgt] } else { asc + (tgt - 9) as f64 * 30.0 };
                 let got = drishti_percent(target - lon[asp], Graha::ALL[asp]);
                 let diff = got.abs_diff(want[asp][tgt]);
                 assert!(diff <= 1, "aspecting {asp} → {tgt}: got {got}, want {}", want[asp][tgt]);

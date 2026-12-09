@@ -21,9 +21,10 @@ use std::fmt;
 /// The numeric value for a given date is not encoded here — it comes from the
 /// ephemeris — but [`Ayanamsa::apply`] performs the sidereal conversion once a
 /// value is known.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Ayanamsa {
     /// Lahiri / Chitrapaksha — the Indian government standard, most common.
+    #[default]
     Lahiri,
     /// B. V. Raman's ayanamsa.
     Raman,
@@ -161,12 +162,6 @@ impl Ayanamsa {
 impl fmt::Display for Ayanamsa {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.name())
-    }
-}
-
-impl Default for Ayanamsa {
-    fn default() -> Self {
-        Ayanamsa::Lahiri
     }
 }
 

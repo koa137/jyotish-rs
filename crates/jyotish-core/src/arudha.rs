@@ -45,7 +45,12 @@ pub fn bhava_arudhas(lagna: Rashi, signs: &[usize; 9], degrees: &[f64; 9]) -> [R
 }
 
 /// [`bhava_arudhas`] under the given options.
-pub fn bhava_arudhas_with(lagna: Rashi, signs: &[usize; 9], degrees: &[f64; 9], opts: ArudhaOptions) -> [Rashi; 12] {
+pub fn bhava_arudhas_with(
+    lagna: Rashi,
+    signs: &[usize; 9],
+    degrees: &[f64; 9],
+    opts: ArudhaOptions,
+) -> [Rashi; 12] {
     let base = lagna.index();
     let mut out = [Rashi::Mesha; 12];
     for (i, slot) in out.iter_mut().enumerate() {
@@ -164,7 +169,7 @@ mod tests {
         // D20 lagna Aries, Mars in Cancer in the D1 (wherever it is in the D20):
         // Aries→Cancer is the 4th, the 4th again is Libra (the 7th), so the
         // exception takes the 10th from Libra — Cancer.
-        let (s, d) = only(Graha::Mars, 3);
+        let (s, _d) = only(Graha::Mars, 3);
         let vs = [0usize; 9]; // everything in Aries in the varga
         let a = varga_arudhas_from_rasi(Rashi::Mesha, &vs, &[0.0; 9], &s, ArudhaOptions::default());
         assert_eq!(a[0], Rashi::Karka);

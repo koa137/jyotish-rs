@@ -1,7 +1,13 @@
-# Tauri + Solid + Typescript
+# jyotish-rs desktop app
 
-This template should help get you started developing with Tauri, Solid and Typescript in Vite.
+The Tauri v2 + Solid app. See the [main README](../README.md) for building and
+[docs/FEATURES.md](../docs/FEATURES.md) for what it does.
 
-## Recommended IDE Setup
-
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+```sh
+bun install
+bun run tauri dev   # the app, with live reload
+bun run lint        # oxlint
+bun run fmt         # oxfmt (CI checks it with fmt:check)
+bun run typecheck
+bun run test        # vitest
+```

@@ -162,6 +162,27 @@ const chart = (id: string, x: number, y: number, varga: string): Card => ({
   config: { varga, chalit: false },
 });
 
+/** The layout without chart cards' lagna rotations. A rotation is a
+ * longitude in one chart, meaningless for any other, so it is cleared when a
+ * new chart is cast and never saved. The key is removed, not nulled, so a
+ * cleared card equals one that was never rotated. Returns `d` itself if no
+ * card carries the key. */
+export const clearRotations = (d: Dashboard): Dashboard => {
+  const rotated = (c: Card) => c.type === "chart" && "lagna" in c.config;
+  if (!d.workspaces.some((ws) => ws.cards.some(rotated))) return d;
+  return {
+    ...d,
+    workspaces: d.workspaces.map((ws) => ({
+      ...ws,
+      cards: ws.cards.map((c) => {
+        if (!rotated(c)) return c;
+        const { lagna: _lagna, ...config } = c.config;
+        return { ...c, config };
+      }),
+    })),
+  };
+};
+
 /** What JHora's calculation presets (Restore Default and the author's
  * recommended options) do to the dasha options, on every dasha card:
  * nakshatra dashas start from the Janma tara (the Moon) with the standard
