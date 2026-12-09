@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  clearRotations,
   snap,
   overlaps,
   clampCard,
@@ -18,6 +19,7 @@ import {
   MAX_COLS,
   COLS,
   type Card,
+  type Dashboard,
 } from "./layout";
 
 const card = (x: number, y: number, w: number, h: number): Card => ({ id: "t", type: "chart", x, y, w, h, config: {} });
@@ -304,4 +306,34 @@ describe("newWorkspace", () => {
     expect(newWorkspace(d).name).toBe("Chart 5");
   });
   it("allows ten", () => expect(MAX_WORKSPACES).toBe(10));
+});
+
+describe("clearRotations", () => {
+  const card = (id: string, config: Record<string, unknown>, type: Card["type"] = "chart"): Card => ({
+    id,
+    type,
+    x: 0,
+    y: 0,
+    w: 4,
+    h: 5,
+    config,
+  });
+  it("drops chart cards' lagna rotations and keeps everything else", () => {
+    const d: Dashboard = {
+      active: "a",
+      workspaces: [
+        { id: "a", name: "A", cols: 12, cards: [card("1", { varga: "D9", lagna: 123.4 }), card("2", { varga: "D1" })] },
+      ],
+    };
+    const out = clearRotations(d);
+    expect(out.workspaces[0].cards[0].config).toEqual({ varga: "D9", lagna: null });
+    expect(out.workspaces[0].cards[1]).toBe(d.workspaces[0].cards[1]);
+  });
+  it("returns the same layout when nothing is rotated", () => {
+    const d: Dashboard = {
+      active: "a",
+      workspaces: [{ id: "a", name: "A", cols: 12, cards: [card("1", { varga: "D1" })] }],
+    };
+    expect(clearRotations(d)).toBe(d);
+  });
 });

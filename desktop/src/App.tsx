@@ -32,6 +32,7 @@ import { BirthSheet } from "./components/BirthSheet";
 import { SpecialPointsDialog } from "./components/SpecialPointsDialog";
 import { MenuBar } from "./components/MenuBar";
 import {
+  clearRotations,
   defaultDashboard,
   defaultTpDashboard,
   defaultTajakaDashboard,
@@ -736,11 +737,12 @@ function App() {
     k === "tithi" ? tpDashboard() : k === "tajaka" ? tajakaDashboard() : k === "misc" ? miscDashboard() : dashboard();
   // Unsaved: the workspaces differ from the last save (switching between
   // workspaces doesn't count).
+  // Rotations are per chart and never saved, so they don't count as a change.
   const unsaved = (k: LayoutTab) =>
-    JSON.stringify(liveLayout(k).workspaces) !== JSON.stringify(savedLayouts()[k].workspaces);
+    JSON.stringify(clearRotations(liveLayout(k)).workspaces) !== JSON.stringify(savedLayouts()[k].workspaces);
   function saveLayout() {
     const k = layoutTab();
-    setSavedLayouts((sv) => ({ ...sv, [k]: liveLayout(k) }));
+    setSavedLayouts((sv) => ({ ...sv, [k]: clearRotations(liveLayout(k)) }));
     flush();
     void saveSettings();
     toast("Layout saved", { kind: "success" });
@@ -803,18 +805,11 @@ function App() {
       setCastBirth(birth);
       if (opts.rectify) return;
       // A stale per-card `lagna` rotation from a previous chart would rotate
-      // the newly cast chart to a meaningless longitude — clear it everywhere.
-      setDashboard((d) => ({
-        ...d,
-        workspaces: d.workspaces.map((ws) => ({
-          ...ws,
-          cards: ws.cards.map((c) =>
-            c.type === "chart" && (c.config as { lagna?: number | null }).lagna != null
-              ? { ...c, config: { ...c.config, lagna: null } }
-              : c,
-          ),
-        })),
-      }));
+      // the newly cast chart to a meaningless longitude — clear it on every tab.
+      setDashboard(clearRotations);
+      setTpDashboard(clearRotations);
+      setTajakaDashboard(clearRotations);
+      setMiscDashboard(clearRotations);
       setSheetOpen(false);
     } catch (err) {
       setError(String(err));

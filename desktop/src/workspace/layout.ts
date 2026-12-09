@@ -170,6 +170,21 @@ const chart = (id: string, x: number, y: number, varga: string): Card => ({
  * defaults. Tara dasa takes Pt Rath's definition with its defaults (Default)
  * or Parasara's, its other settings kept (the author's). Divisional charts and
  * Chara's seed are kept, as in JHora. */
+/** The layout without chart cards' lagna rotations. A rotation is a
+ * longitude in one chart, meaningless for any other, so it is cleared when a
+ * new chart is cast and never saved. Returns `d` itself if nothing is rotated. */
+export const clearRotations = (d: Dashboard): Dashboard => {
+  const rotated = (c: Card) => c.type === "chart" && (c.config as { lagna?: number | null }).lagna != null;
+  if (!d.workspaces.some((ws) => ws.cards.some(rotated))) return d;
+  return {
+    ...d,
+    workspaces: d.workspaces.map((ws) => ({
+      ...ws,
+      cards: ws.cards.map((c) => (rotated(c) ? { ...c, config: { ...c.config, lagna: null } } : c)),
+    })),
+  };
+};
+
 export const jhoraDashaPresets = (d: Dashboard, taraParasara = false): Dashboard => ({
   ...d,
   workspaces: d.workspaces.map((w) => ({
