@@ -233,6 +233,12 @@ footer a { color: var(--muted); }
   will-change: transform;
 }
 .zoom-src-hidden { visibility: hidden; }
+.lightbox, .zoom-img { touch-action: none; }
+.zoom-hint {
+  display: none; position: fixed; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom));
+  margin: 0; text-align: center; font-size: .8rem; color: var(--muted, #aaa); pointer-events: none;
+}
+@media (pointer: coarse) { .zoom-hint { display: block; } }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
