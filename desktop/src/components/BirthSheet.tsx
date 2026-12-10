@@ -46,6 +46,10 @@ export interface BirthSheetProps {
   error: () => string | null;
   /** Submit (cast the chart) without saving. */
   onCast: () => void;
+  /** The place a Prashna would be cast for. */
+  prashnaPlace: () => string;
+  /** Cast a Prashna (horary) chart of this moment at that place. */
+  onPrashna: () => void;
   /** Save the chart record, then cast it. */
   onSaveAndCast: () => void;
   onCancel: () => void;
@@ -67,7 +71,23 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
           props.onCast();
         }}
       >
-        <h2 class="mb-1 text-[1.15rem] font-semibold">{props.editing() ? "Edit birth data" : "New chart"}</h2>
+        <div class="mb-1 flex items-center justify-between gap-3">
+          <h2 class="text-[1.15rem] font-semibold">{props.editing() ? "Edit birth data" : "New chart"}</h2>
+          <Show when={!props.editing()}>
+            <button
+              type="button"
+              class={`${BTN_SECONDARY} shrink-0`}
+              disabled={props.loading()}
+              title={`Cast a horary chart for this moment at ${props.prashnaPlace()}. Pick a city below first to cast it somewhere else.`}
+              onClick={props.onPrashna}
+            >
+              ✦ Prashna — now
+            </button>
+          </Show>
+        </div>
+        <Show when={!props.editing()}>
+          <p class="-mt-2 truncate text-[0.76rem] text-faint">Prashna at {props.prashnaPlace()}</p>
+        </Show>
 
         <div class="flex gap-[0.7rem]">
           <label class="min-w-0 flex-1">

@@ -3791,6 +3791,10 @@ struct AppSettings {
     /// The Miscellany tab's (progressions) workspaces.
     #[serde(default)]
     misc_workspaces: Option<serde_json::Value>,
+    /// Where Prashna charts are cast (place, latitude, longitude, timezone);
+    /// opaque here, validated by the frontend's `parsePrashnaPlace`.
+    #[serde(default)]
+    prashna_place: Option<serde_json::Value>,
 }
 
 /// A saved chart: a name plus the birth data needed to recreate it (stored as

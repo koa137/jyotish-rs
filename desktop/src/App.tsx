@@ -2,6 +2,7 @@ import { createSignal, createEffect, createMemo, flush, onSettled, Show, For } f
 import type { JSX } from "@solidjs/web";
 import { createFetched } from "./lib/fetched";
 import { nowInZone } from "./lib/nowInZone";
+import { parsePrashnaPlace, prashnaMoment, type PrashnaPlace } from "./lib/prashna";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import "vedic-astrology-chart-solid/styles";
@@ -387,6 +388,11 @@ function App() {
   const julianTag = () => (calendar() === "Julian" ? " (Julian)" : "");
   const [latitude, setLatitude] = createSignal(28.6139);
   const [longitude, setLongitude] = createSignal(77.209);
+  // Where Prashna charts are cast: the last place one was cast for.
+  const [prashnaPlace, setPrashnaPlace] = createSignal<PrashnaPlace | null>(null);
+  // A city picked in the New chart sheet since it opened: a Prashna uses it
+  // instead of the remembered place.
+  const [sheetCityPicked, setSheetCityPicked] = createSignal(false);
 
   // Display + navigation.
   const [style, setStyle] = createSignal<Style>("north");
@@ -709,6 +715,7 @@ function App() {
     setLongitude(c.longitude);
     setTimezone(c.timezone);
     setSuggestions([]);
+    setSheetCityPicked(true);
   }
 
   /** Fold the rectification offset into the birth date/time fields (save the
@@ -882,6 +889,7 @@ function App() {
           ayanamsa: ayanamsa(),
           node: node(),
           nodeBlend: nodeBlend(),
+          prashnaPlace: prashnaPlace(),
           vargaMethods: vargaMethods(),
           arudhaMode: arudhaMode(),
           fontScale: fontScale(),
@@ -915,7 +923,42 @@ function App() {
     setCategory(null);
     setRoddenRating(null);
     setSheetEditing(false);
+    setSheetCityPicked(false);
     setSheetOpen(true);
+  }
+
+  /** The place a Prashna from the sheet would be cast for. */
+  const prashnaTarget = (): PrashnaPlace =>
+    (!sheetCityPicked() && prashnaPlace()) || {
+      place: place(),
+      latitude: latitude(),
+      longitude: longitude(),
+      timezone: timezone(),
+    };
+  /** Cast a Prashna (horary) chart: this moment, at the Prashna place. */
+  function castPrashna() {
+    const p = prashnaTarget();
+    const m = prashnaMoment(nowInZone(p.timezone));
+    setPlace(p.place);
+    setLatitude(p.latitude);
+    setLongitude(p.longitude);
+    setTimezone(p.timezone);
+    setDate(m.date);
+    setTime(m.time);
+    setCalendar("Gregorian");
+    setName(m.name);
+    setCategory("Prashna");
+    setRoddenRating(null);
+    setPrashnaPlace(p);
+    saveSettings();
+    castChart();
+  }
+  /** Casting a Prashna-category chart from the sheet (say, after correcting its
+   * place) makes its place the one later Prashnas use. */
+  function rememberPrashnaPlace() {
+    if (category() !== "Prashna") return;
+    setPrashnaPlace({ place: place(), latitude: latitude(), longitude: longitude(), timezone: timezone() });
+    saveSettings();
   }
 
   function newId(): string {
@@ -1229,7 +1272,9 @@ function App() {
         tajakaWorkspaces?: unknown;
         tajakaOpts?: Partial<TajakaOpts>;
         miscWorkspaces?: unknown;
+        prashnaPlace?: unknown;
       }>("load_settings");
+      setPrashnaPlace(parsePrashnaPlace(s.prashnaPlace));
       if (s.style === "north" || s.style === "south" || s.style === "circle") setStyle(s.style);
       if (s.ayanamsa) setAyanamsa(s.ayanamsa);
       if (s.node) setNode(s.node);
@@ -1620,8 +1665,14 @@ function App() {
             setLongitude={setLongitude}
             loading={loading}
             error={error}
-            onCast={() => castChart()}
+            onCast={() => {
+              rememberPrashnaPlace();
+              castChart();
+            }}
+            prashnaPlace={() => prashnaTarget().place}
+            onPrashna={castPrashna}
             onSaveAndCast={async () => {
+              rememberPrashnaPlace();
               await saveCurrentChart();
               castChart();
             }}
