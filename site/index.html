@@ -437,7 +437,7 @@
     </div>
   </footer>
 
-  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot"></div>
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot"><p class="zoom-hint">Pinch or double-tap to zoom · tap to close</p></div>
 
   <script src="/common.js"></script>
   <script>
@@ -461,12 +461,89 @@
         const tw = w * k, th = h * k;
         return { x: (innerWidth - tw) / 2, y: (innerHeight - th) / 2, w: tw, h: th };
       };
+      // Touch zoom inside the lightbox: pinch, drag to pan, double-tap.
+      const MAX = 6;
+      let z = { s: 1, x: 0, y: 0 }; // the clone's zoom on top of its fitted place
+      const pts = new Map(); // active touches
+      let g = null, moved = false, lastTap = 0, tapTimer = 0, lastType = "mouse";
+      const render = (animate) => {
+        open.clone.style.transition = animate ? "" : "none";
+        open.clone.style.transform = z.s === 1 && !z.x && !z.y ? "none" : `translate(${z.x}px, ${z.y}px) scale(${z.s})`;
+      };
+      // Keep the zoomed image covering the screen where it can, centred where it can't.
+      const fit = (pos, size, start, view) =>
+        size <= view ? (view - size) / 2 - start : Math.min(-start, Math.max(view - size - start, pos));
+      const clamp = () => {
+        const t = open.t;
+        z.x = fit(z.x, t.w * z.s, t.x, innerWidth);
+        z.y = fit(z.y, t.h * z.s, t.y, innerHeight);
+      };
+      // Scale so the image point under (px, py) stays put (callers clamp).
+      const zoomAt = (px, py, s, from = z) => {
+        const t = open.t, k = s / from.s;
+        z = { s, x: px - t.x - (px - t.x - from.x) * k, y: py - t.y - (py - t.y - from.y) * k };
+      };
+      const snapshot = () => {
+        const [a, b] = [...pts.values()];
+        g = { s: z.s, x: z.x, y: z.y, a: { ...a },
+          d: b ? Math.hypot(a.x - b.x, a.y - b.y) : 0, m: b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null };
+      };
+      addEventListener("pointerdown", (e) => {
+        lastType = e.pointerType;
+        if (!open || e.pointerType !== "touch") return;
+        if (!pts.size) moved = false;
+        pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pts.size > 1) moved = true;
+        snapshot();
+      });
+      addEventListener("pointermove", (e) => {
+        if (!open || !pts.has(e.pointerId)) return;
+        pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        const [a, b] = [...pts.values()];
+        if (b && g.m) {
+          const s = Math.min(MAX, Math.max(1, (g.s * Math.hypot(a.x - b.x, a.y - b.y)) / g.d));
+          const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+          zoomAt(g.m.x, g.m.y, s, g); // pinch about where it started…
+          z.x += m.x - g.m.x; z.y += m.y - g.m.y; // …and follow the fingers
+          clamp();
+        } else {
+          if (Math.hypot(a.x - g.a.x, a.y - g.a.y) > 8) moved = true;
+          if (!moved || z.s === 1) return;
+          z.x = g.x + a.x - g.a.x; z.y = g.y + a.y - g.a.y;
+          clamp();
+        }
+        render(false);
+      });
+      const lift = (e) => {
+        if (!open || !pts.delete(e.pointerId)) return;
+        if (pts.size) return snapshot();
+        if (z.s < 1.05) { z = { s: 1, x: 0, y: 0 }; render(true); }
+        if (moved || e.type === "pointercancel") return;
+        const now = Date.now();
+        if (now - lastTap < 300) { // double-tap: zoom in there, or back out
+          clearTimeout(tapTimer); lastTap = 0;
+          if (z.s > 1) z = { s: 1, x: 0, y: 0 }; else { zoomAt(e.clientX, e.clientY, 2.5); clamp(); }
+          render(true);
+        } else {
+          lastTap = now;
+          tapTimer = setTimeout(close, 300);
+        }
+      };
+      addEventListener("pointerup", lift);
+      addEventListener("pointercancel", lift);
+      // Stop the page itself zooming or scrolling under the lightbox (iOS).
+      const hold = (e) => { if (open) e.preventDefault(); };
+      box.addEventListener("touchmove", hold, { passive: false });
+      document.addEventListener("gesturestart", hold);
+
       const close = () => {
         if (!open) return;
         const { src, clone } = open; open = null;
+        clearTimeout(tapTimer); pts.clear(); z = { s: 1, x: 0, y: 0 };
         const r = src.getBoundingClientRect(), t = target(r.width, r.height);
         box.classList.remove("shown");
         // Back to the source's place (it may have moved if the page scrolled).
+        clone.style.transition = "";
         clone.style.transform = `translate(${r.left - t.x}px, ${r.top - t.y}px) scale(${r.width / t.w})`;
         const done = () => {
           clone.remove(); src.classList.remove("zoom-src-hidden"); box.classList.remove("open");
@@ -486,8 +563,10 @@
         src.classList.add("zoom-src-hidden");
         document.body.classList.add("zooming"); // tours hold their slide
         box.classList.add("open");
-        open = { src, clone };
-        clone.addEventListener("click", close);
+        open = { src, clone, t };
+        clone.addEventListener("touchmove", hold, { passive: false });
+        // Mouse clicks close at once; touch taps go through the tap logic above.
+        clone.addEventListener("click", () => { if (lastType !== "touch") close(); });
         requestAnimationFrame(() => requestAnimationFrame(() => {
           clone.style.transition = "";
           clone.style.transform = "none";
@@ -495,10 +574,10 @@
         }));
       };
       document.querySelectorAll("img.shot, .tile img").forEach((img) => img.addEventListener("click", () => zoom(img)));
-      box.addEventListener("click", close);
+      box.addEventListener("click", () => { if (lastType !== "touch") close(); });
       addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
-      addEventListener("scroll", close, { passive: true });
-      addEventListener("resize", close);
+      addEventListener("scroll", () => { if (!pts.size) close(); }, { passive: true });
+      addEventListener("resize", () => { if (!pts.size) close(); });
     })();
 
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
