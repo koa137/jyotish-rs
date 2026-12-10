@@ -48,3 +48,18 @@ describe("balaChartData", () => {
     expect(c.series.map((s) => s.values[0])).toEqual([12, 13, 14, 15]);
   });
 });
+
+describe("percentOfRequired", () => {
+  it("is the column total over its required rupas", async () => {
+    const { percentOfRequired } = await import("./balaChartConfig");
+    const c = balaChartData("planets", { planets: [sun], houses: [], vimsopaka: [], vaiseshikamsa: [] });
+    expect(percentOfRequired(c, 0)).toBeCloseTo((6.9 / 6.5) * 100, 6);
+    const h = balaChartData("houses", {
+      planets: [],
+      houses: [{ house: 1, adhipati: 60 }],
+      vimsopaka: [],
+      vaiseshikamsa: [],
+    });
+    expect(percentOfRequired(h, 0)).toBeNull();
+  });
+});

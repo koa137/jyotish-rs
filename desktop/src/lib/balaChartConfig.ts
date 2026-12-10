@@ -1,4 +1,4 @@
-import type { ChartConfiguration } from "chart.js";
+import type { ChartConfiguration, Plugin } from "chart.js";
 import type { BalaChartData } from "./shadbalaChart";
 
 // Categorical slots, stepped per mode (validated against the panel surfaces:
@@ -26,6 +26,36 @@ export const readBalaTheme = (): BalaTheme => {
   };
 };
 const fmt = (n: number) => (Math.abs(n) >= 10 ? n.toFixed(1) : n.toFixed(2));
+
+/** Each column's total as a % of its required rupas, written just above the
+ * higher of the bar's tip and its required tick. */
+export const percentOfRequired = (d: BalaChartData, i: number): number | null => {
+  const req = d.required?.[i];
+  if (!req) return null;
+  return (d.series.reduce((a, s) => a + s.values[i], 0) / req) * 100;
+};
+function tipLabels(d: BalaChartData, t: BalaTheme): Plugin<"bar" | "line"> {
+  return {
+    id: "balaTipLabels",
+    afterDatasetsDraw(chart) {
+      const { ctx, scales } = chart;
+      ctx.save();
+      ctx.fillStyle = t.fg;
+      ctx.font = `600 10.5px ${getComputedStyle(document.body).fontFamily}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      d.labels.forEach((_, i) => {
+        const pct = percentOfRequired(d, i);
+        if (pct == null) return;
+        // The positive stack's top (negative parts hang below zero).
+        const top = d.series.reduce((a, s) => a + Math.max(0, s.values[i]), 0);
+        const y = scales.y.getPixelForValue(Math.max(top, d.required![i]));
+        ctx.fillText(`${Math.round(pct)}%`, scales.x.getPixelForValue(i), y - 5);
+      });
+      ctx.restore();
+    },
+  };
+}
 
 export function balaChartConfig(d: BalaChartData, t: BalaTheme): ChartConfiguration<"bar" | "line"> {
   const datasets: ChartConfiguration<"bar" | "line">["data"]["datasets"] = d.series.map((s, i) => ({
@@ -59,6 +89,7 @@ export function balaChartConfig(d: BalaChartData, t: BalaTheme): ChartConfigurat
     });
   return {
     type: "bar",
+    plugins: d.required ? [tipLabels(d, t)] : [],
     data: { labels: d.labels, datasets },
     options: {
       responsive: true,
@@ -69,6 +100,8 @@ export function balaChartConfig(d: BalaChartData, t: BalaTheme): ChartConfigurat
       scales: {
         x: { stacked: d.stacked, grid: { display: false }, ticks: { color: t.muted }, border: { color: t.line } },
         y: {
+          // Headroom for the % labels over the tallest bar.
+          grace: d.required ? "10%" : 0,
           stacked: d.stacked,
           grid: { color: t.line },
           border: { display: false },
