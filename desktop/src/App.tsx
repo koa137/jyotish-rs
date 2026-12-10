@@ -935,8 +935,9 @@ function App() {
       longitude: longitude(),
       timezone: timezone(),
     };
-  /** Cast a Prashna (horary) chart: this moment, at the Prashna place. */
-  function castPrashna() {
+  /** Fill the sheet for a Prashna (horary) chart: this moment, at the Prashna
+   * place. The user casts it (its place is remembered then). */
+  function fillPrashna() {
     const p = prashnaTarget();
     const m = prashnaMoment(nowInZone(p.timezone));
     setPlace(p.place);
@@ -949,9 +950,6 @@ function App() {
     setName(m.name);
     setCategory("Prashna");
     setRoddenRating(null);
-    setPrashnaPlace(p);
-    saveSettings();
-    castChart();
   }
   /** Casting a Prashna-category chart from the sheet (say, after correcting its
    * place) makes its place the one later Prashnas use. */
@@ -1670,7 +1668,7 @@ function App() {
               castChart();
             }}
             prashnaPlace={() => prashnaTarget().place}
-            onPrashna={castPrashna}
+            onPrashna={fillPrashna}
             onSaveAndCast={async () => {
               rememberPrashnaPlace();
               await saveCurrentChart();

@@ -48,7 +48,7 @@ export interface BirthSheetProps {
   onCast: () => void;
   /** The place a Prashna would be cast for. */
   prashnaPlace: () => string;
-  /** Cast a Prashna (horary) chart of this moment at that place. */
+  /** Fill the sheet for a Prashna (horary) chart of this moment at that place. */
   onPrashna: () => void;
   /** Save the chart record, then cast it. */
   onSaveAndCast: () => void;
@@ -78,7 +78,7 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
               type="button"
               class={`${BTN_SECONDARY} shrink-0`}
               disabled={props.loading()}
-              title={`Cast a horary chart for this moment at ${props.prashnaPlace()}. Pick a city below first to cast it somewhere else.`}
+              title={`Fill in this moment at ${props.prashnaPlace()} for a horary chart. Pick a city below first to use somewhere else.`}
               onClick={props.onPrashna}
             >
               ✦ Prashna — now
