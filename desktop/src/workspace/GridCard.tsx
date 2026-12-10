@@ -141,7 +141,9 @@ export function GridCard(p: {
         </Show>
         <Show when={c().type === "shadbala"}>
           <ShadbalaCard
-            config={c().config as { view?: "planets" | "houses" | "vimsopaka" | "vaiseshikamsa" }}
+            config={
+              c().config as { view?: "planets" | "houses" | "vimsopaka" | "vaiseshikamsa"; display?: "table" | "chart" }
+            }
             onConfig={p.onConfig}
           />
         </Show>
