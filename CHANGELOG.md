@@ -5,6 +5,24 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [1.2.0] - 2026-12-10
+
+### Added
+- **Prashna charts:** the New chart sheet has a **✦ Prashna — now** button. It fills in this
+  moment at your Prashna place, names the chart and files it under **Prashna**; check the
+  details and cast. The place you cast a Prashna for is remembered for next time (pick a city
+  first to use somewhere else).
+- **Shadbala charts:** the Shadbala card now opens as a chart (switch back with
+  **Table | Chart**). Shadbala stacks the six balas for each planet with its total as a % of the
+  required strength on top; Bhava bala stacks each house; Vimsopaka and Vaiseshikamsa compare
+  the four schemes side by side.
+
+### Removed
+- The **List** dasha style (**View → Dasha Style**). Dasha cards always show the expandable tree.
+
+### Fixed
+- Opening a chart no longer briefly pairs it with the previous chart's transit moment.
+
 ## [1.1.0] - 2026-12-09
 
 ### Added
