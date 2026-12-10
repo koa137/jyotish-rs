@@ -16,14 +16,15 @@ const BTN =
 /** The dasha card's List style (View → Dasha Style), after JHora's: one row
  * per period at a chosen depth — its chain of lords in their colours, the
  * weekday and the start date — opening on the running period. */
-export function DashaList(p: {
-  /** `count` rows at `depth` from the period containing `anchorJd` (or,
-   * `backward`, the rows just before it), in time order. */
-  load: (depth: number, anchorJd: number, count: number, backward: boolean) => Promise<DashaRow[]>;
+export function DashaList<S>(p: {
+  /** `count` rows of `source`'s dasha at `depth` from the period containing
+   * `anchorJd` (or, `backward`, the rows just before it), in time order. The
+   * source is handed in so the loader reads nothing reactive itself. */
+  load: (source: S, depth: number, anchorJd: number, count: number, backward: boolean) => Promise<DashaRow[]>;
   /** The deepest level this dasha has (6 for nakshatra dashas, 2 for rasi). */
   maxDepth: number;
   /** Changes whenever the dasha itself does (birth, system, options): reload. */
-  source: unknown;
+  source: S | null;
 }): JSX.Element {
   const ctx = useChart();
   const depth = () => Math.min(Math.max(1, ctx.dashaView?.depth() ?? 3), p.maxDepth);
@@ -42,7 +43,7 @@ export function DashaList(p: {
       if (!src) return page.cancel();
       const isLatest = page();
       setLoading(true);
-      p.load(d, a, PAGE, false)
+      p.load(src, d, a, PAGE, false)
         .then((r) => isLatest() && setRows(r))
         .catch(() => isLatest() && setRows([]))
         .finally(() => isLatest() && setLoading(false));
@@ -59,10 +60,11 @@ export function DashaList(p: {
   };
   const earlier = (count = PAGE) => {
     const first = rows()[0];
-    if (!first) return;
+    const src = p.source;
+    if (!first || !src) return;
     const isLatest = nav();
     void p
-      .load(depth(), first.startJd, count, true)
+      .load(src, depth(), first.startJd, count, true)
       .then((r) => isLatest() && r.length && setAnchor(r[0].startJd))
       .catch(() => {});
   };
