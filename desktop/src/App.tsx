@@ -577,21 +577,11 @@ function App() {
     saveSettings();
   };
   // --- Transit (gochara) state, shared by the Transit table + chart cards. ---
-  const [tPlace, setTPlace] = createSignal("");
-  const [tLat, setTLat] = createSignal(0);
-  const [tLon, setTLon] = createSignal(0);
-  const [tZone, setTZone] = createSignal("+00:00");
-  const [tDate, setTDate] = createSignal("");
-  const [tTime, setTTime] = createSignal("");
-  const transitNow = (zone = tZone()) => {
-    const n = nowInZone(zone);
-    setTDate(n.date);
-    setTTime(n.time);
-  };
-  // Default the transit place/moment to the natal chart's, refreshed to "now"
-  // whenever a (new) chart is cast.
-  // Keyed on place and day only, so nudging the birth time (rectification)
-  // leaves the transit moment alone.
+  // Each field defaults to the natal chart's place and to "now" there, and is
+  // reset to those whenever a (new) chart is cast. They are writable derived
+  // signals, so the reset lands in the same flush as the chart, with no effect
+  // relaying it a frame later. Keyed on place and day only, so nudging the
+  // birth time (rectification) leaves the transit moment alone.
   const transitHome = createMemo(
     () => {
       const b = castBirth();
@@ -601,14 +591,22 @@ function App() {
     },
     { equals: (a, b) => a?.key === b?.key },
   );
-  createEffect(transitHome, (h) => {
-    if (!h) return;
-    setTPlace(h.place);
-    setTLat(h.lat);
-    setTLon(h.lon);
-    setTZone(h.zone);
-    transitNow(h.zone); // the zone write isn't readable inside this effect
+  // "Now" in the home zone, read once per reset so the date and time agree.
+  const homeNow = createMemo(() => {
+    const h = transitHome();
+    return h ? nowInZone(h.zone) : null;
   });
+  const [tPlace, setTPlace] = createSignal(() => transitHome()?.place ?? "");
+  const [tLat, setTLat] = createSignal(() => transitHome()?.lat ?? 0);
+  const [tLon, setTLon] = createSignal(() => transitHome()?.lon ?? 0);
+  const [tZone, setTZone] = createSignal(() => transitHome()?.zone ?? "+00:00");
+  const [tDate, setTDate] = createSignal(() => homeNow()?.date ?? "");
+  const [tTime, setTTime] = createSignal(() => homeNow()?.time ?? "");
+  const transitNow = () => {
+    const n = nowInZone(tZone());
+    setTDate(n.date);
+    setTTime(n.time);
+  };
   const transitData = createFetched(
     () => {
       const b = castBirth();

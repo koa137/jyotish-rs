@@ -69,31 +69,31 @@ export function PositionsCard(p: {
                   <td></td>
                   <td></td>
                 </tr>
-                <For each={v().grahas}>
+                <For each={v().grahas} keyed={(g) => g.graha}>
                   {(g) => (
                     <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
-                      <td class="font-semibold">{g.graha}</td>
-                      <td>{g.rashi}</td>
-                      <td class="text-left tabular-nums">{dms(g.degreeInSign)}</td>
-                      <td>{g.nakshatra}</td>
-                      <td class="text-left tabular-nums">{g.pada}</td>
-                      <td class="text-center text-accent">{g.retrograde ? "℞" : ""}</td>
-                      <td class="font-semibold text-accent" title={g.karaka ? KARAKA_NAMES[g.karaka] : ""}>
-                        {g.karaka ?? ""}
+                      <td class="font-semibold">{g().graha}</td>
+                      <td>{g().rashi}</td>
+                      <td class="text-left tabular-nums">{dms(g().degreeInSign)}</td>
+                      <td>{g().nakshatra}</td>
+                      <td class="text-left tabular-nums">{g().pada}</td>
+                      <td class="text-center text-accent">{g().retrograde ? "℞" : ""}</td>
+                      <td class="font-semibold text-accent" title={g().karaka ? KARAKA_NAMES[g().karaka!] : ""}>
+                        {g().karaka ?? ""}
                       </td>
                     </tr>
                   )}
                 </For>
                 <Show when={ctx.outerPlanets()}>
-                  <For each={v().outer}>
+                  <For each={v().outer} keyed={(o) => o.name}>
                     {(o) => (
                       <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
-                        <td class="font-semibold text-muted">{o.name}</td>
-                        <td>{o.rashi}</td>
-                        <td class="text-left tabular-nums">{dms(o.degreeInSign)}</td>
-                        <td>{o.nakshatra}</td>
-                        <td class="text-left tabular-nums">{o.pada}</td>
-                        <td class="text-center text-accent">{o.isRetrograde ? "℞" : ""}</td>
+                        <td class="font-semibold text-muted">{o().name}</td>
+                        <td>{o().rashi}</td>
+                        <td class="text-left tabular-nums">{dms(o().degreeInSign)}</td>
+                        <td>{o().nakshatra}</td>
+                        <td class="text-left tabular-nums">{o().pada}</td>
+                        <td class="text-center text-accent">{o().isRetrograde ? "℞" : ""}</td>
                         <td></td>
                       </tr>
                     )}
@@ -130,14 +130,14 @@ export function PositionsCard(p: {
                       Upagrahas, Special Lagnas & Sahamas
                     </td>
                   </tr>
-                  <For each={v().specialPoints}>
+                  <For each={v().specialPoints} keyed={(sp) => sp.name}>
                     {(sp) => (
                       <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
-                        <td class="font-semibold text-muted">{sp.name}</td>
-                        <td>{sp.rashi}</td>
-                        <td class="text-left tabular-nums">{dms(sp.degreeInSign)}</td>
-                        <td>{sp.nakshatra}</td>
-                        <td class="text-left tabular-nums">{sp.pada}</td>
+                        <td class="font-semibold text-muted">{sp().name}</td>
+                        <td>{sp().rashi}</td>
+                        <td class="text-left tabular-nums">{dms(sp().degreeInSign)}</td>
+                        <td>{sp().nakshatra}</td>
+                        <td class="text-left tabular-nums">{sp().pada}</td>
                         <td></td>
                         <td></td>
                       </tr>
@@ -153,25 +153,25 @@ export function PositionsCard(p: {
                       Arudha Padas
                     </td>
                   </tr>
-                  <For each={v().arudhas}>
+                  <For each={v().arudhas} keyed={(a) => a.name}>
                     {(a) => (
                       <tr class="hover:bg-panel-2 [&>td]:border-b [&>td]:border-line [&>td]:px-[0.8rem] [&>td]:py-2">
-                        <td class="font-semibold text-muted">{a.name}</td>
+                        <td class="font-semibold text-muted">{a().name}</td>
                         <Show
                           when={ctx.arudhaMode() === "degree"}
                           fallback={
                             <>
-                              <td>{ctx.arudhaMode() === "rao" ? a.raoRashi : a.signRashi}</td>
+                              <td>{ctx.arudhaMode() === "rao" ? a().raoRashi : a().signRashi}</td>
                               <td class="text-faint" colspan="4">
                                 &mdash;
                               </td>
                             </>
                           }
                         >
-                          <td>{a.rashi}</td>
-                          <td class="text-left tabular-nums">{dms(a.degreeInSign)}</td>
-                          <td>{a.nakshatra}</td>
-                          <td class="text-left tabular-nums">{a.pada}</td>
+                          <td>{a().rashi}</td>
+                          <td class="text-left tabular-nums">{dms(a().degreeInSign)}</td>
+                          <td>{a().nakshatra}</td>
+                          <td class="text-left tabular-nums">{a().pada}</td>
                           <td></td>
                         </Show>
                         <td></td>

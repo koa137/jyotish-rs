@@ -470,8 +470,8 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
                   <DashaList
                     maxDepth={2}
                     source={rasiMahas().length ? rasiMahas() : null}
-                    load={async (depth, anchorJd, count, backward) =>
-                      pageOf(flattenRasi(rasiMahas(), depth), anchorJd, count, backward)
+                    load={async (mahas, depth, anchorJd, count, backward) =>
+                      pageOf(flattenRasi(mahas, depth), anchorJd, count, backward)
                     }
                   />
                 </Show>
@@ -644,8 +644,7 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
               <DashaList
                 maxDepth={DASHA_LEVELS.length}
                 source={nakshatraDasha()?.req ?? null}
-                load={(depth, anchorJd, count, backward) => {
-                  const r = nakshatraDasha()!.req;
+                load={(r, depth, anchorJd, count, backward) => {
                   return invoke<DashaRow[]>("dasha_window", {
                     birth: r.birth,
                     dasha: r.dasha,

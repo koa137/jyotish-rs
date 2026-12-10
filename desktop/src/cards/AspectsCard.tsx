@@ -88,27 +88,27 @@ export function AspectsCard(p: { config: AspectsCardConfig; onConfig: (c: Aspect
                 </tr>
               </thead>
               <tbody>
-                <For each={v().aspects ?? []}>
+                <For each={v().aspects ?? []} keyed={false}>
                   {(row, ri) => (
                     <tr class="[&>td]:px-1.5 [&>td]:py-0.5 [&>td]:border-t [&>td]:border-line hover:bg-panel-2">
                       <td class="sticky left-0 z-10 bg-panel font-semibold text-muted [will-change:transform]">
-                        <PlanetLabel code={PLANETS[ri()]} dignity={v().dignities?.[ri()]} />
+                        <PlanetLabel code={PLANETS[ri]} dignity={v().dignities?.[ri]} />
                       </td>
-                      <For each={row}>
+                      <For each={row()} keyed={false}>
                         {(val, ci) => {
                           // Diagonal = a planet on itself: nothing to show.
-                          const blank = () => ci() === ri() && ci() < 9;
+                          const blank = () => ci === ri && ci < 9;
                           // Friendship of the aspecting graha to this cell's
                           // target (planet, or the lord of the house column).
-                          const rel = () => v().aspectRel?.[ri()]?.[ci()] ?? 2;
-                          const colored = () => val !== 0 && !blank();
+                          const rel = () => v().aspectRel?.[ri]?.[ci] ?? 2;
+                          const colored = () => val() !== 0 && !blank();
                           return (
                             <td
                               class={[
                                 "text-center",
                                 {
-                                  "border-l border-line-strong": ci() === 9,
-                                  "text-faint": val === 0 && !blank(),
+                                  "border-l border-line-strong": ci === 9,
+                                  "text-faint": val() === 0 && !blank(),
                                   "text-sky-500": colored() && rel() === 5,
                                   "text-emerald-500": colored() && (rel() === 3 || rel() === 4),
                                   "text-rose-500": colored() && (rel() === 0 || rel() === 1),
@@ -116,7 +116,7 @@ export function AspectsCard(p: { config: AspectsCardConfig; onConfig: (c: Aspect
                                 },
                               ]}
                             >
-                              {blank() ? "" : val}
+                              {blank() ? "" : val()}
                             </td>
                           );
                         }}
