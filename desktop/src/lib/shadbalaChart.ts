@@ -8,7 +8,7 @@ export interface BalaChartData {
   /** One series per component (stacked) or scheme (side by side). */
   series: { label: string; values: number[] }[];
   stacked: boolean;
-  /** Per-label threshold drawn as a tick (Shadbala's required rupas), or null. */
+  /** Per-label required rupas (Shadbala), for the % labels; or null. */
   required: number[] | null;
   unit: string;
 }

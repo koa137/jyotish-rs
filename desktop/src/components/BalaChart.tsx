@@ -1,37 +1,16 @@
 import { createEffect, createSignal, onSettled } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import {
-  BarController,
-  BarElement,
-  CategoryScale,
-  Chart,
-  Legend,
-  LinearScale,
-  LineController,
-  LineElement,
-  PointElement,
-  Tooltip,
-} from "chart.js";
+import { BarController, BarElement, CategoryScale, Chart, Legend, LinearScale, Tooltip } from "chart.js";
 import { balaChartConfig, readBalaTheme } from "../lib/balaChartConfig";
 import type { BalaChartData } from "../lib/shadbalaChart";
 
-Chart.register(
-  BarController,
-  BarElement,
-  CategoryScale,
-  LinearScale,
-  LineController,
-  LineElement,
-  PointElement,
-  Tooltip,
-  Legend,
-);
+Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
 
 /** A Chart.js bar chart of one Shadbala-card tab, in the app's colours; it
  * follows light/dark mode and fills its parent. */
 export function BalaChart(p: { data: BalaChartData }): JSX.Element {
   let canvas!: HTMLCanvasElement;
-  let chart: Chart<"bar" | "line"> | undefined;
+  let chart: Chart<"bar"> | undefined;
   const [theme, setTheme] = createSignal(readBalaTheme());
   onSettled(() => {
     const mq = matchMedia("(prefers-color-scheme: dark)");

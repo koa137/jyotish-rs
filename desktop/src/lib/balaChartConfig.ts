@@ -27,8 +27,7 @@ export const readBalaTheme = (): BalaTheme => {
 };
 const fmt = (n: number) => (Math.abs(n) >= 10 ? n.toFixed(1) : n.toFixed(2));
 
-/** Each column's total as a % of its required rupas, written just above the
- * higher of the bar's tip and its required tick. */
+/** Each column's total as a % of its required rupas (written above the bar). */
 export const percentOfRequired = (d: BalaChartData, i: number): number | null => {
   const req = d.required?.[i];
   if (!req) return null;
@@ -46,7 +45,7 @@ declare module "chart.js" {
     balaTipLabels?: TipLabelOpts;
   }
 }
-const tipLabels: Plugin<"bar" | "line", TipLabelOpts> = {
+const tipLabels: Plugin<"bar", TipLabelOpts> = {
   id: "balaTipLabels",
   afterDatasetsDraw(chart, _args, o) {
     const d = o.data;
@@ -62,15 +61,15 @@ const tipLabels: Plugin<"bar" | "line", TipLabelOpts> = {
       if (pct == null) return;
       // The positive stack's top (negative parts hang below zero).
       const top = d.series.reduce((a, s) => a + Math.max(0, s.values[i]), 0);
-      const y = scales.y.getPixelForValue(Math.max(top, d.required![i]));
+      const y = scales.y.getPixelForValue(top);
       ctx.fillText(`${Math.round(pct)}%`, scales.x.getPixelForValue(i), y - 5);
     });
     ctx.restore();
   },
 };
 
-export function balaChartConfig(d: BalaChartData, t: BalaTheme): ChartConfiguration<"bar" | "line"> {
-  const datasets: ChartConfiguration<"bar" | "line">["data"]["datasets"] = d.series.map((s, i) => ({
+export function balaChartConfig(d: BalaChartData, t: BalaTheme): ChartConfiguration<"bar"> {
+  const datasets: ChartConfiguration<"bar">["data"]["datasets"] = d.series.map((s, i) => ({
     type: "bar" as const,
     label: s.label,
     data: s.values,
@@ -81,24 +80,7 @@ export function balaChartConfig(d: BalaChartData, t: BalaTheme): ChartConfigurat
     borderRadius: d.stacked ? 0 : 3,
     maxBarThickness: 34,
     stack: d.stacked ? "bala" : undefined,
-    order: 1,
   }));
-  if (d.required)
-    datasets.push({
-      type: "line" as const,
-      label: "Required",
-      data: d.required,
-      showLine: false,
-      pointStyle: "line",
-      pointRadius: 18,
-      pointHoverRadius: 18,
-      pointBorderWidth: 3,
-      pointHoverBorderWidth: 3,
-      borderColor: t.fg,
-      backgroundColor: t.fg,
-      stack: "required",
-      order: 0,
-    });
   return {
     type: "bar",
     plugins: [tipLabels],

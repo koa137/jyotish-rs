@@ -88,7 +88,8 @@ export function ShadbalaCard(p: { config: Config; onConfig: (c: Config) => void 
     (birth) => invoke<ShadbalaData>("get_shadbala", { birth }).catch(() => null),
   );
   const view = () => p.config.view ?? "planets";
-  const display = (): Display => (p.config.display === "chart" ? "chart" : "table");
+  // The chart unless this card was switched to the table.
+  const display = (): Display => (p.config.display === "table" ? "table" : "chart");
   const fmt = (v: number | string | boolean) => (typeof v === "number" ? v.toFixed(2) : String(v));
   const strongest = () => {
     const ps = data()?.planets ?? [];
