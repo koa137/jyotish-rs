@@ -1,4 +1,4 @@
-import type { ChartConfiguration, Plugin } from "chart.js";
+import type { ChartConfiguration, ChartType, Plugin } from "chart.js";
 import type { BalaChartData } from "./shadbalaChart";
 
 // Categorical slots, stepped per mode (validated against the panel surfaces:
@@ -34,28 +34,40 @@ export const percentOfRequired = (d: BalaChartData, i: number): number | null =>
   if (!req) return null;
   return (d.series.reduce((a, s) => a + s.values[i], 0) / req) * 100;
 };
-function tipLabels(d: BalaChartData, t: BalaTheme): Plugin<"bar" | "line"> {
-  return {
-    id: "balaTipLabels",
-    afterDatasetsDraw(chart) {
-      const { ctx, scales } = chart;
-      ctx.save();
-      ctx.fillStyle = t.fg;
-      ctx.font = `600 10.5px ${getComputedStyle(document.body).fontFamily}`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "bottom";
-      d.labels.forEach((_, i) => {
-        const pct = percentOfRequired(d, i);
-        if (pct == null) return;
-        // The positive stack's top (negative parts hang below zero).
-        const top = d.series.reduce((a, s) => a + Math.max(0, s.values[i]), 0);
-        const y = scales.y.getPixelForValue(Math.max(top, d.required![i]));
-        ctx.fillText(`${Math.round(pct)}%`, scales.x.getPixelForValue(i), y - 5);
-      });
-      ctx.restore();
-    },
-  };
+/** Options for {@link tipLabels}, carried in `options.plugins` so an update
+ * (new chart, theme) reaches the plugin: Chart.js keeps a chart's plugin
+ * objects from construction, so they must not close over the data. */
+interface TipLabelOpts {
+  data: BalaChartData | null;
+  color: string;
 }
+declare module "chart.js" {
+  interface PluginOptionsByType<TType extends ChartType> {
+    balaTipLabels?: TipLabelOpts;
+  }
+}
+const tipLabels: Plugin<"bar" | "line", TipLabelOpts> = {
+  id: "balaTipLabels",
+  afterDatasetsDraw(chart, _args, o) {
+    const d = o.data;
+    if (!d?.required) return;
+    const { ctx, scales } = chart;
+    ctx.save();
+    ctx.fillStyle = o.color;
+    ctx.font = `600 10.5px ${getComputedStyle(document.body).fontFamily}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    d.labels.forEach((_, i) => {
+      const pct = percentOfRequired(d, i);
+      if (pct == null) return;
+      // The positive stack's top (negative parts hang below zero).
+      const top = d.series.reduce((a, s) => a + Math.max(0, s.values[i]), 0);
+      const y = scales.y.getPixelForValue(Math.max(top, d.required![i]));
+      ctx.fillText(`${Math.round(pct)}%`, scales.x.getPixelForValue(i), y - 5);
+    });
+    ctx.restore();
+  },
+};
 
 export function balaChartConfig(d: BalaChartData, t: BalaTheme): ChartConfiguration<"bar" | "line"> {
   const datasets: ChartConfiguration<"bar" | "line">["data"]["datasets"] = d.series.map((s, i) => ({
@@ -89,7 +101,7 @@ export function balaChartConfig(d: BalaChartData, t: BalaTheme): ChartConfigurat
     });
   return {
     type: "bar",
-    plugins: d.required ? [tipLabels(d, t)] : [],
+    plugins: [tipLabels],
     data: { labels: d.labels, datasets },
     options: {
       responsive: true,
@@ -110,6 +122,8 @@ export function balaChartConfig(d: BalaChartData, t: BalaTheme): ChartConfigurat
         },
       },
       plugins: {
+        // Read at draw time (see TipLabelOpts).
+        balaTipLabels: { data: d, color: t.fg },
         legend: {
           position: "bottom",
           labels: { color: t.fg, boxWidth: 10, boxHeight: 10, usePointStyle: true, padding: 10 },
