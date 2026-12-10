@@ -50,14 +50,6 @@ export type NodeCtl = {
   setBlend: (permille: number) => void;
 };
 
-/** View → Dasha Style, app-wide: the expandable tree or the flat list, and
- * the list's depth (1 = mahadashas). */
-export type DashaView = {
-  style: () => "tree" | "list";
-  depth: () => number;
-  setDepth: (depth: number) => void;
-};
-
 export type ChartCtx = {
   chart: () => ChartResponse | null;
   castBirth: () => BirthPayload | null;
@@ -97,7 +89,6 @@ export type ChartCtx = {
   mudda?: () => { natal: BirthPayload; years: number } | null;
   rectify?: RectifyCtx;
   nodeCtl?: NodeCtl;
-  dashaView?: DashaView;
 };
 
 const Ctx = createContext<ChartCtx>();
