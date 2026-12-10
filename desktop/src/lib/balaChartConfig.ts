@@ -1,0 +1,102 @@
+import type { ChartConfiguration } from "chart.js";
+import type { BalaChartData } from "./shadbalaChart";
+
+// Categorical slots, stepped per mode (validated against the panel surfaces:
+// #ffffff light, #1c1c22 dark).
+const SERIES_LIGHT = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"];
+const SERIES_DARK = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23"];
+
+export interface BalaTheme {
+  series: string[];
+  panel: string;
+  fg: string;
+  muted: string;
+  line: string;
+}
+const dark = () => matchMedia("(prefers-color-scheme: dark)").matches;
+export const readBalaTheme = (): BalaTheme => {
+  const css = getComputedStyle(document.documentElement);
+  const v = (name: string) => css.getPropertyValue(name).trim();
+  return {
+    series: dark() ? SERIES_DARK : SERIES_LIGHT,
+    panel: v("--panel"),
+    fg: v("--fg"),
+    muted: v("--muted"),
+    line: v("--line"),
+  };
+};
+const fmt = (n: number) => (Math.abs(n) >= 10 ? n.toFixed(1) : n.toFixed(2));
+
+export function balaChartConfig(d: BalaChartData, t: BalaTheme): ChartConfiguration<"bar" | "line"> {
+  const datasets: ChartConfiguration<"bar" | "line">["data"]["datasets"] = d.series.map((s, i) => ({
+    type: "bar" as const,
+    label: s.label,
+    data: s.values,
+    backgroundColor: t.series[i],
+    // A hairline of the surface between neighbouring segments/bars.
+    borderColor: t.panel,
+    borderWidth: d.stacked ? { top: 1, bottom: 1 } : 0,
+    borderRadius: d.stacked ? 0 : 3,
+    maxBarThickness: 34,
+    stack: d.stacked ? "bala" : undefined,
+    order: 1,
+  }));
+  if (d.required)
+    datasets.push({
+      type: "line" as const,
+      label: "Required",
+      data: d.required,
+      showLine: false,
+      pointStyle: "line",
+      pointRadius: 18,
+      pointHoverRadius: 18,
+      pointBorderWidth: 3,
+      pointHoverBorderWidth: 3,
+      borderColor: t.fg,
+      backgroundColor: t.fg,
+      stack: "required",
+      order: 0,
+    });
+  return {
+    type: "bar",
+    data: { labels: d.labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 250 },
+      interaction: { mode: "index", intersect: false },
+      font: { family: getComputedStyle(document.body).fontFamily, size: 11 },
+      scales: {
+        x: { stacked: d.stacked, grid: { display: false }, ticks: { color: t.muted }, border: { color: t.line } },
+        y: {
+          stacked: d.stacked,
+          grid: { color: t.line },
+          border: { display: false },
+          ticks: { color: t.muted },
+          title: { display: true, text: d.unit, color: t.muted },
+        },
+      },
+      plugins: {
+        legend: {
+          position: "bottom",
+          labels: { color: t.fg, boxWidth: 10, boxHeight: 10, usePointStyle: true, padding: 10 },
+        },
+        tooltip: {
+          callbacks: {
+            label: (c) => ` ${c.dataset.label}: ${fmt(c.parsed.y ?? 0)}`,
+            // Stacked: the column's total (and how it compares with the requirement).
+            footer: (items) => {
+              if (!d.stacked || !items.length) return "";
+              const i = items[0].dataIndex;
+              const total = d.series.reduce((a, s) => a + s.values[i], 0);
+              const req = d.required?.[i];
+              return req
+                ? `Total: ${fmt(total)} ${d.unit} (${Math.round((total / req) * 100)}% of required)`
+                : `Total: ${fmt(total)} ${d.unit}`;
+            },
+          },
+        },
+      },
+    },
+  };
+}
