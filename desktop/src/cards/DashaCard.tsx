@@ -15,9 +15,7 @@ import type {
 } from "../lib/types";
 import { SELECT } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
-import { DashaNode, DASHA_LEVELS } from "../components/DashaNode";
-import { DashaList } from "../components/DashaList";
-import { flattenRasi, pageOf, type DashaRow } from "../lib/dashaList";
+import { DashaNode } from "../components/DashaNode";
 import { RasiDashaNode } from "../components/RasiDashaNode";
 import { createOpenPaths, childPath, periodKey } from "../lib/openPaths";
 import { ConditionalPanel } from "../components/ConditionalPanel";
@@ -450,31 +448,13 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
                     onChange={(grahaOptions) => p.onConfig({ ...p.config, mode: "other", grahaOptions })}
                   />
                 </Show>
-                <Show
-                  when={ctx.dashaView?.style() === "list"}
-                  fallback={
-                    <ul>
-                      <For each={rasiMahas()} keyed={periodKey}>
-                        {(m, i) => (
-                          <RasiDashaNode
-                            node={m()}
-                            level={0}
-                            path={childPath("", i(), m().lord)}
-                            openPaths={openRasi}
-                          />
-                        )}
-                      </For>
-                    </ul>
-                  }
-                >
-                  <DashaList
-                    maxDepth={2}
-                    source={rasiMahas().length ? rasiMahas() : null}
-                    load={async (mahas, depth, anchorJd, count, backward) =>
-                      pageOf(flattenRasi(mahas, depth), anchorJd, count, backward)
-                    }
-                  />
-                </Show>
+                <ul>
+                  <For each={rasiMahas()} keyed={periodKey}>
+                    {(m, i) => (
+                      <RasiDashaNode node={m()} level={0} path={childPath("", i(), m().lord)} openPaths={openRasi} />
+                    )}
+                  </For>
+                </ul>
               </>
             }
           >
@@ -621,42 +601,21 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
                 </label>
               </div>
             </details>
-            <Show
-              when={ctx.dashaView?.style() === "list"}
-              fallback={
-                <ul>
-                  <For each={mahadashas()} keyed={periodKey}>
-                    {(m, i) => (
-                      <DashaNode
-                        node={m()}
-                        level={0}
-                        path={childPath("", i(), m().lord)}
-                        openPaths={openNakshatra}
-                        birth={nakshatraDasha()!.req.birth}
-                        dasha={nakshatraDasha()!.req.dasha}
-                        opts={nakshatraDasha()!.req.opts}
-                      />
-                    )}
-                  </For>
-                </ul>
-              }
-            >
-              <DashaList
-                maxDepth={DASHA_LEVELS.length}
-                source={nakshatraDasha()?.req ?? null}
-                load={(r, depth, anchorJd, count, backward) => {
-                  return invoke<DashaRow[]>("dasha_window", {
-                    birth: r.birth,
-                    dasha: r.dasha,
-                    opts: r.opts,
-                    depth,
-                    anchorJd,
-                    count,
-                    backward,
-                  });
-                }}
-              />
-            </Show>
+            <ul>
+              <For each={mahadashas()} keyed={periodKey}>
+                {(m, i) => (
+                  <DashaNode
+                    node={m()}
+                    level={0}
+                    path={childPath("", i(), m().lord)}
+                    openPaths={openNakshatra}
+                    birth={nakshatraDasha()!.req.birth}
+                    dasha={nakshatraDasha()!.req.dasha}
+                    opts={nakshatraDasha()!.req.opts}
+                  />
+                )}
+              </For>
+            </ul>
           </Show>
         </section>
       )}
