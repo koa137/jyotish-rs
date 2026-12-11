@@ -25,6 +25,7 @@ import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY } from "./lib/ui";
 import { parseRoddenRating, roddenLabel, type RoddenRating } from "./lib/rodden";
 import {
   birthPayload,
+  castMoment,
   closeTab,
   parseOpenCharts,
   tabTitle,
@@ -202,6 +203,7 @@ function App() {
     const t = activeTab();
     if (!t) return newChart();
     loadDraft(active()?.applyRectification() ?? t.birth);
+    setSheetTarget(t.id);
     setSheetEditing(true);
     setSheetCityPicked(false);
     setSheetError(null);
@@ -276,6 +278,15 @@ function App() {
   // Casting from the birth sheet: its progress and error show in the sheet.
   const [sheetLoading, setSheetLoading] = createSignal(false);
   const [sheetError, setSheetError] = createSignal<string | null>(null);
+  // The tab the sheet is editing (when `sheetEditing`).
+  const [sheetTarget, setSheetTarget] = createSignal<string | null>(null);
+  let sheetSeq = 0;
+  /** Close the birth sheet; a cast still in flight from it is dropped. */
+  const closeSheet = () => {
+    ++sheetSeq;
+    setSheetLoading(false);
+    setSheetOpen(false);
+  };
 
   // --- Open charts, one tab each. ---
   const [tabs, setTabs] = createSignal<ChartTab[]>([]);
@@ -290,7 +301,12 @@ function App() {
   const chart = () => active()?.chart() ?? null;
   // Bumped when a calculation setting changes, so the open charts re-cast.
   const [epoch, setEpoch] = createSignal(0);
-  const recastAll = () => setEpoch((e) => e + 1);
+  /** Re-cast every open chart for changed settings. A per-card rotation is a
+   * longitude in the old frame, so it is cleared, except for the node slider. */
+  const recastAll = (opts: { keepRotations?: boolean } = {}) => {
+    if (!opts.keepRotations) clearAllRotations();
+    setEpoch((e) => e + 1);
+  };
   const castSettings = (): CastSettings => ({
     ayanamsa: ayanamsa(),
     node: nodeWire(node(), nodeBlend()),
@@ -399,7 +415,7 @@ function App() {
   // for where it stops), so Rahu/Ketu move as the slider moves.
   const recastNode = throttle(() => {
     saveSettings();
-    recastAll();
+    recastAll({ keepRotations: true });
   }, 120);
   const setBlend = (permille: number) => {
     setNodeBlend(Math.min(1000, Math.max(0, Math.round(permille))));
@@ -484,7 +500,6 @@ function App() {
 
   /** Cast the birth sheet's draft: into a new tab, or into the active tab
    * when editing it. The sheet stays open, showing the error, if it fails. */
-  let sheetSeq = 0;
   async function castFromSheet() {
     setSheetError(null);
     const birth = draft();
@@ -494,15 +509,18 @@ function App() {
       return;
     }
     const mine = ++sheetSeq;
+    const target = sheetEditing() ? sheetTarget() : null;
+    const at = epoch();
     setSheetLoading(true);
     try {
       const result = await invoke<ChartResponse>("cast_chart", { birth: payload });
       if (mine !== sheetSeq) return;
-      const seed = { chart: result, payload };
-      const editing = sheetEditing() ? activeTab() : null;
-      if (editing) {
-        setTabs((ts) => ts.map((t) => (t.id === editing.id ? { ...t, birth, seed } : t)));
+      const seed = { chart: result, payload, epoch: at };
+      // The tab being edited; a new tab if it has since been closed.
+      if (target && tabs().some((t) => t.id === target)) {
+        setTabs((ts) => ts.map((t) => (t.id === target ? { ...t, birth, seed } : t)));
         clearAllRotations();
+        activate(target);
       } else openTab(birth, seed);
       setSheetOpen(false);
     } catch (err) {
@@ -513,6 +531,8 @@ function App() {
   }
 
   async function saveSettings() {
+    // Before the startup load has applied, a save would write defaults (and no open charts).
+    if (!loaded) return;
     try {
       await invoke("save_settings", {
         settings: {
@@ -553,12 +573,13 @@ function App() {
    * place and moment. */
   function newChart() {
     const t = activeTab();
-    if (t) loadDraft(active()?.applyRectification() ?? t.birth);
+    if (t) loadDraft({ ...t.birth, ...castMoment(t.birth, active()?.offset() ?? 0) });
     setName("");
     setCategory(null);
     setRoddenRating(null);
     setDraftChartId(null);
     setSheetEditing(false);
+    setSheetTarget(null);
     setSheetCityPicked(false);
     setSheetError(null);
     setSheetOpen(true);
@@ -717,6 +738,7 @@ function App() {
   /** Open a saved chart in a new tab, or show its tab if it is already open. */
   function openSavedChart(c: SavedChart) {
     setPickerOpen(false);
+    closeSheet();
     const open = tabs().find((t) => t.birth.chartId === c.id);
     if (open) return activate(open.id);
     openTab({
@@ -974,6 +996,8 @@ function App() {
   }
 
   // Casting anywhere the user is waiting on: the sheet or the shown chart.
+  // The views show once a chart is open; Compare and Ephemeris need none.
+  const showContent = () => tabs().length > 0 || !workspaceTab();
   const busy = () => sheetLoading() || (active()?.loading() ?? false);
 
   return (
@@ -1004,266 +1028,254 @@ function App() {
             onClose={() => setPointsOpen(false)}
           />
         </Show>
-        <Show
-          when={tabs().length > 0 || tab() === "ephemeris"}
-          fallback={
-            <div class="flex flex-1 flex-col items-center justify-center gap-4 text-faint">
-              <p>{busy() ? "Casting…" : "No chart open."}</p>
-              <div class="flex gap-2">
-                <button class={BTN_PRIMARY} onClick={newChart}>
-                  New chart
-                </button>
-                <button class={BTN_SECONDARY} onClick={() => setTab("ephemeris")}>
-                  Ephemeris search
-                </button>
-              </div>
+        {/* No chart open: the content is hidden, not unmounted, so Compare keeps its state. */}
+        <Show when={!showContent()}>
+          <div class="flex flex-1 flex-col items-center justify-center gap-4 text-faint">
+            <p>{busy() ? "Casting…" : "No chart open."}</p>
+            <div class="flex gap-2">
+              <button class={BTN_PRIMARY} onClick={newChart}>
+                New chart
+              </button>
+              <button class={BTN_SECONDARY} onClick={() => setTab("ephemeris")}>
+                Ephemeris search
+              </button>
             </div>
-          }
-        >
-          {(_open) => (
-            <div class="flex flex-col gap-5 p-5">
-              {/* Open charts, one tab each. */}
-              <Show when={tabs().length > 0}>
-                <div class="-mb-2 flex items-center gap-1 overflow-x-auto" role="tablist" aria-label="Open charts">
-                  <For each={tabs()} keyed={(t) => t.id}>
-                    {(t) => (
-                      <div
-                        role="tab"
-                        aria-selected={t().id === activeId() ? "true" : "false"}
-                        class={[
-                          "group flex max-w-[14rem] shrink-0 cursor-pointer items-center gap-1 rounded-lg py-1 pl-3 pr-1 text-[0.82rem] font-medium",
-                          {
-                            "bg-accent-soft text-accent ring-1 ring-accent/40": t().id === activeId(),
-                            "text-muted hover:bg-panel-2 hover:text-fg": t().id !== activeId(),
-                          },
-                        ]}
-                        title={`${tabTitle(t().birth)} · ${t().birth.place} · ${t().birth.date} ${t().birth.time}${t().birth.chartId ? "" : " · unsaved"}`}
-                        onClick={() => activate(t().id)}
-                        onAuxClick={(e) => {
-                          // Middle-click closes, as in a browser.
-                          if (e.button === 1) closeChart(t().id);
-                        }}
-                      >
-                        <span class={["truncate", { italic: !t().birth.chartId }]}>{tabTitle(t().birth)}</span>
-                        <button
-                          class="grid h-5 w-5 shrink-0 place-items-center rounded text-[0.95rem] leading-none text-faint hover:bg-line hover:text-fg"
-                          title="Close chart"
-                          aria-label={`Close ${tabTitle(t().birth)}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            closeChart(t().id);
-                          }}
-                        >
-                          ×
-                        </button>
-                      </div>
-                    )}
-                  </For>
-                  <button
-                    class="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[1.05rem] text-muted hover:bg-panel-2 hover:text-fg"
-                    title="New chart"
-                    aria-label="New chart"
-                    onClick={newChart}
+          </div>
+        </Show>
+        <div class={["flex flex-col gap-5 p-5", { hidden: !showContent() }]}>
+          {/* Open charts, one tab each. */}
+          <Show when={tabs().length > 0}>
+            <div class="-mb-2 flex items-center gap-1 overflow-x-auto" role="tablist" aria-label="Open charts">
+              <For each={tabs()} keyed={(t) => t.id}>
+                {(t) => (
+                  <div
+                    role="tab"
+                    aria-selected={t().id === activeId() ? "true" : "false"}
+                    class={[
+                      "group flex max-w-[14rem] shrink-0 cursor-pointer items-center gap-1 rounded-lg py-1 pl-3 pr-1 text-[0.82rem] font-medium",
+                      {
+                        "bg-accent-soft text-accent ring-1 ring-accent/40": t().id === activeId(),
+                        "text-muted hover:bg-panel-2 hover:text-fg": t().id !== activeId(),
+                      },
+                    ]}
+                    title={`${tabTitle(t().birth)} · ${t().birth.place} · ${t().birth.date} ${t().birth.time}${t().birth.chartId ? "" : " · unsaved"}`}
+                    onClick={() => activate(t().id)}
+                    onAuxClick={(e) => {
+                      // Middle-click closes, as in a browser.
+                      if (e.button === 1) closeChart(t().id);
+                    }}
                   >
-                    +
+                    <span class={["truncate", { italic: !t().birth.chartId }]}>{tabTitle(t().birth)}</span>
+                    <button
+                      class="grid h-5 w-5 shrink-0 place-items-center rounded text-[0.95rem] leading-none text-faint hover:bg-line hover:text-fg"
+                      title="Close chart"
+                      aria-label={`Close ${tabTitle(t().birth)}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        closeChart(t().id);
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                )}
+              </For>
+              <button
+                class="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[1.05rem] text-muted hover:bg-panel-2 hover:text-fg"
+                title="New chart"
+                aria-label="New chart"
+                onClick={newChart}
+              >
+                +
+              </button>
+            </div>
+          </Show>
+          {/* Top-level content tabs. */}
+          <div class="flex gap-1 overflow-x-auto border-b border-line">
+            <For
+              each={
+                [
+                  ["chart", "Chart"],
+                  ["tithi", "Tithi Pravesha"],
+                  ["tajaka", "Tajaka"],
+                  ["misc", "Progressions"],
+                  ["compare", "Compare"],
+                  ["ephemeris", "Ephemeris"],
+                ] as const
+              }
+            >
+              {([id, label]) => (
+                <button
+                  class={[
+                    "-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2 text-[0.88rem] font-semibold",
+                    {
+                      "border-accent text-accent": tab() === id,
+                      "border-transparent text-muted hover:text-fg": tab() !== id,
+                    },
+                  ]}
+                  onClick={() => setTab(id)}
+                >
+                  {label}
+                  <Show when={(id === "chart" || id === "tithi" || id === "tajaka" || id === "misc") && unsaved(id)}>
+                    <span
+                      class="ml-1.5 inline-block h-1.5 w-1.5 -translate-y-0.5 rounded-full bg-accent align-middle"
+                      title="Unsaved layout"
+                    />
+                  </Show>
+                </button>
+              )}
+            </For>
+            <div class="ml-auto flex items-center gap-1">
+              {/* Workspace (layout) switcher — sub-navigation of the Chart tab,
+                    grouped with the actions that operate on the current layout. */}
+              <Show when={tab() === "chart"}>
+                <WorkspaceMenu dashboard={dashboard()} onChange={setDashboard} />
+              </Show>
+              <Show when={workspaceTab()}>
+                <div class="flex items-center gap-0.5 self-center">
+                  <button class={TOOL} title="Edit birth data" aria-label="Edit birth data" onClick={() => editBirth()}>
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M4 20h4L18.5 9.5a2.8 2.8 0 00-4-4L4 16v4z" />
+                      <path d="M13.5 6.5l4 4" />
+                    </svg>
+                  </button>
+                  <button
+                    class={[TOOL, "relative", { "!text-accent": unsaved(layoutTab()) }]}
+                    title={unsaved(layoutTab()) ? "Save layout (unsaved changes)" : "Layout saved"}
+                    aria-label="Save layout"
+                    onClick={saveLayout}
+                  >
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M5 3h11l3 3v13a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />
+                      <path d="M7 3v5h8V3M7 21v-7h10v7" />
+                    </svg>
+                    <Show when={unsaved(layoutTab())}>
+                      <span class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent" />
+                    </Show>
+                  </button>
+                  <button
+                    class={[
+                      TOOL,
+                      "disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-muted",
+                      { "tool-spin": spinning() },
+                    ]}
+                    title={unsaved(layoutTab()) ? "Reset to the saved layout" : "No unsaved changes"}
+                    aria-label="Reset to the saved layout"
+                    disabled={!unsaved(layoutTab())}
+                    onClick={resetLayout}
+                  >
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8" />
+                      <path d="M3 3v5h5" />
+                    </svg>
+                  </button>
+                  <button
+                    class={[TOOL, { "!bg-accent-soft !text-accent": paletteOpen() }]}
+                    title={paletteOpen() ? "Close the card palette" : "Add cards"}
+                    aria-label="Add cards"
+                    aria-pressed={paletteOpen() ? "true" : "false"}
+                    onClick={() => setPaletteOpen(!paletteOpen())}
+                  >
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                      <path d="M17.5 14v7M14 17.5h7" />
+                    </svg>
                   </button>
                 </div>
               </Show>
-              {/* Top-level content tabs. */}
-              <div class="flex gap-1 overflow-x-auto border-b border-line">
-                <For
-                  each={
-                    [
-                      ["chart", "Chart"],
-                      ["tithi", "Tithi Pravesha"],
-                      ["tajaka", "Tajaka"],
-                      ["misc", "Progressions"],
-                      ["compare", "Compare"],
-                      ["ephemeris", "Ephemeris"],
-                    ] as const
-                  }
-                >
-                  {([id, label]) => (
-                    <button
-                      class={[
-                        "-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2 text-[0.88rem] font-semibold",
-                        {
-                          "border-accent text-accent": tab() === id,
-                          "border-transparent text-muted hover:text-fg": tab() !== id,
-                        },
-                      ]}
-                      onClick={() => setTab(id)}
-                    >
-                      {label}
-                      <Show
-                        when={(id === "chart" || id === "tithi" || id === "tajaka" || id === "misc") && unsaved(id)}
-                      >
-                        <span
-                          class="ml-1.5 inline-block h-1.5 w-1.5 -translate-y-0.5 rounded-full bg-accent align-middle"
-                          title="Unsaved layout"
-                        />
-                      </Show>
-                    </button>
-                  )}
-                </For>
-                <div class="ml-auto flex items-center gap-1">
-                  {/* Workspace (layout) switcher — sub-navigation of the Chart tab,
-                    grouped with the actions that operate on the current layout. */}
-                  <Show when={tab() === "chart"}>
-                    <WorkspaceMenu dashboard={dashboard()} onChange={setDashboard} />
-                  </Show>
-                  <Show when={workspaceTab()}>
-                    <div class="flex items-center gap-0.5 self-center">
-                      <button
-                        class={TOOL}
-                        title="Edit birth data"
-                        aria-label="Edit birth data"
-                        onClick={() => editBirth()}
-                      >
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.8"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M4 20h4L18.5 9.5a2.8 2.8 0 00-4-4L4 16v4z" />
-                          <path d="M13.5 6.5l4 4" />
-                        </svg>
-                      </button>
-                      <button
-                        class={[TOOL, "relative", { "!text-accent": unsaved(layoutTab()) }]}
-                        title={unsaved(layoutTab()) ? "Save layout (unsaved changes)" : "Layout saved"}
-                        aria-label="Save layout"
-                        onClick={saveLayout}
-                      >
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.8"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M5 3h11l3 3v13a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />
-                          <path d="M7 3v5h8V3M7 21v-7h10v7" />
-                        </svg>
-                        <Show when={unsaved(layoutTab())}>
-                          <span class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent" />
-                        </Show>
-                      </button>
-                      <button
-                        class={[
-                          TOOL,
-                          "disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-muted",
-                          { "tool-spin": spinning() },
-                        ]}
-                        title={unsaved(layoutTab()) ? "Reset to the saved layout" : "No unsaved changes"}
-                        aria-label="Reset to the saved layout"
-                        disabled={!unsaved(layoutTab())}
-                        onClick={resetLayout}
-                      >
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.8"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8" />
-                          <path d="M3 3v5h5" />
-                        </svg>
-                      </button>
-                      <button
-                        class={[TOOL, { "!bg-accent-soft !text-accent": paletteOpen() }]}
-                        title={paletteOpen() ? "Close the card palette" : "Add cards"}
-                        aria-label="Add cards"
-                        aria-pressed={paletteOpen() ? "true" : "false"}
-                        onClick={() => setPaletteOpen(!paletteOpen())}
-                      >
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.8"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          aria-hidden="true"
-                        >
-                          <rect x="3" y="3" width="7" height="7" rx="1.5" />
-                          <rect x="14" y="3" width="7" height="7" rx="1.5" />
-                          <rect x="3" y="14" width="7" height="7" rx="1.5" />
-                          <path d="M17.5 14v7M14 17.5h7" />
-                        </svg>
-                      </button>
-                    </div>
-                  </Show>
-                </div>
-              </div>
-
-              {/* Every open chart stays mounted (hidden when not the active
-                tab), so each is as it was left when its tab is shown again. */}
-              <For each={tabs()} keyed={(t) => t.id}>
-                {(t) => (
-                  <ChartSession
-                    tab={t}
-                    active={t().id === activeId()}
-                    view={tab()}
-                    epoch={epoch()}
-                    base={sessionBase}
-                    settings={castSettings}
-                    setBirth={(b) => setTabBirth(t().id, b)}
-                    register={(api) => setSessions((m) => ({ ...m, [t().id]: api }))}
-                    layout={(k) => layoutOf(k)[0]()}
-                    setLayout={(k, u) => layoutOf(k)[1](u)}
-                    paletteOpen={paletteOpen()}
-                    tajakaOpts={tajakaOpts()}
-                    setTajakaOpts={setTajakaOpts}
-                  />
-                )}
-              </For>
-
-              <div class={{ hidden: tab() !== "compare" }}>
-                <CompareView
-                  categories={categories()}
-                  settings={() => ({
-                    ayanamsa: ayanamsa(),
-                    node: nodeWire(node(), nodeBlend()),
-                    varga_methods: vargaMethods(),
-                    calc: calcPrefs(),
-                  })}
-                />
-              </div>
-
-              <div class={{ hidden: tab() !== "ephemeris" }}>
-                <EphemerisSearch
-                  ayanamsa={ayanamsa()}
-                  node={nodeWire(node(), nodeBlend())}
-                  nakshatras={nakshatras()}
-                  calc={calcPrefs()}
-                  place={
-                    chart() && activeTab()
-                      ? { latitude: activeTab()!.birth.latitude, longitude: activeTab()!.birth.longitude }
-                      : null
-                  }
-                />
-              </div>
             </div>
-          )}
-        </Show>
+          </div>
+
+          {/* Every open chart stays mounted (hidden when not the active
+                tab), so each is as it was left when its tab is shown again. */}
+          <For each={tabs()} keyed={(t) => t.id}>
+            {(t) => (
+              <ChartSession
+                tab={t}
+                active={t().id === activeId()}
+                view={tab()}
+                epoch={epoch()}
+                base={sessionBase}
+                settings={castSettings}
+                setBirth={(b) => setTabBirth(t().id, b)}
+                register={(api) => setSessions((m) => ({ ...m, [t().id]: api }))}
+                layout={(k) => layoutOf(k)[0]()}
+                setLayout={(k, u) => layoutOf(k)[1](u)}
+                paletteOpen={paletteOpen()}
+                tajakaOpts={tajakaOpts()}
+                setTajakaOpts={setTajakaOpts}
+              />
+            )}
+          </For>
+
+          <div class={{ hidden: tab() !== "compare" }}>
+            <CompareView
+              categories={categories()}
+              settings={() => ({
+                ayanamsa: ayanamsa(),
+                node: nodeWire(node(), nodeBlend()),
+                varga_methods: vargaMethods(),
+                calc: calcPrefs(),
+              })}
+            />
+          </div>
+
+          <div class={{ hidden: tab() !== "ephemeris" }}>
+            <EphemerisSearch
+              ayanamsa={ayanamsa()}
+              node={nodeWire(node(), nodeBlend())}
+              nakshatras={nakshatras()}
+              calc={calcPrefs()}
+              place={
+                chart() && activeTab()
+                  ? { latitude: activeTab()!.birth.latitude, longitude: activeTab()!.birth.longitude }
+                  : null
+              }
+            />
+          </div>
+        </div>
 
         {/* Birth-data sheet. */}
         <Show when={sheetOpen()}>
@@ -1308,7 +1320,7 @@ function App() {
               flush();
               void castFromSheet();
             }}
-            onCancel={() => setSheetOpen(false)}
+            onCancel={closeSheet}
           />
         </Show>
 

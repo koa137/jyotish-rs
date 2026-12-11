@@ -25,7 +25,7 @@ export type LayoutTab = "chart" | "tithi" | "tajaka" | "misc";
 export type ChartTab = {
   id: string;
   birth: BirthRecord;
-  seed?: { chart: ChartResponse; payload: BirthPayload };
+  seed?: { chart: ChartResponse; payload: BirthPayload; /** The settings epoch it was cast in. */ epoch: number };
 };
 
 /** What the app reads from, and does to, an open chart. */
@@ -124,7 +124,7 @@ export function ChartSession(props: {
     ({ seed, epoch, active }) => {
       if (seed && seed !== lastSeed) {
         lastSeed = seed;
-        castAt = epoch;
+        castAt = seed.epoch;
         ++seq; // a cast in flight is for the old data
         clearTimeout(rectTimer);
         setChart(seed.chart);
@@ -132,7 +132,9 @@ export function ChartSession(props: {
         setOffset(0);
         setError(null);
         setLoading(false);
-      } else if (active && castAt !== epoch) {
+      }
+      // A seed cast before a settings change re-casts at once.
+      if (active && castAt !== epoch) {
         castAt = epoch;
         // The cast reads the birth data and settings as they are now; only
         // the epoch and the tab showing are what this effect re-runs on.
