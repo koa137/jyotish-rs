@@ -3664,6 +3664,13 @@ struct AppSettings {
     /// opaque here, validated by the frontend's `parsePrashnaPlace`.
     #[serde(default)]
     prashna_place: Option<serde_json::Value>,
+    /// The charts open as tabs (birth records, opaque; the frontend validates
+    /// them via `parseOpenCharts`), restored on the next launch.
+    #[serde(default)]
+    open_charts: Option<serde_json::Value>,
+    /// Which of `open_charts` was showing.
+    #[serde(default)]
+    active_chart: Option<usize>,
 }
 
 /// A saved chart: a name plus the birth data needed to recreate it (stored as
