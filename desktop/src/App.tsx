@@ -1,5 +1,4 @@
-import { createSignal, createEffect, createMemo, flush, onSettled, Show, For } from "solid-js";
-import type { JSX } from "@solidjs/web";
+import { createSignal, createEffect, flush, onSettled, Show, For } from "solid-js";
 import { createFetched } from "./lib/fetched";
 import { nowInZone } from "./lib/nowInZone";
 import { parsePrashnaPlace, prashnaMoment, type PrashnaPlace } from "./lib/prashna";
@@ -7,30 +6,32 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import "vedic-astrology-chart-solid/styles";
 import "./App.css";
-import { shiftBirthTime, formatOffset } from "./lib/rectify";
 import { nodeWire } from "./lib/node";
 import { calendarOf, type Calendar } from "./lib/calendar";
 import { throttle } from "./lib/throttle";
 import { latestOnly } from "./lib/latest";
 import type {
   VargaChart,
-  BirthPayload,
   ChartResponse,
   City,
   Style,
   DashaScheme,
-  TithiPravesha,
-  Tajaka,
   TajakaOpts,
-  AnnualChart,
   ArudhaMode,
   DstWarning,
-  TransitResponse,
 } from "./lib/types";
 import { installSmoothWheel } from "./lib/smoothWheel";
-import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY, COMPUTE_BTN } from "./lib/ui";
+import { INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY } from "./lib/ui";
 import { parseRoddenRating, roddenLabel, type RoddenRating } from "./lib/rodden";
-import { ChartProvider, type ChartCtx } from "./chart/ChartContext";
+import {
+  birthPayload,
+  castMoment,
+  closeTab,
+  parseOpenCharts,
+  tabTitle,
+  type BirthRecord,
+  type CastSettings,
+} from "./lib/chartTabs";
 import { BirthSheet } from "./components/BirthSheet";
 import { SpecialPointsDialog } from "./components/SpecialPointsDialog";
 import { MenuBar } from "./components/MenuBar";
@@ -43,15 +44,20 @@ import {
   jhoraDashaPresets,
   parseDashboard,
   type Dashboard,
-  type Workspace as WS,
 } from "./workspace/layout";
-import { Workspace } from "./workspace/Workspace";
 import { WorkspaceMenu } from "./workspace/WorkspaceMenu";
 import { toast, Toaster } from "./lib/toast";
 import { checkForUpdates } from "./lib/updates";
 import { CompareView } from "./compare/CompareView";
-import { ProgressionView } from "./misc/ProgressionView";
 import { EphemerisSearch } from "./EphemerisSearch";
+import {
+  ChartSession,
+  type ChartTab,
+  type LayoutTab,
+  type SessionApi,
+  type SessionBase,
+  type View,
+} from "./session/ChartSession";
 
 type SavedChart = {
   id: string;
@@ -72,309 +78,9 @@ type SavedChart = {
 
 const UNCATEGORIZED = "Uncategorized";
 
-/** An annual-chart tab (Tithi Pravesha, Tajaka): a year bar that casts the
- * annual chart with the backend `command`, then the same card workspace as the Chart tab, fed
- * by a chart context for the annual moment. Every card — wheels, positions,
- * the dasha with its conditional-dasha checks, deities — reads the annual
- * chart, and the dashas consolidate into the annual year. */
-/** The workspace tabs whose card layouts are saved. */
-type LayoutTab = "chart" | "tithi" | "tajaka" | "misc";
-
-function AnnualView<T extends AnnualChart>(props: {
-  label: string;
-  natal: ChartCtx;
-  dashboard: Dashboard;
-  /** Takes an update of the current dashboard (a signal setter). */
-  onDashboard: (update: (d: Dashboard) => Dashboard) => void;
-  paletteOpen: boolean;
-  /** The backend command that casts the annual chart from `{ birth, year }`. */
-  command: string;
-  /** Further arguments to it (calculation options); a change recasts. */
-  args?: () => Record<string, unknown>;
-  /** Option controls shown in the year bar. */
-  controls?: JSX.Element;
-  /** The one-line description of the cast annual chart. */
-  summary: (a: T) => JSX.Element;
-  /** An optional second line under the year bar. */
-  details?: (a: T) => JSX.Element;
-  /** Completed years, when the chart supports Mudda-seeded dashas (Tajaka). */
-  muddaYears?: (a: T) => number;
-  /** Changes when another chart is opened or started; the tab then waits for Compute again. */
-  chartKey: number;
-}) {
-  const [year, setYear] = createSignal(new Date().getFullYear());
-  // Nothing is cast until Compute is pressed for the current chart; after
-  // that the tab stays live for it. Casts are tagged with the chart they were
-  // for, so a previous chart's result never shows.
-  const [computedFor, setComputedFor] = createSignal<number | null>(null);
-  const computed = () => computedFor() === props.chartKey;
-  const [cast, setCast] = createSignal<{ key: number; a: T } | null>(null);
-  const annual = () => {
-    const c = cast();
-    return computed() && c?.key === props.chartKey ? c.a : null;
-  };
-  const [loading, setLoading] = createSignal(false);
-
-  const natalBirth = () => props.natal.castBirth();
-  // A birth payload for the annual instant (same place/settings, new date).
-  const annualBirth = createMemo<BirthPayload | null>(() => {
-    const a = annual();
-    const b = natalBirth();
-    return a && b ? { ...b, ...a.parts } : null;
-  });
-
-  // A slower earlier cast (rapid rectification nudges) must not overwrite a
-  // newer one when it resolves.
-  let seq = 0;
-  async function calculate(key: number, request: Record<string, unknown>) {
-    const mine = ++seq;
-    setLoading(true);
-    try {
-      const a = await invoke<T>(props.command, request);
-      if (mine === seq) setCast({ key, a });
-    } catch (err) {
-      if (mine === seq) props.natal.setError(String(err));
-    } finally {
-      // A superseded request leaves the newer one's loading state alone.
-      if (mine === seq) setLoading(false);
-    }
-  }
-  const stepYear = (d: number) => setYear(year() + d);
-
-  // Recast whenever the natal chart changes — a new chart, a rectification
-  // nudge, or a varga-method / ayanamsa change (all re-cast, changing `birth`)
-  // — or the year or an option changes. Tab switches change neither.
-  createEffect(
-    () => {
-      const birth = natalBirth();
-      return computed() && birth ? { key: props.chartKey, request: { birth, year: year(), ...props.args?.() } } : null;
-    },
-    (req) => {
-      if (req) void calculate(req.key, req.request);
-    },
-  );
-
-  const ctx: ChartCtx = {
-    ...props.natal,
-    chart: () => annual()?.chart ?? null,
-    castBirth: annualBirth,
-    annualDays: () => annual()?.yearLengthDays ?? null,
-    mudda: () => {
-      const a = annual();
-      const natal = natalBirth();
-      return a && natal && props.muddaYears ? { natal, years: props.muddaYears(a) } : null;
-    },
-    birthSummary: () => {
-      const a = annual();
-      return a ? `${props.label} ${a.year} · ${a.moment}` : props.natal.birthSummary();
-    },
-  };
-
-  const activeWs = () => props.dashboard.workspaces.find((w) => w.id === props.dashboard.active)!;
-  const updateWs = (ws: WS) =>
-    props.onDashboard((d) => ({ ...d, workspaces: d.workspaces.map((w) => (w.id === ws.id ? ws : w)) }));
-
-  const STEP = "rounded-md px-2 py-1 text-[0.85rem] text-muted hover:bg-panel-2 hover:text-fg disabled:opacity-40";
-
-  return (
-    <div class="flex flex-col gap-3">
-      {/* Year bar: step or type a year; the annual chart recasts on change. */}
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div class="flex items-center gap-0.5 rounded-lg bg-panel-2 p-0.5">
-          <button class={STEP} title="Previous year" disabled={loading()} onClick={() => stepYear(-1)}>
-            ◀
-          </button>
-          <input
-            class="w-[4.5rem] rounded-md border border-line bg-panel px-2 py-1 text-center text-[0.88rem] font-semibold tabular-nums text-fg"
-            type="number"
-            value={year()}
-            onChange={(e) => {
-              const y = Number(e.currentTarget.value);
-              if (Number.isFinite(y)) setYear(y);
-            }}
-          />
-          <button class={STEP} title="Next year" disabled={loading()} onClick={() => stepYear(1)}>
-            ▶
-          </button>
-        </div>
-        {props.controls}
-        <Show
-          when={annual()}
-          fallback={
-            <Show
-              when={computed()}
-              fallback={
-                <button class={COMPUTE_BTN} onClick={() => setComputedFor(props.chartKey)}>
-                  Compute
-                </button>
-              }
-            >
-              <span class="text-[0.82rem] text-faint">{loading() ? "Casting…" : "No annual chart yet."}</span>
-            </Show>
-          }
-        >
-          {(a) => <p class={["text-[0.82rem] text-muted", { "opacity-60": loading() }]}>{props.summary(a())}</p>}
-        </Show>
-      </div>
-      <Show when={props.details && annual()}>
-        {(a) => <div class={{ "opacity-60": loading() }}>{props.details!(a())}</div>}
-      </Show>
-
-      <Show when={annual()}>
-        <ChartProvider value={ctx}>
-          <Workspace
-            workspace={activeWs()}
-            onChange={updateWs}
-            paletteOpen={props.paletteOpen}
-            lookup={(id) => props.dashboard.workspaces.find((w) => w.id === id)}
-          />
-        </ChartProvider>
-      </Show>
-    </div>
-  );
-}
-
-/** JHora's Tajaka calculation options, as compact selects in the year bar. */
-function TajakaControls(p: { opts: TajakaOpts; onOpts: (o: TajakaOpts) => void }) {
-  const pick = <K extends keyof TajakaOpts>(key: K, choices: [TajakaOpts[K], string][], title: string) => (
-    <select
-      class={SELECT}
-      title={title}
-      onChange={(e) => p.onOpts({ ...p.opts, [key]: e.currentTarget.value as TajakaOpts[K] })}
-    >
-      <For each={choices}>
-        {([v, label]) => (
-          <option value={v} selected={p.opts[key] === v}>
-            {label}
-          </option>
-        )}
-      </For>
-    </select>
-  );
-  return (
-    <div class="flex flex-wrap items-center gap-1.5">
-      {pick(
-        "solarYear",
-        [
-          ["tropical", "Tropical year · 365.24219 d"],
-          ["sidereal", "Sidereal year · 365.25636 d"],
-        ],
-        "Which return starts the year: the Sun's tropical or sidereal longitude",
-      )}
-      {pick(
-        "motion",
-        [
-          ["exact", "Exact solar motion"],
-          ["mean", "Mean solar motion"],
-        ],
-        "Exact: the true Sun's return. Mean: birth plus whole mean years",
-      )}
-      {pick(
-        "muntha",
-        [
-          ["varga", "Muntha per varga"],
-          ["rasi", "Rasi Muntha in all vargas"],
-        ],
-        "Muntha from each varga chart's own lagna, or the rasi Muntha's sign in every varga",
-      )}
-    </div>
-  );
-}
-
-/** The five Tajaka office-bearers (Pancha-adhikaris), the year lord chosen
- * from them, and the seven planets' Tajaka strengths. */
-function OfficeBearers(p: { t: Tajaka }) {
-  const ob = () => p.t.officeBearers;
-  const items = (): [string, string, string][] => [
-    ["Muntha lord", ob().munthaLord, `Lord of the Muntha (${p.t.muntha})`],
-    ["Janma lagna lord", ob().janmaLagnaLord, "Lord of the natal lagna"],
-    ["Varsha lagna lord", ob().varshaLagnaLord, "Lord of the annual lagna"],
-    ["Tri-rasi lord", ob().triRasiLord, `Tri-rasi lord of the annual lagna (${ob().day ? "day" : "night"})`],
-    [
-      ob().day ? "Dina lord" : "Ratri lord",
-      ob().dinaRatriLord,
-      ob().day ? "Day chart: lord of the Sun's sign" : "Night chart: lord of the Moon's sign",
-    ],
-  ];
-  return (
-    <div class="flex flex-wrap items-center gap-1.5">
-      <span class="mr-1 text-[0.72rem] font-semibold uppercase tracking-[0.04em] text-faint">
-        Office-bearers · {ob().day ? "day" : "night"} chart
-      </span>
-      <For each={items()}>
-        {([label, graha, title]) => (
-          <span
-            class={[
-              "rounded-md px-2 py-1 text-[0.76rem]",
-              {
-                "bg-accent-soft text-accent ring-1 ring-accent": graha === p.t.yearLord,
-                "bg-panel-2 text-muted": graha !== p.t.yearLord,
-              },
-            ]}
-            title={graha === p.t.yearLord ? `${title} — year lord` : title}
-          >
-            {label} <b class={graha === p.t.yearLord ? "text-accent" : "text-fg"}>{graha}</b>
-          </span>
-        )}
-      </For>
-      <span
-        class="ml-1 rounded-md bg-accent px-2 py-1 text-[0.76rem] font-semibold text-white"
-        title="Year lord (Varsheshvara): the strongest office-bearer by Pancha Vargeeya Bala that aspects the annual lagna; if none aspects it, the strongest of all"
-      >
-        {p.t.month ? "Month lord" : "Year lord"} {p.t.yearLord}
-      </span>
-      <details class="w-full">
-        <summary class="cursor-pointer text-[0.72rem] font-semibold text-faint select-none">Tajaka strengths</summary>
-        <table class="mt-1.5 text-[0.78rem] tabular-nums">
-          <thead class="text-[0.68rem] uppercase tracking-[0.04em] text-faint">
-            <tr>
-              <th class="pr-4 text-left font-semibold">Planet</th>
-              <th class="pr-4 text-right font-semibold" title="House from the annual lagna">
-                House
-              </th>
-              <th class="pr-4 text-right font-semibold" title="Pancha Vargeeya Bala (0–20)">
-                Pancha-vargeeya
-              </th>
-              <th class="pr-4 text-left font-semibold">Class</th>
-              <th class="pr-4 text-right font-semibold" title="Harsha Bala (0–20)">
-                Harsha
-              </th>
-              <th class="text-left font-semibold" title="Tajaka aspect on the annual lagna">
-                Aspects lagna
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <For each={p.t.strengths}>
-              {(s) => (
-                <tr
-                  class={{ "font-semibold text-accent": s.graha === p.t.yearLord, "text-fg": s.graha !== p.t.yearLord }}
-                >
-                  <td class="pr-4">{s.graha}</td>
-                  <td class="pr-4 text-right">{s.house}</td>
-                  <td class="pr-4 text-right">{s.panchaVargeeya.toFixed(2)}</td>
-                  <td class="pr-4 text-muted">{PVB_CLASS[s.panchaVargeeyaClass]}</td>
-                  <td class="pr-4 text-right">
-                    {s.harsha} <span class="text-muted">{HARSHA_CLASS[s.harsha / 5]}</span>
-                  </td>
-                  <td class="text-muted">{s.aspectsLagna ? "yes" : "—"}</td>
-                </tr>
-              )}
-            </For>
-          </tbody>
-        </table>
-      </details>
-    </div>
-  );
-}
-
-/** JHora's labels for the Pancha Vargeeya Bala classes. */
-const PVB_CLASS = ["Weak", "Ordinary", "Powerful", "Very Strong", "Extraordinary"];
-/** JHora's labels for Harsha Bala (0, 5, 10, 15, 20). */
-const HARSHA_CLASS = ["Nil", "Little", "Average", "Full", "Excess"];
-
 function App() {
-  // Birth data.
+  // The birth sheet's fields: a draft of a new chart, or of the open chart
+  // being edited, until it is cast.
   const [name, setName] = createSignal("");
   const [place, setPlace] = createSignal("New Delhi, Delhi, India");
   // The app opens on a chart of this moment in New Delhi.
@@ -384,8 +90,6 @@ function App() {
   const [timezone, setTimezone] = createSignal("Asia/Kolkata");
   // The calendar the birth date is written in (Julian for historical charts).
   const [calendar, setCalendar] = createSignal<Calendar>("Gregorian");
-  // Marks a date shown in the chart's Julian calendar (transits stay Gregorian).
-  const julianTag = () => (calendar() === "Julian" ? " (Julian)" : "");
   const [latitude, setLatitude] = createSignal(28.6139);
   const [longitude, setLongitude] = createSignal(77.209);
   // Where Prashna charts are cast: the last place one was cast for.
@@ -440,21 +144,10 @@ function App() {
   // list for the seed dropdown; the DashaPanel component owns per-chart state.
   const [dashaList, setDashaList] = createSignal<DashaScheme[]>([]);
   const [nakshatras, setNakshatras] = createSignal<string[]>([]);
-  // The exact birth payload used for the current chart — reused for dasha
-  // drill-down so sub-periods are computed against the same moment.
-  const [castBirth, setCastBirth] = createSignal<BirthPayload | null>(null);
-  // Birth-time rectification: seconds added to the recorded time when casting,
-  // held apart from the birth data until applied.
-  const [rectOffset, setRectOffset] = createSignal(0);
-  // The wall-clock date/time actually cast (recorded time + rectification).
-  const castMoment = () => shiftBirthTime(date(), time(), rectOffset(), calendar()) ?? { date: date(), time: time() };
 
   // Chart-tab workspace canvas: a set of draggable cards per workspace.
   const [dashboard, setDashboard] = createSignal<Dashboard>(defaultDashboard());
   const [paletteOpen, setPaletteOpen] = createSignal(false);
-  const activeWs = () => dashboard().workspaces.find((w) => w.id === dashboard().active)!;
-  const updateWs = (ws: WS) =>
-    setDashboard((d) => ({ ...d, workspaces: d.workspaces.map((w) => (w.id === ws.id ? ws : w)) }));
   // The Tithi Pravesha tab's own card layout (same cards, annual chart).
   const [tpDashboard, setTpDashboard] = createSignal<Dashboard>(defaultTpDashboard());
   // The Tajaka tab's card layout and its calculation options (JHora's
@@ -467,8 +160,6 @@ function App() {
   });
   // The Progressions tab's card layout.
   const [miscDashboard, setMiscDashboard] = createSignal<Dashboard>(defaultMiscDashboard());
-  // 0 = the annual chart; 1–11 = that year's monthly charts.
-  const [tajakaMonth, setTajakaMonth] = createSignal(0);
 
   // Scale all chart label fonts by setting the CSS variable the chart
   // component reads (custom properties inherit, so this covers every chart).
@@ -484,18 +175,6 @@ function App() {
     tajaka: defaultTajakaDashboard(),
     misc: defaultMiscDashboard(),
   });
-  // Persist the Tajaka options as they change (not the layouts).
-  let loaded = false;
-  let saveTimer: number | undefined;
-  createEffect(
-    () => tajakaOpts(),
-    () => {
-      if (!loaded) return; // don't persist until the startup load has applied
-      clearTimeout(saveTimer);
-      saveTimer = setTimeout(() => saveSettings(), 400) as unknown as number;
-    },
-  );
-
   const [sheetOpen, setSheetOpen] = createSignal(false);
   // Whether the birth sheet is editing the current chart (vs. creating a new one).
   const [sheetEditing, setSheetEditing] = createSignal(false);
@@ -519,9 +198,15 @@ function App() {
       });
     },
   );
+  /** Open the birth sheet on the active chart (its rectification folded in). */
   function editBirth() {
-    applyRectification();
+    const t = activeTab();
+    if (!t) return newChart();
+    loadDraft(active()?.applyRectification() ?? t.birth);
+    setSheetTarget(t.id);
     setSheetEditing(true);
+    setSheetCityPicked(false);
+    setSheetError(null);
     setSheetOpen(true);
   }
   const [pickerOpen, setPickerOpen] = createSignal(false);
@@ -558,17 +243,115 @@ function App() {
     onConfirm: () => void;
   } | null>(null);
   const askConfirm = (message: string, onConfirm: () => void) => setConfirmAction({ message, onConfirm });
-  const [currentChartId, setCurrentChartId] = createSignal<string | null>(null);
-  // Bumped when a chart is opened or a new one started: the Tithi Pravesha,
-  // Tajaka and Progressions tabs then wait for Compute again.
-  const [chartKey, setChartKey] = createSignal(0);
+  // The saved chart the sheet's draft is, or null while unsaved.
+  const [draftChartId, setDraftChartId] = createSignal<string | null>(null);
+  const draft = (): BirthRecord => ({
+    name: name(),
+    place: place(),
+    date: date(),
+    time: time(),
+    timezone: timezone(),
+    calendar: calendar(),
+    latitude: latitude(),
+    longitude: longitude(),
+    category: category(),
+    roddenRating: roddenRating(),
+    chartId: draftChartId(),
+  });
+  const loadDraft = (b: BirthRecord) => {
+    setName(b.name);
+    setPlace(b.place);
+    setDate(b.date);
+    setTime(b.time);
+    setTimezone(b.timezone);
+    setCalendar(b.calendar);
+    setLatitude(b.latitude);
+    setLongitude(b.longitude);
+    setCategory(b.category);
+    setRoddenRating(b.roddenRating);
+    setDraftChartId(b.chartId);
+  };
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
-  const [chart, setChart] = createSignal<ChartResponse | null>(null);
-  const [tab, setTab] = createSignal<"chart" | "tithi" | "tajaka" | "misc" | "compare" | "ephemeris">("chart");
+  const [tab, setTab] = createSignal<View>("chart");
   // The tabs that show a card workspace (and its tab-bar tools).
   const workspaceTab = () => tab() === "chart" || tab() === "tithi" || tab() === "tajaka" || tab() === "misc";
-  const [error, setError] = createSignal<string | null>(null);
-  const [loading, setLoading] = createSignal(false);
+  // Casting from the birth sheet: its progress and error show in the sheet.
+  const [sheetLoading, setSheetLoading] = createSignal(false);
+  const [sheetError, setSheetError] = createSignal<string | null>(null);
+  // The tab the sheet is editing (when `sheetEditing`).
+  const [sheetTarget, setSheetTarget] = createSignal<string | null>(null);
+  let sheetSeq = 0;
+  /** Close the birth sheet; a cast still in flight from it is dropped. */
+  const closeSheet = () => {
+    ++sheetSeq;
+    setSheetLoading(false);
+    setSheetOpen(false);
+  };
+
+  // --- Open charts, one tab each. ---
+  const [tabs, setTabs] = createSignal<ChartTab[]>([]);
+  const [activeId, setActiveId] = createSignal<string | null>(null);
+  // Each open chart's session, by tab id (registered as it mounts).
+  const [sessions, setSessions] = createSignal<Record<string, SessionApi>>({});
+  const activeTab = () => tabs().find((t) => t.id === activeId()) ?? null;
+  const active = () => {
+    const id = activeId();
+    return id ? (sessions()[id] ?? null) : null;
+  };
+  const chart = () => active()?.chart() ?? null;
+  // Bumped when a calculation setting changes, so the open charts re-cast.
+  const [epoch, setEpoch] = createSignal(0);
+  /** Re-cast every open chart for changed settings. A per-card rotation is a
+   * longitude in the old frame, so it is cleared, except for the node slider. */
+  const recastAll = (opts: { keepRotations?: boolean } = {}) => {
+    if (!opts.keepRotations) clearAllRotations();
+    setEpoch((e) => e + 1);
+  };
+  const castSettings = (): CastSettings => ({
+    ayanamsa: ayanamsa(),
+    node: nodeWire(node(), nodeBlend()),
+    varga_methods: vargaMethods(),
+    karaka_scheme: karakaScheme(),
+    calc: calcPrefs(),
+  });
+  const setTabBirth = (id: string, b: BirthRecord) =>
+    setTabs((ts) => ts.map((t) => (t.id === id ? { ...t, birth: b } : t)));
+  // A per-card chart rotation is a longitude of the chart it was made on, and
+  // the layouts are shared by every tab: clear them when another chart shows.
+  const clearAllRotations = () => {
+    setDashboard(clearRotations);
+    setTpDashboard(clearRotations);
+    setTajakaDashboard(clearRotations);
+    setMiscDashboard(clearRotations);
+  };
+  function activate(id: string | null) {
+    if (id === activeId()) return;
+    clearAllRotations();
+    setActiveId(id);
+  }
+  function openTab(birth: BirthRecord, seed?: ChartTab["seed"]) {
+    const id = newId();
+    setTabs((ts) => [...ts, { id, birth, seed }]);
+    activate(id);
+  }
+  function closeChart(id: string) {
+    const next = closeTab(tabs(), activeId(), id);
+    setTabs(next.tabs);
+    setSessions(({ [id]: _closed, ...rest }) => rest);
+    activate(next.active);
+  }
+
+  // Persist the Tajaka options and the open charts as they change (not the layouts).
+  let loaded = false;
+  let saveTimer: number | undefined;
+  createEffect(
+    () => [tajakaOpts(), tabs().map((t) => t.birth), activeId()],
+    () => {
+      if (!loaded) return; // don't persist until the startup load has applied
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => saveSettings(), 400) as unknown as number;
+    },
+  );
 
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -579,58 +362,9 @@ function App() {
     flush();
     saveSettings();
   };
-  // --- Transit (gochara) state, shared by the Transit table + chart cards. ---
-  // Each field defaults to the natal chart's place and to "now" there, and is
-  // reset to those whenever a (new) chart is cast. They are writable derived
-  // signals, so the reset lands in the same flush as the chart, with no effect
-  // relaying it a frame later. Keyed on place and day only, so nudging the
-  // birth time (rectification) leaves the transit moment alone.
-  const transitHome = createMemo(
-    () => {
-      const b = castBirth();
-      if (!b) return null;
-      const key = `${b.latitude},${b.longitude},${b.timezone},${b.year}-${b.month}-${b.day}`;
-      return { key, place: place(), lat: b.latitude, lon: b.longitude, zone: b.timezone };
-    },
-    { equals: (a, b) => a?.key === b?.key },
-  );
-  // "Now" in the home zone, read once per reset so the date and time agree.
-  const homeNow = createMemo(() => {
-    const h = transitHome();
-    return h ? nowInZone(h.zone) : null;
-  });
-  const [tPlace, setTPlace] = createSignal(() => transitHome()?.place ?? "");
-  const [tLat, setTLat] = createSignal(() => transitHome()?.lat ?? 0);
-  const [tLon, setTLon] = createSignal(() => transitHome()?.lon ?? 0);
-  const [tZone, setTZone] = createSignal(() => transitHome()?.zone ?? "+00:00");
-  const [tDate, setTDate] = createSignal(() => homeNow()?.date ?? "");
-  const [tTime, setTTime] = createSignal(() => homeNow()?.time ?? "");
-  const transitNow = () => {
-    const n = nowInZone(tZone());
-    setTDate(n.date);
-    setTTime(n.time);
-  };
-  const transitData = createFetched(
-    () => {
-      const b = castBirth();
-      return b ? { b, date: tDate(), time: tTime(), zone: tZone(), lat: tLat(), lon: tLon() } : null;
-    },
-    async ({ b, date, time, zone, lat, lon }) => {
-      const [year, month, day] = date.split("-").map(Number);
-      const [hour, minute] = time.split(":").map(Number);
-      if (![year, month, day, hour, minute].every(Number.isFinite)) return undefined;
-      return await invoke<TransitResponse>("transit_chart", {
-        natal: b,
-        at: { year, month, day, hour, minute, second: 0, timezone: zone, latitude: lat, longitude: lon },
-      });
-    },
-  );
 
-  const chartCtx: ChartCtx = {
-    chart,
-    castBirth,
-    natalJd: () => chart()?.jdUt ?? null,
-    place,
+  // The chart context's shared parts; each open chart adds its own.
+  const sessionBase: SessionBase = {
     style,
     arudhaMode,
     outerPlanets,
@@ -647,37 +381,7 @@ function App() {
     vargaMethodLabel,
     vargaMethodAbbr,
     editBirth,
-    // A card's failure: the inline error only shows before a chart exists.
-    setError: (e) => {
-      setError(e);
-      if (e) toast(e, { kind: "error" });
-    },
-    birthSummary: () => birthSummary(),
     nodeCtl: { node, blend: nodeBlend, setBlend: (p) => setBlend(p) },
-    rectify: {
-      offset: rectOffset,
-      setOffset: (offset) => nudgeOffset(offset),
-      castMoment: () => `${castMoment().date} ${castMoment().time}`,
-      apply: () => applyRectification(),
-    },
-    transit: {
-      place: tPlace,
-      setPlace: setTPlace,
-      lat: tLat,
-      lon: tLon,
-      zone: tZone,
-      setLocation: (lat, lon, zone) => {
-        setTLat(lat);
-        setTLon(lon);
-        setTZone(zone);
-      },
-      date: tDate,
-      setDate: setTDate,
-      time: tTime,
-      setTime: setTTime,
-      now: () => transitNow(),
-      data: transitData,
-    },
   };
 
   // Only the newest search's results show.
@@ -706,33 +410,12 @@ function App() {
     setSheetCityPicked(true);
   }
 
-  /** Fold the rectification offset into the birth date/time fields (save the
-   * chart to persist it). The cast moment is unchanged, so no re-cast. */
-  function applyRectification() {
-    if (!rectOffset()) return;
-    const m = castMoment();
-    setDate(m.date);
-    setTime(m.time);
-    setRectOffset(0);
-    clearTimeout(rectTimer); // same moment — nothing to re-cast
-  }
-  // Nudge the rectification offset and re-cast, debounced so a burst of clicks
-  // or key repeats casts once. Applying or opening a chart sets the offset
-  // without this, as nothing needs re-casting.
-  let rectTimer: number | undefined;
-  const nudgeOffset = (offset: number) => {
-    setRectOffset(offset);
-    if (!chart()) return;
-    clearTimeout(rectTimer);
-    rectTimer = setTimeout(() => castChart({ rectify: true }), 120) as unknown as number;
-  };
-
   // The rectified-node slider: switches the node to Custom (ticking the menu),
   // then saves and re-casts throughout the drag (throttled, with a final cast
   // for where it stops), so Rahu/Ketu move as the slider moves.
   const recastNode = throttle(() => {
     saveSettings();
-    if (chart()) castChart({ rectify: true });
+    recastAll({ keepRotations: true });
   }, 120);
   const setBlend = (permille: number) => {
     setNodeBlend(Math.min(1000, Math.max(0, Math.round(permille))));
@@ -757,10 +440,21 @@ function App() {
     if (el && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable)) return;
     const d = ({ "[": -1, "]": 1, "{": -60, "}": 60 } as Record<string, number>)[e.key];
     if (d === undefined) return;
+    const a = active();
+    if (!a) return;
     e.preventDefault();
-    nudgeOffset(rectOffset() + d);
+    a.nudge(a.offset() + d);
   };
 
+  // The live layout of a workspace tab, and its setter.
+  const layoutOf = (k: LayoutTab): [() => Dashboard, (u: (d: Dashboard) => Dashboard) => void] =>
+    k === "tithi"
+      ? [tpDashboard, setTpDashboard]
+      : k === "tajaka"
+        ? [tajakaDashboard, setTajakaDashboard]
+        : k === "misc"
+          ? [miscDashboard, setMiscDashboard]
+          : [dashboard, setDashboard];
   // The dashboard the visible workspace tab shows, and its setter.
   const currentDash = (): [Dashboard, (d: Dashboard) => void] =>
     tab() === "tithi"
@@ -804,72 +498,41 @@ function App() {
     toast("Back to the saved layout", { action: { label: "Undo", run: () => set(before) } });
   }
 
-  // Each cast takes a ticket; a slower earlier cast (rapid rectification
-  // nudges) must not overwrite a newer one when it resolves.
-  let castSeq = 0;
-  /** `rectify`: a re-cast for a time nudge — keep per-card chart rotations. */
-  async function castChart(opts: { rectify?: boolean } = {}) {
-    setError(null);
-    const m = castMoment();
-    const [year, month, day] = m.date.split("-").map(Number);
-    const [hour, minute, second = 0] = m.time.split(":").map(Number);
-    // Validate before hitting the backend, so bad/partial input gives a clear
-    // message instead of a cryptic ephemeris error.
-    const fields = [year, month, day, hour, minute, second, latitude(), longitude()];
-    if (!fields.every((n) => Number.isFinite(n))) {
-      setError("Please enter a valid date, time, and coordinates.");
+  /** Cast the birth sheet's draft: into a new tab, or into the active tab
+   * when editing it. The sheet stays open, showing the error, if it fails. */
+  async function castFromSheet() {
+    setSheetError(null);
+    const birth = draft();
+    const payload = birthPayload(birth, 0, castSettings());
+    if ("error" in payload) {
+      setSheetError(payload.error);
       return;
     }
-    if (year < 1 || year > 3000) {
-      setError("Year must be between 1 and 3000.");
-      return;
-    }
-    setLoading(true);
-    // This cast's ticket: only the newest cast may show its result, error or
-    // loading state.
-    const mine = ++castSeq;
+    const mine = ++sheetSeq;
+    const target = sheetEditing() ? sheetTarget() : null;
+    const at = epoch();
+    setSheetLoading(true);
     try {
-      const birth: BirthPayload = {
-        year,
-        month,
-        day,
-        hour,
-        minute,
-        second,
-        timezone: timezone(),
-        latitude: latitude(),
-        longitude: longitude(),
-        calendar: calendar(),
-        ayanamsa: ayanamsa(),
-        node: nodeWire(node(), nodeBlend()),
-        varga_methods: vargaMethods(),
-        karaka_scheme: karakaScheme(),
-        calc: calcPrefs(),
-      };
-      const result = await invoke<ChartResponse>("cast_chart", { birth });
-      if (mine !== castSeq) return;
-      setChart(result);
-      setCastBirth(birth);
-      if (opts.rectify) return;
-      // A stale per-card `lagna` rotation from a previous chart would rotate
-      // the newly cast chart to a meaningless longitude — clear it on every tab.
-      setDashboard(clearRotations);
-      setTpDashboard(clearRotations);
-      setTajakaDashboard(clearRotations);
-      setMiscDashboard(clearRotations);
+      const result = await invoke<ChartResponse>("cast_chart", { birth: payload });
+      if (mine !== sheetSeq) return;
+      const seed = { chart: result, payload, epoch: at };
+      // The tab being edited; a new tab if it has since been closed.
+      if (target && tabs().some((t) => t.id === target)) {
+        setTabs((ts) => ts.map((t) => (t.id === target ? { ...t, birth, seed } : t)));
+        clearAllRotations();
+        activate(target);
+      } else openTab(birth, seed);
       setSheetOpen(false);
     } catch (err) {
-      // A superseded cast's failure is moot: a newer one is in flight or done.
-      if (mine !== castSeq) return;
-      setError(String(err));
-      // The birth sheet shows its own errors; otherwise nothing on screen would.
-      if (!sheetOpen()) toast(`Couldn't cast the chart: ${err}`, { kind: "error" });
+      if (mine === sheetSeq) setSheetError(String(err));
     } finally {
-      if (mine === castSeq) setLoading(false);
+      if (mine === sheetSeq) setSheetLoading(false);
     }
   }
 
   async function saveSettings() {
+    // Before the startup load has applied, a save would write defaults (and no open charts).
+    if (!loaded) return;
     try {
       await invoke("save_settings", {
         settings: {
@@ -894,6 +557,11 @@ function App() {
           tajakaWorkspaces: savedLayouts().tajaka,
           tajakaOpts: tajakaOpts(),
           miscWorkspaces: savedLayouts().misc,
+          openCharts: tabs().map((t) => t.birth),
+          activeChart: Math.max(
+            0,
+            tabs().findIndex((t) => t.id === activeId()),
+          ),
         },
       });
     } catch {
@@ -901,15 +569,19 @@ function App() {
     }
   }
 
+  /** Open the birth sheet for a new chart, starting from the active chart's
+   * place and moment. */
   function newChart() {
-    applyRectification();
-    setCurrentChartId(null);
-    setChartKey((k) => k + 1);
+    const t = activeTab();
+    if (t) loadDraft({ ...t.birth, ...castMoment(t.birth, active()?.offset() ?? 0) });
     setName("");
     setCategory(null);
     setRoddenRating(null);
+    setDraftChartId(null);
     setSheetEditing(false);
+    setSheetTarget(null);
     setSheetCityPicked(false);
+    setSheetError(null);
     setSheetOpen(true);
   }
 
@@ -951,22 +623,22 @@ function App() {
       : Date.now().toString(36) + Math.random().toString(36).slice(2);
   }
 
-  async function saveCurrentChart() {
-    const id = currentChartId() ?? newId();
-    setCurrentChartId(id);
-    const cat = category();
+  /** Save a birth record to the chart library; returns it with its id. */
+  async function saveRecord(b: BirthRecord): Promise<BirthRecord | null> {
+    const id = b.chartId ?? newId();
+    const cat = b.category;
     const record: SavedChart = {
       id,
-      name: name().trim() || place(),
-      place: place(),
-      date: date(),
-      time: time(),
-      timezone: timezone(),
-      latitude: latitude(),
-      longitude: longitude(),
+      name: b.name.trim() || b.place,
+      place: b.place,
+      date: b.date,
+      time: b.time,
+      timezone: b.timezone,
+      latitude: b.latitude,
+      longitude: b.longitude,
       category: cat,
-      roddenRating: roddenRating(),
-      calendar: calendar() === "Julian" ? "Julian" : null,
+      roddenRating: b.roddenRating,
+      calendar: b.calendar === "Julian" ? "Julian" : null,
     };
     try {
       // Register a brand-new category (e.g. typed on the birth sheet) so it
@@ -976,10 +648,26 @@ function App() {
       }
       setSavedCharts(await invoke<SavedChart[]>("save_chart", { chart: record }));
       toast(`Saved “${record.name}”`, { kind: "success" });
+      return { ...b, chartId: id };
     } catch (err) {
-      setError(String(err));
       toast(`Couldn't save the chart: ${err}`, { kind: "error" });
+      return null;
     }
+  }
+
+  /** File → Save: the sheet's draft while it is open, else the active chart. */
+  async function saveCurrentChart() {
+    if (sheetOpen()) {
+      const saved = await saveRecord(draft());
+      if (saved) setDraftChartId(saved.chartId);
+      return saved;
+    }
+    const t = activeTab();
+    if (!t) return null;
+    const saved = await saveRecord(t.birth);
+    const now = tabs().find((x) => x.id === t.id);
+    if (saved && now) setTabBirth(t.id, { ...now.birth, chartId: saved.chartId });
+    return saved;
   }
 
   async function openPicker() {
@@ -999,7 +687,7 @@ function App() {
     try {
       setSavedCharts(await invoke<SavedChart[]>("save_chart", { chart: { ...chart, category } }));
     } catch (err) {
-      setError(String(err));
+      toast(String(err), { kind: "error" });
     }
   }
 
@@ -1013,7 +701,7 @@ function App() {
       setCategories(await saveCategories([...categories(), cat]));
       setNewCategory("");
     } catch (err) {
-      setError(String(err));
+      toast(String(err), { kind: "error" });
     }
   }
 
@@ -1023,7 +711,7 @@ function App() {
       // The backend resets affected charts to Uncategorized; refresh the list.
       setSavedCharts(await invoke<SavedChart[]>("list_charts"));
     } catch (err) {
-      setError(String(err));
+      toast(String(err), { kind: "error" });
     }
   }
 
@@ -1035,7 +723,7 @@ function App() {
       setCategories(await invoke<string[]>("rename_category", { old: oldName, new: nn }));
       setSavedCharts(await invoke<SavedChart[]>("list_charts"));
     } catch (err) {
-      setError(String(err));
+      toast(String(err), { kind: "error" });
     }
   }
 
@@ -1047,30 +735,33 @@ function App() {
   const chartsInCategory = (cat: string | null) =>
     savedCharts().filter((c) => (c.category ?? null) === cat && chartMatches(c));
 
+  /** Open a saved chart in a new tab, or show its tab if it is already open. */
   function openSavedChart(c: SavedChart) {
-    setName(c.name);
-    setPlace(c.place);
-    setDate(c.date);
-    setTime(c.time);
-    setTimezone(c.timezone);
-    setCalendar(calendarOf(c.calendar));
-    setLatitude(c.latitude);
-    setLongitude(c.longitude);
-    setCategory(c.category ?? null);
-    setRoddenRating(parseRoddenRating(c.roddenRating));
-    setCurrentChartId(c.id);
-    setChartKey((k) => k + 1);
     setPickerOpen(false);
-    setRectOffset(0);
-    clearTimeout(rectTimer); // the full cast below covers it
-    flush();
-    castChart();
+    closeSheet();
+    const open = tabs().find((t) => t.birth.chartId === c.id);
+    if (open) return activate(open.id);
+    openTab({
+      name: c.name,
+      place: c.place,
+      date: c.date,
+      time: c.time,
+      timezone: c.timezone,
+      calendar: calendarOf(c.calendar),
+      latitude: c.latitude,
+      longitude: c.longitude,
+      category: c.category ?? null,
+      roddenRating: parseRoddenRating(c.roddenRating),
+      chartId: c.id,
+    });
   }
 
   async function deleteSavedChart(id: string) {
     try {
       setSavedCharts(await invoke<SavedChart[]>("delete_chart", { id }));
-      if (currentChartId() === id) setCurrentChartId(null);
+      // Its open tab, if any, becomes an unsaved chart.
+      setTabs((ts) => ts.map((t) => (t.birth.chartId === id ? { ...t, birth: { ...t.birth, chartId: null } } : t)));
+      if (draftChartId() === id) setDraftChartId(null);
     } catch {
       /* ignore */
     }
@@ -1120,13 +811,13 @@ function App() {
       setAyanamsa(e.payload);
       flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
-      if (chart()) castChart();
+      recastAll();
     });
     listen<string>("menu-node", (e) => {
       setNode(e.payload);
       flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
-      if (chart()) castChart();
+      recastAll();
     });
     listen<string>("menu-varga-method", (e) => {
       // payload "code:num", e.g. "D9:3".
@@ -1134,7 +825,7 @@ function App() {
       setVargaMethods({ ...vargaMethods(), [code]: parseInt(num, 10) });
       flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
-      if (chart()) castChart();
+      recastAll();
     });
     listen<boolean>("menu-outer-planets", (e) => {
       // Display only: the outer planets ride along in every chart response.
@@ -1162,7 +853,7 @@ function App() {
       setKarakaScheme(Number(e.payload) || 8);
       flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
-      if (chart()) castChart();
+      recastAll();
     });
     listen<{
       calc: Record<string, number>;
@@ -1195,7 +886,7 @@ function App() {
       }));
       flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
-      if (chart()) castChart();
+      recastAll();
     });
     listen<string>("menu-calc-pref", (e) => {
       // Payload "key:value" (e.g. "SunriseDefinition:2"); positions change, so re-cast.
@@ -1203,7 +894,7 @@ function App() {
       setCalcPrefs((p) => ({ ...p, [key]: Number(value) }));
       flush(); // apply the setters before saving/re-casting reads them
       saveSettings();
-      if (chart()) castChart();
+      recastAll();
     });
 
     // Available dasha systems (with their applicability conditions + base seed)
@@ -1226,7 +917,10 @@ function App() {
       /* keep default */
     }
 
-    // Restore saved settings, then cast the (example or restored) chart.
+    // Restore saved settings and the charts open last time (or open this
+    // moment in New Delhi).
+    let restored: BirthRecord[] = [];
+    let restoredActive = 0;
     try {
       const s = await invoke<{
         style?: string;
@@ -1250,7 +944,11 @@ function App() {
         tajakaOpts?: Partial<TajakaOpts>;
         miscWorkspaces?: unknown;
         prashnaPlace?: unknown;
+        openCharts?: unknown;
+        activeChart?: number;
       }>("load_settings");
+      restored = parseOpenCharts(s.openCharts);
+      restoredActive = typeof s.activeChart === "number" ? s.activeChart : 0;
       setPrashnaPlace(parsePrashnaPlace(s.prashnaPlace));
       if (s.style === "north" || s.style === "south" || s.style === "circle") setStyle(s.style);
       if (s.ayanamsa) setAyanamsa(s.ayanamsa);
@@ -1289,31 +987,32 @@ function App() {
     } finally {
       // Apply the restored settings before the save effect sees `loaded`.
       flush();
-      loaded = true;
     }
-    castChart();
+    const opened = (restored.length ? restored : [draft()]).map((birth) => ({ id: newId(), birth }));
+    setTabs(opened);
+    setActiveId(opened[Math.min(Math.max(0, restoredActive), opened.length - 1)].id);
+    flush();
+    loaded = true;
   }
 
-  const birthSummary = () => {
-    const m = castMoment();
-    const shift = rectOffset() ? ` (rectified ${formatOffset(rectOffset())})` : "";
-    const cal = calendar() === "Julian" ? " (Julian)" : "";
-    return `${name() ? name() + " · " : ""}${place()} · ${m.date}${cal} ${m.time}${shift} · ${timezone()}`;
-  };
+  // Casting anywhere the user is waiting on: the sheet or the shown chart.
+  // The views show once a chart is open; Compare and Ephemeris need none.
+  const showContent = () => tabs().length > 0 || !workspaceTab();
+  const busy = () => sheetLoading() || (active()?.loading() ?? false);
 
   return (
-    <ChartProvider value={chartCtx}>
+    <>
       <div class="flex min-h-screen flex-col">
         <MenuBar />
         {/* Casting progress, across the top of the window. */}
         <div
           class={[
             "fixed inset-x-0 top-0 z-[150] h-[2px] overflow-hidden transition-opacity duration-300",
-            { "opacity-0": !loading() },
+            { "opacity-0": !busy() },
           ]}
           aria-hidden="true"
         >
-          <Show when={loading()}>
+          <Show when={busy()}>
             <div class="busy-bar relative h-full w-full" />
           </Show>
         </div>
@@ -1329,285 +1028,254 @@ function App() {
             onClose={() => setPointsOpen(false)}
           />
         </Show>
-        <Show
-          when={chart() || tab() === "ephemeris"}
-          fallback={
-            <div class="flex flex-1 flex-col items-center justify-center gap-4 text-faint">
-              <p>{loading() ? "Casting…" : "No chart yet."}</p>
-              <div class="flex gap-2">
-                <button class={BTN_PRIMARY} onClick={newChart}>
-                  New chart
+        {/* No chart open: the content is hidden, not unmounted, so Compare keeps its state. */}
+        <Show when={!showContent()}>
+          <div class="flex flex-1 flex-col items-center justify-center gap-4 text-faint">
+            <p>{busy() ? "Casting…" : "No chart open."}</p>
+            <div class="flex gap-2">
+              <button class={BTN_PRIMARY} onClick={newChart}>
+                New chart
+              </button>
+              <button class={BTN_SECONDARY} onClick={() => setTab("ephemeris")}>
+                Ephemeris search
+              </button>
+            </div>
+          </div>
+        </Show>
+        <div class={["flex flex-col gap-5 p-5", { hidden: !showContent() }]}>
+          {/* Open charts, one tab each. */}
+          <Show when={tabs().length > 0}>
+            <div class="-mb-2 flex items-center gap-1 overflow-x-auto" role="tablist" aria-label="Open charts">
+              <For each={tabs()} keyed={(t) => t.id}>
+                {(t) => (
+                  <div
+                    role="tab"
+                    aria-selected={t().id === activeId() ? "true" : "false"}
+                    class={[
+                      "group flex max-w-[14rem] shrink-0 cursor-pointer items-center gap-1 rounded-lg py-1 pl-3 pr-1 text-[0.82rem] font-medium",
+                      {
+                        "bg-accent-soft text-accent ring-1 ring-accent/40": t().id === activeId(),
+                        "text-muted hover:bg-panel-2 hover:text-fg": t().id !== activeId(),
+                      },
+                    ]}
+                    title={`${tabTitle(t().birth)} · ${t().birth.place} · ${t().birth.date} ${t().birth.time}${t().birth.chartId ? "" : " · unsaved"}`}
+                    onClick={() => activate(t().id)}
+                    onAuxClick={(e) => {
+                      // Middle-click closes, as in a browser.
+                      if (e.button === 1) closeChart(t().id);
+                    }}
+                  >
+                    <span class={["truncate", { italic: !t().birth.chartId }]}>{tabTitle(t().birth)}</span>
+                    <button
+                      class="grid h-5 w-5 shrink-0 place-items-center rounded text-[0.95rem] leading-none text-faint hover:bg-line hover:text-fg"
+                      title="Close chart"
+                      aria-label={`Close ${tabTitle(t().birth)}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        closeChart(t().id);
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                )}
+              </For>
+              <button
+                class="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[1.05rem] text-muted hover:bg-panel-2 hover:text-fg"
+                title="New chart"
+                aria-label="New chart"
+                onClick={newChart}
+              >
+                +
+              </button>
+            </div>
+          </Show>
+          {/* Top-level content tabs. */}
+          <div class="flex gap-1 overflow-x-auto border-b border-line">
+            <For
+              each={
+                [
+                  ["chart", "Chart"],
+                  ["tithi", "Tithi Pravesha"],
+                  ["tajaka", "Tajaka"],
+                  ["misc", "Progressions"],
+                  ["compare", "Compare"],
+                  ["ephemeris", "Ephemeris"],
+                ] as const
+              }
+            >
+              {([id, label]) => (
+                <button
+                  class={[
+                    "-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2 text-[0.88rem] font-semibold",
+                    {
+                      "border-accent text-accent": tab() === id,
+                      "border-transparent text-muted hover:text-fg": tab() !== id,
+                    },
+                  ]}
+                  onClick={() => setTab(id)}
+                >
+                  {label}
+                  <Show when={(id === "chart" || id === "tithi" || id === "tajaka" || id === "misc") && unsaved(id)}>
+                    <span
+                      class="ml-1.5 inline-block h-1.5 w-1.5 -translate-y-0.5 rounded-full bg-accent align-middle"
+                      title="Unsaved layout"
+                    />
+                  </Show>
                 </button>
-                <button class={BTN_SECONDARY} onClick={() => setTab("ephemeris")}>
-                  Ephemeris search
-                </button>
-              </div>
-              <Show when={error()}>
-                <p class="text-[0.84rem] text-error">{error()}</p>
+              )}
+            </For>
+            <div class="ml-auto flex items-center gap-1">
+              {/* Workspace (layout) switcher — sub-navigation of the Chart tab,
+                    grouped with the actions that operate on the current layout. */}
+              <Show when={tab() === "chart"}>
+                <WorkspaceMenu dashboard={dashboard()} onChange={setDashboard} />
+              </Show>
+              <Show when={workspaceTab()}>
+                <div class="flex items-center gap-0.5 self-center">
+                  <button class={TOOL} title="Edit birth data" aria-label="Edit birth data" onClick={() => editBirth()}>
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M4 20h4L18.5 9.5a2.8 2.8 0 00-4-4L4 16v4z" />
+                      <path d="M13.5 6.5l4 4" />
+                    </svg>
+                  </button>
+                  <button
+                    class={[TOOL, "relative", { "!text-accent": unsaved(layoutTab()) }]}
+                    title={unsaved(layoutTab()) ? "Save layout (unsaved changes)" : "Layout saved"}
+                    aria-label="Save layout"
+                    onClick={saveLayout}
+                  >
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M5 3h11l3 3v13a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />
+                      <path d="M7 3v5h8V3M7 21v-7h10v7" />
+                    </svg>
+                    <Show when={unsaved(layoutTab())}>
+                      <span class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent" />
+                    </Show>
+                  </button>
+                  <button
+                    class={[
+                      TOOL,
+                      "disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-muted",
+                      { "tool-spin": spinning() },
+                    ]}
+                    title={unsaved(layoutTab()) ? "Reset to the saved layout" : "No unsaved changes"}
+                    aria-label="Reset to the saved layout"
+                    disabled={!unsaved(layoutTab())}
+                    onClick={resetLayout}
+                  >
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8" />
+                      <path d="M3 3v5h5" />
+                    </svg>
+                  </button>
+                  <button
+                    class={[TOOL, { "!bg-accent-soft !text-accent": paletteOpen() }]}
+                    title={paletteOpen() ? "Close the card palette" : "Add cards"}
+                    aria-label="Add cards"
+                    aria-pressed={paletteOpen() ? "true" : "false"}
+                    onClick={() => setPaletteOpen(!paletteOpen())}
+                  >
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                      <path d="M17.5 14v7M14 17.5h7" />
+                    </svg>
+                  </button>
+                </div>
               </Show>
             </div>
-          }
-        >
-          {(_chart) => (
-            <div class="flex flex-col gap-5 p-5">
-              {/* Top-level content tabs. */}
-              <div class="flex gap-1 overflow-x-auto border-b border-line">
-                <For
-                  each={
-                    [
-                      ["chart", "Chart"],
-                      ["tithi", "Tithi Pravesha"],
-                      ["tajaka", "Tajaka"],
-                      ["misc", "Progressions"],
-                      ["compare", "Compare"],
-                      ["ephemeris", "Ephemeris"],
-                    ] as const
-                  }
-                >
-                  {([id, label]) => (
-                    <button
-                      class={[
-                        "-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2 text-[0.88rem] font-semibold",
-                        {
-                          "border-accent text-accent": tab() === id,
-                          "border-transparent text-muted hover:text-fg": tab() !== id,
-                        },
-                      ]}
-                      onClick={() => setTab(id)}
-                    >
-                      {label}
-                      <Show
-                        when={(id === "chart" || id === "tithi" || id === "tajaka" || id === "misc") && unsaved(id)}
-                      >
-                        <span
-                          class="ml-1.5 inline-block h-1.5 w-1.5 -translate-y-0.5 rounded-full bg-accent align-middle"
-                          title="Unsaved layout"
-                        />
-                      </Show>
-                    </button>
-                  )}
-                </For>
-                <div class="ml-auto flex items-center gap-1">
-                  {/* Workspace (layout) switcher — sub-navigation of the Chart tab,
-                    grouped with the actions that operate on the current layout. */}
-                  <Show when={tab() === "chart"}>
-                    <WorkspaceMenu dashboard={dashboard()} onChange={setDashboard} />
-                  </Show>
-                  <Show when={workspaceTab()}>
-                    <div class="flex items-center gap-0.5 self-center">
-                      <button
-                        class={TOOL}
-                        title="Edit birth data"
-                        aria-label="Edit birth data"
-                        onClick={() => editBirth()}
-                      >
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.8"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M4 20h4L18.5 9.5a2.8 2.8 0 00-4-4L4 16v4z" />
-                          <path d="M13.5 6.5l4 4" />
-                        </svg>
-                      </button>
-                      <button
-                        class={[TOOL, "relative", { "!text-accent": unsaved(layoutTab()) }]}
-                        title={unsaved(layoutTab()) ? "Save layout (unsaved changes)" : "Layout saved"}
-                        aria-label="Save layout"
-                        onClick={saveLayout}
-                      >
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.8"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M5 3h11l3 3v13a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />
-                          <path d="M7 3v5h8V3M7 21v-7h10v7" />
-                        </svg>
-                        <Show when={unsaved(layoutTab())}>
-                          <span class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent" />
-                        </Show>
-                      </button>
-                      <button
-                        class={[
-                          TOOL,
-                          "disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-muted",
-                          { "tool-spin": spinning() },
-                        ]}
-                        title={unsaved(layoutTab()) ? "Reset to the saved layout" : "No unsaved changes"}
-                        aria-label="Reset to the saved layout"
-                        disabled={!unsaved(layoutTab())}
-                        onClick={resetLayout}
-                      >
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.8"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8" />
-                          <path d="M3 3v5h5" />
-                        </svg>
-                      </button>
-                      <button
-                        class={[TOOL, { "!bg-accent-soft !text-accent": paletteOpen() }]}
-                        title={paletteOpen() ? "Close the card palette" : "Add cards"}
-                        aria-label="Add cards"
-                        aria-pressed={paletteOpen() ? "true" : "false"}
-                        onClick={() => setPaletteOpen(!paletteOpen())}
-                      >
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.8"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          aria-hidden="true"
-                        >
-                          <rect x="3" y="3" width="7" height="7" rx="1.5" />
-                          <rect x="14" y="3" width="7" height="7" rx="1.5" />
-                          <rect x="3" y="14" width="7" height="7" rx="1.5" />
-                          <path d="M17.5 14v7M14 17.5h7" />
-                        </svg>
-                      </button>
-                    </div>
-                  </Show>
-                </div>
-              </div>
+          </div>
 
-              {/* Both tabs stay mounted (hidden, not unmounted) so their state
-                — computed TP charts, panel selections — persists across switches. */}
-              <div class={{ hidden: tab() !== "chart" }}>
-                <Show when={chart()} fallback={<p class="p-6 text-faint">No chart yet — File → New.</p>}>
-                  <Workspace
-                    workspace={activeWs()}
-                    onChange={updateWs}
-                    paletteOpen={paletteOpen()}
-                    lookup={(id) => dashboard().workspaces.find((w) => w.id === id)}
-                  />
-                </Show>
-              </div>
+          {/* Every open chart stays mounted (hidden when not the active
+                tab), so each is as it was left when its tab is shown again. */}
+          <For each={tabs()} keyed={(t) => t.id}>
+            {(t) => (
+              <ChartSession
+                tab={t}
+                active={t().id === activeId()}
+                view={tab()}
+                epoch={epoch()}
+                base={sessionBase}
+                settings={castSettings}
+                setBirth={(b) => setTabBirth(t().id, b)}
+                register={(api) => setSessions((m) => ({ ...m, [t().id]: api }))}
+                layout={(k) => layoutOf(k)[0]()}
+                setLayout={(k, u) => layoutOf(k)[1](u)}
+                paletteOpen={paletteOpen()}
+                tajakaOpts={tajakaOpts()}
+                setTajakaOpts={setTajakaOpts}
+              />
+            )}
+          </For>
 
-              <div class={{ hidden: tab() !== "tithi" }}>
-                <AnnualView<TithiPravesha>
-                  label="Tithi Pravesha"
-                  natal={chartCtx}
-                  dashboard={tpDashboard()}
-                  onDashboard={setTpDashboard}
-                  paletteOpen={paletteOpen()}
-                  chartKey={chartKey()}
-                  command="tithi_pravesha"
-                  summary={(t) => (
-                    <>
-                      Entered <b class="text-fg">{t.moment}</b>
-                      {julianTag()} · natal tithi <b class="text-fg">{t.natalTithi}</b> · year of{" "}
-                      <b class="text-fg">{Math.round(t.yearLengthDays)} days</b>
-                    </>
-                  )}
-                />
-              </div>
+          <div class={{ hidden: tab() !== "compare" }}>
+            <CompareView
+              categories={categories()}
+              settings={() => ({
+                ayanamsa: ayanamsa(),
+                node: nodeWire(node(), nodeBlend()),
+                varga_methods: vargaMethods(),
+                calc: calcPrefs(),
+              })}
+            />
+          </div>
 
-              <div class={{ hidden: tab() !== "tajaka" }}>
-                <AnnualView<Tajaka>
-                  label="Tajaka"
-                  natal={chartCtx}
-                  dashboard={tajakaDashboard()}
-                  onDashboard={setTajakaDashboard}
-                  paletteOpen={paletteOpen()}
-                  chartKey={chartKey()}
-                  command="tajaka_chart"
-                  args={() => ({ opts: tajakaOpts(), month: tajakaMonth() })}
-                  controls={
-                    <>
-                      <select
-                        class={`font-semibold ${SELECT}`}
-                        title="The annual chart, or one of that year's monthly charts"
-                        onChange={(e) => setTajakaMonth(Number(e.currentTarget.value))}
-                      >
-                        <For each={Array.from({ length: 12 }, (_, m) => m)}>
-                          {(m) => (
-                            <option value={m} selected={tajakaMonth() === m}>
-                              {m === 0 ? "Annual chart" : `Month ${m + 1}`}
-                            </option>
-                          )}
-                        </For>
-                      </select>
-                      <TajakaControls opts={tajakaOpts()} onOpts={setTajakaOpts} />
-                    </>
-                  }
-                  summary={(t) => (
-                    <>
-                      Entered <b class="text-fg">{t.moment}</b>
-                      {julianTag()} · year <b class="text-fg">{t.yearsCompleted + 1}</b> (age {t.yearsCompleted})
-                      {t.month ? (
-                        <>
-                          {" "}
-                          · month <b class="text-fg">{t.month + 1}</b>
-                        </>
-                      ) : null}{" "}
-                      · Muntha <b class="text-fg">{t.muntha}</b> · {t.month ? "month" : "year"} of{" "}
-                      <b class="text-fg">{t.yearLengthDays.toFixed(2)} days</b>
-                    </>
-                  )}
-                  details={(t) => <OfficeBearers t={t} />}
-                  muddaYears={(t) => t.yearsCompleted}
-                />
-              </div>
-
-              <div class={{ hidden: tab() !== "misc" }}>
-                <ProgressionView
-                  natal={chartCtx}
-                  dashboard={miscDashboard()}
-                  onDashboard={setMiscDashboard}
-                  paletteOpen={paletteOpen()}
-                  chartKey={chartKey()}
-                />
-              </div>
-
-              <div class={{ hidden: tab() !== "compare" }}>
-                <CompareView
-                  categories={categories()}
-                  settings={() => ({
-                    ayanamsa: ayanamsa(),
-                    node: nodeWire(node(), nodeBlend()),
-                    varga_methods: vargaMethods(),
-                    calc: calcPrefs(),
-                  })}
-                />
-              </div>
-
-              <div class={{ hidden: tab() !== "ephemeris" }}>
-                <EphemerisSearch
-                  ayanamsa={ayanamsa()}
-                  node={nodeWire(node(), nodeBlend())}
-                  nakshatras={nakshatras()}
-                  calc={calcPrefs()}
-                  place={chart() ? { latitude: latitude(), longitude: longitude() } : null}
-                />
-              </div>
-            </div>
-          )}
-        </Show>
+          <div class={{ hidden: tab() !== "ephemeris" }}>
+            <EphemerisSearch
+              ayanamsa={ayanamsa()}
+              node={nodeWire(node(), nodeBlend())}
+              nakshatras={nakshatras()}
+              calc={calcPrefs()}
+              place={
+                chart() && activeTab()
+                  ? { latitude: activeTab()!.birth.latitude, longitude: activeTab()!.birth.longitude }
+                  : null
+              }
+            />
+          </div>
+        </div>
 
         {/* Birth-data sheet. */}
         <Show when={sheetOpen()}>
@@ -1637,20 +1305,22 @@ function App() {
             setLatitude={setLatitude}
             longitude={longitude}
             setLongitude={setLongitude}
-            loading={loading}
-            error={error}
+            loading={sheetLoading}
+            error={sheetError}
             onCast={() => {
               rememberPrashnaPlace();
-              castChart();
+              void castFromSheet();
             }}
             prashnaPlace={() => prashnaTarget().place}
             onPrashna={fillPrashna}
             onSaveAndCast={async () => {
               rememberPrashnaPlace();
-              await saveCurrentChart();
-              castChart();
+              const saved = await saveRecord(draft());
+              if (saved) setDraftChartId(saved.chartId);
+              flush();
+              void castFromSheet();
             }}
-            onCancel={() => setSheetOpen(false)}
+            onCancel={closeSheet}
           />
         </Show>
 
@@ -1883,7 +1553,7 @@ function App() {
           )}
         </Show>
       </div>
-    </ChartProvider>
+    </>
   );
 }
 
