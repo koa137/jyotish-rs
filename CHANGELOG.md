@@ -5,6 +5,16 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [1.3.0] - 2026-12-17
+
+### Added
+- **Chart tabs:** every chart you open or cast gets its own tab above the Chart | Tithi
+  Pravesha | … row. Click a tab to switch, **×** (or a middle-click) to close it, and **+** for a
+  new chart. Each tab keeps its place as you left it: computed Tithi Pravesha, Tajaka and
+  Progressions, the transit moment and rectification nudges. Opening a saved chart that is
+  already open switches to its tab, and your open tabs come back the next time you launch.
+  Unsaved charts show their title in italics.
+
 ## [1.2.0] - 2026-12-10
 
 ### Added
