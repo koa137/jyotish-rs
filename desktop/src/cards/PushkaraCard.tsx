@@ -4,30 +4,43 @@ import { invoke } from "@tauri-apps/api/core";
 import { SELECT, TH_ROW } from "../lib/ui";
 import { createFetched } from "../lib/fetched";
 import { useChart } from "../chart/ChartContext";
-import { bodyAbbr, fmtArc, pushkaraSummary, type PushkaraOccupant, type PushkaraSign } from "../lib/pushkara";
+import {
+  bodyAbbr,
+  fmtArc,
+  pushkaraSummary,
+  type PushkaraKind,
+  type PushkaraOccupant,
+  type PushkaraSign,
+} from "../lib/pushkara";
 
 const TH = "px-1.5 py-1.5 text-left font-semibold whitespace-nowrap";
 const TD = "px-1.5 py-[0.2rem] whitespace-nowrap align-top";
 
-/** The bodies in a spot, e.g. "Ju 13°36′". In a vargottama Pushkara
- * navamsa the chip is filled solid and starred so it stands out. */
-function Occupants(p: { list: PushkaraOccupant[]; vargottama?: boolean }): JSX.Element {
+/** Each kind of Pushkara spot has its own look, the bhaga loudest: a solid
+ * ◆ chip for the bhaga, an outlined ★ chip for a vargottama navamsa, and a
+ * soft tint for any other Pushkara navamsa. */
+const CHIP: Record<PushkaraKind, { cls: string; mark: string }> = {
+  "Pushkara bhaga": {
+    cls: "rounded-md bg-accent px-1.5 py-px text-[0.76rem] font-bold text-white shadow",
+    mark: "◆ ",
+  },
+  "Pushkara vargottama": {
+    cls: "rounded-md border-2 border-accent px-1 text-[0.7rem] font-bold text-accent",
+    mark: "★ ",
+  },
+  "Pushkara navamsa": { cls: "rounded bg-accent-soft px-1 text-[0.68rem] font-semibold text-accent", mark: "" },
+};
+
+/** The bodies in a spot, e.g. "◆ Ju 18°37′", styled by the spot's kind. */
+function Occupants(p: { list: PushkaraOccupant[]; kind: PushkaraKind }): JSX.Element {
   return (
     <For each={p.list}>
-      {(o) =>
-        p.vargottama ? (
-          <span
-            class="ml-1.5 rounded bg-accent px-1.5 text-[0.7rem] font-bold text-white shadow-sm"
-            title={`${o.body}: Pushkara vargottama`}
-          >
-            ★ {bodyAbbr(o.body)} {fmtArc(o.degree)}
-          </span>
-        ) : (
-          <span class="ml-1.5 rounded bg-accent-soft px-1 text-[0.68rem] font-semibold text-accent" title={o.body}>
-            {bodyAbbr(o.body)} {fmtArc(o.degree)}
-          </span>
-        )
-      }
+      {(o) => (
+        <span class={`ml-1.5 inline-block ${CHIP[p.kind].cls}`} title={`${o.body}: ${p.kind}`}>
+          {CHIP[p.kind].mark}
+          {bodyAbbr(o.body)} {fmtArc(o.degree)}
+        </span>
+      )}
     </For>
   );
 }
@@ -81,11 +94,10 @@ export function PushkaraCard(p: {
                         {(k, j) => (
                           <>
                             {j() > 0 ? ", " : ""}
-                            {k === "Pushkara vargottama" ? (
-                              <span class="rounded bg-accent px-1.5 py-px font-bold text-white">★ {k}</span>
-                            ) : (
-                              k
-                            )}
+                            <span class={`inline-block ${CHIP[k].cls}`}>
+                              {CHIP[k].mark}
+                              {k}
+                            </span>
                           </>
                         )}
                       </For>
@@ -113,16 +125,16 @@ export function PushkaraCard(p: {
                       class={[
                         "border-t border-line/50",
                         {
-                          "bg-accent-soft shadow-[inset_3px_0_0_var(--color-accent)]": row.amsas.some(
-                            (a) => a.vargottama && a.occupants.length > 0,
-                          ),
+                          "bg-accent-soft shadow-[inset_4px_0_0_var(--color-accent)]": row.bhagaOccupants.length > 0,
                         },
                       ]}
                     >
                       <td class={`${TD} font-semibold text-fg`}>{row.sign}</td>
-                      <td class={`${TD} ${spot(row.bhagaOccupants.length > 0)}`}>
+                      <td
+                        class={`${TD} ${row.bhagaOccupants.length > 0 ? "text-[0.85rem] font-bold text-accent" : "text-faint"}`}
+                      >
                         {row.bhagaDegree}°
-                        <Occupants list={row.bhagaOccupants} />
+                        <Occupants list={row.bhagaOccupants} kind="Pushkara bhaga" />
                       </td>
                       <td class={TD}>
                         <For each={row.amsas}>
@@ -144,7 +156,10 @@ export function PushkaraCard(p: {
                                   V
                                 </span>
                               ) : null}
-                              <Occupants list={a.occupants} vargottama={a.vargottama} />
+                              <Occupants
+                                list={a.occupants}
+                                kind={a.vargottama ? "Pushkara vargottama" : "Pushkara navamsa"}
+                              />
                             </span>
                           )}
                         </For>
