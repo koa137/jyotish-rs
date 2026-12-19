@@ -295,6 +295,12 @@ fn raw_sid_mode(a: Ayanamsa) -> Option<std::os::raw::c_int> {
         Ayanamsa::TrueChitraPaksha => 27,
         Ayanamsa::TrueRevati => 28,
         Ayanamsa::PushyaPaksha => 29,
+        // JHora casts these in a base frame and then shifts every longitude
+        // (see `frame_anchor`): Lahiri for Rohini-Paksha and Deva-datta, and
+        // the solar-system plane (SE_SIDBIT_SSY_PLANE over mode 0) for
+        // Jagannatha.
+        Ayanamsa::RohiniPaksha | Ayanamsa::DevaDatta => 1,
+        Ayanamsa::Jagannatha => SE_SIDBIT_SSY_PLANE,
         Ayanamsa::TrueMula => 35,
         Ayanamsa::KrishnamurtiSenthil => 45,
         Ayanamsa::DeLuce => 2,
@@ -308,6 +314,119 @@ fn raw_sid_mode(a: Ayanamsa) -> Option<std::os::raw::c_int> {
     })
 }
 
+/// `SE_SIDBIT_SSY_PLANE`: longitudes projected onto the solar system's
+/// invariable plane instead of the ecliptic.
+const SE_SIDBIT_SSY_PLANE: std::os::raw::c_int = 512;
+
+/// How JHora pins an ayanamsa that the Swiss Ephemeris has no mode for: after
+/// casting in the base frame (`raw_sid_mode`), every longitude moves so that
+/// a star sits on a fixed degree, or by a fixed offset.
+#[derive(Clone, Copy)]
+enum Anchor {
+    /// The star (a Swiss Ephemeris catalogue name) and its sidereal longitude.
+    Star(&'static str, f64),
+    /// Degrees added to every longitude.
+    Offset(f64),
+}
+
+/// The anchor of an ayanamsa JHora defines on top of a base frame (its
+/// `FUN_0049aaa0`/`FUN_0049a3a0`), if any.
+fn frame_anchor(a: Ayanamsa) -> Option<Anchor> {
+    match a {
+        // Aldebaran in the middle of Rohini, 16°40' Taurus.
+        Ayanamsa::RohiniPaksha => Some(Anchor::Star("Aldebaran", 46.0 + 40.0 / 60.0)),
+        Ayanamsa::Jagannatha => Some(Anchor::Star("Spica", 180.0)),
+        // Lahiri less 0°22'37" (JHora's constant 0.37694444…).
+        Ayanamsa::DevaDatta => Some(Anchor::Offset(0.376_944_444_444_444_47)),
+        _ => None,
+    }
+}
+
+/// Degrees the current frame's longitudes move by (see [`Anchor`]); set with
+/// the sidereal mode, under the Swiss Ephemeris lock, and added to every
+/// sidereal longitude.
+static FRAME_SHIFT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn frame_shift() -> f64 {
+    f64::from_bits(FRAME_SHIFT.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+fn set_frame_shift(d: f64) {
+    FRAME_SHIFT.store(d.to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The Swiss Ephemeris fixed-star catalogue, for stars it has no built-in
+/// record of (Aldebaran). Written once to a temporary directory that joins
+/// the ephemeris search path.
+const STAR_CATALOGUE: &str = include_str!("../data/sefstars.txt");
+
+fn star_dir() -> Option<&'static str> {
+    static DIR: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("jyotish-rs-stars-{}", env!("CARGO_PKG_VERSION")));
+        let file = dir.join("sefstars.txt");
+        let ok = file.exists()
+            || (std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&file, STAR_CATALOGUE).is_ok());
+        ok.then(|| dir.to_string_lossy().into_owned())
+    })
+    .as_deref()
+}
+
+/// The `.se1` directory given to [`set_ephemeris_path`], if any.
+static EPHE_DIR: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Point the Swiss Ephemeris at the `.se1` directory (if set) and the star
+/// catalogue. Call with the lock held.
+fn configure_search_path() {
+    let sep = if cfg!(windows) { ";" } else { ":" };
+    let dirs: Vec<String> = EPHE_DIR
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .cloned()
+        .chain(star_dir().map(str::to_owned))
+        .collect();
+    if let Ok(path) = std::ffi::CString::new(dirs.join(sep)) {
+        unsafe { sweph_sys::swe_set_ephe_path(path.as_ptr()) };
+    }
+}
+
+/// Make sure the star catalogue is on the search path (once).
+fn ensure_star_catalogue() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(configure_search_path);
+}
+
+extern "C" {
+    fn swe_fixstar2_ut(
+        star: *mut std::os::raw::c_char,
+        tjd_ut: f64,
+        iflag: i32,
+        xx: *mut f64,
+        serr: *mut std::os::raw::c_char,
+    ) -> i32;
+}
+
+/// A fixed star's longitude in the current frame (before any shift).
+fn star_longitude(jd_ut: f64, star: &str, flags: i32) -> Result<f64> {
+    let _guard = swe_lock();
+    ensure_star_catalogue();
+    let mut name = [0 as std::os::raw::c_char; 256];
+    for (d, b) in name.iter_mut().zip(star.bytes()) {
+        *d = b as std::os::raw::c_char;
+    }
+    let mut xx = [0.0f64; 6];
+    let mut serr = [0 as std::os::raw::c_char; 256];
+    // SAFETY: a 256-byte name buffer (the routine writes the full name back),
+    // 6 output doubles and 256 bytes of error text.
+    let ret = unsafe { swe_fixstar2_ut(name.as_mut_ptr(), jd_ut, flags, xx.as_mut_ptr(), serr.as_mut_ptr()) };
+    if ret < 0 {
+        let msg = unsafe { std::ffi::CStr::from_ptr(serr.as_ptr()) }.to_string_lossy().into_owned();
+        return Err(EphemerisError::Backend(format!("star {star}: {msg}")));
+    }
+    Ok(xx[0])
+}
+
 /// Whether Swiss Ephemeris `.se1` data files have been made available via
 /// [`set_ephemeris_path`]. Until they are, `SwissWithFallback` stays on Moshier
 /// (the C library's silent SWISS→Moshier fallback is not fully graceful).
@@ -318,7 +437,8 @@ static EPHE_AVAILABLE: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 /// then it uses the robust built-in Moshier ephemeris.
 pub fn set_ephemeris_path(path: &str) {
     let _swe = swe_lock(); // one atomic step: mode + calculations
-    sweph::set_ephe_path(path);
+    *EPHE_DIR.lock().unwrap_or_else(|e| e.into_inner()) = Some(path.to_owned());
+    configure_search_path();
     EPHE_AVAILABLE.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
@@ -446,7 +566,8 @@ fn calc_raw(jd_ut: f64, body: i32, flags: i32) -> Result<(f64, f64)> {
         let msg = unsafe { std::ffi::CStr::from_ptr(serr.as_ptr()) }.to_string_lossy().into_owned();
         return Err(EphemerisError::Backend(msg));
     }
-    Ok((xx[0], xx[3]))
+    let shift = if flags & sweph_sys::SEFLG_SIDEREAL != 0 { frame_shift() } else { 0.0 };
+    Ok((xx[0] + shift, xx[3]))
 }
 
 /// `SIDEREAL` for a sidereal ayanamsa; no flag for the tropical zodiac.
@@ -463,14 +584,22 @@ fn zodiac_flag(ayanamsa: Ayanamsa) -> sweph::Flags {
 ///
 /// Like all sidereal mode state, this is process-global; the crate docs note
 /// that concurrent charts with *different* ayanamsas must be serialized.
-fn apply_sidereal_mode(ayanamsa: Ayanamsa) -> Result<()> {
+fn apply_sidereal_mode(jd_ut: f64, settings: Settings) -> Result<()> {
     // Raw FFI for every mode; our calc path (`swe_calc_ut` with SIDEREAL)
     // reads this process-global sidereal mode.
-    if let Some(mode) = raw_sid_mode(ayanamsa) {
+    set_frame_shift(0.0);
+    if let Some(mode) = raw_sid_mode(settings.ayanamsa) {
         unsafe {
             sweph_sys::swe_set_sid_mode(mode, 0.0, 0.0);
         }
     }
+    let shift = match frame_anchor(settings.ayanamsa) {
+        None => 0.0,
+        Some(Anchor::Offset(d)) => d,
+        // The star as the planets are reckoned (same flags), moved onto its degree.
+        Some(Anchor::Star(star, at)) => at - star_longitude(jd_ut, star, flags_for(settings))?,
+    };
+    set_frame_shift(shift);
     Ok(())
 }
 
@@ -583,7 +712,7 @@ fn calc_graha(
 /// The Sun's longitude in the zodiac `settings.ayanamsa` names. Sets the
 /// global sidereal mode, so callers must re-apply theirs afterwards.
 fn sun_longitude_in(jd_ut: f64, settings: Settings) -> Result<f64> {
-    apply_sidereal_mode(settings.ayanamsa)?;
+    apply_sidereal_mode(jd_ut, settings)?;
     Ok(calc_raw(jd_ut, sweph_sys::SE_SUN, flags_for(settings))?.0)
 }
 
@@ -593,7 +722,7 @@ fn sun_longitude_in(jd_ut: f64, settings: Settings) -> Result<f64> {
 pub fn graha_position(jd_ut: f64, graha: Graha, settings: Settings) -> Result<GrahaPosition> {
     let _swe = swe_lock(); // one atomic step: mode + calculations
     let offset = nakshatra_offset(jd_ut, settings)?;
-    apply_sidereal_mode(settings.ayanamsa)?;
+    apply_sidereal_mode(jd_ut, settings)?;
     calc_graha(jd_ut, graha, settings.node, flags_for(settings), offset, refraction_for(settings))
 }
 
@@ -628,7 +757,7 @@ pub fn nakshatra_offset(jd_ut: f64, settings: Settings) -> Result<f64> {
 pub fn compute_grahas(jd_ut: f64, settings: Settings) -> Result<Vec<GrahaPosition>> {
     let _swe = swe_lock(); // one atomic step: mode + calculations
     let offset = nakshatra_offset(jd_ut, settings)?;
-    apply_sidereal_mode(settings.ayanamsa)?;
+    apply_sidereal_mode(jd_ut, settings)?;
     let flags = flags_for(settings);
     Graha::ALL
         .iter()
@@ -651,7 +780,7 @@ pub struct OuterPlanet {
 /// (same zodiac, position options and refraction).
 pub fn outer_planets(jd_ut: f64, settings: Settings) -> Result<Vec<OuterPlanet>> {
     let _swe = swe_lock(); // one atomic step: mode + calculations
-    apply_sidereal_mode(settings.ayanamsa)?;
+    apply_sidereal_mode(jd_ut, settings)?;
     let flags = flags_for(settings);
     [("Uranus", sweph_sys::SE_URANUS), ("Neptune", sweph_sys::SE_NEPTUNE), ("Pluto", sweph_sys::SE_PLUTO)]
         .iter()
@@ -713,7 +842,7 @@ pub fn lagna(jd_ut: f64, latitude: f64, longitude: f64, settings: Settings) -> R
     } else {
         0.0
     };
-    apply_sidereal_mode(settings.ayanamsa)?;
+    apply_sidereal_mode(jd_ut, settings)?;
     let _guard = swe_lock();
     let flag = if jhora { sweph::Flags::NONE } else { zodiac_flag(settings.ayanamsa) };
     let houses = sweph::houses_with(jd_ut, latitude, longitude, sweph::HouseSystem::WholeSign, flag)?;
@@ -721,7 +850,7 @@ pub fn lagna(jd_ut: f64, latitude: f64, longitude: f64, settings: Settings) -> R
         let nutation = if settings.positions.nutation { nutation_in_longitude(jd_ut) } else { 0.0 };
         normalize_degrees(houses.ascendant - planets_ayanamsa + nutation)
     } else {
-        normalize_degrees(houses.ascendant)
+        normalize_degrees(houses.ascendant + frame_shift())
     };
     let nakshatra_longitude = normalize_degrees(asc - offset);
     Ok(Lagna {
@@ -842,21 +971,20 @@ pub fn sun_rise_set(jd_ut: f64, latitude: f64, longitude: f64, settings: Setting
 /// Julian Day (UT).
 pub fn ayanamsa_value(jd_ut: f64, ayanamsa: Ayanamsa) -> Result<f64> {
     let _swe = swe_lock(); // one atomic step: mode + calculations
-    let Some(mode) = raw_sid_mode(ayanamsa) else {
-        return Ok(0.0); // Tropical
-    };
+    if ayanamsa.is_tropical() {
+        return Ok(0.0);
+    }
+    // The mode, and for JHora's anchored schemes the shift that moves every
+    // longitude (so the ayanamsa falls by it).
+    apply_sidereal_mode(jd_ut, Settings { ayanamsa, nakshatra_ayanamsa: None, ..Settings::default() })?;
     let mut daya = 0.0f64;
     let mut serr = [0 as std::os::raw::c_char; 256];
-    // set mode + query under one call sequence.
-    let _guard = swe_lock();
-    let ret = unsafe {
-        sweph_sys::swe_set_sid_mode(mode, 0.0, 0.0);
-        sweph_sys::swe_get_ayanamsa_ex_ut(jd_ut, sweph_sys::SEFLG_SWIEPH, &mut daya, serr.as_mut_ptr())
-    };
+    let ret =
+        unsafe { sweph_sys::swe_get_ayanamsa_ex_ut(jd_ut, sweph_sys::SEFLG_SWIEPH, &mut daya, serr.as_mut_ptr()) };
     if ret < 0 {
         return Err(EphemerisError::Backend(format!("failed to compute {ayanamsa} ayanamsa")));
     }
-    Ok(daya)
+    Ok(daya - frame_shift())
 }
 
 /// Build a [`TrueDasha`] context for a birth: the Sun's **actual** sidereal
@@ -1158,6 +1286,49 @@ mod tests {
         let s = Settings { ayanamsa: Ayanamsa::PushyaPaksha, ..Settings::default() };
         let sun = graha_position(jd, Graha::Sun, s).unwrap();
         assert!((0.0..360.0).contains(&sun.longitude));
+    }
+
+    /// A star's longitude in a cast's zodiac, shift included.
+    fn star_in(jd: f64, star: &str, ayanamsa: Ayanamsa) -> f64 {
+        let s = Settings { ayanamsa, ..Settings::default() };
+        let _swe = swe_lock();
+        apply_sidereal_mode(jd, s).unwrap();
+        normalize_degrees(star_longitude(jd, star, flags_for(s)).unwrap() + frame_shift())
+    }
+
+    #[test]
+    fn jhora_star_anchored_ayanamsas_pin_their_stars() {
+        let _g = serial();
+        // Rohini-Paksha: Aldebaran in the middle of Rohini (16°40' Taurus);
+        // Jagannatha: Spica at 180° on the solar-system plane.
+        for jd in [j2000_ut(), julian_day_ut(1879, 3, 14, 10, 30, 0.0)] {
+            let ald = star_in(jd, "Aldebaran", Ayanamsa::RohiniPaksha);
+            assert!((ald - (46.0 + 40.0 / 60.0)).abs() < 1e-9, "Aldebaran at {ald}");
+            let spica = star_in(jd, "Spica", Ayanamsa::Jagannatha);
+            assert!((spica - 180.0).abs() < 1e-9, "Spica at {spica}");
+        }
+        // The planets follow: the Sun moves by exactly the change in ayanamsa.
+        let jd = j2000_ut();
+        let sun =
+            |a| graha_position(jd, Graha::Sun, Settings { ayanamsa: a, ..Settings::default() }).unwrap().longitude;
+        let ay = |a| ayanamsa_value(jd, a).unwrap();
+        let (l, r) = (Ayanamsa::Lahiri, Ayanamsa::RohiniPaksha);
+        assert!(((sun(r) - sun(l)) - (ay(l) - ay(r))).abs() < 1e-6);
+        assert!((23.0..23.3).contains(&ay(r)), "Rohini-Paksha at J2000 = {}", ay(r));
+    }
+
+    #[test]
+    fn deva_datta_is_lahiri_less_22_37() {
+        let _g = serial();
+        let jd = j2000_ut();
+        let d = ayanamsa_value(jd, Ayanamsa::Lahiri).unwrap() - ayanamsa_value(jd, Ayanamsa::DevaDatta).unwrap();
+        assert!((d - (22.0 / 60.0 + 37.0 / 3600.0)).abs() < 1e-6, "difference {d}");
+        let sun =
+            |a| graha_position(jd, Graha::Sun, Settings { ayanamsa: a, ..Settings::default() }).unwrap().longitude;
+        assert!(((sun(Ayanamsa::DevaDatta) - sun(Ayanamsa::Lahiri)) - d).abs() < 1e-6);
+        // The lagna moves with the planets.
+        let asc = |a| lagna(jd, 28.6, 77.2, Settings { ayanamsa: a, ..Settings::default() }).unwrap().longitude;
+        assert!(((asc(Ayanamsa::DevaDatta) - asc(Ayanamsa::Lahiri)) - d).abs() < 1e-4);
     }
 
     #[test]
