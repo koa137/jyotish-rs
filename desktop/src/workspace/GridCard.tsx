@@ -16,6 +16,7 @@ import { ShadbalaCard } from "../cards/ShadbalaCard";
 import { DetailsCard } from "../cards/DetailsCard";
 import { ChakraCard } from "../cards/ChakraCard";
 import { YogaCard } from "../cards/YogaCard";
+import { PushkaraCard } from "../cards/PushkaraCard";
 import { PANEL } from "../lib/ui";
 
 /** Each card type's title, shown in its header and in notifications. */
@@ -35,6 +36,7 @@ export const CARD_TITLES: Record<CardType, string> = {
   details: "Graha details",
   chakras: "Chakras",
   yogas: "Yogas",
+  pushkara: "Pushkara",
 };
 
 export function GridCard(p: {
@@ -132,6 +134,9 @@ export function GridCard(p: {
         </Show>
         <Show when={c().type === "details"}>
           <DetailsCard />
+        </Show>
+        <Show when={c().type === "pushkara"}>
+          <PushkaraCard />
         </Show>
         <Show when={c().type === "chakras"}>
           <ChakraCard config={c().config as { view?: string }} onConfig={p.onConfig} />

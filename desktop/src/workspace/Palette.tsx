@@ -15,6 +15,7 @@ const ITEMS: { type: CardType; label: string }[] = [
   { type: "node", label: "Node" },
   { type: "shadbala", label: "Shadbala" },
   { type: "details", label: "Graha details" },
+  { type: "pushkara", label: "Pushkara" },
   { type: "chakras", label: "Chakras (SBC, Kota)" },
   { type: "yogas", label: "Yogas" },
 ];

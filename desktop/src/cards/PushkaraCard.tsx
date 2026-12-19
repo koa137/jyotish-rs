@@ -1,0 +1,105 @@
+import { For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { invoke } from "@tauri-apps/api/core";
+import { TH_ROW } from "../lib/ui";
+import { createFetched } from "../lib/fetched";
+import { useChart } from "../chart/ChartContext";
+import { bodyAbbr, fmtArc, pushkaraSummary, type PushkaraOccupant, type PushkaraSign } from "../lib/pushkara";
+
+const TH = "px-1.5 py-1.5 text-left font-semibold whitespace-nowrap";
+const TD = "px-1.5 py-[0.2rem] whitespace-nowrap align-top";
+
+/** The bodies in a spot, e.g. "Ju 13°36′". */
+function Occupants(p: { list: PushkaraOccupant[] }): JSX.Element {
+  return (
+    <For each={p.list}>
+      {(o) => (
+        <span class="ml-1.5 rounded bg-accent-soft px-1 text-[0.68rem] font-semibold text-accent" title={o.body}>
+          {bodyAbbr(o.body)} {fmtArc(o.degree)}
+        </span>
+      )}
+    </For>
+  );
+}
+
+/** Every sign's Pushkara bhaga and Pushkara navamsas. Spots no body occupies
+ * are greyed out; occupied ones are highlighted with the bodies in them, and
+ * navamsas that are also vargottama are tagged V. */
+export function PushkaraCard(): JSX.Element {
+  const ctx = useChart();
+  const signs = createFetched(
+    () => ctx.castBirth(),
+    (birth) => invoke<PushkaraSign[]>("pushkara_table", { birth }).catch(() => null),
+  );
+  const spot = (occupied: boolean) => (occupied ? "font-semibold text-fg" : "text-faint");
+  return (
+    <div class="h-full overflow-auto text-[0.76rem]">
+      <Show when={signs()} fallback={<p class="text-faint">{signs.loading ? "Computing…" : "Unavailable."}</p>}>
+        {(s) => (
+          <>
+            <p class="mb-1.5 text-muted">
+              <Show
+                when={pushkaraSummary(s()).length}
+                fallback={<span class="text-faint">No body is in a Pushkara bhaga or navamsa.</span>}
+              >
+                <For each={pushkaraSummary(s())}>
+                  {(b, i) => (
+                    <>
+                      {i() > 0 ? " · " : ""}
+                      <span class="font-semibold text-fg">{b.body}</span> {b.kinds.join(", ")}
+                    </>
+                  )}
+                </For>
+              </Show>
+            </p>
+            <table class="w-full tabular-nums">
+              <thead>
+                <tr class={TH_ROW}>
+                  <th class={TH}>Sign</th>
+                  <th class={TH} title="The Pushkara bhaga: degree n spans n−1° to n°">
+                    Bhaga
+                  </th>
+                  <th class={TH} title="Pushkara navamsas within the sign, with the navamsa sign; V = vargottama">
+                    Pushkara navamsas
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <For each={s()}>
+                  {(row) => (
+                    <tr class="border-t border-line/50">
+                      <td class={`${TD} font-semibold text-fg`}>{row.sign}</td>
+                      <td class={`${TD} ${spot(row.bhagaOccupants.length > 0)}`}>
+                        {row.bhagaDegree}°
+                        <Occupants list={row.bhagaOccupants} />
+                      </td>
+                      <td class={TD}>
+                        <For each={row.amsas}>
+                          {(a, i) => (
+                            <span class={spot(a.occupants.length > 0)}>
+                              {i() > 0 ? <span class="text-faint"> · </span> : null}
+                              {fmtArc(a.start)}–{fmtArc(a.end)} {a.navamsaSign}
+                              {a.vargottama ? (
+                                <span
+                                  class="ml-1 rounded border border-current px-0.5 text-[0.62rem] font-semibold"
+                                  title="Vargottama: the navamsa is the sign itself"
+                                >
+                                  V
+                                </span>
+                              ) : null}
+                              <Occupants list={a.occupants} />
+                            </span>
+                          )}
+                        </For>
+                      </td>
+                    </tr>
+                  )}
+                </For>
+              </tbody>
+            </table>
+          </>
+        )}
+      </Show>
+    </div>
+  );
+}

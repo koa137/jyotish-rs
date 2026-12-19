@@ -25,7 +25,8 @@ export type CardType =
   | "shadbala"
   | "details"
   | "chakras"
-  | "yogas";
+  | "yogas"
+  | "pushkara";
 export type Card = {
   id: string;
   type: CardType;
@@ -62,6 +63,7 @@ const TYPES: CardType[] = [
   "details",
   "chakras",
   "yogas",
+  "pushkara",
 ];
 
 export const MIN_SIZE: Record<CardType, { w: number; h: number }> = {
@@ -80,6 +82,7 @@ export const MIN_SIZE: Record<CardType, { w: number; h: number }> = {
   details: { w: 6, h: 4 },
   chakras: { w: 4, h: 5 },
   yogas: { w: 4, h: 4 },
+  pushkara: { w: 5, h: 5 },
 };
 export const DEFAULT_SIZE: Record<CardType, { w: number; h: number }> = {
   chart: { w: 4, h: 7 },
@@ -97,6 +100,7 @@ export const DEFAULT_SIZE: Record<CardType, { w: number; h: number }> = {
   details: { w: 10, h: 5 },
   chakras: { w: 6, h: 9 },
   yogas: { w: 6, h: 8 },
+  pushkara: { w: 7, h: 8 },
 };
 
 let counter = 0;
