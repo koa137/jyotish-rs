@@ -9,15 +9,25 @@ import { bodyAbbr, fmtArc, pushkaraSummary, type PushkaraOccupant, type Pushkara
 const TH = "px-1.5 py-1.5 text-left font-semibold whitespace-nowrap";
 const TD = "px-1.5 py-[0.2rem] whitespace-nowrap align-top";
 
-/** The bodies in a spot, e.g. "Ju 13°36′". */
-function Occupants(p: { list: PushkaraOccupant[] }): JSX.Element {
+/** The bodies in a spot, e.g. "Ju 13°36′". In a vargottama Pushkara
+ * navamsa the chip is filled solid and starred so it stands out. */
+function Occupants(p: { list: PushkaraOccupant[]; vargottama?: boolean }): JSX.Element {
   return (
     <For each={p.list}>
-      {(o) => (
-        <span class="ml-1.5 rounded bg-accent-soft px-1 text-[0.68rem] font-semibold text-accent" title={o.body}>
-          {bodyAbbr(o.body)} {fmtArc(o.degree)}
-        </span>
-      )}
+      {(o) =>
+        p.vargottama ? (
+          <span
+            class="ml-1.5 rounded bg-accent px-1.5 text-[0.7rem] font-bold text-white shadow-sm"
+            title={`${o.body}: Pushkara vargottama`}
+          >
+            ★ {bodyAbbr(o.body)} {fmtArc(o.degree)}
+          </span>
+        ) : (
+          <span class="ml-1.5 rounded bg-accent-soft px-1 text-[0.68rem] font-semibold text-accent" title={o.body}>
+            {bodyAbbr(o.body)} {fmtArc(o.degree)}
+          </span>
+        )
+      }
     </For>
   );
 }
@@ -66,7 +76,19 @@ export function PushkaraCard(p: {
                   {(b, i) => (
                     <>
                       {i() > 0 ? " · " : ""}
-                      <span class="font-semibold text-fg">{b.body}</span> {b.kinds.join(", ")}
+                      <span class="font-semibold text-fg">{b.body}</span>{" "}
+                      <For each={b.kinds}>
+                        {(k, j) => (
+                          <>
+                            {j() > 0 ? ", " : ""}
+                            {k === "Pushkara vargottama" ? (
+                              <span class="rounded bg-accent px-1.5 py-px font-bold text-white">★ {k}</span>
+                            ) : (
+                              k
+                            )}
+                          </>
+                        )}
+                      </For>
                     </>
                   )}
                 </For>
@@ -87,7 +109,16 @@ export function PushkaraCard(p: {
               <tbody>
                 <For each={s()}>
                   {(row) => (
-                    <tr class="border-t border-line/50">
+                    <tr
+                      class={[
+                        "border-t border-line/50",
+                        {
+                          "bg-accent-soft shadow-[inset_3px_0_0_var(--color-accent)]": row.amsas.some(
+                            (a) => a.vargottama && a.occupants.length > 0,
+                          ),
+                        },
+                      ]}
+                    >
                       <td class={`${TD} font-semibold text-fg`}>{row.sign}</td>
                       <td class={`${TD} ${spot(row.bhagaOccupants.length > 0)}`}>
                         {row.bhagaDegree}°
@@ -96,7 +127,13 @@ export function PushkaraCard(p: {
                       <td class={TD}>
                         <For each={row.amsas}>
                           {(a, i) => (
-                            <span class={spot(a.occupants.length > 0)}>
+                            <span
+                              class={
+                                a.vargottama && a.occupants.length > 0
+                                  ? "font-bold text-accent"
+                                  : spot(a.occupants.length > 0)
+                              }
+                            >
                               {i() > 0 ? <span class="text-faint"> · </span> : null}
                               {fmtArc(a.start)}–{fmtArc(a.end)} {a.navamsaSign}
                               {a.vargottama ? (
@@ -107,7 +144,7 @@ export function PushkaraCard(p: {
                                   V
                                 </span>
                               ) : null}
-                              <Occupants list={a.occupants} />
+                              <Occupants list={a.occupants} vargottama={a.vargottama} />
                             </span>
                           )}
                         </For>
