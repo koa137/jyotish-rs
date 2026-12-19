@@ -37,9 +37,17 @@ pub enum Ayanamsa {
     /// Pushya-Paksha / True Pushya (P. V. R. Narasimha Rao, 2013): Delta Cancri
     /// (Asellus Australis) fixed at 16° Cancer (106°).
     PushyaPaksha,
+    /// Rohini-Paksha (JHora): Aldebaran fixed in the middle of Rohini, 16°40′
+    /// Taurus (46°40′).
+    RohiniPaksha,
+    /// Jagannatha (JHora): Spica fixed at 180°, with longitudes measured on
+    /// the solar system's invariable plane rather than the ecliptic.
+    Jagannatha,
+    /// Deva-datta (JHora): Lahiri less 0°22′37″.
+    DevaDatta,
     /// True Revati (ζ Piscium fixed at 359°50′).
     TrueRevati,
-    /// True Mula (λ Scorpii / Mula fixed at 0° Sagittarius).
+    /// True Mula (Chandra Hari): λ Scorpii (Shaula) fixed at 0° Sagittarius.
     TrueMula,
     /// Krishnamurti–Senthil (KP variant; Swiss `KRISHNAMURTI_VP291`).
     KrishnamurtiSenthil,
@@ -89,7 +97,10 @@ impl Ayanamsa {
             Ayanamsa::TrueChitraPaksha => "True Chitra Paksha",
             Ayanamsa::PushyaPaksha => "Pushya-Paksha (True Pushya)",
             Ayanamsa::TrueRevati => "True Revati",
-            Ayanamsa::TrueMula => "True Mula",
+            Ayanamsa::RohiniPaksha => "Rohini-Paksha (Aldebaran at 16°40′ Taurus)",
+            Ayanamsa::Jagannatha => "Jagannatha (Spica, solar-system plane)",
+            Ayanamsa::DevaDatta => "Deva-datta",
+            Ayanamsa::TrueMula => "True Mula (Chandra Hari)",
             Ayanamsa::KrishnamurtiSenthil => "Krishnamurti (KP-Senthil)",
             Ayanamsa::UshaShashi => "Usha–Shashi",
             Ayanamsa::Yukteshwar => "Sri Yukteshwar",
@@ -117,10 +128,13 @@ impl Ayanamsa {
 
     /// Every sidereal ayanamsa, in menu order (Lahiri first). [`Ayanamsa::Tropical`]
     /// is not among them: it is the absence of an ayanamsa.
-    pub const SIDEREAL: [Ayanamsa; 24] = [
+    pub const SIDEREAL: [Ayanamsa; 27] = [
         Ayanamsa::Lahiri,
         Ayanamsa::TrueChitraPaksha,
         Ayanamsa::PushyaPaksha,
+        Ayanamsa::RohiniPaksha,
+        Ayanamsa::Jagannatha,
+        Ayanamsa::DevaDatta,
         Ayanamsa::TrueRevati,
         Ayanamsa::TrueMula,
         Ayanamsa::Raman,
