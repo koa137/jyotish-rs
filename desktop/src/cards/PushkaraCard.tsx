@@ -1,7 +1,7 @@
 import { For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
-import { TH_ROW } from "../lib/ui";
+import { SELECT, TH_ROW } from "../lib/ui";
 import { createFetched } from "../lib/fetched";
 import { useChart } from "../chart/ChartContext";
 import { bodyAbbr, fmtArc, pushkaraSummary, type PushkaraOccupant, type PushkaraSign } from "../lib/pushkara";
@@ -22,18 +22,38 @@ function Occupants(p: { list: PushkaraOccupant[] }): JSX.Element {
   );
 }
 
+/** A Pushkara card's persisted state: the divisional chart it reads. */
+export type PushkaraCardConfig = { varga?: string };
+
 /** Every sign's Pushkara bhaga and Pushkara navamsas. Spots no body occupies
  * are greyed out; occupied ones are highlighted with the bodies in them, and
- * navamsas that are also vargottama are tagged V. */
-export function PushkaraCard(): JSX.Element {
+ * navamsas that are also vargottama are tagged V. Bodies are placed by their
+ * longitudes in the chosen divisional chart. */
+export function PushkaraCard(p: {
+  config: PushkaraCardConfig;
+  onConfig: (c: PushkaraCardConfig) => void;
+}): JSX.Element {
   const ctx = useChart();
+  const varga = () => p.config.varga ?? "D1";
   const signs = createFetched(
-    () => ctx.castBirth(),
-    (birth) => invoke<PushkaraSign[]>("pushkara_table", { birth }).catch(() => null),
+    () => {
+      const birth = ctx.castBirth();
+      return birth ? { birth, varga: varga() } : null;
+    },
+    ({ birth, varga }) => invoke<PushkaraSign[]>("pushkara_table", { birth, varga }).catch(() => null),
   );
   const spot = (occupied: boolean) => (occupied ? "font-semibold text-fg" : "text-faint");
   return (
     <div class="h-full overflow-auto text-[0.76rem]">
+      <select class={`${SELECT} mb-2`} onChange={(e) => p.onConfig({ ...p.config, varga: e.currentTarget.value })}>
+        <For each={ctx.chart()?.vargas ?? [{ code: "D1", name: "Rasi" }]}>
+          {(o) => (
+            <option value={o.code} selected={o.code === varga()}>
+              {o.code} · {o.name}
+            </option>
+          )}
+        </For>
+      </select>
       <Show when={signs()} fallback={<p class="text-faint">{signs.loading ? "Computing…" : "Unavailable."}</p>}>
         {(s) => (
           <>

@@ -28,7 +28,7 @@ export function Palette(p: { open: boolean; existing: Card[]; cols: number; onAd
     const config =
       type === "chart"
         ? { varga: "D1", chalit: false }
-        : type === "positions" || type === "aspects" || type === "ashtakavarga"
+        : type === "positions" || type === "aspects" || type === "ashtakavarga" || type === "pushkara"
           ? { varga: "D1" }
           : type === "deities"
             ? { varga: "D60" }
