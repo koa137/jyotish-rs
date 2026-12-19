@@ -5,6 +5,12 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [1.3.2] - 2026-12-18
+
+### Added
+- **Starter charts:** a new install also gets Aakash (AC Astro) under **Astrologers**. Existing
+  chart libraries are unchanged.
+
 ## [1.3.0] - 2026-12-17
 
 ### Added
