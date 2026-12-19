@@ -15,6 +15,7 @@ const ITEMS: { type: CardType; label: string }[] = [
   { type: "node", label: "Node" },
   { type: "shadbala", label: "Shadbala" },
   { type: "details", label: "Graha details" },
+  { type: "pushkara", label: "Pushkara" },
   { type: "chakras", label: "Chakras (SBC, Kota)" },
   { type: "yogas", label: "Yogas" },
 ];
@@ -27,7 +28,7 @@ export function Palette(p: { open: boolean; existing: Card[]; cols: number; onAd
     const config =
       type === "chart"
         ? { varga: "D1", chalit: false }
-        : type === "positions" || type === "aspects" || type === "ashtakavarga"
+        : type === "positions" || type === "aspects" || type === "ashtakavarga" || type === "pushkara"
           ? { varga: "D1" }
           : type === "deities"
             ? { varga: "D60" }

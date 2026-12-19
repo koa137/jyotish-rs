@@ -62,15 +62,54 @@ pub fn pushkara_bhaga_with(lon: f64, patel: bool) -> (f64, bool) {
     (d, d <= 0.5)
 }
 
+/// Navamsa signs that are Pushkara, by element (fire, earth, air, water):
+/// Libra/Sagittarius, Pisces/Taurus, Pisces/Taurus, Cancer/Virgo.
+const PUSHKARAMSA_SIGNS: [[usize; 2]; 4] = [[6, 8], [11, 1], [11, 1], [3, 5]];
+
 /// Whether the point is in a Pushkara navamsa: by the element of its sign, the
 /// navamsa must fall in Libra/Sagittarius (fire), Pisces/Taurus (earth and
 /// air) or Cancer/Virgo (water).
 pub fn pushkaramsa(lon: f64) -> bool {
-    const SIGNS: [[usize; 2]; 4] = [[6, 8], [11, 1], [11, 1], [3, 5]];
     let lon = lon.rem_euclid(360.0);
     let element = (lon / 30.0) as usize % 4;
     let navamsa = (lon * 9.0 / 30.0) as usize % 12;
-    SIGNS[element].contains(&navamsa)
+    PUSHKARAMSA_SIGNS[element].contains(&navamsa)
+}
+
+/// The Pushkara bhaga's degree (1-based) in `sign` (0 = Aries), by Jataka
+/// Parijata's table or C.S. Patel's.
+pub fn pushkara_bhaga_degree(sign: usize, patel: bool) -> f64 {
+    let table = if patel { &PUSHKARA_BHAGA_PATEL } else { &PUSHKARA_BHAGA };
+    table[sign % 12]
+}
+
+/// One Pushkara navamsa within a sign: degrees within the sign (`start`
+/// inclusive, `end` exclusive), the navamsa's sign (0 = Aries), and whether
+/// that is the sign itself (vargottama).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PushkaraNavamsa {
+    pub start: f64,
+    pub end: f64,
+    pub navamsa_sign: usize,
+    pub vargottama: bool,
+}
+
+/// The two Pushkara navamsas of `sign` (0 = Aries), in order through the sign.
+pub fn pushkara_navamsas(sign: usize) -> [PushkaraNavamsa; 2] {
+    let sign = sign % 12;
+    let span = 30.0 / 9.0;
+    let mut found = (0..9).filter_map(|k| {
+        let navamsa_sign = (sign * 9 + k) % 12;
+        PUSHKARAMSA_SIGNS[sign % 4].contains(&navamsa_sign).then(|| PushkaraNavamsa {
+            start: k as f64 * span,
+            end: (k + 1) as f64 * span,
+            navamsa_sign,
+            vargottama: navamsa_sign == sign,
+        })
+    });
+    let first = found.next().expect("every sign has two Pushkara navamsas");
+    let second = found.next().expect("every sign has two Pushkara navamsas");
+    [first, second]
 }
 
 /// Mrityu bhaga degrees (1-based) per sign, JHora's default table: rows Sun..
@@ -227,6 +266,34 @@ mod tests {
         assert!(pushkaramsa(21.0));
         assert!(pushkaramsa(28.0));
         assert!(!pushkaramsa(1.0));
+    }
+
+    #[test]
+    fn pushkara_reference_per_sign() {
+        assert_eq!(pushkara_bhaga_degree(0, false), 21.0);
+        assert_eq!(pushkara_bhaga_degree(2, false), 18.0);
+        assert_eq!(pushkara_bhaga_degree(2, true), 24.0);
+        // Aries: Libra (20–23°20′) and Sagittarius (26°40′–30°), neither vargottama.
+        let a = pushkara_navamsas(0);
+        assert_eq!((a[0].navamsa_sign, a[1].navamsa_sign), (6, 8));
+        assert!((a[0].start - 20.0).abs() < 1e-9 && (a[0].end - 70.0 / 3.0).abs() < 1e-9);
+        assert!((a[1].start - 80.0 / 3.0).abs() < 1e-9 && (a[1].end - 30.0).abs() < 1e-9);
+        assert!(!a[0].vargottama && !a[1].vargottama);
+        // The vargottama Pushkara navamsas: Taurus 13°20′–16°40′, Cancer 0–3°20′,
+        // Sagittarius 26°40′–30°, and no others.
+        let varg: Vec<(usize, f64)> = (0..12)
+            .flat_map(|s| pushkara_navamsas(s).into_iter().filter(|n| n.vargottama).map(move |n| (s, n.start)))
+            .collect();
+        assert_eq!(varg.len(), 3);
+        assert_eq!((varg[0].0, varg[1].0, varg[2].0), (1, 3, 8));
+        assert!((varg[0].1 - 40.0 / 3.0).abs() < 1e-9 && varg[1].1 == 0.0);
+        // The ranges agree with `pushkaramsa` at every 0.05° step.
+        for i in 0..7200 {
+            let lon = i as f64 * 0.05 + 0.01;
+            let (sign, deg) = ((lon / 30.0) as usize, lon % 30.0);
+            let inside = pushkara_navamsas(sign).iter().any(|n| deg >= n.start && deg < n.end);
+            assert_eq!(inside, pushkaramsa(lon), "lon {lon}");
+        }
     }
 
     #[test]

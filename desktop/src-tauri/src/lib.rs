@@ -3566,6 +3566,97 @@ fn graha_details(birth: BirthInput) -> Result<Vec<GrahaDetailRow>, String> {
     Ok(rows)
 }
 
+/// A body sitting in a Pushkara spot, with its degree within the sign.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PushkaraOccupant {
+    body: String,
+    degree: f64,
+}
+
+/// One Pushkara navamsa of a sign and who is in it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PushkaraAmsaDto {
+    start: f64,
+    end: f64,
+    navamsa_sign: String,
+    /// The navamsa is the sign itself (a vargottama Pushkara navamsa).
+    vargottama: bool,
+    occupants: Vec<PushkaraOccupant>,
+}
+
+/// A sign's row of the Pushkara card: its Pushkara bhaga and two Pushkara
+/// navamsas, each with the bodies in it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PushkaraSignDto {
+    sign: String,
+    /// The bhaga's degree (1-based: degree n spans n−1…n).
+    bhaga_degree: f64,
+    bhaga_occupants: Vec<PushkaraOccupant>,
+    amsas: Vec<PushkaraAmsaDto>,
+}
+
+/// Every sign's Pushkara bhaga and Pushkara navamsas, with the lagna and
+/// grahas that occupy them. Uses the same rules (and Pushkara bhaga table
+/// preference) as [`graha_details`]. With `varga` (a code such as "D9"), the
+/// bodies are placed by their longitudes in that divisional chart.
+#[tauri::command]
+fn pushkara_table(birth: BirthInput, varga: Option<String>) -> Result<Vec<PushkaraSignDto>, String> {
+    use jyotish_core::details;
+    let bd = birthdata_from(&birth)?;
+    check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
+    let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
+    let patel = calc_pref(&birth, "PushkaraBhagaJP") == 0;
+    let v = match varga.as_deref() {
+        None | Some("D1") => None,
+        Some(code) => Some(varga_from_code(code).ok_or_else(|| format!("Unknown chart: {code}"))?),
+    };
+    let place = |lon: f64| match v {
+        Some(v) => varga_position_with(lon, v, varga_method(&birth, v), varga_options(&birth)).longitude(),
+        None => lon,
+    };
+    let bodies: Vec<(String, f64)> = std::iter::once(("Lagna".to_string(), chart.lagna.longitude))
+        .chain(chart.grahas.iter().map(|p| (p.graha.to_string(), p.longitude)))
+        .map(|(b, lon)| (b, place(lon).rem_euclid(360.0)))
+        .collect();
+    let in_sign = |s: usize| bodies.iter().filter(move |(_, lon)| (lon / 30.0) as usize % 12 == s);
+    let occupant = |(b, lon): &(String, f64)| PushkaraOccupant { body: b.clone(), degree: lon % 30.0 };
+    Ok(Rashi::ALL
+        .iter()
+        .map(|&r| {
+            let s = r.index();
+            PushkaraSignDto {
+                sign: r.to_string(),
+                bhaga_degree: details::pushkara_bhaga_degree(s, patel),
+                bhaga_occupants: in_sign(s)
+                    .filter(|(_, lon)| details::pushkara_bhaga_with(*lon, patel).1)
+                    .map(occupant)
+                    .collect(),
+                amsas: details::pushkara_navamsas(s)
+                    .iter()
+                    .map(|n| PushkaraAmsaDto {
+                        start: n.start,
+                        end: n.end,
+                        navamsa_sign: Rashi::ALL[n.navamsa_sign].to_string(),
+                        vargottama: n.vargottama,
+                        occupants: in_sign(s)
+                            .filter(|(_, lon)| {
+                                details::pushkaramsa(*lon) && {
+                                    let d = lon % 30.0;
+                                    d >= n.start && d < n.end
+                                }
+                            })
+                            .map(occupant)
+                            .collect(),
+                    })
+                    .collect(),
+            }
+        })
+        .collect())
+}
+
 /// A city search result for the UI's place picker.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -5720,6 +5811,48 @@ mod tests {
     }
 
     #[test]
+    fn pushkara_table_agrees_with_the_details_card() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let table = pushkara_table(delhi_1990(), None).unwrap();
+        assert_eq!(table.len(), 12);
+        assert_eq!(table[0].sign, "Aries");
+        assert_eq!(table[0].bhaga_degree, 21.0);
+        assert!(table.iter().all(|s| s.amsas.len() == 2));
+        assert_eq!(table[1].amsas[1].navamsa_sign, "Taurus");
+        assert!(table[1].amsas[1].vargottama);
+        // Every body the details card flags sits in exactly one spot here.
+        let rows = graha_details(delhi_1990()).unwrap();
+        for r in &rows {
+            let in_amsa =
+                table.iter().flat_map(|s| &s.amsas).flat_map(|a| &a.occupants).filter(|o| o.body == r.body);
+            assert_eq!(in_amsa.count(), usize::from(r.in_pushkaramsa), "{}", r.body);
+            let in_bhaga = table.iter().flat_map(|s| &s.bhaga_occupants).filter(|o| o.body == r.body);
+            assert_eq!(in_bhaga.count(), usize::from(r.in_pushkara_bhaga), "{}", r.body);
+        }
+    }
+
+    #[test]
+    fn pushkara_table_reads_a_divisional_chart() {
+        use jyotish_core::details;
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let birth = delhi_1990();
+        let chart = engine_cast(&birthdata_from(&birth).unwrap(), settings_for(&birth)).unwrap();
+        let d9 = pushkara_table(birth.clone(), Some("D9".into())).unwrap();
+        let v = Varga::D9;
+        let method = varga_method(&birth, v);
+        let mut bodies = vec![("Lagna".to_string(), chart.lagna.longitude)];
+        bodies.extend(chart.grahas.iter().map(|g| (g.graha.to_string(), g.longitude)));
+        for (body, lon) in bodies {
+            let vl = varga_position_with(lon, v, method, varga_options(&birth)).longitude();
+            let in_amsas = d9.iter().flat_map(|s| &s.amsas).flat_map(|a| &a.occupants).filter(|o| o.body == body);
+            assert_eq!(in_amsas.count(), usize::from(details::pushkaramsa(vl)), "{body}");
+            let in_bhaga = d9.iter().flat_map(|s| &s.bhaga_occupants).filter(|o| o.body == body);
+            assert_eq!(in_bhaga.count(), usize::from(details::pushkara_bhaga(vl).1), "{body}");
+        }
+        assert!(pushkara_table(birth, Some("D999".into())).is_err());
+    }
+
+    #[test]
     fn patyayini_fills_the_year() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let p = get_patyayini(delhi_1990(), Some(365.0)).unwrap();
@@ -7632,6 +7765,7 @@ pub fn run() {
             get_patyayini,
             get_shadbala,
             graha_details,
+            pushkara_table,
             get_chakras,
             get_bhava_chalit,
             get_yogas,
