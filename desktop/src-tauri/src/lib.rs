@@ -4349,7 +4349,10 @@ mod tests {
         seed_default_charts(&d).unwrap();
         let charts: Vec<SavedChart> = read_json(&d.join("charts.json")).unwrap();
         let names: Vec<&str> = charts.iter().map(|c| c.name.as_str()).collect();
-        assert_eq!(names, ["BV Raman", "KN Rao", "Nathan Bernhardt", "PVR Narasimha Rao", "Sanjay Rath"]);
+        assert_eq!(
+            names,
+            ["Aakash (AC Astro)", "BV Raman", "KN Rao", "Nathan Bernhardt", "PVR Narasimha Rao", "Sanjay Rath"]
+        );
         let cats: Vec<String> = read_json(&d.join("categories.json")).unwrap();
         assert_eq!(cats, ["Astrologers", "Author"]);
         // Every default chart casts.
