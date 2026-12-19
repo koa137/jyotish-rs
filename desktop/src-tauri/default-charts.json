@@ -1,5 +1,16 @@
 [
   {
+    "id": "default-aakash",
+    "name": "Aakash (AC Astro)",
+    "place": "Mumbai, Maharashtra, India",
+    "date": "1987-03-04",
+    "time": "18:06:00",
+    "timezone": "Asia/Kolkata",
+    "latitude": 19.07283,
+    "longitude": 72.88261,
+    "category": "Astrologers"
+  },
+  {
     "id": "default-bv-raman",
     "name": "BV Raman",
     "place": "Bengaluru, Karnataka, India",
