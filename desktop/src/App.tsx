@@ -28,9 +28,11 @@ import {
   castMoment,
   closeTab,
   parseOpenCharts,
+  sexOf,
   tabTitle,
   type BirthRecord,
   type CastSettings,
+  type Sex,
 } from "./lib/chartTabs";
 import { BirthSheet } from "./components/BirthSheet";
 import { SpecialPointsDialog } from "./components/SpecialPointsDialog";
@@ -74,6 +76,8 @@ type SavedChart = {
   roddenRating?: string | null;
   /** "Julian" when the date is written in the Julian calendar; else Gregorian. */
   calendar?: string | null;
+  /** "Male" or "Female"; null/undefined = not recorded. */
+  sex?: string | null;
 };
 
 const UNCATEGORIZED = "Uncategorized";
@@ -232,6 +236,7 @@ function App() {
   };
   const [category, setCategory] = createSignal<string | null>(null);
   const [roddenRating, setRoddenRating] = createSignal<RoddenRating | null>(null);
+  const [sex, setSex] = createSignal<Sex | null>(null);
   const [chartSearch, setChartSearch] = createSignal("");
   const [newCategory, setNewCategory] = createSignal("");
   // The category being renamed inline (and its draft name).
@@ -256,6 +261,7 @@ function App() {
     longitude: longitude(),
     category: category(),
     roddenRating: roddenRating(),
+    sex: sex(),
     chartId: draftChartId(),
   });
   const loadDraft = (b: BirthRecord) => {
@@ -269,6 +275,7 @@ function App() {
     setLongitude(b.longitude);
     setCategory(b.category);
     setRoddenRating(b.roddenRating);
+    setSex(b.sex);
     setDraftChartId(b.chartId);
   };
   const [suggestions, setSuggestions] = createSignal<City[]>([]);
@@ -639,6 +646,7 @@ function App() {
       category: cat,
       roddenRating: b.roddenRating,
       calendar: b.calendar === "Julian" ? "Julian" : null,
+      sex: b.sex,
     };
     try {
       // Register a brand-new category (e.g. typed on the birth sheet) so it
@@ -752,6 +760,7 @@ function App() {
       longitude: c.longitude,
       category: c.category ?? null,
       roddenRating: parseRoddenRating(c.roddenRating),
+      sex: sexOf(c.sex),
       chartId: c.id,
     });
   }
@@ -1288,6 +1297,8 @@ function App() {
             categories={categories}
             roddenRating={roddenRating}
             setRoddenRating={setRoddenRating}
+            sex={sex}
+            setSex={setSex}
             place={place}
             onPlaceInput={onPlaceInput}
             suggestions={suggestions}

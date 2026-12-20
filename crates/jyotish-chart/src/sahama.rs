@@ -99,7 +99,7 @@ const SAHAMAS: [Sahama; 36] = [
 /// circumpolar day with no sunrise or sunset falls back to day reckoning, which
 /// keeps the function total at the cost of being arbitrary above the Arctic
 /// circle — the same trade the upagrahas already make.
-fn is_day_birth(chart: &Chart, latitude: f64, longitude: f64) -> Result<bool, ChartError> {
+pub fn is_day_birth(chart: &Chart, latitude: f64, longitude: f64) -> Result<bool, ChartError> {
     let s = chart.settings;
     let jd = chart.jd_ut;
     let Some(sunrise) = governing_sunrise(jd, latitude, longitude, s)? else {

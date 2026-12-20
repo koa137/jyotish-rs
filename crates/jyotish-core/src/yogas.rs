@@ -6,16 +6,19 @@
 //! shared sign; benefics are always Moon, Mercury, Jupiter and Venus.
 //!
 //! Bodies use JHora's numbering here: 0 lagna, 1 Sun … 9 Ketu.
+//!
+//! B.V. Raman's *Three Hundred Important Combinations* is appended by
+//! [`crate::raman`], which reuses the helpers here.
 
 /// Sign lords Aries..Pisces (JHora's table; Mars for Scorpio, Saturn for
 /// Aquarius).
-const LORDS: [usize; 12] = [3, 6, 4, 2, 1, 4, 6, 3, 5, 7, 7, 5];
+pub(crate) const LORDS: [usize; 12] = [3, 6, 4, 2, 1, 4, 6, 3, 5, 7, 7, 5];
 /// Exaltation, debilitation and moolatrikona signs by body (index 0 unused).
-const EXALT: [usize; 10] = [12, 0, 1, 9, 5, 3, 11, 6, 2, 8];
-const DEBIL: [usize; 10] = [12, 6, 7, 3, 11, 9, 5, 0, 8, 2];
+pub(crate) const EXALT: [usize; 10] = [12, 0, 1, 9, 5, 3, 11, 6, 2, 8];
+pub(crate) const DEBIL: [usize; 10] = [12, 6, 7, 3, 11, 9, 5, 0, 8, 2];
 const MT: [usize; 10] = [12, 4, 1, 0, 5, 8, 6, 10, 5, 11];
 /// Natural relationship [body-1][other-1]: 0 self, 2 friend, 3 neutral, 4 enemy.
-const NATURAL: [[u8; 9]; 9] = [
+pub(crate) const NATURAL: [[u8; 9]; 9] = [
     [0, 2, 2, 3, 2, 4, 4, 4, 4],
     [2, 0, 3, 2, 3, 3, 3, 4, 4],
     [2, 2, 0, 4, 2, 3, 3, 4, 2],
@@ -28,7 +31,7 @@ const NATURAL: [[u8; 9]; 9] = [
 ];
 const BENEFICS: [usize; 4] = [2, 4, 5, 6];
 const MALEFICS: [usize; 5] = [1, 3, 7, 8, 9];
-const NAMES: [&str; 10] =
+pub(crate) const NAMES: [&str; 10] =
     ["Lagna", "Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"];
 
 /// The chart a yoga search reads: signs (0 = Aries) of the lagna then
@@ -54,6 +57,28 @@ pub struct YogaChart {
     pub amk: usize,
     pub pik: Option<usize>,
     pub pk: Option<usize>,
+    /// Longitudes of the lagna then Sun..Ketu in the chart read (the varga's
+    /// own longitudes for a divisional chart).
+    pub lons: [f64; 10],
+    /// The native's sex, when recorded.
+    pub sex: Option<Sex>,
+    /// Born between sunrise and sunset.
+    pub day_birth: bool,
+    /// The Moon's longitude less the Sun's, 0..360: waxing below 180.
+    pub moon_phase: f64,
+    /// Gulika's and Maandi's signs.
+    pub gulika: usize,
+    pub mandi: usize,
+    /// Dasavarga Vaiseshikamsa counts by body (index 0 unused): in how many
+    /// of the ten vargas it holds own, exaltation or moolatrikona sign.
+    pub dasavarga: [u8; 10],
+}
+
+/// The native's sex.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sex {
+    Male,
+    Female,
 }
 
 /// A yoga present in the chart.
@@ -64,8 +89,11 @@ pub struct Yoga {
     pub name: String,
     pub definition: String,
     pub result: String,
-    /// The planets JHora names as forming it (may be empty).
+    /// The planets named as forming it (may be empty).
     pub planets: Vec<&'static str>,
+    /// Where the yoga comes from: "JHora", or "Raman 114" for combination 114
+    /// of Raman's *Three Hundred Important Combinations*.
+    pub source: String,
 }
 
 pub const GROUPS: [&str; 11] = [
@@ -239,7 +267,7 @@ fn text(group: u8, idx: u8) -> (&'static str, &'static str, &'static str) {
 }
 
 /// Whether `p` owns `sign` (Rahu co-owns Aquarius, Ketu Scorpio).
-fn owns(p: usize, sign: usize) -> bool {
+pub(crate) fn owns(p: usize, sign: usize) -> bool {
     LORDS[sign] == p || (sign == 10 && p == 8) || (sign == 7 && p == 9)
 }
 
@@ -258,7 +286,7 @@ fn rasi_drishti(a: usize, b: usize) -> bool {
 
 /// Graha drishti of body `p` from sign `from` onto sign `to` (7th for all;
 /// Mars 4/8, Jupiter 5/9, Saturn 3/10, Rahu 5/9/2; Ketu none).
-fn graha_drishti(p: usize, from: usize, to: usize) -> bool {
+pub(crate) fn graha_drishti(p: usize, from: usize, to: usize) -> bool {
     if p == 9 {
         return false;
     }
@@ -274,13 +302,13 @@ fn graha_drishti(p: usize, from: usize, to: usize) -> bool {
 }
 
 /// Signs counted forward from `a` to `b` (0 = same sign).
-fn rel(a: usize, b: usize) -> usize {
+pub(crate) fn rel(a: usize, b: usize) -> usize {
     (b + 12 - a) % 12
 }
 
-struct Ctx<'a> {
-    c: &'a YogaChart,
-    s: [usize; 10],
+pub(crate) struct Ctx<'a> {
+    pub(crate) c: &'a YogaChart,
+    pub(crate) s: [usize; 10],
     cnt7: [i32; 12],
     ben: [i32; 12],
     all9: [i32; 12],
@@ -289,36 +317,36 @@ struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
-    fn lagna(&self) -> usize {
+    pub(crate) fn lagna(&self) -> usize {
         self.s[0]
     }
     /// The sign `n` signs on from the lagna (0 = the lagna).
-    fn h(&self, n: usize) -> usize {
+    pub(crate) fn h(&self, n: usize) -> usize {
         (self.s[0] + n) % 12
     }
     /// Lord of the `n`th house (1-based).
-    fn lord_of(&self, n: usize) -> usize {
+    pub(crate) fn lord_of(&self, n: usize) -> usize {
         LORDS[self.h(n - 1)]
     }
-    fn house0(&self, b: usize) -> usize {
+    pub(crate) fn house0(&self, b: usize) -> usize {
         rel(self.s[0], self.s[b])
     }
-    fn aspects(&self, a: usize, b: usize) -> bool {
+    pub(crate) fn aspects(&self, a: usize, b: usize) -> bool {
         rasi_drishti(self.s[a], self.s[b])
     }
-    fn exalted(&self, b: usize) -> bool {
+    pub(crate) fn exalted(&self, b: usize) -> bool {
         EXALT[b] == self.s[b]
     }
-    fn own_or_exalt(&self, b: usize) -> bool {
+    pub(crate) fn own_or_exalt(&self, b: usize) -> bool {
         owns(b, self.s[b]) || self.exalted(b)
     }
-    fn kendra_kona(&self, b: usize) -> bool {
+    pub(crate) fn kendra_kona(&self, b: usize) -> bool {
         let h = self.house0(b);
         h.is_multiple_of(3) || h.is_multiple_of(4)
     }
     /// JHora's compound relationship: 0 self, 1 adhimitra, 2 mitra, 3 sama,
     /// 4 satru, 5 adhisatru.
-    fn compound(&self, p: usize, q: usize) -> u8 {
+    pub(crate) fn compound(&self, p: usize, q: usize) -> u8 {
         if p == q {
             return 0;
         }
@@ -333,13 +361,13 @@ impl Ctx<'_> {
         }
     }
     /// In a friendly sign: natural friend of its dispositor, or adhimitra/mitra.
-    fn friendly_sign(&self, b: usize) -> bool {
+    pub(crate) fn friendly_sign(&self, b: usize) -> bool {
         let l = LORDS[self.s[b]];
         NATURAL[b - 1][l - 1] == 2 || matches!(self.compound(b, l), 1 | 2)
     }
     /// JHora's "strong": in a kendra/kona, own or exaltation sign, or a
     /// friend's sign.
-    fn strong(&self, b: usize) -> bool {
+    pub(crate) fn strong(&self, b: usize) -> bool {
         self.kendra_kona(b) || self.own_or_exalt(b) || self.friendly_sign(b)
     }
     /// A maraka (occupant or owner of the 2nd/7th from `sign`) aspecting it.
@@ -364,11 +392,43 @@ impl Ctx<'_> {
                 ps.push(NAMES[p]);
             }
         }
-        self.out.push(Yoga { group: GROUPS[group as usize], name, definition, result, planets: ps });
+        self.out.push(Yoga {
+            group: GROUPS[group as usize],
+            name,
+            definition,
+            result,
+            planets: ps,
+            source: "JHora".into(),
+        });
+    }
+    /// Append a yoga from another catalogue, under `group`, citing `source`.
+    pub(crate) fn push_from(
+        &mut self,
+        source: String,
+        group: &'static str,
+        name: &str,
+        definition: &str,
+        result: &str,
+        planets: &[usize],
+    ) {
+        let mut ps: Vec<&'static str> = Vec::new();
+        for &p in planets {
+            if (1..=9).contains(&p) && !ps.contains(&NAMES[p]) {
+                ps.push(NAMES[p]);
+            }
+        }
+        self.out.push(Yoga {
+            group,
+            name: name.into(),
+            definition: definition.into(),
+            result: result.into(),
+            planets: ps,
+            source,
+        });
     }
 }
 
-/// Every yoga JHora reports for the chart, in its order.
+/// Every yoga JHora reports for the chart, in its order, then Raman's.
 pub fn yogas(chart: &YogaChart) -> Vec<Yoga> {
     let s = chart.d1;
     let mut cx = Ctx { c: chart, s, cnt7: [0; 12], ben: [0; 12], all9: [0; 12], mal5: [0; 12], out: Vec::new() };
@@ -395,6 +455,7 @@ pub fn yogas(chart: &YogaChart) -> Vec<Yoga> {
     dhana(&mut cx);
     daridra(&mut cx);
     pravrajya(&mut cx);
+    crate::raman::raman(&mut cx);
     cx.out
 }
 
@@ -1148,10 +1209,17 @@ mod tests {
             amk: 2,
             pik: Some(3),
             pk: Some(4),
+            lons: d1.map(|x| x as f64 * 30.0 + 10.0),
+            sex: None,
+            day_birth: true,
+            moon_phase: 90.0,
+            gulika: 11,
+            mandi: 11,
+            dasavarga: [0; 10],
         }
     }
     fn names(c: &YogaChart) -> Vec<String> {
-        yogas(c).into_iter().map(|y| y.name).collect()
+        yogas(c).into_iter().filter(|y| y.source == "JHora").map(|y| y.name).collect()
     }
 
     #[test]

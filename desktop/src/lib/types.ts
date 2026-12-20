@@ -128,6 +128,8 @@ export type BirthPayload = {
   calc?: Record<string, number>;
   /** The calendar the date is written in; absent means Gregorian. */
   calendar?: "Gregorian" | "Julian";
+  /** The native's sex, when recorded. */
+  sex?: "Male" | "Female";
 };
 
 export type Panchanga = {

@@ -55,6 +55,10 @@ struct BirthInput {
     /// "Julian" (dates before 1582, and later where the switch came later).
     #[serde(default)]
     calendar: Option<String>,
+    /// The native's sex, "Male" or "Female"; absent when not recorded. Only
+    /// the yogas that read differently for men and women use it.
+    #[serde(default)]
+    sex: Option<String>,
 }
 
 /// Jagannatha Hora's calculation preferences that the app supports, keyed by
@@ -1779,6 +1783,7 @@ fn search_settings(input: &EphemerisSearchInput) -> Settings {
         karaka_scheme: None,
         calc: input.calc.clone(),
         calendar: None,
+        sex: None,
     });
     if place.is_none() {
         settings.positions.topocentric = None;
@@ -3029,12 +3034,20 @@ struct YogaRow {
     definition: String,
     result: String,
     planets: Vec<String>,
+    /// "JHora", or "Raman 114" for a combination from Raman's book.
+    source: String,
 }
 
-/// The yogas JHora finds in the rasi chart.
+/// The yogas JHora and Raman's *Three Hundred Important Combinations* find
+/// in a chart: the rasi chart, or with `varga` (e.g. "D10") that divisional
+/// chart, whose signs then stand in for the rasi chart's in every test.
 #[tauri::command]
-fn get_yogas(birth: BirthInput) -> Result<Vec<YogaRow>, String> {
-    use jyotish_core::yogas::{yogas, YogaChart};
+fn get_yogas(birth: BirthInput, varga: Option<String>) -> Result<Vec<YogaRow>, String> {
+    use jyotish_core::yogas::{yogas, Sex, YogaChart};
+    let read = match varga.as_deref() {
+        None | Some("D1") => Varga::D1,
+        Some(code) => varga_from_code(code).ok_or_else(|| format!("Unknown divisional chart {code}"))?,
+    };
     let bd = birthdata_from(&birth)?;
     check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
     let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
@@ -3042,6 +3055,9 @@ fn get_yogas(birth: BirthInput) -> Result<Vec<YogaRow>, String> {
     for p in &chart.grahas {
         lons[p.graha as usize] = p.longitude;
     }
+    let read_method = varga_method(&birth, read);
+    // A longitude in the chart read.
+    let read_lon = |lon: f64| varga_position(lon, read, read_method).longitude();
     // Signs of the lagna then Sun..Ketu in a varga.
     let signs_in = |v: Varga| -> [usize; 10] {
         let m = varga_method(&birth, v);
@@ -3051,14 +3067,15 @@ fn get_yogas(birth: BirthInput) -> Result<Vec<YogaRow>, String> {
         }
         out
     };
-    let d1 = signs_in(Varga::D1);
+    let d1 = signs_in(read);
     let mut signs = [0usize; 9];
     let mut degrees = [0.0f64; 9];
     for (g, lon) in lons.iter().enumerate() {
         signs[g] = d1[g + 1];
-        degrees[g] = lon.rem_euclid(30.0);
+        degrees[g] = read_lon(*lon).rem_euclid(30.0);
     }
-    let arudhas = jyotish_core::bhava_arudhas_with(chart.lagna.rashi, &signs, &degrees, arudha_options(&birth));
+    let lagna_rashi = jyotish_core::rashi::Rashi::ALL[d1[0]];
+    let arudhas = jyotish_core::bhava_arudhas_with(lagna_rashi, &signs, &degrees, arudha_options(&birth));
     let zone = parse_zone(&birth.timezone)?;
     let specials = jyotish_chart::special_points_with(
         &chart,
@@ -3072,9 +3089,24 @@ fn get_yogas(birth: BirthInput) -> Result<Vec<YogaRow>, String> {
         specials
             .iter()
             .find(|p| p.name == name)
-            .map(|p| (p.longitude.rem_euclid(360.0) / 30.0) as usize % 12)
+            .map(|p| (read_lon(p.longitude).rem_euclid(360.0) / 30.0) as usize % 12)
             .ok_or_else(|| format!("{name} unavailable"))
     };
+    // Dasavarga Vaiseshikamsa counts, from every graha's Shodasavarga signs.
+    let mut vsigns = [[0usize; 9]; 16];
+    for (v, varga) in Varga::SHODASAVARGA.iter().enumerate() {
+        for (g, lon) in lons.iter().enumerate() {
+            vsigns[v][g] = varga_position(*lon, *varga, varga_method(&birth, *varga)).rashi.index();
+        }
+    }
+    let mut dasavarga = [0u8; 10];
+    for v in jyotish_core::shadbala::vaiseshikamsa(&vsigns) {
+        dasavarga[v.graha.index() + 1] = v.dasavarga.0 as u8;
+    }
+    let mut read_lons = [read_lon(chart.lagna.longitude); 10];
+    for (g, lon) in lons.iter().enumerate() {
+        read_lons[g + 1] = read_lon(*lon);
+    }
     let slots = jyotish_core::chara_karaka::karaka_slots(&lons, karaka_scheme_of(birth.karaka_scheme));
     let karaka = |label: &str| slots.iter().find(|(l, _)| *l == label).map(|(_, g)| g.index() + 1);
     let input = YogaChart {
@@ -3084,7 +3116,7 @@ fn get_yogas(birth: BirthInput) -> Result<Vec<YogaRow>, String> {
         d3: signs_in(Varga::D3),
         d12: signs_in(Varga::D12),
         d30: signs_in(Varga::D30),
-        lagna_degree: chart.lagna.longitude.rem_euclid(30.0),
+        lagna_degree: read_lon(chart.lagna.longitude).rem_euclid(30.0),
         arudha_lagna: arudhas[0].index(),
         a9: arudhas[8].index(),
         hora_lagna: special_sign("Hora Lagna")?,
@@ -3093,6 +3125,18 @@ fn get_yogas(birth: BirthInput) -> Result<Vec<YogaRow>, String> {
         amk: karaka("AmK").ok_or("No amatya karaka")?,
         pik: karaka("PiK"),
         pk: karaka("PK"),
+        lons: read_lons,
+        sex: match birth.sex.as_deref() {
+            Some("Male") => Some(Sex::Male),
+            Some("Female") => Some(Sex::Female),
+            _ => None,
+        },
+        day_birth: jyotish_chart::is_day_birth(&chart, birth.latitude, birth.longitude)
+            .map_err(|e| e.to_string())?,
+        moon_phase: (lons[1] - lons[0]).rem_euclid(360.0),
+        gulika: special_sign("Gulika")?,
+        mandi: special_sign("Maandi")?,
+        dasavarga,
     };
     Ok(yogas(&input)
         .into_iter()
@@ -3102,6 +3146,7 @@ fn get_yogas(birth: BirthInput) -> Result<Vec<YogaRow>, String> {
             definition: y.definition,
             result: y.result,
             planets: y.planets.into_iter().map(String::from).collect(),
+            source: y.source,
         })
         .collect())
 }
@@ -3792,6 +3837,9 @@ struct SavedChart {
     /// "Julian" when the date is written in the Julian calendar; absent means Gregorian.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     calendar: Option<String>,
+    /// "Male" or "Female"; absent when not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sex: Option<String>,
 }
 
 /// The app's config directory, created if missing.
@@ -4161,6 +4209,7 @@ fn saved_to_birth_input(c: &SavedChart, settings: &AnalysisSettings) -> BirthInp
         karaka_scheme: None,
         calc: settings.calc.clone(),
         calendar: c.calendar.clone(),
+        sex: None,
     }
 }
 
@@ -4526,6 +4575,7 @@ mod tests {
             karaka_scheme: None,
             calc: None,
             calendar: None,
+            sex: None,
         }
     }
 
@@ -4542,6 +4592,7 @@ mod tests {
             category: category.map(|c| c.into()),
             rodden_rating: None,
             calendar: None,
+            sex: None,
         }
     }
 
@@ -4673,6 +4724,7 @@ mod tests {
             karaka_scheme: None,
             calc: None,
             calendar: None,
+            sex: None,
         };
         let got = |b: BirthInput| -> Vec<(usize, i32)> {
             get_rasi_dasha(b, "Narayana".into(), None, None, None, None)
@@ -4761,6 +4813,7 @@ mod tests {
             karaka_scheme: None,
             calc: None,
             calendar: None,
+            sex: None,
         };
         let years = |v: &[RasiMahaDto]| {
             v.iter().map(|m| ((m.end_jd - m.start_jd) / 365.2563627).round() as i32).collect::<Vec<_>>()
@@ -4801,6 +4854,7 @@ mod tests {
             karaka_scheme: None,
             calc: None,
             calendar: None,
+            sex: None,
         };
         let run = |sys: &str, n: usize| -> Vec<(usize, f64)> {
             get_rasi_dasha(birth.clone(), sys.into(), None, None, None, None)
@@ -5416,6 +5470,7 @@ mod tests {
             karaka_scheme: None,
             calc: None,
             calendar: None,
+            sex: None,
         };
         let s = get_shadbala(birth).unwrap();
         let col = |f: fn(&ShadbalaRow) -> f64| s.planets.iter().map(f).collect::<Vec<_>>();
@@ -5765,14 +5820,39 @@ mod tests {
     #[test]
     fn yogas_are_found_and_described() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
-        let ys = get_yogas(delhi_1990()).unwrap();
+        let ys = get_yogas(delhi_1990(), None).unwrap();
         assert!(!ys.is_empty());
         for y in &ys {
             assert!(!y.name.is_empty() && !y.definition.is_empty() && !y.result.is_empty(), "{y:?}");
+            assert!(y.source == "JHora" || y.source.starts_with("Raman "), "{y:?}");
         }
         // Every chart has exactly one sankhya (sign-count) Nabhasa yoga.
         let sankhya = ["Gola", "Yuga", "Soola", "Kedaara", "Paasa", "Daama/Daamini", "Veena"];
-        assert_eq!(ys.iter().filter(|y| sankhya.contains(&y.name.as_str())).count(), 1);
+        let jhora = |y: &&YogaRow| y.source == "JHora";
+        assert_eq!(ys.iter().filter(jhora).filter(|y| sankhya.contains(&y.name.as_str())).count(), 1);
+        // Raman's catalogue is read too.
+        assert!(ys.iter().any(|y| y.source.starts_with("Raman ")));
+        // "D1" is the rasi chart.
+        let d1: Vec<_> = get_yogas(delhi_1990(), Some("D1".into())).unwrap().into_iter().map(|y| y.name).collect();
+        assert_eq!(d1, ys.iter().map(|y| y.name.clone()).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn yogas_read_a_divisional_chart_and_the_recorded_sex() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        let names = |b: BirthInput, v: Option<&str>| -> Vec<String> {
+            get_yogas(b, v.map(String::from)).unwrap().into_iter().map(|y| y.name).collect()
+        };
+        let rasi = names(delhi_1990(), None);
+        let d10 = names(delhi_1990(), Some("D10"));
+        assert_ne!(rasi, d10, "the dasamsa has its own yogas");
+        assert!(get_yogas(delhi_1990(), Some("D99".into())).is_err());
+        // Sex-specific readings are labelled only while the sex is unrecorded.
+        let labelled = |ns: &[String]| ns.iter().any(|n| n.contains("(for a "));
+        for v in [None, Some("D2"), Some("D3"), Some("D7"), Some("D9"), Some("D10"), Some("D12")] {
+            let female = names(BirthInput { sex: Some("Female".into()), ..delhi_1990() }, v);
+            assert!(!labelled(&female), "{v:?}");
+        }
     }
 
     #[test]
@@ -6111,6 +6191,7 @@ mod tests {
             karaka_scheme: None,
             calc: None,
             calendar: None,
+            sex: None,
         };
         let at = TransitAt {
             year: 2026,
@@ -6239,6 +6320,7 @@ mod tests {
             category: Some("Engineers".into()),
             rodden_rating: Some("AA".into()),
             calendar: None,
+            sex: None,
         }];
         write_json(&path, &charts).unwrap();
         let back: Vec<SavedChart> = read_json(&path).unwrap();

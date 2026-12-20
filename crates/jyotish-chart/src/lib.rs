@@ -27,7 +27,7 @@ mod special_points;
 pub use arudha::bhava_arudhas;
 pub use birth::{BirthData, BirthError, Zone};
 pub use panchanga::{day_bounds, panchanga, Panchanga};
-pub use sahama::sahamas;
+pub use sahama::{is_day_birth, sahamas};
 pub use special_points::{special_points, special_points_with, RisePoint, SpecialPoint, UpagrahaOptions};
 
 /// The Swiss Ephemeris sidereal mode is process-global, so tests across this

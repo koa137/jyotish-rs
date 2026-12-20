@@ -38,6 +38,7 @@ pub mod jaimini_dasha;
 pub mod jaimini_strength;
 pub mod nakshatra;
 pub mod panchanga;
+pub mod raman;
 pub mod rashi;
 pub mod rasi_dasha;
 pub mod shadbala;
