@@ -5,6 +5,12 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [1.4.1] - 2026-12-19
+
+### Fixed
+- The Transit chart card could freeze the app when it appeared before transit positions had
+  loaded.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added
