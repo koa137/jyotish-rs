@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import type { City, DstWarning } from "../lib/types";
 import { INPUT, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, SELECT_FIELD } from "../lib/ui";
 import { pickerCanShow, type Calendar } from "../lib/calendar";
+import { sexOf, type Sex } from "../lib/chartTabs";
 import { RODDEN_RATINGS, parseRoddenRating, type RoddenRating } from "../lib/rodden";
 import { DmsInput } from "./DmsInput";
 
@@ -21,6 +22,9 @@ export interface BirthSheetProps {
   /** Rodden rating of the birth-time source (null = unrated). */
   roddenRating: () => RoddenRating | null;
   setRoddenRating: (v: RoddenRating | null) => void;
+  /** The native's sex (null = not recorded). */
+  sex: () => Sex | null;
+  setSex: (v: Sex | null) => void;
   place: () => string;
   /** Debounced city search, mirrors the place input's value. */
   onPlaceInput: (v: string) => void;
@@ -124,25 +128,41 @@ export function BirthSheet(props: BirthSheetProps): JSX.Element {
           </label>
         </div>
 
-        {/* Optional — how well the birth time is sourced (Astro-Databank's
+        <div class="grid grid-cols-[1fr_auto] gap-3">
+          {/* Optional — how well the birth time is sourced (Astro-Databank's
             convention). Left unrated for hand-entered charts. */}
-        <label class="block">
-          <span class={FIELD_LABEL}>Rodden rating</span>
-          <select
-            class={`${INPUT} cursor-pointer`}
-            value={props.roddenRating() ?? ""}
-            onChange={(e) => props.setRoddenRating(parseRoddenRating(e.currentTarget.value))}
-          >
-            <option value="">Unrated</option>
-            <For each={RODDEN_RATINGS}>
-              {(r) => (
-                <option value={r.code}>
-                  {r.code} — {r.label}
-                </option>
-              )}
-            </For>
-          </select>
-        </label>
+          <label class="block">
+            <span class={FIELD_LABEL}>Rodden rating</span>
+            <select
+              class={`${INPUT} cursor-pointer`}
+              value={props.roddenRating() ?? ""}
+              onChange={(e) => props.setRoddenRating(parseRoddenRating(e.currentTarget.value))}
+            >
+              <option value="">Unrated</option>
+              <For each={RODDEN_RATINGS}>
+                {(r) => (
+                  <option value={r.code}>
+                    {r.code} — {r.label}
+                  </option>
+                )}
+              </For>
+            </select>
+          </label>
+          {/* Optional — some yogas read differently for men and women. */}
+          <label class="block">
+            <span class={FIELD_LABEL}>Sex</span>
+            <select
+              class={`${INPUT} cursor-pointer`}
+              title="Some yogas read differently for men and women; unrecorded charts show both readings"
+              value={props.sex() ?? ""}
+              onChange={(e) => props.setSex(sexOf(e.currentTarget.value))}
+            >
+              <option value="">Not recorded</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+            </select>
+          </label>
+        </div>
 
         <label class="relative block">
           <span class={FIELD_LABEL}>Place</span>

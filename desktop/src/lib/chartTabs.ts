@@ -3,6 +3,11 @@ import { parseRoddenRating, type RoddenRating } from "./rodden";
 import { shiftBirthTime } from "./rectify";
 import type { BirthPayload } from "./types";
 
+/** The native's sex, for the yogas that read differently for men and women;
+ * null when not recorded. */
+export type Sex = "Male" | "Female";
+export const sexOf = (s: string | null | undefined): Sex | null => (s === "Male" || s === "Female" ? s : null);
+
 /** One open chart's birth data: what its tab casts, saves and restores. */
 export type BirthRecord = {
   name: string;
@@ -17,6 +22,7 @@ export type BirthRecord = {
   longitude: number;
   category: string | null;
   roddenRating: RoddenRating | null;
+  sex: Sex | null;
   /** The saved chart this tab is, or null while unsaved. */
   chartId: string | null;
 };
@@ -48,6 +54,7 @@ export function birthPayload(b: BirthRecord, offset: number, s: CastSettings): B
     latitude: b.latitude,
     longitude: b.longitude,
     calendar: b.calendar,
+    ...(b.sex ? { sex: b.sex } : {}),
     ...s,
   };
 }
@@ -95,6 +102,7 @@ export function parseOpenCharts(v: unknown): BirthRecord[] {
       longitude,
       category: str(o.category),
       roddenRating: parseRoddenRating(str(o.roddenRating)),
+      sex: sexOf(str(o.sex)),
       chartId: str(o.chartId),
     });
   }

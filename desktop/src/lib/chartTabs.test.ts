@@ -12,6 +12,7 @@ const rec: BirthRecord = {
   longitude: -1.78,
   category: null,
   roddenRating: "AA",
+  sex: "Female",
   chartId: "abc",
 };
 const settings = { ayanamsa: "Lahiri", node: "Mean", varga_methods: {}, karaka_scheme: 8, calc: {} };
@@ -20,6 +21,10 @@ describe("birthPayload", () => {
   it("applies the rectification offset across midnight", () => {
     const p = birthPayload(rec, 45, settings);
     expect(p).toMatchObject({ year: 1990, month: 5, day: 2, hour: 0, minute: 0, second: 15, ayanamsa: "Lahiri" });
+  });
+  it("sends the sex only when it is recorded", () => {
+    expect(birthPayload(rec, 0, settings)).toMatchObject({ sex: "Female" });
+    expect(birthPayload({ ...rec, sex: null }, 0, settings)).not.toHaveProperty("sex");
   });
   it("rejects bad input with a message", () => {
     expect(birthPayload({ ...rec, date: "nope" }, 0, settings)).toEqual({
@@ -57,6 +62,8 @@ describe("parseOpenCharts", () => {
   it("round-trips records and drops malformed ones", () => {
     expect(parseOpenCharts([rec, { place: "x" }, null, 3])).toEqual([rec]);
     expect(parseOpenCharts("nope")).toEqual([]);
+    // Charts saved before sex was recorded open with it unrecorded.
+    expect(parseOpenCharts([{ ...rec, sex: undefined }])[0].sex).toBeNull();
   });
   it("defaults optional fields", () => {
     const { name: _n, category: _c, roddenRating: _r, chartId: _i, calendar: _k, ...bare } = rec;

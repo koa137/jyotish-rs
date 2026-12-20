@@ -15,7 +15,7 @@ import { NodeCard } from "../cards/NodeCard";
 import { ShadbalaCard } from "../cards/ShadbalaCard";
 import { DetailsCard } from "../cards/DetailsCard";
 import { ChakraCard } from "../cards/ChakraCard";
-import { YogaCard } from "../cards/YogaCard";
+import { YogaCard, type YogaCardConfig } from "../cards/YogaCard";
 import { PushkaraCard, type PushkaraCardConfig } from "../cards/PushkaraCard";
 import { PANEL } from "../lib/ui";
 
@@ -142,7 +142,7 @@ export function GridCard(p: {
           <ChakraCard config={c().config as { view?: string }} onConfig={p.onConfig} />
         </Show>
         <Show when={c().type === "yogas"}>
-          <YogaCard config={c().config as { group?: string }} onConfig={p.onConfig} />
+          <YogaCard config={c().config as YogaCardConfig} onConfig={p.onConfig} />
         </Show>
         <Show when={c().type === "shadbala"}>
           <ShadbalaCard
