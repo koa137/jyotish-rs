@@ -5,6 +5,22 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [1.4.0] - 2026-12-19
+
+### Added
+- **Pushkara card:** every sign's Pushkara bhaga and two Pushkara navamsas in one table. Spots a
+  planet or the lagna occupies are highlighted with the body and its degree, and the rest are
+  greyed out. A Pushkara bhaga shows as a solid ◆ chip, a Pushkara navamsa that is also
+  vargottama as an outlined ★ chip, and any other Pushkara navamsa as a soft tint. Pick a
+  divisional chart at the top to read it in D9, D10 and so on. Add it from the card palette.
+- **Pushkara in conditional dashas:** a dasha's controlling planet, and the Moon or Sun as its
+  seed, now gains strength from Pushkara placements: +5 for a Pushkara bhaga, +4 for a Pushkara
+  vargottama navamsa and +1.5 for any other Pushkara navamsa (only the strongest counts). A
+  Pushkara vargottama planet in the first or last degrees of a sign no longer takes the
+  sign-edge penalty. The Pushkara bhaga follows your table choice (Jataka Parijata or
+  C.S. Patel) under Calculation settings → Bhagas.
+- **Ayanamsas:** Rohini-Paksha, Jagannatha and Deva-datta, as in Jagannatha Hora.
+
 ## [1.3.2] - 2026-12-18
 
 ### Added
