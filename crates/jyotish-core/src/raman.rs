@@ -18,8 +18,11 @@
 //! - A Full Moon is within 12° of opposition to the Sun.
 //! - "Planets" are the seven, Sun to Saturn, unless Raman names the nodes.
 //!
-//! Yogas defined in both catalogues whose definitions differ are left to
-//! JHora until the user rules on them; they are not repeated here.
+//! Yogas defined in both catalogues whose definitions differ appear twice:
+//! JHora's, and Raman's (in [`restated`]) marked with the JHora yoga it
+//! differs from.
+
+mod restated;
 
 use crate::yogas::{graha_drishti, owns, rel, Ctx, Sex, DEBIL, LORDS, NATURAL};
 
@@ -156,6 +159,7 @@ pub(crate) fn raman(cx: &mut Ctx) {
     body(&mut r);
     dhana(&mut r);
     speech(&mut r);
+    restated::restated(&mut r);
 }
 
 fn general(r: &mut R) {
@@ -163,7 +167,7 @@ fn general(r: &mut R) {
         let ps: Vec<usize> = (1..=7usize).filter(|&b| r.in_kendra(b)).collect();
         r.add(
             "8",
-            "General",
+            "Other",
             "Chatussagara",
             "All the kendras are occupied by planets",
             "Good reputation, an equal to a ruler, a long and prosperous life, good children and health; his name will travel to the confines of the four oceans",
@@ -173,7 +177,7 @@ fn general(r: &mut R) {
     if [5, 6, 4, 2].iter().all(|&b| r.in_kendra(b)) {
         r.add(
             "10",
-            "General",
+            "Other",
             "Rajalakshana",
             "Jupiter, Venus, Mercury and the Moon in the lagna or in kendras",
             "An attractive appearance, endowed with all the good qualities of high personages",
@@ -194,7 +198,7 @@ fn general(r: &mut R) {
     {
         r.add(
             "11",
-            "General",
+            "Other",
             "Vanchana Chora Bheethi",
             "A malefic in the lagna with Gulika in a trine; or Gulika with lords of kendras and thrikonas; or the lagna lord with Rahu, Saturn or Ketu",
             "Always suspicious of those around him, afraid of being cheated, swindled and robbed",
@@ -204,7 +208,7 @@ fn general(r: &mut R) {
     if matches!(r.from(5, 2), 6 | 8 | 12) {
         r.add(
             "12",
-            "General",
+            "Other",
             "Sakata",
             "The Moon in the 12th, 6th or 8th from Jupiter",
             "Loses fortune and may regain it; ordinary and insignificant, suffers poverty, privation and misery; stubborn and hated by relatives",
@@ -222,7 +226,7 @@ fn general(r: &mut R) {
         let name = if sex.is_none() { "Mahabhagya (for a man)" } else { "Mahabhagya" };
         r.add(
             "25",
-            "General",
+            "Other",
             name,
             "A man born by day with the Sun, the Moon and the lagna in odd signs",
             "Good character, a source of pleasure to others, liberal, generous, famous, a ruler or an equal to him, lives to a good old age",
@@ -233,7 +237,7 @@ fn general(r: &mut R) {
         let name = if sex.is_none() { "Mahabhagya (for a woman)" } else { "Mahabhagya" };
         r.add(
             "25",
-            "General",
+            "Other",
             name,
             "A woman born by night with the Sun, the Moon and the lagna in even signs",
             "Blessed with long-lived children and wealth, and of good conduct",
@@ -244,7 +248,7 @@ fn general(r: &mut R) {
     if r.house(l7) == 11 && r.with(l7, 2) && r.aspects(l11, l7) {
         r.add(
             "48",
-            "General",
+            "Other",
             "Gaja",
             "The lord of the 9th from the 11th (the 7th lord) in the 11th with the Moon, aspected by the 11th lord",
             "Commands cattle, elephants and horses; happy and rich throughout life",
@@ -255,7 +259,7 @@ fn general(r: &mut R) {
     if r.exalted(moon_d9_lord) && r.cx.c.day_birth && r.waxing() {
         r.add(
             "66",
-            "General",
+            "Other",
             "Garuda",
             "The lord of the Moon's navamsa exalted, born by day with the Moon waxing",
             "Respected by the pious, polished speech, feared by enemies, strong; danger from poison in the 34th year",
@@ -266,7 +270,7 @@ fn general(r: &mut R) {
     if full && r.house(2) == 9 && r.with(2, 5) && r.with(2, 6) && r.cx.c.d9[4] == r.cx.c.d9[0] {
         r.add(
             "68",
-            "General",
+            "Other",
             "Gola",
             "The Full Moon in the 9th with Jupiter and Venus, and Mercury in the navamsa lagna",
             "Polite, learned, a magistrate or head of a village, long-lived and eating wholesome food",
@@ -277,7 +281,7 @@ fn general(r: &mut R) {
     if r.in_dusthana(l10) {
         r.add(
             "103",
-            "General",
+            "Other",
             "Duryoga",
             "The 10th lord in the 6th, 8th or 12th",
             "Does not derive the fruits of his own exertion, looked down on, selfish and intent on deceiving others; lives in a foreign place",
@@ -757,5 +761,57 @@ mod tests {
         assert!(!has(&c, "Jada"));
         c.mandi = 1;
         assert!(has(&c, "Jada"));
+    }
+    /// (source, differs_from) of each yoga named `name`.
+    fn versions(c: &YogaChart, name: &str) -> Vec<(String, Option<&'static str>)> {
+        yogas(c).into_iter().filter(|y| y.name == name).map(|y| (y.source, y.differs_from)).collect()
+    }
+
+    #[test]
+    fn kemadruma_by_raman_ignores_occupied_kendras() {
+        // Moon in Taurus, nothing in Aries or Gemini; Jupiter in a kendra
+        // from the Aries lagna, which spares JHora's Kemadruma.
+        let c = chart([0, 4, 1, 4, 4, 3, 4, 4, 5, 11]);
+        assert_eq!(versions(&c, "Kemadruma"), vec![("Raman 5".to_string(), Some("Kemadruma"))]);
+    }
+
+    #[test]
+    fn lakshmi_by_raman_allows_a_trikona() {
+        // Aries lagna: Jupiter (9th lord) in own Sagittarius, the 9th; Mars
+        // (lagna lord) strong in its own sign.
+        let c = chart([0, 4, 4, 0, 4, 8, 4, 4, 2, 8]);
+        let v = versions(&c, "Lakshmi");
+        assert!(v.contains(&("Raman 27".to_string(), Some("Lakshmi"))));
+        assert!(!v.iter().any(|(s, _)| s == "JHora"), "JHora wants a kendra");
+    }
+
+    #[test]
+    fn dhana_by_the_fifth_sign_differs_from_jhora() {
+        // Capricorn lagna: Venus in Taurus (the 5th), Saturn in Scorpio (11th).
+        let c = chart([9, 0, 0, 0, 0, 0, 1, 7, 2, 8]);
+        let v = versions(&c, "Dhana");
+        assert_eq!(v, vec![("Raman 118".to_string(), Some("Dhana"))]);
+    }
+
+    #[test]
+    fn matsya_takes_malefics_in_the_lagna_and_ninth() {
+        // Aries lagna: Mars in the lagna, Saturn in the 9th, the Sun and
+        // Jupiter in the 5th, a waning Moon in the 4th, Rahu in the 8th.
+        let mut c = chart([0, 4, 3, 0, 6, 4, 6, 8, 7, 1]);
+        c.moon_phase = 300.0;
+        assert!(versions(&c, "Matsya").contains(&("Raman 53".to_string(), Some("Matsya"))));
+        // With the Moon waxing the 4th holds no malefic.
+        c.moon_phase = 60.0;
+        assert!(!versions(&c, "Matsya").iter().any(|(s, _)| s.starts_with("Raman")));
+    }
+
+    #[test]
+    fn only_restated_yogas_name_a_jhora_counterpart() {
+        let c = chart([0, 9, 0, 1, 9, 3, 6, 4, 2, 8]);
+        for y in yogas(&c) {
+            if y.source == "JHora" {
+                assert!(y.differs_from.is_none(), "{y:?}");
+            }
+        }
     }
 }

@@ -3036,6 +3036,8 @@ struct YogaRow {
     planets: Vec<String>,
     /// "JHora", or "Raman 114" for a combination from Raman's book.
     source: String,
+    /// The JHora yoga a Raman yoga restates with a different definition.
+    differs_from: Option<String>,
 }
 
 /// The yogas JHora and Raman's *Three Hundred Important Combinations* find
@@ -3147,6 +3149,7 @@ fn get_yogas(birth: BirthInput, varga: Option<String>) -> Result<Vec<YogaRow>, S
             result: y.result,
             planets: y.planets.into_iter().map(String::from).collect(),
             source: y.source,
+            differs_from: y.differs_from.map(String::from),
         })
         .collect())
 }

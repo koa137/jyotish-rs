@@ -94,6 +94,10 @@ pub struct Yoga {
     /// Where the yoga comes from: "JHora", or "Raman 114" for combination 114
     /// of Raman's *Three Hundred Important Combinations*.
     pub source: String,
+    /// The JHora yoga this one restates with a different definition, so the
+    /// two can be told apart; `None` for JHora's own and for yogas only one
+    /// catalogue has.
+    pub differs_from: Option<&'static str>,
 }
 
 pub const GROUPS: [&str; 11] = [
@@ -399,9 +403,16 @@ impl Ctx<'_> {
             result,
             planets: ps,
             source: "JHora".into(),
+            differs_from: None,
         });
     }
     /// Append a yoga from another catalogue, under `group`, citing `source`.
+    /// Mark the yoga just added as a restatement of JHora's `name`.
+    pub(crate) fn mark_differs(&mut self, name: &'static str) {
+        if let Some(y) = self.out.last_mut() {
+            y.differs_from = Some(name);
+        }
+    }
     pub(crate) fn push_from(
         &mut self,
         source: String,
@@ -424,6 +435,7 @@ impl Ctx<'_> {
             result: result.into(),
             planets: ps,
             source,
+            differs_from: None,
         });
     }
 }
