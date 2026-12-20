@@ -1,4 +1,4 @@
-import { For, Show, createSignal, onSettled } from "solid-js";
+import { For, Show, createEffect, createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { VedicChart, type VedicChartProps } from "vedic-astrology-chart-solid";
 import { CHART_ROW_SPACING } from "../lib/platform";
@@ -20,15 +20,17 @@ export function TransitChartCard(): JSX.Element {
   const ctx = useChart();
   const [ref, setRef] = createSignal<Ref>("moon");
 
-  // Size the (square) wheel to fill the card.
-  let wheelWrap!: HTMLDivElement;
+  // Size the (square) wheel to fill the card. The wrapper only exists once
+  // transit data has loaded, so observe it when it appears.
+  const [wheelWrap, setWheelWrap] = createSignal<HTMLDivElement>();
   const [wheelSize, setWheelSize] = createSignal(360);
-  onSettled(() => {
+  createEffect(wheelWrap, (el) => {
+    if (!el) return;
     const ro = new ResizeObserver(() => {
-      const s = Math.max(220, Math.min(wheelWrap.clientWidth, wheelWrap.clientHeight));
+      const s = Math.max(220, Math.min(el.clientWidth, el.clientHeight));
       setWheelSize(Math.round(s));
     });
-    ro.observe(wheelWrap);
+    ro.observe(el);
     return () => ro.disconnect();
   });
 
@@ -63,7 +65,7 @@ export function TransitChartCard(): JSX.Element {
                 )}
               </For>
             </div>
-            <div ref={wheelWrap} class="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
+            <div ref={setWheelWrap} class="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
               <VedicChart
                 planets={
                   (ctx.outerPlanets()
