@@ -72,6 +72,14 @@ pub struct YogaChart {
     /// Dasavarga Vaiseshikamsa counts by body (index 0 unused): in how many
     /// of the ten vargas it holds own, exaltation or moolatrikona sign.
     pub dasavarga: [u8; 10],
+    /// Shashtiamsa (D60) division, 1..=60 in Parasara's odd-sign order, of
+    /// the lagna then Sun..Ketu by their rasi longitudes.
+    pub d60: [u8; 10],
+    /// Combust and retrograde, by body (index 0 unused).
+    pub combust: [bool; 10],
+    pub retro: [bool; 10],
+    /// The arudha of the 12th house (Upapada) in the chart read.
+    pub a12: usize,
 }
 
 /// The native's sex.
@@ -1228,6 +1236,10 @@ mod tests {
             gulika: 11,
             mandi: 11,
             dasavarga: [0; 10],
+            d60: [3; 10],
+            combust: [false; 10],
+            retro: [false; 10],
+            a12: d1[0],
         }
     }
     fn names(c: &YogaChart) -> Vec<String> {

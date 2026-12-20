@@ -22,6 +22,8 @@
 //! JHora's, and Raman's (in [`restated`]) marked with the JHora yoga it
 //! differs from.
 
+mod bhavas;
+mod raja_arishta;
 mod restated;
 
 use crate::yogas::{graha_drishti, owns, rel, Ctx, Sex, DEBIL, LORDS, NATURAL};
@@ -36,6 +38,37 @@ const DRY_PLANETS: [usize; 4] = [1, 3, 7, 4];
 /// and watery planets (the Moon and Venus).
 const WATERY_SIGNS: [usize; 6] = [3, 10, 9, 11, 7, 6];
 const WATERY_PLANETS: [usize; 2] = [2, 6];
+
+/// Parasara's sixty shashtiamsas in odd-sign order (even signs run in
+/// reverse), as JHora names them.
+pub const SHASHTIAMSAS: [&str; 60] = [
+    "Ghora", "Rakshasa", "Deva", "Kubera", "Yaksha", "Kinnara", "Bhrashta", "Kulaghna", "Garala", "Vahni", "Maya",
+    "Pureeshaka", "Apaampati", "Marutvaan", "Kaala", "Sarpa", "Amrita", "Indu", "Mridu", "Komala", "Heramba",
+    "Brahma", "Vishnu", "Maheswara", "Deva", "Aardra", "Kali-naasa", "Kshiteesa", "Kamalaakara", "Gulika",
+    "Mrityu", "Kaala", "Daavaagni", "Ghora", "Yama", "Kantaka", "Sudha", "Amrita", "Poorna Chandra",
+    "Visha-dagdha", "Kula-naasa", "Vamsa-kshaya", "Utpaata", "Kaala", "Saumya", "Komala", "Seetala",
+    "Karala-danshtra", "Chandra-mukhi", "Praveena", "Kaala Paavaka", "Dandaayudha", "Nirmala", "Saumya", "Kroora",
+    "Ati-seetaka", "Amrita", "Payodhi", "Bhramana", "Chandra-rekha",
+];
+/// The cruel (krura) shashtiamsas, numbered 1..=60 in odd-sign order: those
+/// with malefic names (Ghora, Rakshasa, Bhrashta, … Kroora, Bhramana).
+const CRUEL_SHASHTIAMSAS: [u8; 27] =
+    [1, 2, 7, 8, 9, 10, 11, 12, 15, 16, 30, 31, 32, 33, 34, 35, 36, 40, 41, 42, 43, 44, 48, 51, 52, 55, 59];
+/// Pureeshaka (Raman's "Preta Puriha") and Mridu ("Mrudwamsa").
+const PUREESHAKA: u8 = 12;
+const MRIDU: u8 = 19;
+
+/// The shashtiamsa (1..=60, odd-sign order) a sidereal longitude falls in.
+pub fn shashtiamsa(lon: f64) -> u8 {
+    let lon = lon.rem_euclid(360.0);
+    let sign = (lon / 30.0) as usize % 12;
+    let k = ((lon % 30.0) * 2.0) as u8 % 60 + 1;
+    if sign.is_multiple_of(2) {
+        k
+    } else {
+        61 - k
+    }
+}
 
 /// Raman's reading of the chart: his benefics, aspects and strengths over the
 /// shared yoga context.
@@ -147,6 +180,55 @@ impl R<'_, '_> {
     fn in_house(&self, n: usize) -> Vec<usize> {
         (1..=7usize).filter(|&b| self.house(b) == n).collect()
     }
+    /// The sign of house `n` (1-based) from the lagna.
+    fn sign_of(&self, n: usize) -> usize {
+        self.cx.h(n - 1)
+    }
+    /// A navamsa owned by a malefic (the Sun, Mars or Saturn).
+    fn cruel_navamsa(&self, b: usize) -> bool {
+        matches!(LORDS[self.cx.c.d9[b]], 1 | 3 | 7)
+    }
+    /// A navamsa owned by a benefic (the Moon, Mercury, Jupiter or Venus).
+    fn benefic_navamsa(&self, b: usize) -> bool {
+        !self.cruel_navamsa(b)
+    }
+    fn cruel_d60(&self, b: usize) -> bool {
+        CRUEL_SHASHTIAMSAS.contains(&self.cx.c.d60[b])
+    }
+    /// A sign owned by a natural benefic (the Moon, Mercury, Jupiter, Venus).
+    fn benefic_sign(sign: usize) -> bool {
+        matches!(LORDS[sign], 2 | 4 | 5 | 6)
+    }
+    /// Malefics on both sides of body `b`.
+    fn hemmed(&self, b: usize) -> bool {
+        let side = |d: usize| self.malefics().into_iter().any(|m| self.from(b, m) == d);
+        side(2) && side(12)
+    }
+    /// Directional strength: Mercury and Jupiter in the 1st, the Moon and
+    /// Venus in the 4th, Saturn in the 7th, the Sun and Mars in the 10th.
+    fn digbala(&self, b: usize) -> bool {
+        match b {
+            4 | 5 => self.house(b) == 1,
+            2 | 6 => self.house(b) == 4,
+            7 => self.house(b) == 7,
+            1 | 3 => self.house(b) == 10,
+            _ => false,
+        }
+    }
+    /// Some malefic aspects or joins body `b`.
+    fn malefic_touch(&self, b: usize) -> bool {
+        self.malefics().into_iter().any(|m| self.joined_or_aspected(b, m))
+    }
+    fn benefic_touch(&self, b: usize) -> bool {
+        self.benefics().into_iter().any(|p| self.joined_or_aspected(b, p))
+    }
+    /// Some benefic aspects the sign of house `n`.
+    fn benefic_aspects_house(&self, n: usize) -> bool {
+        self.benefics().into_iter().any(|p| self.aspects_sign(p, self.sign_of(n)))
+    }
+    fn malefic_aspects_house(&self, n: usize) -> bool {
+        self.malefics().into_iter().any(|p| self.aspects_sign(p, self.sign_of(n)))
+    }
     fn add(&mut self, no: &str, group: &'static str, name: &str, def: &str, result: &str, planets: &[usize]) {
         self.cx.push_from(format!("Raman {no}"), group, name, def, result, planets);
     }
@@ -160,6 +242,9 @@ pub(crate) fn raman(cx: &mut Ctx) {
     dhana(&mut r);
     speech(&mut r);
     restated::restated(&mut r);
+    bhavas::bhavas(&mut r);
+    raja_arishta::raja(&mut r);
+    raja_arishta::arishta(&mut r);
 }
 
 fn general(r: &mut R) {
@@ -678,6 +763,10 @@ mod tests {
             gulika: 11,
             mandi: 11,
             dasavarga: [0; 10],
+            d60: [3; 10],
+            combust: [false; 10],
+            retro: [false; 10],
+            a12: d1[0],
         }
     }
     /// Raman's yogas in the chart as (name, source).
@@ -768,11 +857,28 @@ mod tests {
     }
 
     #[test]
-    fn kemadruma_by_raman_ignores_occupied_kendras() {
-        // Moon in Taurus, nothing in Aries or Gemini; Jupiter in a kendra
-        // from the Aries lagna, which spares JHora's Kemadruma.
-        let c = chart([0, 4, 1, 4, 4, 3, 4, 4, 5, 11]);
-        assert_eq!(versions(&c, "Kemadruma"), vec![("Raman 5".to_string(), Some("Kemadruma"))]);
+    fn kemadruma_by_raman_is_also_cancelled_from_the_moon() {
+        // Aries lagna, Moon in Taurus with nothing beside it and the lagna's
+        // kendras empty; Jupiter, the Sun and Mercury in Leo, a kendra from the
+        // Moon, cancel Raman's Kemadruma but not JHora's.
+        let c = chart([0, 4, 1, 5, 4, 4, 5, 8, 10, 4]);
+        assert_eq!(versions(&c, "Kemadruma"), vec![("JHora".to_string(), None)]);
+        // Move them to Virgo, out of the Moon's kendras: both readings hold.
+        let c = chart([0, 5, 1, 5, 5, 5, 5, 8, 10, 4]);
+        assert_eq!(
+            versions(&c, "Kemadruma"),
+            vec![("JHora".to_string(), None), ("Raman 5".to_string(), Some("Kemadruma"))]
+        );
+    }
+
+    #[test]
+    fn budha_aditya_by_raman_wants_mercury_clear_of_the_sun() {
+        let mut c = chart([0, 4, 1, 5, 4, 4, 5, 8, 10, 4]);
+        c.lons[1] = 125.0;
+        c.lons[4] = 130.0;
+        assert!(!versions(&c, "Budha-Aditya").iter().any(|(s, _)| s.starts_with("Raman")));
+        c.lons[4] = 140.0;
+        assert!(versions(&c, "Budha-Aditya").contains(&("Raman 24".to_string(), Some("Nipuna (Budha-Aditya)"))));
     }
 
     #[test]
@@ -811,6 +917,80 @@ mod tests {
         for y in yogas(&c) {
             if y.source == "JHora" {
                 assert!(y.differs_from.is_none(), "{y:?}");
+            }
+        }
+    }
+    #[test]
+    fn shashtiamsas_run_forward_in_odd_signs_and_back_in_even() {
+        use super::{shashtiamsa, SHASHTIAMSAS};
+        assert_eq!(shashtiamsa(0.1), 1);
+        assert_eq!(shashtiamsa(0.6), 2);
+        assert_eq!(shashtiamsa(29.9), 60);
+        assert_eq!(shashtiamsa(30.1), 60, "Taurus starts at the last");
+        assert_eq!(shashtiamsa(59.9), 1);
+        assert_eq!(SHASHTIAMSAS[shashtiamsa(5.7) as usize - 1], "Pureeshaka");
+    }
+
+    #[test]
+    fn raja_yogas_of_dignity_and_neechabhanga() {
+        // Aries lagna: Mars in Aries, Jupiter exalted in Cancer, Saturn exalted
+        // in Libra, all in kendras.
+        let c = chart([0, 1, 1, 0, 1, 3, 1, 6, 2, 8]);
+        assert!(raman(&c).contains(&("Raja".into(), "Raman 245".into())));
+        // The Sun debilitated in Libra with Venus, its sign lord, in Cancer, a
+        // kendra.
+        let c = chart([0, 6, 1, 1, 1, 1, 3, 1, 2, 8]);
+        assert!(has(&c, "Neechabhanga Raja"));
+    }
+
+    #[test]
+    fn arishta_yogas_by_placement() {
+        // Aries lagna: Jupiter in the lagna, Saturn in the 7th, the Moon with it.
+        let c = chart([0, 4, 6, 4, 4, 0, 4, 6, 2, 8]);
+        assert!(has(&c, "Vatharoga"));
+        assert!(has(&c, "Nishturabhashi"));
+        // The arudha lagna's and the 12th arudha's lords together.
+        let mut c = chart([0, 4, 6, 4, 4, 0, 3, 6, 2, 8]);
+        c.arudha_lagna = 4; // Leo: the Sun
+        c.a12 = 1; // Taurus: Venus
+        assert!(!has(&c, "Rajabhrashta"));
+        c.d1[6] = 4; // Venus joins the Sun in Leo
+        assert!(has(&c, "Rajabhrashta"));
+    }
+
+    #[test]
+    fn every_check_holds_up_on_arbitrary_charts() {
+        // A small LCG: charts across all signs, navamsas, shashtiamsas and
+        // phases, checking every yoga is fully described and nothing panics.
+        let mut x: u64 = 0x2545_F491_4F6C_DD1D;
+        let mut next = |m: u64| {
+            x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((x >> 33) % m) as usize
+        };
+        for _ in 0..5000 {
+            let mut d1 = [0usize; 10];
+            for s in d1.iter_mut().take(9) {
+                *s = next(12);
+            }
+            d1[9] = (d1[8] + 6) % 12;
+            let mut c = chart(d1);
+            for b in 0..10 {
+                c.d9[b] = next(12);
+                c.d60[b] = next(60) as u8 + 1;
+                c.dasavarga[b] = next(11) as u8;
+                c.lons[b] = c.d1[b] as f64 * 30.0 + next(30) as f64;
+                c.combust[b] = next(4) == 0;
+                c.retro[b] = next(4) == 0;
+            }
+            c.moon_phase = next(360) as f64;
+            c.day_birth = next(2) == 0;
+            c.gulika = next(12);
+            c.mandi = next(12);
+            c.arudha_lagna = next(12);
+            c.a12 = next(12);
+            c.sex = [None, Some(Sex::Male), Some(Sex::Female)][next(3)];
+            for y in yogas(&c) {
+                assert!(!y.name.is_empty() && !y.definition.is_empty() && !y.result.is_empty(), "{y:?}");
             }
         }
     }

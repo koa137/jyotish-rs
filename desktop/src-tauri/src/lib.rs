@@ -3105,6 +3105,15 @@ fn get_yogas(birth: BirthInput, varga: Option<String>) -> Result<Vec<YogaRow>, S
     for v in jyotish_core::shadbala::vaiseshikamsa(&vsigns) {
         dasavarga[v.graha.index() + 1] = v.dasavarga.0 as u8;
     }
+    let mut d60 = [jyotish_core::raman::shashtiamsa(chart.lagna.longitude); 10];
+    let mut combust = [false; 10];
+    let mut retro = [false; 10];
+    for p in &chart.grahas {
+        let g = p.graha as usize;
+        d60[g + 1] = jyotish_core::raman::shashtiamsa(p.longitude);
+        combust[g + 1] = jyotish_core::is_combust(p.graha, p.longitude, lons[0]);
+        retro[g + 1] = p.retrograde;
+    }
     let mut read_lons = [read_lon(chart.lagna.longitude); 10];
     for (g, lon) in lons.iter().enumerate() {
         read_lons[g + 1] = read_lon(*lon);
@@ -3139,6 +3148,10 @@ fn get_yogas(birth: BirthInput, varga: Option<String>) -> Result<Vec<YogaRow>, S
         gulika: special_sign("Gulika")?,
         mandi: special_sign("Maandi")?,
         dasavarga,
+        d60,
+        combust,
+        retro,
+        a12: arudhas[11].index(),
     };
     Ok(yogas(&input)
         .into_iter()

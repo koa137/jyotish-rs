@@ -50,15 +50,30 @@ fn lunar_and_other(r: &mut R) {
     let (l1, l4, l6, l7, l9, l10, l11) =
         (r.lord(1), r.lord(4), r.lord(6), r.lord(7), r.lord(9), r.lord(10), r.lord(11));
     let flank = |r: &R, d: usize| (3..=7).filter(|&b| r.from(2, b) == d).count();
-    if flank(r, 2) == 0 && flank(r, 12) == 0 {
+    // Raman's summary: cancelled by a planet in a kendra from the lagna or the Moon.
+    let kendra_occupied =
+        (1..=7).filter(|&b| b != 2).any(|b| r.in_kendra(b) || matches!(r.from(2, b), 4 | 7 | 10));
+    if flank(r, 2) == 0 && flank(r, 12) == 0 && !kendra_occupied {
         r.add_vs(
             "5",
             "Lunar",
             "Kemadruma",
-            "No planets (the Sun and the nodes aside) in the 2nd or 12th from the Moon; occupied kendras do not cancel it",
+            "No planets (the Sun and the nodes aside) in the 2nd or 12th from the Moon, and no planet in a kendra from the lagna or the Moon",
             "Dirty, sorrowful, doing unrighteous deeds, poor, dependent, a rogue and a swindler",
             &[2],
             "Kemadruma",
+        );
+    }
+    let gap = (r.cx.c.lons[1] - r.cx.c.lons[4]).rem_euclid(360.0);
+    if r.with(1, 4) && gap.min(360.0 - gap) > 10.0 {
+        r.add_vs(
+            "24",
+            "Solar",
+            "Budha-Aditya",
+            "Mercury with the Sun, but more than 10° from him (Raman's summary)",
+            "Highly intelligent, skilful in all works, good reputation, personal respect, surrounded by all comforts and happiness",
+            &[1, 4],
+            "Nipuna (Budha-Aditya)",
         );
     }
     const UPACHAYA: [usize; 4] = [3, 6, 10, 11];
