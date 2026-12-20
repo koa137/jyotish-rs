@@ -76,6 +76,14 @@ pub fn pushkaramsa(lon: f64) -> bool {
     PUSHKARAMSA_SIGNS[element].contains(&navamsa)
 }
 
+/// Whether the point is in a Pushkara navamsa that is also its own sign's
+/// navamsa (vargottama): Taurus 13°20′–16°40′, Cancer 0°–3°20′ or
+/// Sagittarius 26°40′–30°.
+pub fn pushkara_vargottama(lon: f64) -> bool {
+    let lon = lon.rem_euclid(360.0);
+    pushkaramsa(lon) && (lon * 9.0 / 30.0) as usize % 12 == (lon / 30.0) as usize % 12
+}
+
 /// The Pushkara bhaga's degree (1-based) in `sign` (0 = Aries), by Jataka
 /// Parijata's table or C.S. Patel's.
 pub fn pushkara_bhaga_degree(sign: usize, patel: bool) -> f64 {
@@ -287,6 +295,13 @@ mod tests {
         assert_eq!(varg.len(), 3);
         assert_eq!((varg[0].0, varg[1].0, varg[2].0), (1, 3, 8));
         assert!((varg[0].1 - 40.0 / 3.0).abs() < 1e-9 && varg[1].1 == 0.0);
+        // `pushkara_vargottama` marks exactly those three spans.
+        assert!(
+            pushkara_vargottama(30.0 + 15.0)
+                && pushkara_vargottama(90.0 + 1.0)
+                && pushkara_vargottama(240.0 + 29.9)
+        );
+        assert!(!pushkara_vargottama(30.0 + 8.0) && !pushkara_vargottama(240.0 + 21.0));
         // The ranges agree with `pushkaramsa` at every 0.05° step.
         for i in 0..7200 {
             let lon = i as f64 * 0.05 + 0.01;

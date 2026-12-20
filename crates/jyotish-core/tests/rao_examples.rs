@@ -294,10 +294,15 @@ const DASHA_EXCEPTIONS: &[(u32, &str)] = &[
     (4, "Jupiter lands exactly on the threshold; Rao calls him not particularly strong"),
     (5, "Ketu scores as in a friend's sign; Rao has him in a neutral one"),
     (8, "Rahu at 29° Cancer takes the sign-edge penalty, which Rao ignores; and Jupiter is 1.5° short of the 7th bhava"),
+    // Pushkara strength is our addition; Rao's paper doesn't score it.
+    (6, "Pushkara: deeply combust Mercury at 9°17' Virgo gains from its Pushkara navamsa and overtakes Jupiter"),
+    (11, "Pushkara: Rahu at 10°37' Scorpio is in the Pushkara bhaga and overtakes Mars"),
+    (29, "Pushkara: Mercury at 8°24' Taurus gains from its Pushkara navamsa and overtakes Mars"),
 ];
 
 /// Examples where the seed differs from Rao's, and why.
 const SEED_EXCEPTIONS: &[(u32, &str)] = &[
+    (2, "Pushkara: the dark Moon at 24°58' Gemini gains from its Pushkara navamsa and edges past the lagna"),
     (5, "Rao drops the Moon for marana karaka sthana alone; the Moon's other strengths outweigh it here"),
     (8, "a node 6° away costs the Moon more than Rao counts"),
     (11, "the Moon is within 1° of the sign's edge, which Rao lets pass here but not in Example 12"),
@@ -323,7 +328,13 @@ fn rao_examples_pick_raos_dasha_and_seed() {
         for r in e.retro {
             retrograde[names.iter().position(|n| n == r).unwrap()] = true;
         }
-        let p = ChartPoints { lagna: at(e.lagna), grahas: e.grahas.map(at), retrograde, chalit: None };
+        let p = ChartPoints {
+            lagna: at(e.lagna),
+            grahas: e.grahas.map(at),
+            retrograde,
+            chalit: None,
+            pushkara_patel: false,
+        };
         let a = assess(&p, HouseRule::Rao);
         let seed = match a.recommended_seed {
             SeedPoint::Moon => "Moon",
