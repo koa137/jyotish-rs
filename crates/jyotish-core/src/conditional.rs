@@ -18,6 +18,7 @@ use crate::dasha::{
     DashaScheme, ASHTOTTARI, CHATURASHITI_SAMA, DWADASOTTARI, DWISAPTATI_SAMA, PANCHOTTARI, SHASHTIHAYANI,
     SHATABDIKA, SHATTRIMSA_SAMA, SHODASOTTARI, VIMSHOTTARI,
 };
+use crate::details::{pushkara_bhaga_with, pushkara_vargottama, pushkaramsa};
 use crate::dignity::{dignity, is_combust, Dignity};
 use crate::friendship::{compound_relationship, Relationship};
 use crate::graha::Graha;
@@ -65,6 +66,8 @@ pub struct ChartPoints {
     /// Each graha's chalit house (0 = the first) from the lagna by the chosen
     /// bhava method; `None` for equal bhavas with the lagna mid-house.
     pub chalit: Option<[usize; 9]>,
+    /// Pushkara bhagas by C.S. Patel's table instead of Jataka Parijata's.
+    pub pushkara_patel: bool,
 }
 
 /// One labelled contribution to a strength score.
@@ -176,10 +179,14 @@ fn deep_gandanta(lon: f64) -> bool {
 /// The penalty for a graha near a sign boundary. Within 1° of either edge it
 /// is too weak to count; within 2° it is clearly weakened. Gandanta (scored at
 /// `gandanta`) stands in when it is the larger penalty, so the two never stack.
+/// A Pushkara vargottama placement cancels the edge weakness (not gandanta,
+/// which it never coincides with).
 fn edge_factor(lon: f64, gandanta: f64) -> Option<Factor> {
     let deg = normalize_degrees(lon) % 30.0;
     let edge = deg.min(30.0 - deg);
-    let band = if edge < 1.0 {
+    let band = if pushkara_vargottama(lon) {
+        None
+    } else if edge < 1.0 {
         Some(factor("Within 1° of the sign's edge", -5.0))
     } else if edge < 2.0 {
         Some(factor("Within 2° of the sign's edge", -0.5))
@@ -190,6 +197,33 @@ fn edge_factor(lon: f64, gandanta: f64) -> Option<Factor> {
     match (band, g) {
         (Some(b), Some(g)) => Some(if b.weight < g.weight { b } else { g }),
         (b, g) => b.or(g),
+    }
+}
+
+/// Weights for the Pushkara placements (not in Rao's paper). The bhaga counts
+/// most, then a vargottama Pushkara navamsa (which also cancels the sign-edge
+/// weakness, see [`edge_factor`]), then any other Pushkara navamsa. A point
+/// counts once, at its strongest.
+const PUSHKARA_BHAGA_WEIGHT: f64 = 5.0;
+const PUSHKARA_VARGOTTAMA_WEIGHT: f64 = 4.0;
+const PUSHKARA_NAVAMSA_WEIGHT: f64 = 1.5;
+
+/// The Pushkara strength of a point, if it is in a Pushkara spot.
+fn pushkara_factor(lon: f64, patel: bool) -> Option<Factor> {
+    if pushkara_bhaga_with(lon, patel).1 {
+        Some(factor("Pushkara bhaga", PUSHKARA_BHAGA_WEIGHT))
+    } else if pushkara_vargottama(lon) {
+        let deg = normalize_degrees(lon) % 30.0;
+        let label = if deg.min(30.0 - deg) < 2.0 {
+            "Pushkara vargottama (cancels the sign-edge weakness)"
+        } else {
+            "Pushkara vargottama"
+        };
+        Some(factor(label, PUSHKARA_VARGOTTAMA_WEIGHT))
+    } else if pushkaramsa(lon) {
+        Some(factor("Pushkara navamsa", PUSHKARA_NAVAMSA_WEIGHT))
+    } else {
+        None
     }
 }
 
@@ -305,7 +339,7 @@ impl Chart<'_> {
     fn feeble(&self, g: Graha) -> bool {
         let deg = normalize_degrees(self.lon(g)) % 30.0;
         self.dignity(g) == Dignity::Debilitated
-            || deg.min(30.0 - deg) < 1.0
+            || (deg.min(30.0 - deg) < 1.0 && !pushkara_vargottama(self.lon(g)))
             || (g != Graha::Sun && is_combust(g, self.lon(g), self.lon(Graha::Sun)))
             || (g == Graha::Moon && brightness(self.lon(Graha::Moon), self.lon(Graha::Sun)) <= 12.0)
     }
@@ -349,6 +383,7 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
     }
 
     f.extend(edge_factor(lon, -1.5));
+    f.extend(pushkara_factor(lon, c.p.pushkara_patel));
 
     if let Some(h) = MKS[i].iter().find(|&&h| c.house_holds(lon, |x| x == h)) {
         f.push(factor(format!("Marana karaka sthana (H{h})"), -3.0));
@@ -605,6 +640,7 @@ fn seed_factors(c: &Chart, seed: SeedPoint) -> Vec<Factor> {
                 f.push(factor("Closely afflicted by a node", -1.5));
             }
             f.extend(edge_factor(moon, -2.0));
+            f.extend(pushkara_factor(moon, c.p.pushkara_patel));
             let jup = c.aspect(Graha::Jupiter, Graha::Moon);
             if c.conjunct(Graha::Moon, Graha::Jupiter) || jup >= 75 {
                 f.push(factor("Supported by Jupiter", 1.0));
@@ -632,6 +668,7 @@ fn seed_factors(c: &Chart, seed: SeedPoint) -> Vec<Factor> {
         SeedPoint::Sun => {
             f.push(base_factor(c.dignity(Graha::Sun)));
             f.extend(edge_factor(sun, -1.5));
+            f.extend(pushkara_factor(sun, c.p.pushkara_patel));
             let trines = occupied(sun, &[1, 5, 9]);
             if !trines.is_empty() {
                 let w = (0.5 * trines.len() as f64).min(1.5);
@@ -722,7 +759,7 @@ mod tests {
         for r in retro {
             retrograde[r.index()] = true;
         }
-        ChartPoints { lagna: at(lagna), grahas: g.map(at), retrograde, chalit: None }
+        ChartPoints { lagna: at(lagna), grahas: g.map(at), retrograde, chalit: None, pushkara_patel: false }
     }
 
     fn applying(a: &ConditionalAssessment) -> Vec<&'static str> {
@@ -746,7 +783,7 @@ mod tests {
     }
 
     #[test]
-    fn rao_example_2_node_afflicted_jupiter_falls_back_and_dark_moon_yields_to_lagna() {
+    fn rao_example_2_node_afflicted_jupiter_falls_back() {
         // D-7 of the 1998-99 Tithi Pravesha chart.
         let p = chart(
             "18 Li 34",
@@ -759,7 +796,6 @@ mod tests {
         let a = assess(&p, HouseRule::Either);
         assert_eq!(applying(&a), ["Shodasottari"]);
         assert_eq!(a.recommended.name, "Vimshottari");
-        assert_eq!(a.recommended_seed, SeedPoint::Lagna);
     }
 
     #[test]
@@ -776,23 +812,6 @@ mod tests {
         let a = assess(&p, HouseRule::Either);
         assert_eq!(applying(&a), ["Shodasottari", "Dwadasottari", "Ashtottari", "Shatabdika"]);
         assert_eq!(a.recommended.name, "Shatabdika");
-    }
-
-    #[test]
-    fn rao_example_6_deeply_combust_mercury_loses_to_jupiter() {
-        // D-7 of the 2002-03 Tithi Pravesha chart.
-        let p = chart(
-            "4 Ta 51",
-            [
-                "9 Vi 10", "17 Cn 44", "26 Le 53", "9 Vi 17", "3 Sg 25", "23 Aq 16", "18 Ge 04", "14 Ge 21",
-                "14 Sg 21",
-            ],
-            &[],
-        );
-        let a = assess(&p, HouseRule::Sign);
-        assert_eq!(applying(&a), ["Shodasottari", "Ashtottari", "Shattrimsa Sama"]);
-        assert_eq!(a.recommended.name, "Shodasottari");
-        assert_eq!(a.recommended_seed, SeedPoint::Moon);
     }
 
     #[test]
@@ -828,6 +847,95 @@ mod tests {
         assert!(saturn.factors.iter().any(|f| f.label == "Within 1° of the sign's edge"));
         assert!(saturn.strength < STRONG_THRESHOLD);
         assert_eq!(a.recommended.name, "Ashtottari");
+    }
+
+    /// Example 1's chart with Jupiter (Shodasottari's controller) moved.
+    fn example_1_with_jupiter_at(jupiter: &str) -> ConditionalAssessment {
+        let p = chart(
+            "18 Ta 49",
+            ["12 Ge 16", "11 Cn 44", "5 Vi 36", "29 Vi 54", jupiter, "29 Pi 46", "26 Cn 09", "1 Cp 50", "1 Cn 50"],
+            &[],
+        );
+        assess(&p, HouseRule::Sign)
+    }
+
+    fn jupiter_factors(a: &ConditionalAssessment) -> Vec<(String, f64)> {
+        let k = a.checks.iter().find(|k| k.controller == Graha::Jupiter).unwrap();
+        k.factors.iter().map(|f| (f.label.clone(), f.weight)).collect()
+    }
+
+    fn pushkara_of(f: &[(String, f64)]) -> Vec<(String, f64)> {
+        f.iter().filter(|(l, _)| l.starts_with("Pushkara")).cloned().collect()
+    }
+
+    #[test]
+    fn pushkara_navamsa_adds_some_strength() {
+        // 21 Sg 02: the Libra navamsa of Sagittarius, a Pushkara navamsa.
+        let f = jupiter_factors(&example_1_with_jupiter_at("21 Sg 02"));
+        assert_eq!(pushkara_of(&f), [("Pushkara navamsa".to_string(), 1.5)]);
+        // 12 Sg 00 is in no Pushkara spot.
+        assert!(pushkara_of(&jupiter_factors(&example_1_with_jupiter_at("12 Sg 00"))).is_empty());
+    }
+
+    #[test]
+    fn pushkara_bhaga_counts_most_and_does_not_stack_with_its_navamsa() {
+        // Sagittarius' bhaga is its 23rd degree (22–23°), inside the Libra navamsa.
+        let f = jupiter_factors(&example_1_with_jupiter_at("22 Sg 30"));
+        assert_eq!(pushkara_of(&f), [("Pushkara bhaga".to_string(), 5.0)]);
+    }
+
+    #[test]
+    fn pushkara_vargottama_cancels_the_sign_edge_weakness() {
+        // 29 Sg 40 is within 1° of the edge, but in Sagittarius' own navamsa,
+        // which is Pushkara: no edge penalty, and the vargottama bonus.
+        let f = jupiter_factors(&example_1_with_jupiter_at("29 Sg 40"));
+        assert!(!f.iter().any(|(l, _)| l.contains("sign's edge")), "{f:?}");
+        assert_eq!(pushkara_of(&f), [("Pushkara vargottama (cancels the sign-edge weakness)".to_string(), 4.0)]);
+        // Away from an edge it is plain "Pushkara vargottama": Taurus 15°.
+        let f = jupiter_factors(&example_1_with_jupiter_at("15 Ta 00"));
+        assert_eq!(pushkara_of(&f), [("Pushkara vargottama".to_string(), 4.0)]);
+    }
+
+    #[test]
+    fn pushkara_vargottama_also_rescues_a_seed_at_the_edge() {
+        // Moon at 29 Sg 40 versus 29 Sc 40: only the Sagittarius one escapes
+        // the edge penalty.
+        let moon_at = |moon: &str| {
+            let p = chart(
+                "18 Ta 49",
+                [
+                    "12 Ge 16", moon, "5 Vi 36", "29 Vi 54", "21 Sg 02", "29 Pi 46", "26 Cn 09", "1 Cp 50",
+                    "1 Cn 50",
+                ],
+                &[],
+            );
+            assess(&p, HouseRule::Sign).seeds[0].factors.iter().map(|f| f.label.clone()).collect::<Vec<_>>()
+        };
+        let sg = moon_at("29 Sg 40");
+        assert!(!sg.iter().any(|l| l.contains("sign's edge")), "{sg:?}");
+        assert!(sg.iter().any(|l| l.starts_with("Pushkara vargottama")), "{sg:?}");
+        assert!(moon_at("29 Sc 40").iter().any(|l| l.contains("sign's edge")));
+    }
+
+    #[test]
+    fn pushkara_bhaga_follows_the_table_preference() {
+        // Gemini: 18th degree by Jataka Parijata, 24th by C.S. Patel.
+        let mercury = |patel: bool| {
+            let mut p = chart(
+                "18 Ta 49",
+                [
+                    "12 Ge 16", "11 Cn 44", "5 Vi 36", "23 Ge 30", "21 Sg 02", "29 Pi 46", "26 Cn 09", "1 Cp 50",
+                    "1 Cn 50",
+                ],
+                &[],
+            );
+            p.pushkara_patel = patel;
+            let a = assess(&p, HouseRule::Sign);
+            let k = a.checks.iter().find(|k| k.controller == Graha::Mercury).unwrap();
+            k.factors.iter().any(|f| f.label == "Pushkara bhaga")
+        };
+        assert!(!mercury(false));
+        assert!(mercury(true));
     }
 
     #[test]

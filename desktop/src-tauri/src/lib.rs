@@ -2118,6 +2118,7 @@ fn assess_conditional_dashas(
         grahas: std::array::from_fn(|i| in_varga(chart.grahas[i].longitude)),
         retrograde: std::array::from_fn(|i| chart.grahas[i].retrograde),
         chalit: Some(chalit_houses(&birth, &chart, v)),
+        pushkara_patel: calc_pref(&birth, "PushkaraBhagaJP") == 0,
     };
     let rule = match house_rule.as_deref() {
         Some("sign") => HouseRule::Sign,
