@@ -5,6 +5,21 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [1.5.0] - 2026-12-20
+
+### Added
+- **B.V. Raman's *Three Hundred Important Combinations*** on the Yoga card, beside the
+  Jagannatha Hora yogas. Raman's yogas carry a "Raman #N" tag and his own description of
+  the results. They cover wealth, poverty, speech, siblings, home and mother, children,
+  marriage, fortune, Raja yogas (with Neechabhanga and Raja Yoga Bhanga) and Arishta yogas.
+  Where Raman defines a yoga differently from Jagannatha Hora, both versions are shown and
+  each is labelled.
+- **Yogas in any divisional chart:** pick a varga on the Yoga card to check its yogas in that
+  chart.
+- **Source filter** on the Yoga card: show all yogas, only Jagannatha Hora's, or only Raman's.
+- **Sex on charts:** the birth details now record sex (optional). Raman's yogas that differ
+  for men and women use it. If it isn't recorded, both readings are shown.
+
 ## [1.4.1] - 2026-12-19
 
 ### Fixed
