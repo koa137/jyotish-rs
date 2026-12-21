@@ -785,7 +785,7 @@ dependencies = [
 
 [[package]]
 name = "desktop"
-version = "1.4.1"
+version = "1.5.0"
 dependencies = [
  "chrono",
  "chrono-tz",
