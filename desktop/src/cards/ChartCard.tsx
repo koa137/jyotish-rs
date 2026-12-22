@@ -294,7 +294,7 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
                   class={[
                     "shrink-0 whitespace-nowrap rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold",
                     {
-                      "bg-accent text-white border-transparent": p.config.chalit ?? false,
+                      "bg-accent text-on-accent border-transparent": p.config.chalit ?? false,
                       "text-muted": !(p.config.chalit ?? false),
                     },
                   ]}
@@ -308,7 +308,7 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
                 class={[
                   "shrink-0 whitespace-nowrap rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold",
                   {
-                    "bg-accent text-white border-transparent": showArudhas(),
+                    "bg-accent text-on-accent border-transparent": showArudhas(),
                     "text-muted": !showArudhas(),
                   },
                 ]}

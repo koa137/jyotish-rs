@@ -58,7 +58,7 @@ export function RectifyCard(): JSX.Element {
                 ↺ Reset
               </button>
               <button
-                class="rounded-md bg-accent px-2.5 py-1 text-[0.78rem] font-semibold text-white disabled:opacity-40"
+                class="rounded-md bg-accent px-2.5 py-1 text-[0.78rem] font-semibold text-on-accent disabled:opacity-40"
                 disabled={r().offset() === 0}
                 title="Write this time into the birth data (save the chart to keep it)"
                 onClick={() => r().apply()}

@@ -114,7 +114,7 @@ export function ShadbalaCard(p: { config: Config; onConfig: (c: Config) => void 
               <button
                 class={[
                   "rounded-md px-3 py-0.5 text-[0.76rem] font-semibold",
-                  { "bg-accent text-white": view() === id, "text-muted hover:text-fg": view() !== id },
+                  { "bg-accent text-on-accent": view() === id, "text-muted hover:text-fg": view() !== id },
                 ]}
                 onClick={() => p.onConfig({ ...p.config, view: id })}
               >

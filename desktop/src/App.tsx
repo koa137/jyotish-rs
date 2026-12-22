@@ -4,6 +4,8 @@ import { nowInZone } from "./lib/nowInZone";
 import { parsePrashnaPlace, prashnaMoment, type PrashnaPlace } from "./lib/prashna";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { appThemeOf, chartThemeFor, chartThemeOf, type AppTheme } from "./lib/theme";
 import "vedic-astrology-chart-solid/styles";
 import "./App.css";
 import { nodeWire } from "./lib/node";
@@ -117,13 +119,28 @@ function App() {
   const [arudhaMode, setArudhaMode] = createSignal<ArudhaMode>("degree");
   // Chart text size multiplier (drives the --vedic-font-scale CSS variable).
   const [fontScale, setFontScale] = createSignal(1);
-  // Chart colours (View → Chart Theme): applied through a data attribute that
-  // App.css keys the themes on. "light" keeps the chart's own colours.
-  const [chartTheme, setChartTheme] = createSignal("light");
-  createEffect(chartTheme, (t) => {
-    if (t === "light") delete document.documentElement.dataset.chartTheme;
-    else document.documentElement.dataset.chartTheme = t;
+  // Whole-app colours (View → Theme): "system" follows the OS light/dark
+  // setting; the others are keyed on a data attribute in App.css, and set the
+  // window's title bar to match.
+  const [appTheme, setAppTheme] = createSignal<AppTheme>("system");
+  createEffect(appTheme, (t) => {
+    if (t === "system") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = t;
+    getCurrentWindow()
+      .setTheme(t === "parchment" ? "light" : t === "midnight" ? "dark" : null)
+      .catch(() => {});
   });
+  // Chart colours (View → Chart Theme): "match" follows the app theme; the
+  // palette is applied through a data attribute App.css keys the chart themes
+  // on ("light" keeps the chart component's own colours).
+  const [chartTheme, setChartTheme] = createSignal("match");
+  createEffect(
+    () => chartThemeFor(chartTheme(), appTheme()),
+    (t) => {
+      if (t === "light") delete document.documentElement.dataset.chartTheme;
+      else document.documentElement.dataset.chartTheme = t;
+    },
+  );
   const [outerPlanets, setOuterPlanets] = createSignal(false);
   // Special lagnas / upagrahas drawn on every chart, and their picker.
   const [specialPoints, setSpecialPoints] = createSignal<string[]>([]);
@@ -552,6 +569,7 @@ function App() {
           arudhaMode: arudhaMode(),
           fontScale: fontScale(),
           chartTheme: chartTheme(),
+          theme: appTheme(),
           outerPlanets: outerPlanets(),
           specialPoints: specialPoints(),
           chartNakshatras: chartNakshatras(),
@@ -847,6 +865,13 @@ function App() {
       flush();
       saveSettings();
     });
+    // Picking a theme makes the charts match it again.
+    listen<string>("menu-app-theme", (e) => {
+      setAppTheme(appThemeOf(e.payload));
+      setChartTheme("match");
+      flush();
+      saveSettings();
+    });
     listen<string>("menu-font-scale", (e) => {
       // Payload is the scale, e.g. "1.2". Only the display changes — no re-cast.
       setFontScale(Number(e.payload) || 1);
@@ -940,6 +965,7 @@ function App() {
         arudhaMode?: string;
         fontScale?: number;
         chartTheme?: string;
+        theme?: string;
         outerPlanets?: boolean;
         specialPoints?: unknown;
         chartNakshatras?: boolean;
@@ -966,7 +992,8 @@ function App() {
       if (s.vargaMethods) setVargaMethods(s.vargaMethods);
       if (s.arudhaMode === "sign" || s.arudhaMode === "degree" || s.arudhaMode === "rao") setArudhaMode(s.arudhaMode);
       if (typeof s.fontScale === "number" && s.fontScale > 0) setFontScale(s.fontScale);
-      if (["light", "dark", "midnight", "ink", "cosmic"].includes(s.chartTheme ?? "")) setChartTheme(s.chartTheme!);
+      setChartTheme(chartThemeOf(s.chartTheme));
+      setAppTheme(appThemeOf(s.theme));
       setOuterPlanets(s.outerPlanets === true);
       setChartNakshatras(s.chartNakshatras === true);
       setChartKarakas(s.chartKarakas === true);

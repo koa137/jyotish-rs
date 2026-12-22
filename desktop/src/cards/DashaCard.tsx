@@ -343,7 +343,7 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
                     class={[
                       "rounded-full px-4 py-1 text-[0.78rem] font-semibold transition-colors duration-150",
                       {
-                        "bg-accent text-white shadow-[var(--shadow)]": mode() === id,
+                        "bg-accent text-on-accent shadow-[var(--shadow)]": mode() === id,
                         "text-muted hover:text-fg": mode() !== id,
                       },
                     ]}
@@ -497,7 +497,7 @@ export function DashaCard(p: { config: DashaCardConfig; onConfig: (c: DashaCardC
                         class={[
                           "rounded-md px-2.5 py-0.5 text-[0.74rem] font-semibold",
                           {
-                            "bg-accent text-white": seedSource() === id,
+                            "bg-accent text-on-accent": seedSource() === id,
                             "text-muted hover:text-fg": seedSource() !== id,
                           },
                         ]}

@@ -174,7 +174,7 @@ export function ProgressionView(props: {
             {([id, label, title]) => (
               <button
                 title={title}
-                class={[SEG, { "bg-accent text-white": kind() === id, "text-muted hover:text-fg": kind() !== id }]}
+                class={[SEG, { "bg-accent text-on-accent": kind() === id, "text-muted hover:text-fg": kind() !== id }]}
                 onClick={() => setKind(id)}
               >
                 {label}

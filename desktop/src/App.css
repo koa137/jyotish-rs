@@ -13,6 +13,7 @@
   --line-strong: #d3d3ce;
   --accent: #6d4aff;
   --accent-soft: rgba(109, 74, 255, 0.12);
+  --on-accent: #ffffff;
   --error: #c0392b;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.06);
 }
@@ -45,6 +46,7 @@
   --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
   --color-error: var(--error);
 
   --radius-panel: 14px;
@@ -258,6 +260,43 @@ select:disabled {
   }
 }
 
+/* --- App themes (View → Theme) ----------------------------------------------
+   "System" is the :root palette above (light or dark with the OS). These set
+   every colour token whatever the OS appearance; they outrank the dark-mode
+   block because the attribute selector is more specific. */
+:root[data-theme="parchment"] {
+  --canvas: #f6efdd;
+  --panel: #fdf8ec;
+  --panel-2: #f7efdc;
+  --fg: #3b2f1e;
+  --muted: #7a6a50;
+  --faint: #a8977a;
+  --line: #eadfc4;
+  --line-strong: #dccb9c;
+  --accent: #a2750c;
+  --accent-soft: rgba(201, 151, 28, 0.18);
+  --on-accent: #ffffff;
+  --error: #b3412b;
+  --shadow: 0 1px 3px rgba(90, 64, 20, 0.07), 0 8px 24px rgba(90, 64, 20, 0.07);
+  color-scheme: light;
+}
+:root[data-theme="midnight"] {
+  --canvas: #0e1729;
+  --panel: #152138;
+  --panel-2: #111c31;
+  --fg: #ebe6d8;
+  --muted: #9ba6bd;
+  --faint: #6c7893;
+  --line: #24324d;
+  --line-strong: #33446a;
+  --accent: #d4ae62;
+  --accent-soft: rgba(212, 174, 98, 0.16);
+  --on-accent: #1a1406;
+  --error: #ff7a6b;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+
 /* --- Chart themes (View → Chart Theme) ---------------------------------------
    Light is the chart component's own palette; the dark variations recolour it
    through these variables, set per theme on the document root. */
@@ -302,6 +341,27 @@ select:disabled {
   --ct-uranus: #4fd1b5;
   --ct-neptune: #7cb8ff;
   --ct-pluto: #aab2c5;
+}
+:root[data-chart-theme="parchment"] {
+  --ct-bg: #fdf8ec;
+  --ct-line: #c9a23a;
+  --ct-num: #9a7a3a;
+  --ct-details: #6b5a3e;
+  --ct-asc: #3b2f1e;
+  --ct-marker: #9a8866;
+  --ct-point: #7d879a;
+  --ct-sun: #c26a00;
+  --ct-moon: #5f6475;
+  --ct-mars: #c0392b;
+  --ct-mercury: #2e8b3e;
+  --ct-jupiter: #a87800;
+  --ct-venus: #c2185b;
+  --ct-saturn: #2c4fa3;
+  --ct-rahu: #43308f;
+  --ct-ketu: #8a5a2b;
+  --ct-uranus: #1f8f7a;
+  --ct-neptune: #2f6fb5;
+  --ct-pluto: #6b6f78;
 }
 :root[data-chart-theme="ink"] {
   --ct-bg: #08080a;

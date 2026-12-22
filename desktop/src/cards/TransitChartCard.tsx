@@ -52,7 +52,7 @@ export function TransitChartCard(): JSX.Element {
                     class={[
                       "px-2.5 py-0.5",
                       {
-                        "bg-accent text-white": ref() === r.key,
+                        "bg-accent text-on-accent": ref() === r.key,
                         "text-muted": ref() !== r.key,
                         "border-l border-line-strong": i() > 0,
                       },

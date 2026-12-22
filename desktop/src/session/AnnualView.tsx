@@ -250,7 +250,7 @@ export function OfficeBearers(p: { t: Tajaka }) {
         )}
       </For>
       <span
-        class="ml-1 rounded-md bg-accent px-2 py-1 text-[0.76rem] font-semibold text-white"
+        class="ml-1 rounded-md bg-accent px-2 py-1 text-[0.76rem] font-semibold text-on-accent"
         title="Year lord (Varsheshvara): the strongest office-bearer by Pancha Vargeeya Bala that aspects the annual lagna; if none aspects it, the strongest of all"
       >
         {p.t.month ? "Month lord" : "Year lord"} {p.t.yearLord}
