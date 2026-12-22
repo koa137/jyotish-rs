@@ -25,8 +25,28 @@
   <style>
     .api-form { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 22px auto 0; max-width: 520px; }
     .api-status { text-align: center; }
-    .premium-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; }
-    .premium-row[hidden], .premium-row a[hidden], .manage[hidden] { display: none; }
+    .premium-row { margin: 34px auto 0; max-width: 620px; }
+    .premium-row h2 { font: 600 0.78rem var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); text-align: center; margin: 0 0 14px; }
+    .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+    .plan {
+      position: relative; display: flex; flex-direction: column; gap: 6px; text-align: left;
+      padding: 22px 22px 20px; border-radius: var(--radius); border: 1px solid var(--line-strong);
+      background: linear-gradient(180deg, var(--panel), var(--bg-2));
+    }
+    .plan.best { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 18px 50px -24px rgba(169, 139, 255, 0.55); }
+    .plan .name { font-weight: 600; color: var(--fg); }
+    .plan .price { font-family: var(--serif); font-size: 2.6rem; line-height: 1; color: var(--fg); margin-top: 4px; }
+    .plan .price small { font-family: var(--sans); font-size: 0.9rem; color: var(--muted); margin-left: 4px; }
+    .plan .note { color: var(--muted); font-size: 0.9rem; min-height: 1.3em; }
+    .plan ul { list-style: none; padding: 0; margin: 8px 0 14px; color: var(--muted); font-size: 0.92rem; }
+    .plan li { padding-left: 22px; position: relative; margin: 5px 0; }
+    .plan li::before { content: "✓"; position: absolute; left: 0; color: var(--accent); font-weight: 700; }
+    .plan .btn { margin-top: auto; justify-content: center; text-align: center; }
+    .plan .badge {
+      position: absolute; top: -11px; right: 18px; padding: 3px 10px; border-radius: 999px;
+      background: var(--accent); color: #140d2e; font: 700 0.72rem var(--sans); letter-spacing: 0.02em;
+    }
+    .premium-row[hidden], .plan[hidden], .manage[hidden] { display: none; }
     .manage { text-align: center; margin-top: 10px; font-size: 0.9rem; }
     .api-form input[type=email] {
       flex: 1 1 240px; min-width: 0; padding: 13px 16px; border-radius: 12px;
@@ -84,8 +104,32 @@
       </form>
       <p class="api-status" id="signup-status" role="status"></p>
       <div class="premium-row" id="premium-row" hidden>
-        <a class="btn btn-ghost" id="buy-monthly" href="#" hidden>Premium · $29/month</a>
-        <a class="btn btn-ghost" id="buy-yearly" href="#" hidden>Premium · $290/year</a>
+        <h2>Premium</h2>
+        <div class="plans">
+          <div class="plan" id="plan-monthly" hidden>
+            <span class="name">Monthly</span>
+            <span class="price">$29<small>/ month</small></span>
+            <span class="note">Cancel any time</span>
+            <ul>
+              <li>50,000 requests a day</li>
+              <li>600 requests a minute</li>
+              <li>Every endpoint and option</li>
+            </ul>
+            <a class="btn btn-ghost" id="buy-monthly" href="#">Subscribe monthly</a>
+          </div>
+          <div class="plan best" id="plan-yearly" hidden>
+            <span class="badge">2 months free</span>
+            <span class="name">Yearly</span>
+            <span class="price">$290<small>/ year</small></span>
+            <span class="note">About $24 a month</span>
+            <ul>
+              <li>50,000 requests a day</li>
+              <li>600 requests a minute</li>
+              <li>Every endpoint and option</li>
+            </ul>
+            <a class="btn btn-primary" id="buy-yearly" href="#">Subscribe yearly</a>
+          </div>
+        </div>
       </div>
       <p class="manage" id="manage" hidden><a id="manage-link" href="#">Manage your subscription</a></p>
     </section>
@@ -145,7 +189,7 @@
       const buy = (id, link) => {
         const a = document.getElementById(id);
         if (!link) return false;
-        a.hidden = false;
+        a.closest(".plan").hidden = false;
         a.addEventListener("click", (e) => {
           e.preventDefault();
           const email = form.email.value.trim();
