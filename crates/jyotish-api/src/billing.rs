@@ -44,6 +44,160 @@ pub fn verify(secret: &str, header: &str, body: &[u8], now: i64) -> Result<(), S
     }
 }
 
+/// `POST /v1/billing/stripe`: verify the delivery, record the event once,
+/// and apply it. Answers 200 once handled (an event that can't be applied is
+/// logged, not retried), 400 for a bad signature or body, 404 when billing
+/// isn't configured.
+pub(crate) async fn webhook(
+    axum::extract::State(state): axum::extract::State<crate::AppState>,
+    req: axum::extract::Request,
+) -> axum::response::Response {
+    use axum::http::StatusCode;
+    use axum::response::IntoResponse;
+    let (Some(keys), Some(secret)) = (state.keys.clone(), state.config.stripe_webhook_secret.clone()) else {
+        return crate::error(StatusCode::NOT_FOUND, "No such endpoint; see /v1/options and the docs.");
+    };
+    let signature = req.headers().get("stripe-signature").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let Ok(body) = axum::body::to_bytes(req.into_body(), state.config.max_body).await else {
+        return crate::error(StatusCode::PAYLOAD_TOO_LARGE, "The request body is too large.");
+    };
+    let now = keys.clock.now();
+    if let Err(msg) = verify(&secret, &signature, &body, now) {
+        return crate::error(StatusCode::BAD_REQUEST, msg);
+    }
+    let Ok(event) = serde_json::from_slice::<serde_json::Value>(&body) else {
+        return crate::error(StatusCode::BAD_REQUEST, "The event isn't valid JSON.");
+    };
+    let Some(id) = event["id"].as_str().map(String::from) else {
+        return crate::error(StatusCode::BAD_REQUEST, "The event has no id.");
+    };
+    let config = state.config.clone();
+    let done = tokio::task::spawn_blocking(move || -> Result<(), String> {
+        if keys.db.record_event(&id, now)? {
+            apply(&keys, &config, &event)
+        } else {
+            Ok(())
+        }
+    })
+    .await;
+    match done {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => tracing::error!("billing event failed: {e}"),
+        Err(e) => tracing::error!("billing event panicked: {e}"),
+    }
+    axum::Json(serde_json::json!({ "received": true })).into_response()
+}
+
+/// Apply one Stripe event to the key store, emailing the customer about any
+/// change. Premium+ keys are never changed.
+pub(crate) fn apply(
+    keys: &crate::quota::Keys,
+    config: &crate::Config,
+    event: &serde_json::Value,
+) -> Result<(), String> {
+    let created = event["created"].as_i64().unwrap_or(0);
+    let obj = &event["data"]["object"];
+    let s = |v: &serde_json::Value| v.as_str().unwrap_or("").to_string();
+    match event["type"].as_str().unwrap_or("") {
+        "checkout.session.completed" => {
+            let email = obj["customer_details"]["email"]
+                .as_str()
+                .or(obj["customer_email"].as_str())
+                .unwrap_or("")
+                .trim()
+                .to_lowercase();
+            let sub = s(&obj["subscription"]);
+            if obj["mode"] != "subscription" || sub.is_empty() || !crate::signup::looks_like_email(&email) {
+                return Ok(());
+            }
+            if keys.db.upsert_subscription(&sub, &s(&obj["customer"]), &email, "active", created)? {
+                to_premium(keys, config, &email)?;
+            }
+        }
+        kind @ ("customer.subscription.updated" | "customer.subscription.deleted") => {
+            let sub = s(&obj["id"]);
+            let status = if kind.ends_with("deleted") { "canceled".to_string() } else { s(&obj["status"]) };
+            let Some((email, _, _)) = keys.db.subscription(&sub)? else {
+                tracing::warn!("billing event for an unknown subscription {sub}");
+                return Ok(());
+            };
+            if !keys.db.upsert_subscription(&sub, &s(&obj["customer"]), &email, &status, created)? {
+                return Ok(());
+            }
+            match status.as_str() {
+                "active" | "trialing" => to_premium(keys, config, &email)?,
+                "canceled" | "unpaid" | "incomplete_expired" => to_free(keys, config, &email)?,
+                _ => {}
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn manage(config: &crate::Config) -> String {
+    if config.billing_portal_url.is_empty() {
+        String::new()
+    } else {
+        format!("\nManage or cancel your subscription: {}\n", config.billing_portal_url)
+    }
+}
+
+/// Make the address's key premium, or create and email a premium key.
+fn to_premium(keys: &crate::quota::Keys, config: &crate::Config, email: &str) -> Result<(), String> {
+    use crate::db::Tier;
+    let limits =
+        format!("It allows {} requests a day and {} a minute.", config.premium_per_day, config.premium_per_min);
+    match keys.db.active_key_for(email)? {
+        Some(k) if k.tier != Tier::Free => Ok(()),
+        Some(k) => {
+            keys.db.set_tier(&k.prefix, Tier::Premium, None)?;
+            keys.mailer.send(
+                email,
+                "Your jyotish-rs API key is now premium",
+                &format!(
+                    "Thanks for subscribing! Your key {}… is now premium. {limits}\n{}",
+                    k.prefix,
+                    manage(config)
+                ),
+            )
+        }
+        None => {
+            let key = keys.db.create_key(email, Tier::Premium, true, keys.clock.now())?;
+            keys.mailer.send(
+                email,
+                "Your jyotish-rs premium API key",
+                &format!(
+                    "Thanks for subscribing! Here is your premium jyotish-rs API key:\n\n    {key}\n\n\
+                     Send it with every request as: Authorization: Bearer {key}\n{limits}\n\
+                     The docs: https://github.com/koa137/jyotish-rs/blob/main/docs/API.md\n{}",
+                    manage(config)
+                ),
+            )
+        }
+    }
+}
+
+/// Put the address's premium key back on the free limits.
+fn to_free(keys: &crate::quota::Keys, config: &crate::Config, email: &str) -> Result<(), String> {
+    use crate::db::Tier;
+    match keys.db.active_key_for(email)? {
+        Some(k) if k.tier == Tier::Premium => {
+            keys.db.set_tier(&k.prefix, Tier::Free, None)?;
+            keys.mailer.send(
+                email,
+                "Your jyotish-rs subscription has ended",
+                &format!(
+                    "Your premium subscription has ended, so your key {}… is back on the free limits \
+                     ({} requests a day). You can subscribe again at {} any time.\n",
+                    k.prefix, config.free_per_day, config.signup_url
+                ),
+            )
+        }
+        _ => Ok(()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -68,6 +68,10 @@ pub struct Config {
     pub email_from: String,
     /// Resend's API key; without it, key emails are printed to stdout.
     pub resend_api_key: Option<String>,
+    /// Stripe's webhook signing secret; without it there's no billing webhook.
+    pub stripe_webhook_secret: Option<String>,
+    /// Stripe's customer-portal login link, given in billing emails.
+    pub billing_portal_url: String,
 }
 
 impl Default for Config {
@@ -90,6 +94,8 @@ impl Default for Config {
             signup_url: "https://jyotish-rs.org/api".into(),
             email_from: "jyotish-rs API <api@jyotish-rs.org>".into(),
             resend_api_key: None,
+            stripe_webhook_secret: None,
+            billing_portal_url: String::new(),
         }
     }
 }
@@ -129,6 +135,8 @@ impl Config {
             signup_url: text("JYOTISH_SIGNUP_URL").unwrap_or(d.signup_url),
             email_from: text("JYOTISH_EMAIL_FROM").unwrap_or(d.email_from),
             resend_api_key: text("RESEND_API_KEY"),
+            stripe_webhook_secret: text("STRIPE_WEBHOOK_SECRET"),
+            billing_portal_url: text("JYOTISH_BILLING_PORTAL_URL").unwrap_or(d.billing_portal_url),
         }
     }
 }
