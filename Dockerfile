@@ -17,5 +17,6 @@ COPY desktop/src-tauri/ephe /app/ephe
 ENV JYOTISH_EPHE_PATH=/app/ephe PORT=8080 JYOTISH_DB=/data/jyotish-api.db
 VOLUME /data
 EXPOSE 8080
-USER jyotish
-CMD ["jyotish-api"]
+# Start as root only to hand the data volume to the service user (hosts such
+# as Fly.io mount volumes owned by root), then drop to that user.
+CMD ["sh", "-c", "chown jyotish /data && exec setpriv --reuid=jyotish --regid=jyotish --init-groups jyotish-api"]
