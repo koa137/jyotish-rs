@@ -1,5 +1,7 @@
-//! Parity of the Rust presiding deities with the former TypeScript. Run once
-//! with a fixture from `desktop/scripts/deity-fixture.ts`:
+//! Parity of the Rust presiding deities with the former TypeScript
+//! (`desktop/src/lib/deities.ts`, removed after this passed; it and the
+//! fixture script `desktop/scripts/deity-fixture.ts` are in commit 1883140).
+//! Run with a fixture from that script:
 //! `JYOTISH_DEITY_FIXTURE=<file> cargo test -p jyotish-core --test deities_parity -- --ignored`
 
 use jyotish_core::deities::deity_for;

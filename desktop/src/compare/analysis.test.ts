@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { sortCells, ratioLabel, pct, deityBodyCells, memberKey, BODY_NAMES } from "./analysis";
-import { deityFor } from "../lib/deities";
+import type { Deity } from "../lib/types";
 import type { AnalysisCell, AnalysisResponse, ChartRef } from "../lib/types";
 
 const cell = (over: Partial<AnalysisCell>): AnalysisCell => ({
@@ -59,6 +59,12 @@ describe("pct", () => {
 describe("deityBodyCells", () => {
   const VENUS = BODY_NAMES.indexOf("Venus");
 
+  // A stand-in for the engine's deity lookup: one deity per 15° band.
+  const deityOf = (lon: number): Deity | null => ({
+    name: lon < 15 ? "Ghora" : "Rakshasa",
+    description: lon < 15 ? "Awful" : "Demon",
+  });
+
   // A chart whose bodies all sit at `lon`, so every body shares one deity.
   const lons = (lon: number) => Array(BODY_NAMES.length).fill(lon);
   const ref = (name: string): ChartRef => ({ name, date: "1990-03-15", time: "14:30:00", place: "Delhi" });
@@ -80,8 +86,8 @@ describe("deityBodyCells", () => {
   it("attributes each chart to the deity of its own longitude", () => {
     // Two D60 divisions (0.5° each) apart, so the two charts differ.
     const [a, b] = [0.25, 15.25];
-    const deityA = deityFor("D60", a)!.name;
-    const deityB = deityFor("D60", b)!.name;
+    const deityA = deityOf(a)!.name;
+    const deityB = deityOf(b)!.name;
     expect(deityA).not.toBe(deityB);
 
     const res = response({
@@ -89,7 +95,7 @@ describe("deityBodyCells", () => {
       catLongitudes: [lons(a), lons(b)],
       catCharts: [ref("Chart A"), ref("Chart B")],
     });
-    const { members } = deityBodyCells(res, "D60");
+    const { members } = deityBodyCells(res, deityOf);
 
     // The crux: row i's deity must carry row i's chart, not its neighbour's.
     expect(members[memberKey("Venus", deityA)].map((c) => c.name)).toEqual(["Chart A"]);
@@ -100,13 +106,13 @@ describe("deityBodyCells", () => {
 
   it("groups every chart sharing a deity, and counts them in the cell", () => {
     const shared = 0.25;
-    const deity = deityFor("D60", shared)!.name;
+    const deity = deityOf(shared)!.name;
     const res = response({
       nCategory: 3,
       catLongitudes: [lons(shared), lons(shared), lons(15.25)],
       catCharts: [ref("One"), ref("Two"), ref("Other")],
     });
-    const { bodies, members } = deityBodyCells(res, "D60");
+    const { bodies, members } = deityBodyCells(res, deityOf);
 
     expect(members[memberKey("Venus", deity)].map((c) => c.name)).toEqual(["One", "Two"]);
     const venus = bodies[VENUS];
@@ -117,7 +123,7 @@ describe("deityBodyCells", () => {
 
   it("lists only category charts, never baseline ones", () => {
     const lon = 0.25;
-    const deity = deityFor("D60", lon)!.name;
+    const deity = deityOf(lon)!.name;
     const res = response({
       nCategory: 1,
       nBaseline: 2,
@@ -125,7 +131,7 @@ describe("deityBodyCells", () => {
       catCharts: [ref("In category")],
       baseLongitudes: [lons(lon), lons(lon)],
     });
-    const { bodies, members } = deityBodyCells(res, "D60");
+    const { bodies, members } = deityBodyCells(res, deityOf);
 
     expect(members[memberKey("Venus", deity)].map((c) => c.name)).toEqual(["In category"]);
     // The baseline still counts toward the cell, it just isn't listed.
@@ -138,7 +144,7 @@ describe("deityBodyCells", () => {
       catLongitudes: [lons(0.25)],
       catCharts: [ref("Only")],
     });
-    const { members } = deityBodyCells(res, "D60");
+    const { members } = deityBodyCells(res, deityOf);
     expect(members[memberKey("Venus", "NotADeityName")]).toBeUndefined();
   });
 });

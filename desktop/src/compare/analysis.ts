@@ -1,5 +1,4 @@
-import type { AnalysisBodyCells, AnalysisCell, AnalysisResponse, ChartRef, SortMode } from "../lib/types";
-import { deityFor } from "../lib/deities";
+import type { AnalysisBodyCells, AnalysisCell, AnalysisResponse, ChartRef, Deity, SortMode } from "../lib/types";
 
 /** Sort a copy of the cells for display; never mutates the input. */
 export function sortCells<T extends AnalysisCell>(cells: T[], mode: SortMode): T[] {
@@ -55,12 +54,13 @@ export const BODY_NAMES = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus",
  * are a fixed list with no punctuation, so `|` cannot be ambiguous. */
 export const memberKey = (body: string, deity: string) => `${body}|${deity}`;
 
-/** Per-body presiding-deity distribution for `varga`, computed client-side from
- * the sent D1 longitudes; also collects each deity's description for tooltips,
- * and which category charts sit under each deity so a bucket can name them. */
+/** Per-body presiding-deity distribution, from the sent D1 longitudes and
+ * `deityOf` (the engine's deity for one longitude in the chosen varga); also
+ * collects each deity's description for tooltips, and which category charts
+ * sit under each deity so a bucket can name them. */
 export function deityBodyCells(
   res: AnalysisResponse,
-  varga: string,
+  deityOf: (lon: number) => Deity | null,
 ): {
   bodies: AnalysisBodyCells[];
   desc: Record<string, string>;
@@ -75,7 +75,7 @@ export function deityBodyCells(
     // the baseline — only the category's members are listed.
     const tally = (rows: number[][], into: Map<string, number>, charts?: ChartRef[]) => {
       rows.forEach((lons, row) => {
-        const d = deityFor(varga, lons[i]);
+        const d = deityOf(lons[i]);
         if (!d) return;
         into.set(d.name, (into.get(d.name) ?? 0) + 1);
         if (!(d.name in desc)) desc[d.name] = d.description;

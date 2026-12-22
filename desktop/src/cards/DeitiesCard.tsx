@@ -1,8 +1,10 @@
 import { For, Show } from "solid-js";
+import { invoke } from "@tauri-apps/api/core";
 import type { JSX } from "@solidjs/web";
 import { SELECT, TH_ROW } from "../lib/ui";
 import { useChart } from "../chart/ChartContext";
-import { DEITY_VARGAS, deityFor } from "../lib/deities";
+import { createFetched } from "../lib/fetched";
+import type { Deity, DeityOptions } from "../lib/types";
 
 /** Bodies to show, in engine order, with their D1-chart key and label. */
 const BODIES: { key: string; label: string }[] = [
@@ -36,26 +38,41 @@ export type DeitiesCardConfig = { varga: string };
 export function DeitiesCard(p: { config: DeitiesCardConfig; onConfig: (c: DeitiesCardConfig) => void }): JSX.Element {
   const ctx = useChart();
   const d1 = () => (ctx.chart() ? ctx.vargaByCode(ctx.chart()!, "D1") : undefined);
-  const vargaName = () => DEITY_VARGAS.find((v) => v.code === p.config.varga)?.name ?? "";
+  const options = createFetched(
+    () => true,
+    () => invoke<DeityOptions>("deity_options"),
+  );
+  const vargas = () => options()?.vargas ?? [];
+  const vargaName = () => vargas().find((v) => v.code === p.config.varga)?.name ?? "";
 
-  // Each body's D1 longitude (ascendant included), skipping any the chart lacks.
-  const rows = () => {
-    const chart = d1();
-    if (!chart) return [];
-    return BODIES.flatMap((b) => {
-      const lon = b.key === "Ascendant" ? chart.ascendant : chart.planets[b.key]?.position;
-      if (lon == null) return [];
-      const deity = deityFor(p.config.varga, lon);
-      return deity ? [{ ...b, lon, deity }] : [];
-    });
-  };
+  // Each body's D1 longitude (ascendant included), skipping any the chart
+  // lacks, with its presiding deity from the engine.
+  const deities = createFetched(
+    () => {
+      const chart = d1();
+      if (!chart) return null;
+      const bodies = BODIES.flatMap((b) => {
+        const lon = b.key === "Ascendant" ? chart.ascendant : chart.planets[b.key]?.position;
+        return lon == null ? [] : [{ ...b, lon }];
+      });
+      return { bodies, varga: p.config.varga };
+    },
+    async ({ bodies, varga }) => {
+      const found = await invoke<(Deity | null)[]>("deities_for", { varga, longitudes: bodies.map((b) => b.lon) });
+      return bodies.flatMap((b, i) => {
+        const deity = found[i];
+        return deity ? [{ ...b, deity }] : [];
+      });
+    },
+  );
+  const rows = () => deities() ?? [];
 
   return (
     <div class="flex h-full w-full flex-col overflow-auto">
       <Show when={d1()}>
         <div class="mb-2 flex items-center gap-3">
           <select class={SELECT} onChange={(e) => p.onConfig({ ...p.config, varga: e.currentTarget.value })}>
-            <For each={DEITY_VARGAS}>
+            <For each={vargas()}>
               {(v) => (
                 <option value={v.code} selected={v.code === p.config.varga}>
                   {v.code} · {v.name}

@@ -4460,6 +4460,104 @@ pub fn list_varga_methods() -> Vec<VargaMethodInfo> {
         .collect()
 }
 
+/// A varga presiding deity (BPHS), as sent to the UI and API.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DeityDto {
+    pub name: String,
+    pub description: String,
+    /// The 1-based division the body falls in, where meaningful.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub division: Option<u8>,
+    /// A short qualifier: direction, element, nakshatra, hora …
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meta: Option<String>,
+}
+
+impl From<jyotish_core::deities::Deity> for DeityDto {
+    fn from(d: jyotish_core::deities::Deity) -> Self {
+        DeityDto { name: d.name.to_string(), description: d.description, division: d.division, meta: d.meta }
+    }
+}
+
+/// A deity-carrying varga's code and name.
+#[derive(Debug, Clone, Serialize)]
+pub struct VargaName {
+    pub code: String,
+    pub name: String,
+}
+
+/// What a deity picker needs: the deity-carrying vargas, and every D60
+/// deity's meaning (for tooltips).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeityOptions {
+    pub vargas: Vec<VargaName>,
+    pub d60_descriptions: BTreeMap<String, String>,
+}
+
+pub fn deity_options() -> DeityOptions {
+    use jyotish_core::deities::{d60_deity_descriptions, DEITY_VARGAS};
+    DeityOptions {
+        vargas: DEITY_VARGAS.iter().map(|(c, n)| VargaName { code: c.to_string(), name: n.to_string() }).collect(),
+        d60_descriptions: d60_deity_descriptions().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+    }
+}
+
+/// The presiding deity of `varga` for each D1 longitude; `None` where a
+/// longitude has none. An error for a varga without a deity scheme.
+pub fn deities_for(varga: &str, longitudes: &[f64]) -> Result<Vec<Option<DeityDto>>, String> {
+    use jyotish_core::deities::{deity_for, DEITY_VARGAS};
+    if !DEITY_VARGAS.iter().any(|(c, _)| *c == varga) {
+        return Err(format!("{varga} has no presiding deities"));
+    }
+    Ok(longitudes.iter().map(|&l| deity_for(varga, l).map(DeityDto::from)).collect())
+}
+
+/// One body's presiding deity in one varga.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeityRow {
+    pub body: String,
+    /// The body's D1 longitude, from which the deity follows.
+    pub longitude: f64,
+    pub varga: String,
+    pub deity: DeityDto,
+}
+
+/// The presiding deities of the lagna and the nine grahas in `varga`, or in
+/// every deity-carrying varga when `varga` is `None`.
+pub fn deities(birth: BirthInput, varga: Option<String>) -> Result<Vec<DeityRow>, String> {
+    use jyotish_core::deities::DEITY_VARGAS;
+    let codes: Vec<&str> = match varga.as_deref() {
+        None => DEITY_VARGAS.iter().map(|(c, _)| *c).collect(),
+        Some(code) => match DEITY_VARGAS.iter().find(|(c, _)| *c == code) {
+            Some((c, _)) => vec![*c],
+            None => return Err(format!("{code} has no presiding deities")),
+        },
+    };
+    let bd = birthdata_from(&birth)?;
+    check_jd_range(bd.julian_day_ut().map_err(|e| e.to_string())?)?;
+    let chart = engine_cast(&bd, settings_for(&birth)).map_err(|e| e.to_string())?;
+    let bodies: Vec<(String, f64)> = std::iter::once(("Ascendant".to_string(), chart.lagna.longitude))
+        .chain(
+            Graha::ALL
+                .iter()
+                .filter_map(|&g| chart.grahas.iter().find(|p| p.graha == g))
+                .map(|p| (p.graha.to_string(), p.longitude)),
+        )
+        .collect();
+    let mut rows = Vec::new();
+    for code in codes {
+        let lons: Vec<f64> = bodies.iter().map(|(_, l)| *l).collect();
+        for ((body, longitude), deity) in bodies.iter().zip(deities_for(code, &lons)?) {
+            if let Some(deity) = deity {
+                rows.push(DeityRow { body: body.clone(), longitude: *longitude, varga: code.to_string(), deity });
+            }
+        }
+    }
+    Ok(rows)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4586,6 +4684,26 @@ mod tests {
         b.node = Some("True".into());
         let rahu = cast_chart(b).unwrap().grahas.iter().find(|g| g.graha == "Rahu").unwrap().longitude;
         assert!((rahu - span.true_node).abs() < 1e-6);
+    }
+
+    #[test]
+    fn deities_cover_every_body_and_varga() {
+        let _g = SIDEREAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let rows = deities(delhi_1990(), None).unwrap();
+        assert_eq!(rows.len(), 10 * 14);
+        assert_eq!(rows[0].body, "Ascendant");
+        assert_eq!(rows.iter().filter(|r| r.varga == "D60").count(), 10);
+        let d60 = deities(delhi_1990(), Some("D60".into())).unwrap();
+        assert_eq!(d60.len(), 10);
+        assert!(deities(delhi_1990(), Some("D99".into())).is_err());
+        // The batch form the app uses agrees with the per-chart form.
+        let lons: Vec<f64> = d60.iter().map(|r| r.longitude).collect();
+        let batch = deities_for("D60", &lons).unwrap();
+        assert!(batch.iter().zip(&d60).all(|(b, r)| b.as_ref() == Some(&r.deity)));
+        assert!(deities_for("D9", &lons).is_err());
+        let opts = deity_options();
+        assert_eq!(opts.vargas.len(), 14);
+        assert!(opts.d60_descriptions.contains_key("Ghora"));
     }
 
     fn delhi_1990() -> BirthInput {

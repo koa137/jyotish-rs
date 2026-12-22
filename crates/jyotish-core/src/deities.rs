@@ -54,7 +54,7 @@ pub fn deity_for(code: &str, d1_longitude: f64) -> Option<Deity> {
     let sign_index = (lon / 30.0).floor() as usize;
     let deg_in_sign = lon - sign_index as f64 * 30.0;
     let total_min = deg_in_sign * 60.0;
-    let odd = sign_index % 2 == 0; // Aries, Gemini, … are the odd signs
+    let odd = sign_index.is_multiple_of(2); // Aries, Gemini, … are the odd signs
     let part = |count: usize| (total_min / (1800.0 / count as f64)).floor() as usize;
     let div_of = |count: usize| (part(count) + 1).min(count);
     let d = |n: usize| Some(n as u8);
@@ -185,7 +185,6 @@ const D2_MOON: Row = Row {
 };
 
 /// Per sign (Aries first), its three drekkanas: (gender, sign, category, type).
-
 const DREKKANA: [[(&str, &str, &str, &str); 3]; 12] = [
     [
         ("Male", "Aries", "Ayudh, Chatuspad", "Movable (Narad)"),
@@ -736,7 +735,6 @@ const D30_EVEN_BANDS: [(f64, &str); 5] =
     [(5.0, "Venus"), (12.0, "Mercury"), (20.0, "Jupiter"), (25.0, "Saturn"), (30.0, "Mars")];
 
 /// D30 deity by band planet: (planet, deity, element, description).
-
 const D30_BY_PLANET: [(&str, &str, &str, &str); 5] = [
     ("Mars", "Agni", "Fire", "Impulsive action, physical vitality and the body's own judgment of health"),
     ("Saturn", "Vayu", "Air", "Nervous system strain, chronic conditions and how one adapts to adversity"),
@@ -756,7 +754,6 @@ const D30_BY_PLANET: [(&str, &str, &str, &str); 5] = [
 ];
 
 /// The vargas that carry a deity scheme, as (code, name), in ascending order.
-
 pub const DEITY_VARGAS: [(&str, &str); 14] = [
     ("D2", "Hora"),
     ("D3", "Drekkana"),

@@ -7,11 +7,13 @@ import type {
   AnalysisMetric,
   AnalysisVarga,
   ChartRef,
+  Deity,
+  DeityOptions,
   HouseSystem,
   SortMode,
 } from "../lib/types";
 import { sortCells, ratioLabel, pct, deityBodyCells, memberKey } from "./analysis";
-import { DEITY_VARGAS } from "../lib/deities";
+import { createFetched } from "../lib/fetched";
 import { INPUT, SELECT, SELECT_FIELD, BTN_PRIMARY, FIELD_LABEL, PANEL } from "../lib/ui";
 
 const METRICS: [AnalysisMetric, string][] = [
@@ -153,12 +155,30 @@ export function CompareView(props: {
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
 
-  // Presiding deities for the selected deity-varga (recomputed client-side from
-  // the sent longitudes when the result or the varga changes).
+  // Presiding deities for the selected deity-varga: the engine's deity for
+  // every sent longitude, fetched in one call when the result or varga changes.
+  const deityOptions = createFetched(
+    () => true,
+    () => invoke<DeityOptions>("deity_options"),
+  );
+  const deityLookup = createFetched(
+    () => {
+      const r = result();
+      return r ? { r, varga: deityVarga() } : null;
+    },
+    async ({ r, varga }) => {
+      const longitudes = [...r.catLongitudes.flat(), ...r.baseLongitudes.flat()];
+      const found = await invoke<(Deity | null)[]>("deities_for", { varga, longitudes });
+      const byLon = new Map<number, Deity | null>();
+      longitudes.forEach((lon, i) => byLon.set(lon, found[i]));
+      return { r, varga, byLon };
+    },
+  );
   const deityData = createMemo(() => {
     const r = result();
-    return r
-      ? deityBodyCells(r, deityVarga())
+    const f = deityLookup();
+    return r && f && f.r === r && f.varga === deityVarga()
+      ? deityBodyCells(r, (lon) => f.byLon.get(lon) ?? null)
       : {
           bodies: [] as AnalysisBodyCells[],
           desc: {} as Record<string, string>,
@@ -345,7 +365,7 @@ export function CompareView(props: {
                   value={deityVarga()}
                   onChange={(e) => setDeityVarga(e.currentTarget.value)}
                 >
-                  <For each={DEITY_VARGAS}>
+                  <For each={deityOptions()?.vargas ?? []}>
                     {(o) => (
                       <option value={o.code}>
                         {o.code} · {o.name}

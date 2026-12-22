@@ -255,6 +255,16 @@ fn graha_details(birth: BirthInput) -> Result<Vec<GrahaDetailRow>, String> {
 }
 
 #[tauri::command]
+fn deities_for(varga: String, longitudes: Vec<f64>) -> Result<Vec<Option<DeityDto>>, String> {
+    jyotish_service::deities_for(&varga, &longitudes)
+}
+
+#[tauri::command]
+fn deity_options() -> DeityOptions {
+    jyotish_service::deity_options()
+}
+
+#[tauri::command]
 fn pushkara_table(birth: BirthInput, varga: Option<String>) -> Result<Vec<PushkaraSignDto>, String> {
     jyotish_service::pushkara_table(birth, varga)
 }
@@ -1622,6 +1632,8 @@ pub fn run() {
             get_shadbala,
             graha_details,
             pushkara_table,
+            deities_for,
+            deity_options,
             get_chakras,
             get_bhava_chalit,
             get_yogas,
