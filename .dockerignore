@@ -1,0 +1,16 @@
+# Only the Rust workspace and the ephemeris files go into the image build.
+target
+.git
+.github
+.superpowers
+site
+assets
+docs
+**/node_modules
+desktop/src
+desktop/public
+desktop/dist
+desktop/src-tauri/target
+desktop/src-tauri/gen
+desktop/src-tauri/icons
+ephe

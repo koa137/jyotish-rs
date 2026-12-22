@@ -56,6 +56,9 @@ aging and closed-source. jyotish-rs is a modern alternative built on a tested en
 
 The full list is in **[docs/FEATURES.md](docs/FEATURES.md)**.
 
+The same calculations are available as a JSON web API you can run yourself; see
+**[docs/API.md](docs/API.md)**.
+
 ## Build from source
 
 You need a recent stable Rust toolchain (1.90+) and [Bun](https://bun.sh).

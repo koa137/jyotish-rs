@@ -1,0 +1,19 @@
+# The jyotish-rs web API. Build: docker build -t jyotish-api .
+# Run:   docker run -p 8080:8080 jyotish-api   (then GET http://localhost:8080/v1/health)
+# Settings are environment variables; see docs/API.md.
+
+FROM rust:1.96-slim-bookworm AS build
+# The Swiss Ephemeris is C code compiled by the sweph-sys crate.
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY . .
+RUN cargo build --release --locked -p jyotish-api
+
+FROM debian:bookworm-slim
+RUN useradd --system --no-create-home jyotish
+COPY --from=build /src/target/release/jyotish-api /usr/local/bin/jyotish-api
+COPY desktop/src-tauri/ephe /app/ephe
+ENV JYOTISH_EPHE_PATH=/app/ephe PORT=8080
+EXPOSE 8080
+USER jyotish
+CMD ["jyotish-api"]
