@@ -73,19 +73,28 @@ pub(crate) async fn webhook(
     };
     let config = state.config.clone();
     let done = tokio::task::spawn_blocking(move || -> Result<(), String> {
-        if keys.db.record_event(&id, now)? {
-            apply(&keys, &config, &event)
-        } else {
-            Ok(())
+        if !keys.db.record_event(&id, now)? {
+            return Ok(());
         }
+        // A failure un-records the event and answers 500, so Stripe retries.
+        apply(&keys, &config, &event).inspect_err(|_| {
+            if let Err(e) = keys.db.forget_event(&id) {
+                tracing::error!("un-recording a failed billing event: {e}");
+            }
+        })
     })
     .await;
     match done {
-        Ok(Ok(())) => {}
-        Ok(Err(e)) => tracing::error!("billing event failed: {e}"),
-        Err(e) => tracing::error!("billing event panicked: {e}"),
+        Ok(Ok(())) => axum::Json(serde_json::json!({ "received": true })).into_response(),
+        Ok(Err(e)) => {
+            tracing::error!("billing event failed (Stripe will retry): {e}");
+            crate::error(StatusCode::INTERNAL_SERVER_ERROR, "The event couldn't be applied; please retry.")
+        }
+        Err(e) => {
+            tracing::error!("billing event panicked: {e}");
+            crate::error(StatusCode::INTERNAL_SERVER_ERROR, "The event couldn't be applied; please retry.")
+        }
     }
-    axum::Json(serde_json::json!({ "received": true })).into_response()
 }
 
 /// Apply one Stripe event to the key store, emailing the customer about any
@@ -126,7 +135,13 @@ pub(crate) fn apply(
             }
             match status.as_str() {
                 "active" | "trialing" => to_premium(keys, config, &email)?,
-                "canceled" | "unpaid" | "incomplete_expired" => to_free(keys, config, &email)?,
+                // Another subscription still paid (say, monthly switched to
+                // yearly) keeps premium.
+                "canceled" | "unpaid" | "incomplete_expired"
+                    if !keys.db.has_live_subscription(&email, &sub)? =>
+                {
+                    to_free(keys, config, &email)?
+                }
                 _ => {}
             }
         }
@@ -164,16 +179,24 @@ fn to_premium(keys: &crate::quota::Keys, config: &crate::Config, email: &str) ->
         }
         None => {
             let key = keys.db.create_key(email, Tier::Premium, true, keys.clock.now())?;
-            keys.mailer.send(
-                email,
-                "Your jyotish-rs premium API key",
-                &format!(
-                    "Thanks for subscribing! Here is your premium jyotish-rs API key:\n\n    {key}\n\n\
+            // If the email can't be sent, the key was never seen: revoke it, so
+            // Stripe's retry creates and sends a fresh one.
+            let revoke = |e: String| {
+                let _ = keys.db.revoke(&crate::keys::prefix(&key), keys.clock.now());
+                e
+            };
+            keys.mailer
+                .send(
+                    email,
+                    "Your jyotish-rs premium API key",
+                    &format!(
+                        "Thanks for subscribing! Here is your premium jyotish-rs API key:\n\n    {key}\n\n\
                      Send it with every request as: Authorization: Bearer {key}\n{limits}\n\
                      The docs: https://github.com/koa137/jyotish-rs/blob/main/docs/API.md\n{}",
-                    manage(config)
-                ),
-            )
+                        manage(config)
+                    ),
+                )
+                .map_err(revoke)
         }
     }
 }

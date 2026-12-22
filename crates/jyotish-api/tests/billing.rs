@@ -252,3 +252,79 @@ async fn the_webhook_isnt_counted() {
         assert_eq!(go(&h, req).await.status(), 200);
     }
 }
+
+/// A mailer that fails while `failing` is set, and records what it sends.
+#[derive(Default)]
+struct FlakyMailer {
+    failing: std::sync::atomic::AtomicBool,
+    sent: std::sync::Mutex<Vec<(String, String, String)>>,
+}
+impl jyotish_api::mail::Mailer for FlakyMailer {
+    fn send(&self, to: &str, subject: &str, body: &str) -> Result<(), String> {
+        if self.failing.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err("mail service down".into());
+        }
+        self.sent.lock().unwrap().push((to.into(), subject.into(), body.into()));
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_failed_new_key_email_is_retried_by_stripe() {
+    let db = Arc::new(Db::open_in_memory().unwrap());
+    let mail = Arc::new(FlakyMailer::default());
+    mail.failing.store(true, std::sync::atomic::Ordering::SeqCst);
+    let config = Config { require_keys: true, stripe_webhook_secret: Some(SECRET.into()), ..Config::default() };
+    let app = app_with(config, Some(db.clone()), Arc::new(Fixed), mail.clone());
+    let event = checkout("evt_1", "new@example.com", "sub_1", NOW);
+    let res = tower::ServiceExt::oneshot(app.clone(), delivery(&event)).await.unwrap();
+    assert_eq!(res.status(), 500, "Stripe must retry");
+    assert!(db.active_key_for("new@example.com").unwrap().is_none(), "the unsent key is revoked");
+    mail.failing.store(false, std::sync::atomic::Ordering::SeqCst);
+    let res = tower::ServiceExt::oneshot(app.clone(), delivery(&event)).await.unwrap();
+    assert_eq!(res.status(), 200);
+    let sent = mail.sent.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    let key = sent[0].2.split_whitespace().find(|w| keys::looks_like_key(w)).unwrap().to_string();
+    let res = tower::ServiceExt::oneshot(app, chart(&key)).await.unwrap();
+    assert_eq!(res.headers()["x-ratelimit-limit"], "50000");
+}
+
+#[tokio::test]
+async fn a_cancelled_subscription_stays_cancelled_even_in_the_same_second() {
+    let h = harness();
+    let key = h.db.create_key("a@example.com", Tier::Free, true, NOW).unwrap();
+    ok(&h, &checkout("evt_1", "a@example.com", "sub_1", NOW - 100)).await;
+    ok(&h, &sub_event("evt_2", "customer.subscription.deleted", "sub_1", "canceled", NOW - 10)).await;
+    ok(&h, &sub_event("evt_3", "customer.subscription.updated", "sub_1", "active", NOW - 10)).await;
+    assert_eq!(limit_of(&h, &key).await, "1000");
+}
+
+#[tokio::test]
+async fn cancelling_one_of_two_subscriptions_keeps_premium() {
+    let h = harness();
+    let key = h.db.create_key("a@example.com", Tier::Free, true, NOW).unwrap();
+    ok(&h, &checkout("evt_1", "a@example.com", "sub_month", NOW - 100)).await;
+    ok(&h, &checkout("evt_2", "a@example.com", "sub_year", NOW - 90)).await;
+    ok(&h, &sub_event("evt_3", "customer.subscription.deleted", "sub_month", "canceled", NOW - 50)).await;
+    assert_eq!(limit_of(&h, &key).await, "50000", "the yearly subscription is still paid");
+    ok(&h, &sub_event("evt_4", "customer.subscription.deleted", "sub_year", "canceled", NOW - 10)).await;
+    assert_eq!(limit_of(&h, &key).await, "1000");
+}
+
+#[tokio::test]
+async fn a_tampered_delivery_changes_nothing() {
+    let h = harness();
+    let key = h.db.create_key("a@example.com", Tier::Free, true, NOW).unwrap();
+    let body = checkout("evt_1", "a@example.com", "sub_1", NOW).to_string();
+    let sig = format!("t={NOW},v1={}", billing::sign(SECRET, NOW, body.as_bytes()));
+    let tampered = body.replace("a@example.com", "b@example.com");
+    let req =
+        Request::post("/v1/billing/stripe").header("stripe-signature", sig).body(Body::from(tampered)).unwrap();
+    assert_eq!(go(&h, req).await.status(), 400);
+    assert_eq!(limit_of(&h, &key).await, "1000");
+    assert!(mails(&h).is_empty());
+    // The event wasn't recorded either: a genuine delivery still applies.
+    ok(&h, &checkout("evt_1", "a@example.com", "sub_1", NOW)).await;
+    assert_eq!(limit_of(&h, &key).await, "50000");
+}

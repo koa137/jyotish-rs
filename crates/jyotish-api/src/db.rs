@@ -455,10 +455,29 @@ impl Db {
                 "INSERT INTO subscriptions (subscription_id, customer_id, email, status, updated_at)
                  VALUES (?1, ?2, ?3, ?4, ?5)
                  ON CONFLICT (subscription_id) DO UPDATE SET status = ?4, updated_at = ?5
-                 WHERE updated_at <= ?5",
+                 WHERE updated_at <= ?5 AND status NOT IN ('canceled', 'incomplete_expired')",
                 params![sub_id, customer_id, email, status, at],
             )
             .map(|n| n == 1)
+            .map_err(e)
+    }
+
+    /// Forget a Stripe event, so a retried delivery is applied again (after
+    /// applying it failed).
+    pub fn forget_event(&self, id: &str) -> Result<(), String> {
+        self.lock().execute("DELETE FROM stripe_events WHERE event_id = ?1", [id]).map(|_| ()).map_err(e)
+    }
+
+    /// Whether the address has a subscription other than `except` that's
+    /// still paying or being retried.
+    pub fn has_live_subscription(&self, email: &str, except: &str) -> Result<bool, String> {
+        self.lock()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM subscriptions WHERE email = ?1 AND subscription_id != ?2
+                 AND status IN ('active', 'trialing', 'past_due'))",
+                params![email, except],
+                |r| r.get(0),
+            )
             .map_err(e)
     }
 
