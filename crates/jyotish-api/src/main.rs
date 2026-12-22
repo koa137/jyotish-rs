@@ -2,8 +2,27 @@
 
 use jyotish_api::{app, Config};
 
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("admin") {
+        let config = Config::from_env();
+        let result = jyotish_api::db::Db::open(&config.db_path).and_then(|db| {
+            jyotish_api::admin::run(&db, &args[1..], jyotish_api::Clock::now(&jyotish_api::SystemClock))
+        });
+        match result {
+            Ok(out) => println!("{out}"),
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+    serve();
+}
+
 #[tokio::main]
-async fn main() {
+async fn serve() {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();

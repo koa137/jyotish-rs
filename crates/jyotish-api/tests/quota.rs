@@ -12,7 +12,7 @@ use serde_json::json;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 
-/// 2026-12-22 12:00 UTC.
+/// 2026-12-21 12:00 UTC.
 const NOON: i64 = 1_797_854_400;
 
 struct FixedClock(AtomicI64);

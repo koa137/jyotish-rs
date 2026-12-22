@@ -373,7 +373,7 @@ mod tests {
     use super::*;
     use crate::keys;
 
-    const NOW: i64 = 1_797_811_200; // 2026-12-22 00:00 UTC
+    const NOW: i64 = 1_797_811_200; // 2026-12-21 00:00 UTC
 
     #[test]
     fn generated_keys_are_unique_and_well_formed() {
