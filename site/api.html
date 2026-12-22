@@ -25,6 +25,9 @@
   <style>
     .api-form { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 22px auto 0; max-width: 520px; }
     .api-status { text-align: center; }
+    .premium-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; }
+    .premium-row[hidden], .premium-row a[hidden], .manage[hidden] { display: none; }
+    .manage { text-align: center; margin-top: 10px; font-size: 0.9rem; }
     .api-form input[type=email] {
       flex: 1 1 240px; min-width: 0; padding: 13px 16px; border-radius: 12px;
       border: 1px solid var(--line-strong); background: var(--bg-2); color: var(--fg);
@@ -80,6 +83,11 @@
         <button class="btn btn-primary" type="submit">Get a free key</button>
       </form>
       <p class="api-status" id="signup-status" role="status"></p>
+      <div class="premium-row" id="premium-row" hidden>
+        <a class="btn btn-ghost" id="buy-monthly" href="#" hidden>Premium · $29/month</a>
+        <a class="btn btn-ghost" id="buy-yearly" href="#" hidden>Premium · $290/year</a>
+      </div>
+      <p class="manage" id="manage" hidden><a id="manage-link" href="#">Manage your subscription</a></p>
     </section>
 
     <section class="dl-grid" aria-label="About the API">
@@ -89,7 +97,7 @@
           <tr><th>Tier</th><th>Requests</th></tr>
           <tr><td>No key</td><td>5 a day, to try it out</td></tr>
           <tr><td>Free key</td><td>1,000 a day, 60 a minute</td></tr>
-          <tr><td>Premium</td><td>50,000 a day, 600 a minute; <a href="mailto:jyotishrustapp@gmail.com">ask</a></td></tr>
+          <tr><td>Premium</td><td>50,000 a day, 600 a minute; $29 a month or $290 a year<span id="premium-ask"> · <a href="mailto:jyotishrustapp@gmail.com">ask</a></span></td></tr>
           <tr><td>Premium+</td><td>Custom limits for your needs; <a href="mailto:jyotishrustapp@gmail.com">contact us</a></td></tr>
         </table>
       </article>
@@ -126,8 +134,37 @@
   <script src="/common.js"></script>
   <script>
     (() => {
+      // Stripe Payment Links and the customer-portal login link. A button
+      // stays hidden until its link is filled in.
+      const PAYMENT_LINK_MONTHLY = "";
+      const PAYMENT_LINK_YEARLY = "";
+      const PORTAL_URL = "";
+
       const form = document.getElementById("signup");
       const status = document.getElementById("signup-status");
+      const buy = (id, link) => {
+        const a = document.getElementById(id);
+        if (!link) return false;
+        a.hidden = false;
+        a.addEventListener("click", (e) => {
+          e.preventDefault();
+          const email = form.email.value.trim();
+          window.location.href = email ? link + "?prefilled_email=" + encodeURIComponent(email) : link;
+        });
+        return true;
+      };
+      const monthly = buy("buy-monthly", PAYMENT_LINK_MONTHLY);
+      const yearly = buy("buy-yearly", PAYMENT_LINK_YEARLY);
+      document.getElementById("premium-row").hidden = !(monthly || yearly);
+      // Until checkout is set up, premium is arranged by email.
+      if (monthly || yearly) document.getElementById("premium-ask").remove();
+      if (PORTAL_URL) {
+        document.getElementById("manage-link").href = PORTAL_URL;
+        document.getElementById("manage").hidden = false;
+      }
+      if (new URLSearchParams(window.location.search).get("premium") === "1") {
+        status.textContent = "Thanks! Your key is now premium; check your email.";
+      }
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
         const email = form.email.value.trim();

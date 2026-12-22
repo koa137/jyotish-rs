@@ -91,7 +91,7 @@ pub(crate) fn client_ip(config: &Config, headers: &HeaderMap, peer: Option<Socke
 
 /// Paths that are never counted (the root only redirects).
 fn exempt(path: &str) -> bool {
-    matches!(path, "/" | "/v1/health" | "/v1/options" | "/v1/keys")
+    matches!(path, "/" | "/v1/health" | "/v1/options" | "/v1/keys" | "/v1/billing/stripe")
 }
 
 fn too_many(message: String, retry_after: i64) -> Response {

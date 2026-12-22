@@ -93,6 +93,18 @@ CREATE TABLE IF NOT EXISTS signups (
     at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS signups_at ON signups (at);
+CREATE TABLE IF NOT EXISTS subscriptions (
+    subscription_id TEXT PRIMARY KEY,
+    customer_id TEXT NOT NULL,
+    email TEXT NOT NULL,
+    status TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS subscriptions_email ON subscriptions (email);
+CREATE TABLE IF NOT EXISTS stripe_events (
+    event_id TEXT PRIMARY KEY,
+    received_at INTEGER NOT NULL
+);
 ";
 
 fn e(err: rusqlite::Error) -> String {
@@ -415,11 +427,78 @@ impl Db {
             .map_err(e)
     }
 
-    /// Delete an address's keys and usage (a deletion request). Returns the
-    /// number of keys deleted.
+    /// Note a Stripe event id; false if it was already seen (Stripe can
+    /// deliver an event more than once).
+    pub fn record_event(&self, id: &str, now: i64) -> Result<bool, String> {
+        self.lock()
+            .execute(
+                "INSERT OR IGNORE INTO stripe_events (event_id, received_at) VALUES (?1, ?2)",
+                params![id, now],
+            )
+            .map(|n| n == 1)
+            .map_err(e)
+    }
+
+    /// Store a subscription's state as of `at` (the event's creation time).
+    /// False, and nothing written, if what's stored is newer: events can
+    /// arrive out of order.
+    pub fn upsert_subscription(
+        &self,
+        sub_id: &str,
+        customer_id: &str,
+        email: &str,
+        status: &str,
+        at: i64,
+    ) -> Result<bool, String> {
+        self.lock()
+            .execute(
+                "INSERT INTO subscriptions (subscription_id, customer_id, email, status, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT (subscription_id) DO UPDATE SET status = ?4, updated_at = ?5
+                 WHERE updated_at <= ?5 AND status NOT IN ('canceled', 'incomplete_expired')",
+                params![sub_id, customer_id, email, status, at],
+            )
+            .map(|n| n == 1)
+            .map_err(e)
+    }
+
+    /// Forget a Stripe event, so a retried delivery is applied again (after
+    /// applying it failed).
+    pub fn forget_event(&self, id: &str) -> Result<(), String> {
+        self.lock().execute("DELETE FROM stripe_events WHERE event_id = ?1", [id]).map(|_| ()).map_err(e)
+    }
+
+    /// Whether the address has a subscription other than `except` that's
+    /// still paying or being retried.
+    pub fn has_live_subscription(&self, email: &str, except: &str) -> Result<bool, String> {
+        self.lock()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM subscriptions WHERE email = ?1 AND subscription_id != ?2
+                 AND status IN ('active', 'trialing', 'past_due'))",
+                params![email, except],
+                |r| r.get(0),
+            )
+            .map_err(e)
+    }
+
+    /// A subscription's (email, status, updated_at).
+    pub fn subscription(&self, sub_id: &str) -> Result<Option<(String, String, i64)>, String> {
+        self.lock()
+            .query_row(
+                "SELECT email, status, updated_at FROM subscriptions WHERE subscription_id = ?1",
+                [sub_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .map_err(e)
+    }
+
+    /// Delete an address's keys, usage and subscription records (a deletion
+    /// request). Returns the number of keys deleted.
     pub fn forget(&self, email: &str) -> Result<usize, String> {
         let conn = self.lock();
         conn.execute("DELETE FROM usage WHERE who = ?1", [email]).map_err(e)?;
+        conn.execute("DELETE FROM subscriptions WHERE email = ?1", [email]).map_err(e)?;
         conn.execute("DELETE FROM keys WHERE email = ?1", [email]).map_err(e)
     }
 
@@ -431,6 +510,7 @@ impl Db {
         let conn = self.lock();
         conn.execute("DELETE FROM usage WHERE day < ?1", [cutoff]).map_err(e)?;
         conn.execute("DELETE FROM signups WHERE at < ?1", [now - 2 * 86400]).map_err(e)?;
+        conn.execute("DELETE FROM stripe_events WHERE received_at < ?1", [now - 30 * 86400]).map_err(e)?;
         Ok(())
     }
 }
@@ -518,6 +598,32 @@ mod tests {
         assert_eq!((rows[0].0.tier, rows[0].0.limits), (Tier::Premium, None));
         drop(db);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn events_are_recorded_once() {
+        let db = Db::open_in_memory().unwrap();
+        assert!(db.record_event("evt_1", NOW).unwrap());
+        assert!(!db.record_event("evt_1", NOW + 5).unwrap());
+        assert!(db.record_event("evt_2", NOW).unwrap());
+    }
+
+    #[test]
+    fn older_subscription_updates_are_ignored() {
+        let db = Db::open_in_memory().unwrap();
+        assert!(db.upsert_subscription("sub_1", "cus_1", "a@example.com", "active", NOW).unwrap());
+        assert!(db.upsert_subscription("sub_1", "cus_1", "a@example.com", "canceled", NOW + 10).unwrap());
+        assert!(!db.upsert_subscription("sub_1", "cus_1", "a@example.com", "active", NOW + 5).unwrap());
+        assert_eq!(db.subscription("sub_1").unwrap(), Some(("a@example.com".into(), "canceled".into(), NOW + 10)));
+        assert_eq!(db.subscription("sub_x").unwrap(), None);
+    }
+
+    #[test]
+    fn forget_also_drops_subscriptions() {
+        let db = Db::open_in_memory().unwrap();
+        db.upsert_subscription("sub_1", "cus_1", "a@example.com", "active", NOW).unwrap();
+        db.forget("a@example.com").unwrap();
+        assert_eq!(db.subscription("sub_1").unwrap(), None);
     }
 
     #[test]
