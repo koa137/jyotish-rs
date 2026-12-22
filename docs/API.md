@@ -40,6 +40,66 @@ less precise; the Docker image bundles the Swiss Ephemeris files and sets it.
 | `JYOTISH_MAX_QUEUE` | `32` | Requests that may wait for a slot (more → `503` with `Retry-After`) |
 | `RUST_LOG` | `info` | Log level. The log has one line per request (method, path, status, time) and never a request body. |
 
+## Keys and limits
+
+A self-hosted server needs no keys: by default every request is answered, with only the limits
+above. The hosted API at `api.jyotish-rs.org` turns keys on (`JYOTISH_REQUIRE_KEYS=true`):
+
+| Tier | Requests |
+| --- | --- |
+| No key | 5 a day per IP address, to try it out |
+| Free key | 1,000 a day and 60 a minute |
+| Premium key | 50,000 a day and 600 a minute |
+
+Get a free key at [jyotish-rs.org/api](https://jyotish-rs.org/api): enter your email and the key is
+emailed to you. Send it with every request:
+
+```sh
+curl -H "Authorization: Bearer jrs_…" https://api.jyotish-rs.org/v1/health
+```
+
+- Days are UTC. `GET /v1/health`, `GET /v1/options` and sign-up are never counted.
+- Counted responses carry `X-RateLimit-Limit` (the daily limit), `X-RateLimit-Remaining` and
+  `X-RateLimit-Reset` (seconds until 00:00 UTC).
+- Over a limit: `429` with `Retry-After`. An unknown or revoked key: `401`.
+- Lost your key? Sign up again with the same address. The new key replaces the old one (keeping its
+  tier and the day's count) the first time you use it, so someone else typing your address can't
+  break your working key.
+- Sign-up: `POST /v1/keys` with `{"email": "..."}` always answers `202` ("check your email"), so it
+  never reveals who has signed up. At most 3 key emails per address and 5 sign-ups per IP a day.
+
+**Privacy.** Keys are stored only as SHA-256 hashes. Email addresses are used only to send keys and
+important notices about the API, are never shared, and are never logged; sign-up limits use hashed
+IPs and addresses kept for two days, and the no-key allowance counts IPs in memory only. To have an
+address deleted, email jyotishrustapp@gmail.com.
+
+### Running it with keys
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `JYOTISH_REQUIRE_KEYS` | `false` | Require keys and enforce the limits |
+| `JYOTISH_DB` | `jyotish-api.db` (`/data/jyotish-api.db` in Docker) | The key database (SQLite) |
+| `JYOTISH_ANON_PER_DAY` | `5` | Requests a day without a key |
+| `JYOTISH_FREE_PER_DAY`, `JYOTISH_FREE_PER_MIN` | `1000`, `60` | Free key limits |
+| `JYOTISH_PREMIUM_PER_DAY`, `JYOTISH_PREMIUM_PER_MIN` | `50000`, `600` | Premium key limits |
+| `JYOTISH_TRUST_PROXY_HEADER` | none | Header with the real client IP, e.g. `CF-Connecting-IP` behind Cloudflare. Only set it behind a proxy that sets it; otherwise clients could forge it. |
+| `RESEND_API_KEY` | none | [Resend](https://resend.com) key for sending key emails; without it they're printed to stdout |
+| `JYOTISH_EMAIL_FROM` | `jyotish-rs API <api@jyotish-rs.org>` | The From address of key emails |
+| `JYOTISH_SIGNUP_URL` | `https://jyotish-rs.org/api` | Where the no-key limit message sends people |
+
+In Docker, keep the database on a volume: `docker run -v jyotish-data:/data -e JYOTISH_REQUIRE_KEYS=true …`.
+
+Manage keys with the same program (it uses `JYOTISH_DB`):
+
+| Command | Does |
+| --- | --- |
+| `jyotish-api admin issue --email <address> [--tier premium]` | Create a key and print it (shown only then) |
+| `jyotish-api admin revoke <prefix>` | Revoke a key (by the 12-character prefix `admin list` shows) |
+| `jyotish-api admin set-tier <prefix> <free\|premium>` | Change a key's tier |
+| `jyotish-api admin list` | Every key: prefix, address, tier, created, last used, status |
+| `jyotish-api admin usage [--days N]` | Requests per day: without a key, free, premium, and the busiest keys |
+| `jyotish-api admin forget <address>` | Delete an address's keys and usage |
+
 ## Requests
 
 Calculations are `POST` with a JSON body. Most take a `birth` object:
@@ -137,9 +197,11 @@ Errors are JSON: `{"error": "<message>"}`.
 | Status | When |
 | --- | --- |
 | `400` | Malformed JSON, an unknown field or option, an impossible date or time, a date outside about 3000 BC–3000 AD |
+| `401` | An unknown or revoked API key (when keys are on) |
 | `404` | No such endpoint |
 | `405` | Wrong method (calculations are `POST`) |
 | `413` | Body too large |
+| `429` | Over the daily or per-minute limit (when keys are on), with `Retry-After` |
 | `500` | An internal error in a calculation (logged; the server keeps running) |
 | `503` | Busy (with `Retry-After`) or the calculation took longer than the timeout |
 

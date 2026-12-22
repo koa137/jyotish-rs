@@ -41,6 +41,7 @@ pub fn router() -> Router<AppState> {
         .route("/v1/deities", post(deities))
         .route("/v1/ephemeris-search", post(ephemeris_search))
         .route("/v1/dst-check", post(dst_check))
+        .route("/v1/keys", post(crate::signup::signup))
 }
 
 async fn health() -> Json<Value> {

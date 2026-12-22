@@ -50,3 +50,10 @@ jobs:
           docker run -d -p 8080:8080 --name api jyotish-api
           curl -sf --retry 10 --retry-connrefused --retry-delay 1 localhost:8080/v1/health
           docker rm -f api
+      - name: With keys required, the no-key allowance runs out
+        run: |
+          docker run -d -p 8081:8080 -e JYOTISH_REQUIRE_KEYS=true --name keyed jyotish-api
+          curl -sf --retry 10 --retry-connrefused --retry-delay 1 localhost:8081/v1/health
+          for i in 1 2 3 4 5; do test "$(curl -s -o /dev/null -w '%{http_code}' 'localhost:8081/v1/cities?q=x')" = 200; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'localhost:8081/v1/cities?q=x')" = 429
+          docker rm -f keyed

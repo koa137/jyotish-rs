@@ -10,10 +10,12 @@ COPY . .
 RUN cargo build --release --locked -p jyotish-api
 
 FROM debian:bookworm-slim
-RUN useradd --system --no-create-home jyotish
+RUN useradd --system --no-create-home jyotish && mkdir /data && chown jyotish /data
 COPY --from=build /src/target/release/jyotish-api /usr/local/bin/jyotish-api
 COPY desktop/src-tauri/ephe /app/ephe
-ENV JYOTISH_EPHE_PATH=/app/ephe PORT=8080
+# Keys are off unless JYOTISH_REQUIRE_KEYS=true; their database lives on the /data volume.
+ENV JYOTISH_EPHE_PATH=/app/ephe PORT=8080 JYOTISH_DB=/data/jyotish-api.db
+VOLUME /data
 EXPOSE 8080
 USER jyotish
 CMD ["jyotish-api"]
