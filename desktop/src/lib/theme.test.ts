@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { appThemeOf, chartThemeFor, chartThemeOf } from "./theme";
+import { APP_THEMES, appThemeOf, chartThemeFor, chartThemeOf, isDarkTheme } from "./theme";
 
 describe("app themes", () => {
   it("Match Theme gives each app theme its own chart palette", () => {
@@ -20,5 +20,16 @@ describe("app themes", () => {
     expect(chartThemeOf(undefined)).toBe("match");
     expect(chartThemeOf("bogus")).toBe("match");
     expect(chartThemeOf("cosmic")).toBe("cosmic");
+  });
+
+  it("every theme has a chart palette of its own name, and a light or dark title bar", () => {
+    expect(APP_THEMES).toEqual(["system", "parchment", "midnight", "saffron", "lotus", "tulsi", "eclipse"]);
+    for (const theme of ["saffron", "lotus", "tulsi", "eclipse"] as const) {
+      expect(chartThemeFor("match", theme)).toBe(theme);
+      expect(chartThemeOf(theme)).toBe(theme);
+    }
+    expect(["midnight", "tulsi", "eclipse"].every((t) => isDarkTheme(t))).toBe(true);
+    expect(["parchment", "saffron", "lotus"].some((t) => isDarkTheme(t))).toBe(false);
+    expect(isDarkTheme("system")).toBeNull();
   });
 });

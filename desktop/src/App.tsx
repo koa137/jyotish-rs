@@ -5,7 +5,7 @@ import { parsePrashnaPlace, prashnaMoment, type PrashnaPlace } from "./lib/prash
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { appThemeOf, chartThemeFor, chartThemeOf, type AppTheme } from "./lib/theme";
+import { appThemeOf, chartThemeFor, chartThemeOf, isDarkTheme, type AppTheme } from "./lib/theme";
 import "vedic-astrology-chart-solid/styles";
 import "./App.css";
 import { nodeWire } from "./lib/node";
@@ -126,8 +126,9 @@ function App() {
   createEffect(appTheme, (t) => {
     if (t === "system") delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = t;
+    const dark = isDarkTheme(t);
     getCurrentWindow()
-      .setTheme(t === "parchment" ? "light" : t === "midnight" ? "dark" : null)
+      .setTheme(dark === null ? null : dark ? "dark" : "light")
       .catch(() => {});
   });
   // Chart colours (View → Chart Theme): "match" follows the app theme; the

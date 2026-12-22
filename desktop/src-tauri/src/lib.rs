@@ -320,8 +320,8 @@ struct AppSettings {
     /// "dark", "midnight", "ink", "cosmic" or "parchment".
     #[serde(default)]
     chart_theme: Option<String>,
-    /// Whole-app colours: "system" (follow the OS; the default), "parchment"
-    /// or "midnight".
+    /// Whole-app colours: "system" (follow the OS; the default), "parchment",
+    /// "saffron", "lotus", "midnight", "tulsi" or "eclipse".
     #[serde(default)]
     theme: Option<String>,
     /// Customizable dashboard workspaces, stored as an opaque JSON blob — the
@@ -1420,6 +1420,10 @@ pub fn run() {
                 ("ink", "Ink"),
                 ("cosmic", "Cosmic"),
                 ("parchment", "Parchment"),
+                ("saffron", "Saffron"),
+                ("lotus", "Lotus"),
+                ("tulsi", "Tulsi"),
+                ("eclipse", "Eclipse"),
             ] {
                 let id = format!("theme:{key}");
                 let item = CheckMenuItemBuilder::with_id(&id, label).checked(key == "match").build(handle)?;
@@ -1431,7 +1435,15 @@ pub fn run() {
             // View → Theme: the whole app's colours (checkable radio group).
             let mut app_theme_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             let mut app_theme_builder = SubmenuBuilder::new(handle, "Theme");
-            for (key, label) in [("system", "System"), ("parchment", "Parchment"), ("midnight", "Midnight")] {
+            for (key, label) in [
+                ("system", "System"),
+                ("parchment", "Parchment"),
+                ("saffron", "Saffron"),
+                ("lotus", "Lotus"),
+                ("midnight", "Midnight"),
+                ("tulsi", "Tulsi"),
+                ("eclipse", "Eclipse"),
+            ] {
                 let id = format!("apptheme:{key}");
                 let item = CheckMenuItemBuilder::with_id(&id, label).checked(key == "system").build(handle)?;
                 app_theme_builder = app_theme_builder.item(&item);

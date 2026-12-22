@@ -297,6 +297,71 @@ select:disabled {
   color-scheme: dark;
 }
 
+:root[data-theme="saffron"] {
+  --canvas: #f9f1e6;
+  --panel: #fffaf2;
+  --panel-2: #fbf2e3;
+  --fg: #3d2418;
+  --muted: #80604c;
+  --faint: #b0927c;
+  --line: #f0dfc8;
+  --line-strong: #e3c7a2;
+  --accent: #c2410c;
+  --accent-soft: rgba(234, 88, 12, 0.14);
+  --on-accent: #ffffff;
+  --error: #b91c1c;
+  --shadow: 0 1px 3px rgba(120, 60, 20, 0.07), 0 8px 24px rgba(120, 60, 20, 0.07);
+  color-scheme: light;
+}
+:root[data-theme="lotus"] {
+  --canvas: #f7eff2;
+  --panel: #fffafb;
+  --panel-2: #faf1f4;
+  --fg: #3a2230;
+  --muted: #7d5f6e;
+  --faint: #ad93a0;
+  --line: #efdde4;
+  --line-strong: #e2c4cf;
+  --accent: #a3326b;
+  --accent-soft: rgba(190, 60, 120, 0.13);
+  --on-accent: #ffffff;
+  --error: #b42318;
+  --shadow: 0 1px 3px rgba(110, 40, 80, 0.07), 0 8px 24px rgba(110, 40, 80, 0.07);
+  color-scheme: light;
+}
+:root[data-theme="tulsi"] {
+  --canvas: #0e1813;
+  --panel: #14221b;
+  --panel-2: #111d17;
+  --fg: #e7eee0;
+  --muted: #9fb0a2;
+  --faint: #6d8274;
+  --line: #22352b;
+  --line-strong: #30483b;
+  --accent: #c8a85a;
+  --accent-soft: rgba(200, 168, 90, 0.16);
+  --on-accent: #1a1406;
+  --error: #ff7a6b;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+:root[data-theme="eclipse"] {
+  --canvas: #121111;
+  --panel: #1b1919;
+  --panel-2: #171515;
+  --fg: #ede6e1;
+  --muted: #a59d97;
+  --faint: #726b66;
+  --line: #2c2826;
+  --line-strong: #3d3734;
+  --accent: #e07a4f;
+  --accent-soft: rgba(224, 122, 79, 0.16);
+  --on-accent: #1a0d06;
+  --error: #ff6b6b;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+
 /* --- Chart themes (View → Chart Theme) ---------------------------------------
    Light is the chart component's own palette; the dark variations recolour it
    through these variables, set per theme on the document root. */
@@ -362,6 +427,90 @@ select:disabled {
   --ct-uranus: #1f8f7a;
   --ct-neptune: #2f6fb5;
   --ct-pluto: #6b6f78;
+}
+:root[data-chart-theme="saffron"] {
+  --ct-bg: #fffaf2;
+  --ct-line: #e08a3c;
+  --ct-num: #b8662a;
+  --ct-details: #6b4a36;
+  --ct-asc: #3d2418;
+  --ct-marker: #a88a74;
+  --ct-point: #8a8fa0;
+  --ct-sun: #d9480f;
+  --ct-moon: #6b7280;
+  --ct-mars: #c1121f;
+  --ct-mercury: #2b8a3e;
+  --ct-jupiter: #b7791f;
+  --ct-venus: #c2255c;
+  --ct-saturn: #364fc7;
+  --ct-rahu: #5f3dc4;
+  --ct-ketu: #8c5a2b;
+  --ct-uranus: #0c8599;
+  --ct-neptune: #1971c2;
+  --ct-pluto: #6b6f78;
+}
+:root[data-chart-theme="lotus"] {
+  --ct-bg: #fffafb;
+  --ct-line: #d68aa8;
+  --ct-num: #a55a7c;
+  --ct-details: #6b4a5b;
+  --ct-asc: #3a2230;
+  --ct-marker: #a88c99;
+  --ct-point: #8a8fa0;
+  --ct-sun: #d9480f;
+  --ct-moon: #5f6475;
+  --ct-mars: #c0392b;
+  --ct-mercury: #2b8a3e;
+  --ct-jupiter: #b7791f;
+  --ct-venus: #c2185b;
+  --ct-saturn: #3b5bdb;
+  --ct-rahu: #6741d9;
+  --ct-ketu: #8a5a2b;
+  --ct-uranus: #0c8599;
+  --ct-neptune: #1971c2;
+  --ct-pluto: #6b6f78;
+}
+:root[data-chart-theme="tulsi"] {
+  --ct-bg: #14221b;
+  --ct-line: #b89a52;
+  --ct-num: #b89a52;
+  --ct-details: #a9b8ab;
+  --ct-asc: #f1ead2;
+  --ct-marker: #7f9384;
+  --ct-point: #8da39a;
+  --ct-sun: #ff8a5c;
+  --ct-moon: #eef3ea;
+  --ct-mars: #ff6b6b;
+  --ct-mercury: #6fd39a;
+  --ct-jupiter: #ffc46b;
+  --ct-venus: #ff8fc4;
+  --ct-saturn: #a9b8ff;
+  --ct-rahu: #c99cff;
+  --ct-ketu: #e0a777;
+  --ct-uranus: #4fd1b0;
+  --ct-neptune: #74b3ff;
+  --ct-pluto: #b0b7be;
+}
+:root[data-chart-theme="eclipse"] {
+  --ct-bg: #1b1919;
+  --ct-line: #b5643f;
+  --ct-num: #c4825f;
+  --ct-details: #b3aaa3;
+  --ct-asc: #f3ece6;
+  --ct-marker: #857d77;
+  --ct-point: #9097a3;
+  --ct-sun: #ff9a62;
+  --ct-moon: #f0ece8;
+  --ct-mars: #ff6b6b;
+  --ct-mercury: #62d690;
+  --ct-jupiter: #ffc061;
+  --ct-venus: #ff8fc4;
+  --ct-saturn: #b5a6ff;
+  --ct-rahu: #d39cff;
+  --ct-ketu: #e2ad80;
+  --ct-uranus: #4fd1b0;
+  --ct-neptune: #7ab8ff;
+  --ct-pluto: #b6bcc6;
 }
 :root[data-chart-theme="ink"] {
   --ct-bg: #08080a;
