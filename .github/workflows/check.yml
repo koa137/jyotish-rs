@@ -37,4 +37,16 @@ jobs:
           components: rustfmt
       - uses: swatinem/rust-cache@v2
       - run: cargo fmt --all --check
-      - run: cargo test -p jyotish-core -p jyotish-ephemeris -p jyotish-chart -p jyotish-geo
+      - run: cargo test -p jyotish-core -p jyotish-ephemeris -p jyotish-chart -p jyotish-geo -p jyotish-service -p jyotish-api
+
+  # The API's Docker image builds (it isn't pushed anywhere).
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t jyotish-api .
+      - name: The image answers /v1/health
+        run: |
+          docker run -d -p 8080:8080 --name api jyotish-api
+          curl -sf --retry 10 --retry-connrefused --retry-delay 1 localhost:8080/v1/health
+          docker rm -f api

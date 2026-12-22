@@ -27,6 +27,7 @@ pub mod chara_karaka;
 pub mod compare;
 pub mod conditional;
 pub mod dasha;
+pub mod deities;
 pub mod details;
 pub mod dignity;
 pub mod friendship;

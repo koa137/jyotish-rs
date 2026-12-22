@@ -461,3 +461,19 @@ export type Tajaka = AnnualChart & {
     aspectsLagna: boolean;
   }[];
 };
+
+/** A varga presiding deity (BPHS), from `deities_for`. */
+export type Deity = {
+  name: string;
+  description: string;
+  /** 1-based division the body falls in (where meaningful). */
+  division?: number;
+  /** A short qualifier: direction, element, nakshatra, hora … */
+  meta?: string;
+};
+
+/** The deity-carrying vargas and each D60 deity's meaning, from `deity_options`. */
+export type DeityOptions = {
+  vargas: { code: string; name: string }[];
+  d60Descriptions: Record<string, string>;
+};

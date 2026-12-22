@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/jyotish-core", "crates/jyotish-ephemeris", "crates/jyotish-chart", "crates/jyotish-geo", "desktop/src-tauri"]
+members = ["crates/jyotish-core", "crates/jyotish-ephemeris", "crates/jyotish-chart", "crates/jyotish-geo", "crates/jyotish-service", "crates/jyotish-api", "desktop/src-tauri"]
 # Keep the fast engine test/build loop free of the heavy Tauri crate: plain
 # `cargo build`/`test` targets these; the desktop app builds via `tauri dev`.
-default-members = ["crates/jyotish-core", "crates/jyotish-ephemeris", "crates/jyotish-chart", "crates/jyotish-geo"]
+default-members = ["crates/jyotish-core", "crates/jyotish-ephemeris", "crates/jyotish-chart", "crates/jyotish-geo", "crates/jyotish-service", "crates/jyotish-api"]
 
 [workspace.package]
 edition = "2021"
