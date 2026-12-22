@@ -34,7 +34,7 @@ less precise; the Docker image bundles the Swiss Ephemeris files and sets it.
 | `PORT` | `8080` | Port to listen on |
 | `JYOTISH_EPHE_PATH` | none (Moshier) | Directory of Swiss Ephemeris `.se1` files |
 | `JYOTISH_MAX_BODY` | `65536` | Largest request body, in bytes (larger → `413`) |
-| `JYOTISH_TIMEOUT_SECS` | `10` | Longest a request may take (longer → `503`) |
+| `JYOTISH_TIMEOUT_SECS` | `10` | Longest a request may take, waiting included (longer → `503`) |
 | `JYOTISH_MAX_SEARCH_YEARS` | `10` | Longest ephemeris search |
 | `JYOTISH_MAX_CONCURRENT` | `4` | Calculations running at once |
 | `JYOTISH_MAX_QUEUE` | `32` | Requests that may wait for a slot (more → `503` with `Retry-After`) |
@@ -65,8 +65,9 @@ Calculations are `POST` with a JSON body. Most take a `birth` object:
 | `calendar` | no (`Gregorian`) | `Gregorian` or `Julian` |
 | `sex` | no | `Male` or `Female`; only Raman's sex-specific yogas use it |
 
-Requests are checked strictly: an unknown field or option value is a `400` that names it, so a typo
-never silently changes the chart.
+Requests are checked strictly: an unknown field or option value, in `birth` or in any nested object
+(`at`, `opts`, `overrides`, `grahaOptions`), is a `400` that names it, so a typo never silently
+changes the result. Years must be within −3000 to 3000, and `annualDays` between 1 and 1000.
 
 ### Example
 
@@ -108,7 +109,7 @@ Longitudes are sidereal degrees (0 = 0° Aries) unless `ayanamsa` is `Tropical`.
 | `POST /v1/progression` | `birth`, `at`, `opts` | A progressed chart (`opts.kind`, `varga`, `dasha`, `seedBody`) |
 | `POST /v1/lagna-transit` | `birth`, `varga`, `base`? | When the (divisional) lagna last changed sign and next will |
 | `POST /v1/tithi-pravesha` | `birth`, `year` | The Tithi Pravesha chart for that year |
-| `POST /v1/tajaka` | `birth`, `year`, `opts`?, `month`? | The Tajaka annual (or monthly) chart |
+| `POST /v1/tajaka` | `birth`, `year`, `opts`?, `month`? | The Tajaka annual chart, or with `month` 1–11 that year's monthly chart (`opts`: `motion` exact/mean, `solarYear` tropical/sidereal, `muntha` varga/rasi) |
 | `POST /v1/dasha` | `birth`, `dasha`, `opts` | A nakshatra or graha dasha's mahadashas (`dasha` from `/v1/options`) |
 | `POST /v1/dasha/expand` | `birth`, `dasha`, `opts`, `spanStart`, `spanEnd`, `lord` | One period's sub-periods (from a row of `/v1/dasha`); periods under a day aren't divided |
 | `POST /v1/dasha/conditional` | `birth`, `varga`, `houseRule`? | Which conditional dashas apply, with the checks |
@@ -137,6 +138,7 @@ Errors are JSON: `{"error": "<message>"}`.
 | --- | --- |
 | `400` | Malformed JSON, an unknown field or option, an impossible date or time, a date outside about 3000 BC–3000 AD |
 | `404` | No such endpoint |
+| `405` | Wrong method (calculations are `POST`) |
 | `413` | Body too large |
 | `500` | An internal error in a calculation (logged; the server keeps running) |
 | `503` | Busy (with `Retry-After`) or the calculation took longer than the timeout |

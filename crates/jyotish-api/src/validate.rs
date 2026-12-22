@@ -145,3 +145,206 @@ fn chrono_date(s: &str) -> Option<i64> {
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     Some(era * 146097 + doe - 719468)
 }
+
+/// The object at `map[key]` (absent or null → `None`), with only `allowed`
+/// keys.
+fn nested<'a>(
+    map: &'a Map<String, Value>,
+    key: &str,
+    allowed: &[&str],
+) -> Result<Option<&'a Map<String, Value>>, String> {
+    match map.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Object(o)) => {
+            only(o, allowed, &format!("\"{key}\""))?;
+            Ok(Some(o))
+        }
+        Some(_) => Err(format!("\"{key}\" must be an object.")),
+    }
+}
+
+/// `obj[field]`, if present, is one of `values`.
+fn one_of(obj: Option<&Map<String, Value>>, what: &str, field: &str, values: &[&str]) -> Result<(), String> {
+    match obj.and_then(|o| o.get(field)) {
+        None | Some(Value::Null) => Ok(()),
+        Some(Value::String(s)) if values.contains(&s.as_str()) => Ok(()),
+        Some(v) => Err(format!("{what}.{field} must be one of {}, not {v}.", values.join(", "))),
+    }
+}
+
+/// A moment and place (`at` of transits and progressions): known keys, and a
+/// latitude and longitude on the Earth.
+pub fn at(map: &Map<String, Value>) -> Result<(), String> {
+    let Some(at) = nested(
+        map,
+        "at",
+        &["year", "month", "day", "hour", "minute", "second", "timezone", "latitude", "longitude"],
+    )?
+    else {
+        return Err("\"at\" is required.".into());
+    };
+    let num = |k: &str| at.get(k).and_then(Value::as_f64);
+    if num("latitude").is_some_and(|l| !(-90.0..=90.0).contains(&l)) {
+        return Err("at.latitude must be between -90 and 90.".into());
+    }
+    if num("longitude").is_some_and(|l| !(-180.0..=180.0).contains(&l)) {
+        return Err("at.longitude must be between -180 and 180.".into());
+    }
+    if let Some(Value::String(z)) = at.get("timezone") {
+        jyotish_service::parse_zone(z).map_err(|e| format!("at.timezone: {e}"))?;
+    }
+    Ok(())
+}
+
+/// A year inside the ephemeris's range.
+pub fn year(y: i64) -> Result<(), String> {
+    if (-3000..=3000).contains(&y) {
+        Ok(())
+    } else {
+        Err(format!("year must be between -3000 and 3000, not {y}."))
+    }
+}
+
+/// A dasha year length in days, if given: finite and between 1 and 1000.
+pub fn annual_days(v: Option<&Value>) -> Result<(), String> {
+    match v {
+        None | Some(Value::Null) => Ok(()),
+        Some(v) => match v.as_f64() {
+            Some(d) if d.is_finite() && (1.0..=1000.0).contains(&d) => Ok(()),
+            _ => Err(format!("annualDays must be a number of days between 1 and 1000, not {v}.")),
+        },
+    }
+}
+
+/// A nakshatra/graha dasha's `opts`.
+pub fn dasha_opts(map: &Map<String, Value>) -> Result<(), String> {
+    let opts = nested(
+        map,
+        "opts",
+        &[
+            "startingPoint", "varga", "seed", "backward", "antarOrder", "antizodiacal", "annualDays", "seedBirth",
+            "seedShift",
+        ],
+    )?;
+    annual_days(opts.and_then(|o| o.get("annualDays")))
+}
+
+/// A progression's `opts`.
+pub fn progression_opts(map: &Map<String, Value>) -> Result<(), String> {
+    nested(map, "opts", &["kind", "varga", "dasha", "seedBody"]).map(|_| ())
+}
+
+/// A Tajaka request: `opts`, `year` and `month` (0 = the annual chart,
+/// 1–11 that year's monthly charts).
+pub fn tajaka(map: &Map<String, Value>) -> Result<(), String> {
+    let opts = nested(map, "opts", &["motion", "solarYear", "muntha"])?;
+    one_of(opts, "opts", "motion", &["exact", "mean"])?;
+    one_of(opts, "opts", "solarYear", &["tropical", "sidereal"])?;
+    one_of(opts, "opts", "muntha", &["varga", "rasi"])?;
+    if let Some(m) = map.get("month").filter(|m| !m.is_null()) {
+        if m.as_u64().is_none_or(|m| m > 11) {
+            return Err(format!("month must be 0 (the annual chart) to 11, not {m}."));
+        }
+    }
+    Ok(())
+}
+
+/// A rasi dasha's `overrides`, `grahaOptions` and `annualDays`.
+pub fn rasi_dasha(map: &Map<String, Value>) -> Result<(), String> {
+    let o = nested(
+        map,
+        "overrides",
+        &["aquariusLord", "scorpioLord", "start", "startException", "stronger", "exceptions", "charaSeed"],
+    )?;
+    if let Some(o) = o {
+        if let Some(s) = o.get("start").filter(|s| !s.is_null()) {
+            if s.as_u64().is_none_or(|s| s >= 12) {
+                return Err(format!("overrides.start must be a sign index 0–11, not {s}."));
+            }
+        }
+        if let Some(list) = o.get("stronger").filter(|s| !s.is_null()) {
+            let items = list.as_array().ok_or("overrides.stronger must be a list.")?;
+            if items.len() > 6 {
+                return Err("overrides.stronger has at most 6 entries (one per sign pair).".into());
+            }
+            for (i, s) in items.iter().enumerate() {
+                if !s.is_null() && s.as_u64().is_none_or(|s| s as usize != i && s as usize != i + 6) {
+                    return Err(format!("overrides.stronger[{i}] must be {i}, {} or null, not {s}.", i + 6));
+                }
+            }
+        }
+        if o.get("exceptions").and_then(Value::as_array).is_some_and(|e| e.len() > 6) {
+            return Err("overrides.exceptions has at most 6 entries (one per sign pair).".into());
+        }
+    }
+    graha_options(map)?;
+    annual_days(map.get("annualDays"))
+}
+
+/// A graha dasha's `grahaOptions`.
+pub fn graha_options(map: &Map<String, Value>) -> Result<(), String> {
+    let g = nested(
+        map,
+        "grahaOptions",
+        &[
+            "moolaLagna",
+            "moolaMoon",
+            "moolaSun",
+            "moolaZeroCorrection",
+            "naisargikaNoLordAntar",
+            "naisargikaNo310",
+            "naisargikaNo261112",
+            "taraDefinition",
+            "taraNakshatraDirection",
+            "taraSesham",
+        ],
+    )?;
+    one_of(g, "grahaOptions", "taraDefinition", &["rath", "parasara"])?;
+    one_of(g, "grahaOptions", "taraSesham", &["moon", "none", "reversed"])
+}
+
+/// The conditional-dasha house rule, if given.
+pub fn house_rule(map: &Map<String, Value>) -> Result<(), String> {
+    match map.get("houseRule") {
+        None | Some(Value::Null) => Ok(()),
+        Some(Value::String(s)) if ["rao", "sign", "chalit", "either"].contains(&s.as_str()) => Ok(()),
+        Some(v) => Err(format!("houseRule must be rao, sign, chalit or either, not {v}.")),
+    }
+}
+
+/// A dasha period to divide: finite, in order, within 1000 years of birth,
+/// and at least a day long.
+pub fn span(start: f64, end: f64) -> Result<(), String> {
+    if !(start.is_finite() && end.is_finite() && start.abs() <= 1000.0 && end.abs() <= 1000.0 && start < end) {
+        return Err(
+            "spanStart and spanEnd must be years from birth (within ±1000), with spanStart < spanEnd.".into()
+        );
+    }
+    if (end - start) * 365.2425 < 1.0 {
+        return Err("Periods shorter than a day aren't divided further.".into());
+    }
+    Ok(())
+}
+
+/// The DST check's date, time and calendar.
+#[allow(clippy::too_many_arguments)]
+pub fn dst(
+    timezone: &str,
+    y: i32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    minute: u32,
+    second: u32,
+    calendar: Option<&str>,
+) -> Result<(), String> {
+    jyotish_service::parse_zone(timezone).map_err(|e| format!("timezone: {e}"))?;
+    year(y as i64)?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 59 {
+        return Err("month, day, hour, minute and second must be a real date and time.".into());
+    }
+    if calendar.is_some_and(|c| c != "Gregorian" && c != "Julian") {
+        return Err("calendar must be Gregorian or Julian.".into());
+    }
+    Ok(())
+}

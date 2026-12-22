@@ -106,16 +106,28 @@ fn busy(message: &str) -> Response {
     res
 }
 
+/// A place in the queue for a calculation slot, given back when dropped —
+/// including when the client disconnects and its request future is dropped.
+struct QueuePlace(Arc<AtomicUsize>);
+
+impl Drop for QueuePlace {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// Run one calculation: wait for a slot (or 503 straight away if too many
 /// are already waiting), run `f` on a blocking thread, and answer 200 with
-/// its result, 400 with its error message, 500 if it panicked, or 503 if it
-/// outlasts the timeout. A timed-out calculation still finishes in the
-/// background and keeps its slot until it does, so runaway work can't pile up.
+/// its result, 400 with its error message, 500 if it panicked, or 503 if the
+/// wait and the calculation together outlast the timeout. A timed-out
+/// calculation still finishes in the background and keeps its slot until it
+/// does, so runaway work can't pile up.
 pub async fn run_calc<T, F>(state: &AppState, f: F) -> Response
 where
     T: Serialize + Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
 {
+    let deadline = tokio::time::Instant::now() + state.config.timeout;
     let permit = match state.slots.clone().try_acquire_owned() {
         Ok(p) => p,
         Err(_) => {
@@ -123,9 +135,8 @@ where
                 state.waiting.fetch_sub(1, Ordering::SeqCst);
                 return busy("The server is busy; try again shortly.");
             }
-            let acquired = tokio::time::timeout(state.config.timeout, state.slots.clone().acquire_owned()).await;
-            state.waiting.fetch_sub(1, Ordering::SeqCst);
-            match acquired {
+            let _place = QueuePlace(state.waiting.clone());
+            match tokio::time::timeout_at(deadline, state.slots.clone().acquire_owned()).await {
                 Ok(Ok(p)) => p,
                 _ => return busy("The server is busy; try again shortly."),
             }
@@ -135,7 +146,7 @@ where
         let _permit = permit;
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
     });
-    match tokio::time::timeout(state.config.timeout, task).await {
+    match tokio::time::timeout_at(deadline, task).await {
         Err(_) => busy("The calculation took too long."),
         Ok(Err(_)) | Ok(Ok(Err(_))) => {
             tracing::error!("calculation panicked");
@@ -146,9 +157,25 @@ where
     }
 }
 
-/// Add the source link to every response.
-async fn link_source(req: Request, next: Next) -> Response {
-    let mut res = next.run(req).await;
+/// Finish every response: link the source, and turn the framework's own
+/// plain-text errors (a bad query string, an oversize body, a wrong method)
+/// into the API's `{"error": ...}` JSON.
+async fn finish(req: Request, next: Next) -> Response {
+    let res = next.run(req).await;
+    let is_json = res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("application/json"));
+    let mut res = if (res.status().is_client_error() || res.status().is_server_error()) && !is_json {
+        let status = res.status();
+        let text = axum::body::to_bytes(res.into_body(), 64 * 1024).await.unwrap_or_default();
+        let text = String::from_utf8_lossy(&text).trim().to_string();
+        let text = if text.is_empty() { status.canonical_reason().unwrap_or("Error").to_string() } else { text };
+        error(status, text)
+    } else {
+        res
+    };
     res.headers_mut().insert(
         header::LINK,
         HeaderValue::from_str(&format!("<{SOURCE_URL}>; rel=\"source\"")).expect("a valid header"),
@@ -174,7 +201,7 @@ pub fn app(config: Config) -> Router {
         .fallback(|| async { error(StatusCode::NOT_FOUND, "No such endpoint; see /v1/options and the docs.") })
         .with_state(state)
         .layer(DefaultBodyLimit::max(max_body))
-        .layer(middleware::from_fn(link_source))
+        .layer(middleware::from_fn(finish))
         .layer(CorsLayer::new().allow_origin(Any).allow_methods(Any).allow_headers(Any))
         .layer(middleware::from_fn(log_request))
 }

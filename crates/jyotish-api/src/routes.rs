@@ -131,10 +131,13 @@ endpoint!(mixed_chart, ["birth", "base", "sub"], "birth", |b, m| {
     move || svc::mixed_chart(b, base, sub)
 });
 endpoint!(transit, ["natal", "at"], "natal", |b, m| {
+    validate::at(&m)?;
     let at = arg!(m, "at");
     move || svc::transit_chart(b, at)
 });
 endpoint!(progression, ["birth", "at", "opts"], "birth", |b, m| {
+    validate::at(&m)?;
+    validate::progression_opts(&m)?;
     let (at, opts) = (arg!(m, "at"), arg!(m, "opts"));
     move || svc::progressed_chart(b, at, opts)
 });
@@ -143,11 +146,14 @@ endpoint!(lagna_transit, ["birth", "varga", "base"], "birth", |b, m| {
     move || svc::lagna_transit(b, varga, base)
 });
 endpoint!(tithi_pravesha, ["birth", "year"], "birth", |b, m| {
-    let year = arg!(m, "year");
+    let year: i32 = arg!(m, "year");
+    validate::year(year as i64)?;
     move || svc::tithi_pravesha(b, year)
 });
 endpoint!(tajaka, ["birth", "year", "opts", "month"], "birth", |b, m| {
-    let (year, opts, month) = (arg!(m, "year"), arg!(m, "opts"), arg!(m, "month"));
+    validate::tajaka(&m)?;
+    let (year, opts, month): (i32, _, _) = (arg!(m, "year"), arg!(m, "opts"), arg!(m, "month"));
+    validate::year(year as i64)?;
     move || svc::tajaka_chart(b, year, opts, month)
 });
 endpoint!(dasha, ["birth", "dasha", "opts"], "birth", |b, m| {
@@ -157,18 +163,18 @@ endpoint!(dasha, ["birth", "dasha", "opts"], "birth", |b, m| {
 endpoint!(dasha_expand, ["birth", "dasha", "opts", "spanStart", "spanEnd", "lord"], "birth", |b, m| {
     let (dasha, opts, lord) = (arg!(m, "dasha"), dasha_opts(&m)?, arg!(m, "lord"));
     let (start, end): (f64, f64) = (arg!(m, "spanStart"), arg!(m, "spanEnd"));
-    // Spans are in years; a stateless server can't know the depth, so the
-    // shortest period it will divide is a day.
-    if (end - start) * 365.2425 < 1.0 {
-        return Err("Periods shorter than a day aren't divided further.".to_string());
-    }
+    // Spans are years from birth; a stateless server can't know the depth,
+    // so the shortest period it will divide is a day.
+    validate::span(start, end)?;
     move || svc::expand_dasha(b, dasha, opts, start, end, lord)
 });
 endpoint!(dasha_conditional, ["birth", "varga", "houseRule"], "birth", |b, m| {
+    validate::house_rule(&m)?;
     let (varga, rule) = (arg!(m, "varga"), arg!(m, "houseRule"));
     move || svc::assess_conditional_dashas(b, varga, rule)
 });
 endpoint!(rasi_dasha, ["birth", "system", "annualDays", "overrides", "varga", "grahaOptions"], "birth", |b, m| {
+    validate::rasi_dasha(&m)?;
     let (system, days, over) = (arg!(m, "system"), arg!(m, "annualDays"), arg!(m, "overrides"));
     let (varga, graha) = (arg!(m, "varga"), arg!(m, "grahaOptions"));
     move || svc::get_rasi_dasha(b, system, days, over, varga, graha)
@@ -178,6 +184,7 @@ endpoint!(rasi_dasha_strengths, ["birth", "system", "varga"], "birth", |b, m| {
     move || svc::rasi_dasha_strengths(b, system, varga)
 });
 endpoint!(patyayini, ["birth", "annualDays"], "birth", |b, m| {
+    validate::annual_days(m.get("annualDays"))?;
     let days = arg!(m, "annualDays");
     move || svc::get_patyayini(b, days)
 });
@@ -204,6 +211,7 @@ endpoint!(deities, ["birth", "varga"], "birth", |b, m| {
 
 /// A dasha request's `opts`, with any nested `seedBirth` validated too.
 fn dasha_opts(m: &Map<String, Value>) -> Result<svc::DashaOpts, String> {
+    validate::dasha_opts(m)?;
     if let Some(seed) = m.get("opts").and_then(|o| o.get("seedBirth")).filter(|s| !s.is_null()) {
         validate::birth(seed).map_err(|e| format!("opts.seedBirth: {e}"))?;
     }
@@ -239,6 +247,7 @@ struct DstCheck {
 
 async fn dst_check(State(s): State<AppState>, body: Bytes) -> Response {
     let q: DstCheck = check!(serde_json::from_slice(&body).map_err(|e| e.to_string()));
+    check!(validate::dst(&q.timezone, q.year, q.month, q.day, q.hour, q.minute, q.second, q.calendar.as_deref()));
     run_calc(&s, move || {
         Ok(svc::check_dst_warning(q.timezone, q.year, q.month, q.day, q.hour, q.minute, q.second, q.calendar))
     })
