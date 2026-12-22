@@ -319,7 +319,12 @@ pub fn app_with(
     }
     routes::router()
         .fallback(|| async { error(StatusCode::NOT_FOUND, "No such endpoint; see /v1/options and the docs.") })
-        .layer(middleware::from_fn_with_state(state.clone(), quota::check))
+        .method_not_allowed_fallback(|| async {
+            error(StatusCode::METHOD_NOT_ALLOWED, "Wrong method for this endpoint (calculations are POST).")
+        })
+        // Only matched routes are counted: a stray path (a browser's favicon,
+        // a scanner's /.env) or a wrong method never uses up a quota.
+        .route_layer(middleware::from_fn_with_state(state.clone(), quota::check))
         .with_state(state)
         .layer(DefaultBodyLimit::max(max_body))
         .layer(middleware::from_fn(finish))

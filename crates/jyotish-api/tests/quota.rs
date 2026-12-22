@@ -253,3 +253,22 @@ async fn premium_plus_uses_the_keys_own_limits() {
     }
     assert_eq!(go(&h, chart("1.2.3.4", Some(&key))).await.status(), 429);
 }
+
+#[tokio::test]
+async fn only_real_endpoints_are_counted() {
+    let h = harness(keyed_config());
+    for path in ["/favicon.ico", "/robots.txt", "/.env", "/v1/nope", "/wp-login.php"] {
+        let mut req = get(path);
+        req.headers_mut().insert("x-test-ip", "1.2.3.4".parse().unwrap());
+        let res = go(&h, req).await;
+        assert_eq!(res.status(), 404, "{path}");
+        assert!(res.headers().get("x-ratelimit-limit").is_none(), "{path}");
+    }
+    // A wrong method on a real path isn't counted either.
+    let mut req = get("/v1/chart");
+    req.headers_mut().insert("x-test-ip", "1.2.3.4".parse().unwrap());
+    assert_eq!(go(&h, req).await.status(), 405);
+    for _ in 0..5 {
+        assert_eq!(go(&h, chart("1.2.3.4", None)).await.status(), 200);
+    }
+}
