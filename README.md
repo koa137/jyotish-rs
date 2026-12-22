@@ -33,7 +33,8 @@ aging and closed-source. jyotish-rs is a modern alternative built on a tested en
   drill-down, and the conditional-dasha assessment from Rao's worked examples.
 - **Jaimini, done properly:** chara karakas, sign and planet strengths, arudhas (including
   Rao's varga method), and Narayana, Chara and other rasi dashas.
-- **Strengths and analysis:** shadbala, ashtakavarga, about 160 yogas and eight chakras.
+- **Strengths and analysis:** shadbala, ashtakavarga, about 160 of JHora's yogas plus B.V.
+  Raman's 300 combinations (in any divisional chart), and eight chakras.
 - **Annual charts and timing:** Tithi Pravesha, Tajaka, transits, progressions and an
   ephemeris search.
 - **A workspace you arrange.** Draggable chart, dasha and table cards, a rectification card
@@ -49,7 +50,7 @@ aging and closed-source. jyotish-rs is a modern alternative built on a tested en
 | Divisional charts | D1–D150 with every variant; mixed charts; bhava chalit with JHora's house systems |
 | Dashas | Vimshottari and 10 other nakshatra dashas; 20 rasi dashas; graha and tithi dashas; conditional assessment |
 | Jaimini and strengths | Chara karakas, arudhas, drishti, shadbala, bhava bala, vimsopaka, ashtakavarga |
-| Yogas and chakras | About 160 yogas in JHora's groups; Sarvatobhadra, Kota, Kalachakra and five more |
+| Yogas and chakras | About 160 yogas in JHora's groups and Raman's 300, in any varga; Sarvatobhadra, Kota, Kalachakra and five more |
 | Annual and transits | Tithi Pravesha, Tajaka annual and monthly charts, gochara, progressions |
 | Research | Compare categories of saved charts by placement, against a baseline |
 
@@ -108,6 +109,9 @@ checked against JHora reference charts in `crates/jyotish-chart/tests/jhora_refe
 PyJHora's tables and VAIA's worked examples, and `cargo test` must pass.
 
 ## Data attribution
+
+Planetary positions come from the [Swiss Ephemeris](https://www.astro.com/swisseph/)
+© Astrodienst AG, used under the AGPL.
 
 City search uses data from [GeoNames](https://www.geonames.org/)
 (`cities500`, ~235k populated places), licensed under
