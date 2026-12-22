@@ -793,6 +793,7 @@ dependencies = [
  "jyotish-core",
  "jyotish-ephemeris",
  "jyotish-geo",
+ "jyotish-service",
  "objc2",
  "objc2-foundation",
  "serde",
@@ -2163,6 +2164,20 @@ name = "jyotish-geo"
 version = "0.1.0"
 dependencies = [
  "flate2",
+]
+
+[[package]]
+name = "jyotish-service"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "jyotish-chart",
+ "jyotish-core",
+ "jyotish-ephemeris",
+ "jyotish-geo",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

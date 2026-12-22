@@ -29,6 +29,7 @@ jyotish-core = { path = "../../crates/jyotish-core" }
 jyotish-ephemeris = { path = "../../crates/jyotish-ephemeris" }
 jyotish-chart = { path = "../../crates/jyotish-chart" }
 jyotish-geo = { path = "../../crates/jyotish-geo" }
+jyotish-service = { path = "../../crates/jyotish-service" }
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 
