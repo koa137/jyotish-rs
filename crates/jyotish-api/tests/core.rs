@@ -187,3 +187,23 @@ async fn every_response_links_the_source_and_allows_cors() {
     assert_eq!(res.status(), 404);
     assert!(res.headers().contains_key("link"));
 }
+
+#[tokio::test]
+async fn the_root_redirects_people_to_sign_up_or_the_docs() {
+    let res = send(Config::default(), get("/")).await;
+    assert_eq!(res.status(), 307);
+    assert_eq!(res.headers()["location"], "https://github.com/koa137/jyotish-rs/blob/main/docs/API.md");
+    let keyed =
+        Config { require_keys: true, signup_url: "https://jyotish-rs.org/api".into(), ..Config::default() };
+    let app = jyotish_api::app_with(
+        keyed,
+        Some(std::sync::Arc::new(jyotish_api::db::Db::open_in_memory().unwrap())),
+        std::sync::Arc::new(jyotish_api::SystemClock),
+        std::sync::Arc::new(jyotish_api::mail::CaptureMailer::default()),
+    );
+    let res = tower::ServiceExt::oneshot(app, get("/")).await.unwrap();
+    assert_eq!(res.status(), 307);
+    assert_eq!(res.headers()["location"], "https://jyotish-rs.org/api");
+    // Not counted against the no-key allowance.
+    assert!(res.headers().get("x-ratelimit-limit").is_none());
+}

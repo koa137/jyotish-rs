@@ -15,6 +15,7 @@ use jyotish_service as svc;
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/", get(root))
         .route("/v1/health", get(health))
         .route("/v1/options", get(options))
         .route("/v1/cities", get(cities))
@@ -42,6 +43,19 @@ pub fn router() -> Router<AppState> {
         .route("/v1/ephemeris-search", post(ephemeris_search))
         .route("/v1/dst-check", post(dst_check))
         .route("/v1/keys", post(crate::signup::signup))
+}
+
+/// Where the API docs are.
+const DOCS_URL: &str = "https://github.com/koa137/jyotish-rs/blob/main/docs/API.md";
+
+/// A person opening the API in a browser: to the sign-up page on the hosted
+/// server (keys on), or to the docs on a self-hosted one.
+async fn root(State(s): State<AppState>) -> axum::response::Redirect {
+    if s.config.require_keys {
+        axum::response::Redirect::temporary(&s.config.signup_url)
+    } else {
+        axum::response::Redirect::temporary(DOCS_URL)
+    }
 }
 
 async fn health() -> Json<Value> {
