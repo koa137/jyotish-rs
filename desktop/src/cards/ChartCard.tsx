@@ -29,6 +29,13 @@ const CHALIT_REFS = [
 /** One divisional chart's persisted state. The resolved mixed `VargaChart` is
  * NOT part of this — it's derived from a backend call and kept in card-local
  * state (see `mixedChart` below). */
+/** A chip beside the varga dropdown, the dropdown's height. */
+const CHIP = "inline-flex shrink-0 items-center whitespace-nowrap rounded-[9px] px-2.5 text-[0.78rem] font-semibold";
+/** One toggle in the joined Rasi | AP group. */
+const TOGGLE =
+  "flex items-center whitespace-nowrap px-3 text-[0.8rem] font-semibold text-muted hover:text-fg hover:bg-panel-2";
+const TOGGLE_ON = "bg-accent-soft text-accent hover:bg-accent-soft hover:text-accent";
+
 export type ChartCardConfig = {
   varga: string;
   chalit?: boolean;
@@ -247,7 +254,7 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
               });
             }}
           >
-            <div class="mb-3 flex w-full items-center justify-start gap-2">
+            <div class="mb-3 flex w-full items-stretch justify-start gap-2">
               <select
                 class={`${SELECT} min-w-0 shrink`}
                 value={selectValue()}
@@ -278,54 +285,48 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
                 </Show>
                 <option value="__custom__">＋ Sub-division…</option>
               </select>
+              {/* Chips about this chart, the dropdown's height: a non-default
+                  varga method, and the rotated-lagna reset. */}
+              <Show when={!p.config.mixed && ctx.vargaMethodCustom(p.config.varga)}>
+                <span
+                  class={`${CHIP} bg-accent-soft text-accent`}
+                  title={`${ctx.vargaMethodLabel(p.config.varga)} (change in Calculation → Varga Methods)`}
+                >
+                  {ctx.vargaMethodAbbr(p.config.varga)}
+                </span>
+              </Show>
               <Show when={p.config.lagna != null}>
                 <button
-                  class="shrink-0 whitespace-nowrap rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
+                  class={`${CHIP} bg-accent-soft text-accent hover:brightness-110`}
                   title={`Reset to natal lagna (${rashiOf(vcAcc().ascendant)})`}
                   onClick={() => p.onConfig({ ...p.config, lagna: null })}
                 >
                   ⟲ {rashiOf(vcAcc().ascendant)} lagna
                 </button>
               </Show>
-              {/* The circular wheel is whole-sign with bodies at their degrees,
-                  so Bhava Chalit doesn't apply to it. */}
-              <Show when={ctx.style() !== "circle"}>
+              {/* Display toggles, joined as one group at the row's end. */}
+              <div class="ml-auto flex shrink-0 overflow-hidden rounded-[9px] border border-line-strong bg-panel shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+                {/* The circular wheel is whole-sign with bodies at their degrees,
+                    so Bhava Chalit doesn't apply to it. */}
+                <Show when={ctx.style() !== "circle"}>
+                  <button
+                    class={[TOGGLE, { [TOGGLE_ON]: p.config.chalit ?? false }]}
+                    aria-pressed={p.config.chalit ? "true" : "false"}
+                    title={`Toggle Bhava Chalit (house-cusp placement). Houses counted from the ${chalitRef().name} — change in Calculation → Houses → Reference.`}
+                    onClick={() => p.onConfig({ ...p.config, chalit: !p.config.chalit })}
+                  >
+                    {p.config.chalit ? `Chalit · ${chalitRef().abbr}` : "Rasi"}
+                  </button>
+                </Show>
                 <button
-                  class={[
-                    "shrink-0 whitespace-nowrap rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold",
-                    {
-                      "bg-accent text-on-accent border-transparent": p.config.chalit ?? false,
-                      "text-muted": !(p.config.chalit ?? false),
-                    },
-                  ]}
-                  title={`Toggle Bhava Chalit (house-cusp placement). Houses counted from the ${chalitRef().name} — change in Calculation → Houses → Reference.`}
-                  onClick={() => p.onConfig({ ...p.config, chalit: !p.config.chalit })}
+                  class={[TOGGLE, "border-l border-line-strong first:border-l-0", { [TOGGLE_ON]: showArudhas() }]}
+                  aria-pressed={showArudhas() ? "true" : "false"}
+                  title="Show bhava arudhas (A1..A12) on the wheel"
+                  onClick={() => setShowArudhas(!showArudhas())}
                 >
-                  {p.config.chalit ? `Chalit · ${chalitRef().abbr}` : "Rasi"}
+                  AP
                 </button>
-              </Show>
-              <button
-                class={[
-                  "shrink-0 whitespace-nowrap rounded-md border border-line-strong px-2 py-1 text-[0.72rem] font-semibold",
-                  {
-                    "bg-accent text-on-accent border-transparent": showArudhas(),
-                    "text-muted": !showArudhas(),
-                  },
-                ]}
-                title="Show bhava arudhas (A1..A12) on the wheel"
-                onClick={() => setShowArudhas(!showArudhas())}
-              >
-                AP
-              </button>
-              {/* Flag when this varga uses a non-default method. */}
-              <Show when={!p.config.mixed && ctx.vargaMethodCustom(p.config.varga)}>
-                <span
-                  class="shrink-0 whitespace-nowrap rounded-md bg-accent-soft px-2 py-1 text-[0.72rem] font-semibold text-accent"
-                  title={`${ctx.vargaMethodLabel(p.config.varga)} (change in Calculation → Varga Methods)`}
-                >
-                  {ctx.vargaMethodAbbr(p.config.varga)}
-                </span>
-              </Show>
+              </div>
             </div>
             <div ref={wheelWrap} class="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
               <VedicChart
