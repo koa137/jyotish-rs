@@ -131,12 +131,11 @@ pub(crate) async fn check(State(state): State<AppState>, req: Request, next: Nex
     let (limit, count, prefix) = match auth {
         Some(auth) => {
             let token = auth.strip_prefix("Bearer ").map(str::trim).unwrap_or(&auth);
-            let row = match keyed(&keys, config, token, now, &day) {
+            match keyed(&keys, config, token, now, &day) {
                 Ok(Ok(v)) => v,
                 Ok(Err(refusal)) => return refusal,
                 Err(e) => return internal(e),
-            };
-            row
+            }
         }
         None => {
             let peer = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0);
