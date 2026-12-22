@@ -327,6 +327,42 @@
       <p class="panel-note reveal">Default options · Lahiri ayanamsa · Berlin local mean time (+00:53) · 8 chara karakas · Swiss Ephemeris</p>
     </section>
 
+    <section id="developers" class="api-band reveal">
+      <div>
+        <div class="kicker">For developers · jyotish-rs API</div>
+        <h2>The same engine, <em>as an API.</em></h2>
+        <p style="color:var(--muted)">Every calculation in the app is available as JSON over HTTPS: charts and vargas, 40+ dashas,
+          yogas, strengths and panchanga, matched to JHora. Build it into your own site, app or research.</p>
+        <ul class="ticks">
+          <li>Free key by email <span>1,000 requests a day, no card</span></li>
+          <li>Premium <span>50,000 a day for $29 a month</span></li>
+          <li>Open source <span>run it yourself if you prefer</span></li>
+        </ul>
+        <div class="api-ctas">
+          <a class="btn btn-primary" href="/api">Get a free API key</a>
+          <a class="btn btn-ghost" href="https://github.com/koa137/jyotish-rs/blob/main/docs/API.md">Read the docs</a>
+        </div>
+      </div>
+      <pre class="api-code" aria-label="Example request and response"><code><span class="c"># Einstein's chart, default options</span>
+curl -X POST https://api.jyotish-rs.org/v1/chart \
+  -H "content-type: application/json" \
+  -d '{"birth":{"year":1879,"month":3,"day":14,
+       "hour":11,"minute":30,
+       "timezone":"Europe/Berlin",
+       "latitude":48.398,"longitude":9.992}}'
+
+<span class="c"># →</span>
+{
+  "lagna": { "rashi": <span class="s">"Gemini"</span>, "nakshatra": <span class="s">"Ardra"</span> },
+  "grahas": [
+    { "graha": <span class="s">"Sun"</span>, "rashi": <span class="s">"Pisces"</span>, "karaka": <span class="s">"DK"</span> },
+    { "graha": <span class="s">"Moon"</span>, "rashi": <span class="s">"Scorpio"</span>, "karaka": <span class="s">"AmK"</span> },
+    …
+  ],
+  "panchanga": { "tithi": <span class="s">"Krishna Saptami"</span>, … }
+}</code></pre>
+    </section>
+
     <section class="marquees reveal" aria-label="Dasha systems and divisional charts">
       <div class="kicker" style="justify-self:center">Dashas · vargas</div>
       <div class="marquee"><div class="track"><span class="chip">Vimshottari</span><span class="chip">Ashtottari</span><span class="chip">Yogini</span><span class="chip">Shodasottari</span><span class="chip">Dwadasottari</span><span class="chip">Panchottari</span><span class="chip">Shatabdika</span><span class="chip">Chaturashiti Sama</span><span class="chip">Dwisaptati Sama</span><span class="chip">Shashtihayani</span><span class="chip">Shattrimsa Sama</span><span class="chip">Narayana</span><span class="chip">Chara</span><span class="chip">Lagnamsaka</span><span class="chip">Padanathamsa</span><span class="chip">Sudasa</span><span class="chip">Drig</span><span class="chip">Lagna Kendradi</span><span class="chip">AK Kendradi</span><span class="chip">Paryaya</span><span class="chip">Trikona</span><span class="chip">Yogardha</span><span class="chip">Kalachakra</span><span class="chip">Sudarsana Chakra</span><span class="chip">Shoola</span><span class="chip">Niryana Shoola</span><span class="chip">Navamsa</span><span class="chip">Varnada</span><span class="chip">Brahma</span><span class="chip">Sthira</span><span class="chip">Mandooka</span><span class="chip">Naisargika</span><span class="chip">Moola</span><span class="chip">Tara</span><span class="chip">Karaka</span><span class="chip">Kaala</span><span class="chip">Chakra</span><span class="chip">Tithi Ashtottari</span><span class="chip">Tithi Yogini</span><span class="chip">Yoga Vimsottari</span><span class="chip">Karana Chaturaseeti</span><span class="chip">Mudda</span><span class="chip">Patyayini</span><span class="chip">Vimshottari</span><span class="chip">Ashtottari</span><span class="chip">Yogini</span><span class="chip">Shodasottari</span><span class="chip">Dwadasottari</span><span class="chip">Panchottari</span><span class="chip">Shatabdika</span><span class="chip">Chaturashiti Sama</span><span class="chip">Dwisaptati Sama</span><span class="chip">Shashtihayani</span><span class="chip">Shattrimsa Sama</span><span class="chip">Narayana</span><span class="chip">Chara</span><span class="chip">Lagnamsaka</span><span class="chip">Padanathamsa</span><span class="chip">Sudasa</span><span class="chip">Drig</span><span class="chip">Lagna Kendradi</span><span class="chip">AK Kendradi</span><span class="chip">Paryaya</span><span class="chip">Trikona</span><span class="chip">Yogardha</span><span class="chip">Kalachakra</span><span class="chip">Sudarsana Chakra</span><span class="chip">Shoola</span><span class="chip">Niryana Shoola</span><span class="chip">Navamsa</span><span class="chip">Varnada</span><span class="chip">Brahma</span><span class="chip">Sthira</span><span class="chip">Mandooka</span><span class="chip">Naisargika</span><span class="chip">Moola</span><span class="chip">Tara</span><span class="chip">Karaka</span><span class="chip">Kaala</span><span class="chip">Chakra</span><span class="chip">Tithi Ashtottari</span><span class="chip">Tithi Yogini</span><span class="chip">Yoga Vimsottari</span><span class="chip">Karana Chaturaseeti</span><span class="chip">Mudda</span><span class="chip">Patyayini</span></div></div>
@@ -432,7 +468,7 @@
       <div class="glow" style="width:560px;height:360px;left:50%;top:40px;transform:translateX(-50%);background:#4b32b8"></div>
       <h2>Your charts deserve a <em>modern</em> home.</h2>
       <p>Free and <a href="https://github.com/koa137/jyotish-rs" target="_blank" rel="noopener">open source</a>, for macOS and Windows. Every screenshot here is the real thing, cast for Albert Einstein
-        (14 March 1879, 11:30, Ulm).</p>
+        (14 March 1879, 11:30, Ulm). Building something of your own? <a href="/api">Use the API</a>.</p>
       <div class="downloads" id="download">
         <div class="dl-item">
           <a class="btn dl" data-os="mac" href="https://github.com/koa137/jyotish-rs-releases/releases/latest"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c-.02-2.33 1.9-3.45 1.99-3.5-1.09-1.59-2.78-1.8-3.38-1.83-1.44-.15-2.8.85-3.53.85-.73 0-1.85-.83-3.04-.81-1.56.02-3 .91-3.8 2.31-1.62 2.81-.41 6.97 1.17 9.25.77 1.12 1.69 2.37 2.9 2.33 1.17-.05 1.6-.75 3.01-.75 1.4 0 1.8.75 3.03.73 1.25-.02 2.04-1.14 2.8-2.26.88-1.3 1.25-2.55 1.27-2.62-.03-.01-2.43-.93-2.42-3.7zM14.05 5.75c.64-.78 1.07-1.85.95-2.93-.92.04-2.04.61-2.7 1.39-.59.69-1.11 1.79-.97 2.85 1.03.08 2.07-.52 2.72-1.31z"/></svg><span>Download for macOS<small>Apple Silicon &amp; Intel · .dmg</small></span></a>
