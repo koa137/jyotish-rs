@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy · jyotish-rs</title>
+  <meta name="description" content="What personal data jyotish-rs handles, and why." />
+  <link rel="canonical" href="https://jyotish-rs.org/privacy" />
+  <meta property="og:title" content="Privacy Policy · jyotish-rs" />
+  <meta property="og:description" content="What personal data jyotish-rs handles, and why." />
+  <meta property="og:url" content="https://jyotish-rs.org/privacy" />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://jyotish-rs.org/img/hero.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#0c0c11" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/icon-48.png" sizes="48x48" type="image/png" />
+  <link rel="icon" href="/icon-96.png" sizes="96x96" type="image/png" />
+  <link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    .legal { max-width: 760px; margin: 0 auto; padding: 40px 0 80px; }
+    .legal h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(2.2rem, 5vw, 3.2rem); margin: 0 0 6px; }
+    .legal .updated { color: var(--faint); margin: 0 0 32px; }
+    .legal h2 { font-family: var(--sans); font-weight: 600; font-size: 1.15rem; color: var(--fg); margin: 34px 0 10px; }
+    .legal p, .legal li { color: var(--muted); line-height: 1.65; }
+    .legal ul { padding-left: 1.2em; }
+    .legal a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <canvas id="stars" aria-hidden="true"></canvas>
+
+  <nav>
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="jyotish-rs home">
+        <img src="favicon.svg" alt="" width="26" height="26" />
+        jyotish-rs
+      </a>
+      <button class="menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="navlinks">
+        <svg class="open-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg class="close-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div class="navlinks" id="navlinks">
+        <a href="/#charts">Charts</a>
+        <a href="/#dashas">Dashas</a>
+        <a href="/#annual">Annual charts</a>
+        <a href="/#analysis">Analysis</a>
+        <a href="/#compare">Compare</a>
+        <a href="/#engine">Engine</a>
+        <a href="/#author">Author</a>
+        <a href="/api">API</a>
+        <a href="/download">Download</a>
+      </div>
+    </div>
+  </nav>
+
+    <main class="wrap legal">
+    <h1>Privacy Policy</h1>
+    <p class="updated">Last updated 22 December 2026</p>
+
+    <p>jyotish-rs is run by Nathan Bernhardt in New Mexico, USA. This page says what personal data the
+    website, the desktop app and the API handle, and why. Questions or requests:
+    <a href="mailto:jyotishrustapp@gmail.com">jyotishrustapp@gmail.com</a>.</p>
+
+    <h2>The desktop app</h2>
+    <p>Your charts and settings stay on your computer. The app doesn't collect analytics or send your
+    charts anywhere. When it starts, it asks GitHub whether a newer version exists (GitHub sees your IP
+    address, as with any web request).</p>
+
+    <h2>The website</h2>
+    <p>No cookies, analytics or ad trackers. Pages load fonts from Google Fonts and ask GitHub for the
+    latest version number, so those services see your IP address. The site is hosted by Netlify.</p>
+
+    <h2>The API</h2>
+    <ul>
+      <li><b>Your email address</b>, when you sign up or subscribe: used only to send your key and
+      important notices about the API. Never sold or shared for marketing.</li>
+      <li><b>Your key</b> is stored only in scrambled (hashed) form; we can't read it back.</li>
+      <li><b>Usage:</b> how many requests each address makes per day, kept for up to 400 days to enforce
+      limits and to understand use of the service.</li>
+      <li><b>IP addresses:</b> the no-key allowance counts requests per IP in memory only, never stored.
+      To limit sign-up abuse, hashed IP and email addresses are kept for 2 days.</li>
+      <li><b>Requests:</b> the birth details you send are used to answer the request and aren't stored
+      or logged. The server logs only the time, endpoint, result and a key's short prefix.</li>
+    </ul>
+
+    <h2>Payments</h2>
+    <p>Subscriptions are handled by <a href="https://stripe.com/privacy" target="_blank" rel="noopener">Stripe</a>,
+    who process your card; we never see or store card numbers. Stripe tells us your email address and
+    your subscription's status, which we use to set your key's plan.</p>
+
+    <h2>Who processes data for us</h2>
+    <ul>
+      <li><b>Fly.io</b> hosts the API, in the USA.</li>
+      <li><b>Resend</b> sends the key and billing emails.</li>
+      <li><b>Stripe</b> handles payments.</li>
+      <li><b>Netlify</b> hosts this website.</li>
+    </ul>
+
+    <h2>Your choices</h2>
+    <p>Email us to see, correct or delete the data we hold about you; deleting it removes your keys,
+    usage and subscription records (an active subscription should be cancelled first). We'll answer
+    within 30 days.</p>
+
+    <h2>Changes</h2>
+    <p>If this policy changes, the date above changes with it; significant changes affecting API users
+    are emailed.</p>
+
+    <p>See also the <a href="/terms">Terms of Service</a>.</p>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 jyotish-rs · Built by <a href="https://github.com/koa137" target="_blank" rel="noopener">Nathan Bernhardt</a> · <a href="https://github.com/koa137/jyotish-rs" target="_blank" rel="noopener">Source code</a> (AGPL-3.0) · Built on the Swiss Ephemeris · City data © GeoNames, CC BY 4.0 · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span>
+      <span>Made with gratitude to P.V.R. Narasimha Rao, creator of Jagannatha Hora · an independent project, not affiliated with JHora.</span>
+    </div>
+  </footer>
+
+  <script src="/common.js"></script>
+</body>
+</html>

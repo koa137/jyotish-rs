@@ -9,4 +9,10 @@
   <url>
     <loc>https://jyotish-rs.org/api</loc>
   </url>
+  <url>
+    <loc>https://jyotish-rs.org/terms</loc>
+  </url>
+  <url>
+    <loc>https://jyotish-rs.org/privacy</loc>
+  </url>
 </urlset>
