@@ -99,3 +99,49 @@ pub fn birth(raw: &Value) -> Result<BirthInput, String> {
     jyotish_service::parse_zone(&birth.timezone).map_err(|e| format!("timezone: {e}"))?;
     Ok(birth)
 }
+
+/// Check an ephemeris search: known ayanamsa, node and calc preferences, and
+/// a date range no longer than `max_years`.
+pub fn search(input: &jyotish_service::EphemerisSearchInput, max_years: u32) -> Result<(), String> {
+    if !AYANAMSA_NAMES.contains(&input.ayanamsa.as_str()) {
+        return Err(format!("Unknown ayanamsa \"{}\"; see /v1/options for the names.", input.ayanamsa));
+    }
+    let mut probe = serde_json::json!({
+        "year": 2000, "month": 1, "day": 1, "hour": 0, "minute": 0, "timezone": "UTC",
+        "latitude": input.latitude.unwrap_or(0.0), "longitude": input.longitude.unwrap_or(0.0),
+        "node": input.node,
+    });
+    if let Some(calc) = &input.calc {
+        probe["calc"] = serde_json::json!(calc);
+    }
+    birth(&probe)?;
+    let date = |s: &str, what: &str| {
+        chrono_date(s).ok_or_else(|| format!("{what} must be a date like 2026-01-31, not \"{s}\"."))
+    };
+    let (start, end) = (date(&input.start_date, "startDate")?, date(&input.end_date, "endDate")?);
+    let days = end - start;
+    if days < 0 {
+        return Err("endDate is before startDate.".into());
+    }
+    if days as f64 > max_years as f64 * 365.2425 {
+        return Err(format!("A search can cover at most {max_years} years."));
+    }
+    Ok(())
+}
+
+/// Days since the epoch for a `YYYY-MM-DD` date (proleptic Gregorian).
+fn chrono_date(s: &str) -> Option<i64> {
+    let mut parts = s.splitn(3, '-');
+    let (y, m, d): (i64, i64, i64) =
+        (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    // Days from civil (Howard Hinnant's algorithm).
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some(era * 146097 + doe - 719468)
+}

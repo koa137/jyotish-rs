@@ -9,7 +9,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
-use crate::validate;
+use crate::validate::{self, field};
 use crate::{error, run_calc, AppState, SOURCE_URL};
 use jyotish_service as svc;
 
@@ -19,6 +19,28 @@ pub fn router() -> Router<AppState> {
         .route("/v1/options", get(options))
         .route("/v1/cities", get(cities))
         .route("/v1/chart", post(chart))
+        .route("/v1/chart/mixed", post(mixed_chart))
+        .route("/v1/transit", post(transit))
+        .route("/v1/progression", post(progression))
+        .route("/v1/lagna-transit", post(lagna_transit))
+        .route("/v1/tithi-pravesha", post(tithi_pravesha))
+        .route("/v1/tajaka", post(tajaka))
+        .route("/v1/dasha", post(dasha))
+        .route("/v1/dasha/expand", post(dasha_expand))
+        .route("/v1/dasha/conditional", post(dasha_conditional))
+        .route("/v1/rasi-dasha", post(rasi_dasha))
+        .route("/v1/rasi-dasha/strengths", post(rasi_dasha_strengths))
+        .route("/v1/patyayini", post(patyayini))
+        .route("/v1/shadbala", post(shadbala))
+        .route("/v1/yogas", post(yogas))
+        .route("/v1/bhava-chalit", post(bhava_chalit))
+        .route("/v1/chakras", post(chakras))
+        .route("/v1/graha-details", post(graha_details))
+        .route("/v1/pushkara", post(pushkara))
+        .route("/v1/node-span", post(node_span))
+        .route("/v1/deities", post(deities))
+        .route("/v1/ephemeris-search", post(ephemeris_search))
+        .route("/v1/dst-check", post(dst_check))
 }
 
 async fn health() -> Json<Value> {
@@ -79,4 +101,146 @@ async fn chart(State(s): State<AppState>, body: Bytes) -> Response {
     let map = check!(validate::body(&body, &["birth"]));
     let birth = check!(birth_of(&map, "birth"));
     run_calc(&s, move || svc::cast_chart(birth)).await
+}
+
+/// Define a POST endpoint: `$keys` are the body's allowed fields, `$birth`
+/// the one holding birth details (validated), and `$call` the service call,
+/// written with the parsed `birth` and `arg!(name)` for the other fields.
+macro_rules! endpoint {
+    ($name:ident, [$($key:literal),*], $birth:literal, |$b:ident, $m:ident| $call:expr) => {
+        // The immediately-called closure lets `$call` use `?` and early returns.
+        #[allow(clippy::redundant_closure_call)]
+        async fn $name(State(s): State<AppState>, body: Bytes) -> Response {
+            let $m = check!(validate::body(&body, &[$($key),*]));
+            let $b = check!(birth_of(&$m, $birth));
+            let call = check!((|| -> Result<_, String> { Ok($call) })());
+            run_calc(&s, call).await
+        }
+    };
+}
+
+/// A typed field of the body map `$m`.
+macro_rules! arg {
+    ($m:ident, $name:literal) => {
+        field(&$m, $name)?
+    };
+}
+
+endpoint!(mixed_chart, ["birth", "base", "sub"], "birth", |b, m| {
+    let (base, sub) = (arg!(m, "base"), arg!(m, "sub"));
+    move || svc::mixed_chart(b, base, sub)
+});
+endpoint!(transit, ["natal", "at"], "natal", |b, m| {
+    let at = arg!(m, "at");
+    move || svc::transit_chart(b, at)
+});
+endpoint!(progression, ["birth", "at", "opts"], "birth", |b, m| {
+    let (at, opts) = (arg!(m, "at"), arg!(m, "opts"));
+    move || svc::progressed_chart(b, at, opts)
+});
+endpoint!(lagna_transit, ["birth", "varga", "base"], "birth", |b, m| {
+    let (varga, base) = (arg!(m, "varga"), arg!(m, "base"));
+    move || svc::lagna_transit(b, varga, base)
+});
+endpoint!(tithi_pravesha, ["birth", "year"], "birth", |b, m| {
+    let year = arg!(m, "year");
+    move || svc::tithi_pravesha(b, year)
+});
+endpoint!(tajaka, ["birth", "year", "opts", "month"], "birth", |b, m| {
+    let (year, opts, month) = (arg!(m, "year"), arg!(m, "opts"), arg!(m, "month"));
+    move || svc::tajaka_chart(b, year, opts, month)
+});
+endpoint!(dasha, ["birth", "dasha", "opts"], "birth", |b, m| {
+    let (dasha, opts) = (arg!(m, "dasha"), dasha_opts(&m)?);
+    move || svc::get_dasha(b, dasha, opts)
+});
+endpoint!(dasha_expand, ["birth", "dasha", "opts", "spanStart", "spanEnd", "lord"], "birth", |b, m| {
+    let (dasha, opts, lord) = (arg!(m, "dasha"), dasha_opts(&m)?, arg!(m, "lord"));
+    let (start, end): (f64, f64) = (arg!(m, "spanStart"), arg!(m, "spanEnd"));
+    // Spans are in years; a stateless server can't know the depth, so the
+    // shortest period it will divide is a day.
+    if (end - start) * 365.2425 < 1.0 {
+        return Err("Periods shorter than a day aren't divided further.".to_string());
+    }
+    move || svc::expand_dasha(b, dasha, opts, start, end, lord)
+});
+endpoint!(dasha_conditional, ["birth", "varga", "houseRule"], "birth", |b, m| {
+    let (varga, rule) = (arg!(m, "varga"), arg!(m, "houseRule"));
+    move || svc::assess_conditional_dashas(b, varga, rule)
+});
+endpoint!(rasi_dasha, ["birth", "system", "annualDays", "overrides", "varga", "grahaOptions"], "birth", |b, m| {
+    let (system, days, over) = (arg!(m, "system"), arg!(m, "annualDays"), arg!(m, "overrides"));
+    let (varga, graha) = (arg!(m, "varga"), arg!(m, "grahaOptions"));
+    move || svc::get_rasi_dasha(b, system, days, over, varga, graha)
+});
+endpoint!(rasi_dasha_strengths, ["birth", "system", "varga"], "birth", |b, m| {
+    let (system, varga) = (arg!(m, "system"), arg!(m, "varga"));
+    move || svc::rasi_dasha_strengths(b, system, varga)
+});
+endpoint!(patyayini, ["birth", "annualDays"], "birth", |b, m| {
+    let days = arg!(m, "annualDays");
+    move || svc::get_patyayini(b, days)
+});
+endpoint!(shadbala, ["birth"], "birth", |b, _m| move || svc::get_shadbala(b));
+endpoint!(yogas, ["birth", "varga"], "birth", |b, m| {
+    let varga = arg!(m, "varga");
+    move || svc::get_yogas(b, varga)
+});
+endpoint!(bhava_chalit, ["birth", "varga"], "birth", |b, m| {
+    let varga = arg!(m, "varga");
+    move || svc::get_bhava_chalit(b, varga)
+});
+endpoint!(chakras, ["birth"], "birth", |b, _m| move || svc::get_chakras(b));
+endpoint!(graha_details, ["birth"], "birth", |b, _m| move || svc::graha_details(b));
+endpoint!(pushkara, ["birth", "varga"], "birth", |b, m| {
+    let varga = arg!(m, "varga");
+    move || svc::pushkara_table(b, varga)
+});
+endpoint!(node_span, ["birth"], "birth", |b, _m| move || svc::node_span(b));
+endpoint!(deities, ["birth", "varga"], "birth", |b, m| {
+    let varga = arg!(m, "varga");
+    move || svc::deities(b, varga)
+});
+
+/// A dasha request's `opts`, with any nested `seedBirth` validated too.
+fn dasha_opts(m: &Map<String, Value>) -> Result<svc::DashaOpts, String> {
+    if let Some(seed) = m.get("opts").and_then(|o| o.get("seedBirth")).filter(|s| !s.is_null()) {
+        validate::birth(seed).map_err(|e| format!("opts.seedBirth: {e}"))?;
+    }
+    field(m, "opts")
+}
+
+/// The ephemeris search's fields (its body is the search itself).
+const SEARCH_FIELDS: &[&str] =
+    &["body", "kind", "target", "startDate", "endDate", "ayanamsa", "node", "calc", "latitude", "longitude"];
+
+async fn ephemeris_search(State(s): State<AppState>, body: Bytes) -> Response {
+    let map = check!(validate::body(&body, SEARCH_FIELDS));
+    let input: svc::EphemerisSearchInput =
+        check!(serde_json::from_value(Value::Object(map)).map_err(|e| e.to_string()));
+    check!(validate::search(&input, s.config.max_search_years));
+    run_calc(&s, move || svc::search_ephemeris(input)).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DstCheck {
+    timezone: String,
+    year: i32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    minute: u32,
+    #[serde(default)]
+    second: u32,
+    #[serde(default)]
+    calendar: Option<String>,
+}
+
+async fn dst_check(State(s): State<AppState>, body: Bytes) -> Response {
+    let q: DstCheck = check!(serde_json::from_slice(&body).map_err(|e| e.to_string()));
+    run_calc(&s, move || {
+        Ok(svc::check_dst_warning(q.timezone, q.year, q.month, q.day, q.hour, q.minute, q.second, q.calendar))
+    })
+    .await
 }
