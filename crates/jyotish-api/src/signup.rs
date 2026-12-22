@@ -86,16 +86,13 @@ fn issue(keys: &Arc<Keys>, config: &Config, email: &str, ip: &str) -> Result<(),
     keys.db.record_signup(&ip_hash, &email_hash, now)?;
     let known = keys.db.active_key_for(email)?;
     let key = keys.db.create_key(email, Tier::Free, known.is_none(), now)?;
-    let tier = known.map(|k| k.tier).unwrap_or(Tier::Free);
-    keys.mailer.send(email, "Your jyotish-rs API key", &message(config, &key, tier))
+    let (tier, own) = known.map(|k| (k.tier, k.limits)).unwrap_or((Tier::Free, None));
+    keys.mailer.send(email, "Your jyotish-rs API key", &message(config, &key, tier, own))
 }
 
 /// The key email.
-fn message(config: &Config, key: &str, tier: Tier) -> String {
-    let (per_day, per_min) = match tier {
-        Tier::Free => (config.free_per_day, config.free_per_min),
-        Tier::Premium => (config.premium_per_day, config.premium_per_min),
-    };
+fn message(config: &Config, key: &str, tier: Tier, own: Option<(u32, u32)>) -> String {
+    let (per_day, per_min) = crate::quota::limits(config, tier, own);
     format!(
         "Here is your jyotish-rs API key:\n\n    {key}\n\n\
          Send it with every request, like this:\n\n    \

@@ -50,6 +50,7 @@ above. The hosted API at `api.jyotish-rs.org` turns keys on (`JYOTISH_REQUIRE_KE
 | No key | 5 a day per IP address, to try it out |
 | Free key | 1,000 a day and 60 a minute |
 | Premium key | 50,000 a day and 600 a minute |
+| Premium+ key | Limits agreed per customer; contact jyotishrustapp@gmail.com |
 
 Get a free key at [jyotish-rs.org/api](https://jyotish-rs.org/api): enter your email and the key is
 emailed to you. Send it with every request:
@@ -93,11 +94,12 @@ Manage keys with the same program (it uses `JYOTISH_DB`):
 
 | Command | Does |
 | --- | --- |
-| `jyotish-api admin issue --email <address> [--tier premium]` | Create a key and print it (shown only then) |
+| `jyotish-api admin issue --email <address> [--tier premium\|premium+ --per-day N --per-min M]` | Create a key and print it (shown only then); premium+ takes its own limits |
 | `jyotish-api admin revoke <prefix>` | Revoke a key (by the 12-character prefix `admin list` shows) |
-| `jyotish-api admin set-tier <prefix> <free\|premium>` | Change a key's tier |
+| `jyotish-api admin set-tier <prefix> <tier> [--per-day N --per-min M]` | Change a key's tier (premium+ needs its limits; other tiers clear them) |
+| `jyotish-api admin set-limits <prefix> <per-day> <per-min>` | Change a premium+ key's limits |
 | `jyotish-api admin list` | Every key: prefix, address, tier, created, last used, status |
-| `jyotish-api admin usage [--days N]` | Requests per day: without a key, free, premium, and the busiest keys |
+| `jyotish-api admin usage [--days N]` | Requests per day: without a key, free, premium, premium+, and the busiest keys |
 | `jyotish-api admin forget <address>` | Delete an address's keys and usage |
 
 ## Requests

@@ -15,6 +15,8 @@ pub const ANONYMOUS: &str = "anonymous";
 pub enum Tier {
     Free,
     Premium,
+    /// Premium with limits negotiated per customer, stored on the key.
+    PremiumPlus,
 }
 
 impl Tier {
@@ -22,12 +24,14 @@ impl Tier {
         match self {
             Tier::Free => "free",
             Tier::Premium => "premium",
+            Tier::PremiumPlus => "premium+",
         }
     }
     pub fn parse(s: &str) -> Option<Tier> {
         match s {
             "free" => Some(Tier::Free),
             "premium" => Some(Tier::Premium),
+            "premium+" => Some(Tier::PremiumPlus),
             _ => None,
         }
     }
@@ -43,6 +47,8 @@ pub struct KeyRow {
     pub created_at: i64,
     pub activated_at: Option<i64>,
     pub revoked_at: Option<i64>,
+    /// A premium+ key's own (per day, per minute) limits.
+    pub limits: Option<(u32, u32)>,
 }
 
 /// One day's requests: anonymous, by tier, and the busiest addresses (shown
@@ -53,6 +59,7 @@ pub struct UsageDay {
     pub anonymous: u64,
     pub free: u64,
     pub premium: u64,
+    pub premium_plus: u64,
     pub top: Vec<(String, u64)>,
 }
 
@@ -102,10 +109,14 @@ fn row_to_key(r: &rusqlite::Row) -> rusqlite::Result<KeyRow> {
         created_at: r.get("created_at")?,
         activated_at: r.get("activated_at")?,
         revoked_at: r.get("revoked_at")?,
+        limits: match (r.get::<_, Option<i64>>("per_day")?, r.get::<_, Option<i64>>("per_min")?) {
+            (Some(d), Some(m)) => Some((d as u32, m as u32)),
+            _ => None,
+        },
     })
 }
 
-const KEY_COLS: &str = "id, prefix, email, tier, created_at, activated_at, revoked_at";
+const KEY_COLS: &str = "id, prefix, email, tier, created_at, activated_at, revoked_at, per_day, per_min";
 
 impl Db {
     /// Open (or create) the database at `path`, in WAL mode.
@@ -125,6 +136,19 @@ impl Db {
 
     fn init(conn: Connection) -> Result<Db, String> {
         conn.execute_batch(SCHEMA).map_err(e)?;
+        // Added with premium+: per-key limits (a database from before gains them).
+        let cols: Vec<String> = conn
+            .prepare("SELECT name FROM pragma_table_info('keys')")
+            .map_err(e)?
+            .query_map([], |r| r.get(0))
+            .map_err(e)?
+            .collect::<Result<_, _>>()
+            .map_err(e)?;
+        for col in ["per_day", "per_min"] {
+            if !cols.iter().any(|c| c == col) {
+                conn.execute(&format!("ALTER TABLE keys ADD COLUMN {col} INTEGER"), []).map_err(e)?;
+            }
+        }
         Ok(Db { conn: Mutex::new(conn) })
     }
 
@@ -169,17 +193,21 @@ impl Db {
         let mut conn = self.lock();
         let tx = conn.transaction().map_err(e)?;
         let email: String = tx.query_row("SELECT email FROM keys WHERE id = ?1", [id], |r| r.get(0)).map_err(e)?;
-        let previous: Option<String> = tx
+        let previous: Option<(String, Option<i64>, Option<i64>)> = tx
             .query_row(
-                "SELECT tier FROM keys WHERE email = ?1 AND id != ?2 AND activated_at IS NOT NULL
+                "SELECT tier, per_day, per_min FROM keys WHERE email = ?1 AND id != ?2 AND activated_at IS NOT NULL
                  ORDER BY activated_at DESC, id DESC LIMIT 1",
                 params![email, id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()
             .map_err(e)?;
-        if let Some(tier) = previous {
-            tx.execute("UPDATE keys SET tier = ?2 WHERE id = ?1", params![id, tier]).map_err(e)?;
+        if let Some((tier, per_day, per_min)) = previous {
+            tx.execute(
+                "UPDATE keys SET tier = ?2, per_day = ?3, per_min = ?4 WHERE id = ?1",
+                params![id, tier, per_day, per_min],
+            )
+            .map_err(e)?;
         }
         tx.execute(
             "UPDATE keys SET revoked_at = ?3 WHERE email = ?1 AND id != ?2 AND revoked_at IS NULL",
@@ -239,12 +267,44 @@ impl Db {
         Ok(row)
     }
 
-    /// Change the tier of the key with this prefix.
-    pub fn set_tier(&self, prefix: &str, tier: Tier) -> Result<KeyRow, String> {
+    /// Change the tier of the key with this prefix. Premium+ needs its
+    /// (per day, per minute) limits; any other tier clears them.
+    pub fn set_tier(&self, prefix: &str, tier: Tier, limits: Option<(u32, u32)>) -> Result<KeyRow, String> {
+        let limits = match (tier, limits) {
+            (Tier::PremiumPlus, Some(l)) => Some(l),
+            (Tier::PremiumPlus, None) => return Err("premium+ needs --per-day and --per-min limits.".into()),
+            (_, Some(_)) => return Err("Only premium+ keys have their own limits.".into()),
+            (_, None) => None,
+        };
         let conn = self.lock();
         let mut row = Self::by_prefix(&conn, prefix)?;
-        conn.execute("UPDATE keys SET tier = ?2 WHERE id = ?1", params![row.id, tier.as_str()]).map_err(e)?;
+        conn.execute(
+            "UPDATE keys SET tier = ?2, per_day = ?3, per_min = ?4 WHERE id = ?1",
+            params![row.id, tier.as_str(), limits.map(|l| l.0), limits.map(|l| l.1)],
+        )
+        .map_err(e)?;
         row.tier = tier;
+        row.limits = limits;
+        Ok(row)
+    }
+
+    /// Set a premium+ key's (per day, per minute) limits.
+    pub fn set_limits(&self, prefix: &str, per_day: u32, per_min: u32) -> Result<KeyRow, String> {
+        let conn = self.lock();
+        let mut row = Self::by_prefix(&conn, prefix)?;
+        if row.tier != Tier::PremiumPlus {
+            return Err(format!(
+                "{} is {}, not premium+; only premium+ keys have their own limits.",
+                row.prefix,
+                row.tier.as_str()
+            ));
+        }
+        conn.execute(
+            "UPDATE keys SET per_day = ?2, per_min = ?3 WHERE id = ?1",
+            params![row.id, per_day, per_min],
+        )
+        .map_err(e)?;
+        row.limits = Some((per_day, per_min));
         Ok(row)
     }
 
@@ -304,6 +364,7 @@ impl Db {
             let anonymous = sum(&format!("u.who = '{ANONYMOUS}'"))?;
             let free = sum(&format!("{tier_of} = 'free'"))?;
             let premium = sum(&format!("{tier_of} = 'premium'"))?;
+            let premium_plus = sum(&format!("{tier_of} = 'premium+'"))?;
             let mut stmt = conn
                 .prepare(&format!(
                     "SELECT (SELECT prefix FROM keys k WHERE k.email = u.who ORDER BY (k.revoked_at IS NULL) DESC, k.id DESC LIMIT 1),
@@ -316,7 +377,7 @@ impl Db {
                 .map_err(e)?
                 .collect::<Result<_, _>>()
                 .map_err(e)?;
-            out.push(UsageDay { day, anonymous, free, premium, top });
+            out.push(UsageDay { day, anonymous, free, premium, premium_plus, top });
         }
         Ok(out)
     }
@@ -412,6 +473,54 @@ mod tests {
     }
 
     #[test]
+    fn premium_plus_keeps_its_own_limits() {
+        let db = Db::open_in_memory().unwrap();
+        let key = db.create_key("c@example.com", Tier::PremiumPlus, true, NOW).unwrap();
+        let p = keys::prefix(&key);
+        db.set_limits(&p, 250_000, 2_000).unwrap();
+        let row = db.find(&key).unwrap().unwrap();
+        assert_eq!((row.tier, row.limits), (Tier::PremiumPlus, Some((250_000, 2_000))));
+        assert_eq!(Tier::parse("premium+"), Some(Tier::PremiumPlus));
+        // A replacement key inherits tier and limits.
+        let new = db.create_key("c@example.com", Tier::Free, false, NOW + 1).unwrap();
+        db.activate(db.find(&new).unwrap().unwrap().id, NOW + 2).unwrap();
+        let row = db.find(&new).unwrap().unwrap();
+        assert_eq!((row.tier, row.limits), (Tier::PremiumPlus, Some((250_000, 2_000))));
+        // Leaving premium+ clears them; set_limits only applies to premium+.
+        let np = keys::prefix(&new);
+        db.set_tier(&np, Tier::Premium, None).unwrap();
+        assert_eq!(db.find(&new).unwrap().unwrap().limits, None);
+        assert!(db.set_limits(&np, 10, 1).is_err());
+        assert!(db.set_tier(&np, Tier::PremiumPlus, None).is_err());
+        db.set_tier(&np, Tier::PremiumPlus, Some((9, 3))).unwrap();
+        assert_eq!(db.find(&new).unwrap().unwrap().limits, Some((9, 3)));
+    }
+
+    #[test]
+    fn an_older_database_gains_the_limit_columns() {
+        let dir = std::env::temp_dir().join(format!("jyotish-db-migrate-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("old.db");
+        let _ = std::fs::remove_file(&path);
+        {
+            let c = Connection::open(&path).unwrap();
+            c.execute_batch(
+                "CREATE TABLE keys (id INTEGER PRIMARY KEY, hash TEXT NOT NULL UNIQUE, prefix TEXT NOT NULL,
+                 email TEXT NOT NULL, tier TEXT NOT NULL, created_at INTEGER NOT NULL, activated_at INTEGER,
+                 revoked_at INTEGER);
+                 INSERT INTO keys (hash, prefix, email, tier, created_at, activated_at)
+                 VALUES ('h', 'jrs_OLDKEY00', 'old@example.com', 'premium', 1, 1);",
+            )
+            .unwrap();
+        }
+        let db = Db::open(path.to_str().unwrap()).unwrap();
+        let rows = db.list().unwrap();
+        assert_eq!((rows[0].0.tier, rows[0].0.limits), (Tier::Premium, None));
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn generated_keys_are_unique_and_well_formed() {
         let ks: std::collections::HashSet<String> = (0..1000).map(|_| keys::generate()).collect();
         assert_eq!(ks.len(), 1000);
@@ -498,7 +607,7 @@ mod tests {
     fn set_tier_and_revoke_by_prefix() {
         let db = Db::open_in_memory().unwrap();
         let key = db.create_key("a@example.com", Tier::Free, true, NOW).unwrap();
-        let row = db.set_tier(&keys::prefix(&key), Tier::Premium).unwrap();
+        let row = db.set_tier(&keys::prefix(&key), Tier::Premium, None).unwrap();
         assert_eq!(row.tier, Tier::Premium);
         db.revoke(&keys::prefix(&key), NOW).unwrap();
         assert!(db.find(&key).unwrap().unwrap().revoked_at.is_some());
