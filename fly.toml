@@ -1,0 +1,45 @@
+# Fly.io deployment of the jyotish-rs API (api.jyotish-rs.org).
+# Deploy from the repository root with `fly deploy`; see docs/API.md.
+
+app = "jyotish-rs-api"
+primary_region = "lhr"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  JYOTISH_REQUIRE_KEYS = "true"
+  # Fly's proxy sets this to the real client IP (one value, not forgeable).
+  JYOTISH_TRUST_PROXY_HEADER = "Fly-Client-IP"
+  JYOTISH_DB = "/data/jyotish-api.db"
+  RUST_LOG = "info"
+  # Set as secrets, not here: RESEND_API_KEY.
+
+[[mounts]]
+  source = "jyotish_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # One always-on machine: the key database and the per-minute counters live
+  # on it, so it must not be stopped or duplicated.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 40
+    hard_limit = 80
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/v1/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "20s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
