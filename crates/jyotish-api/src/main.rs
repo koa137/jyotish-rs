@@ -27,6 +27,9 @@ async fn serve() {
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
     let config = Config::from_env();
+    for warning in jyotish_api::startup_warnings(&config) {
+        tracing::warn!("{warning}");
+    }
     match &config.ephe_path {
         Some(path) => jyotish_ephemeris::set_ephemeris_path(path),
         None => tracing::warn!("JYOTISH_EPHE_PATH not set: using the built-in Moshier ephemeris"),

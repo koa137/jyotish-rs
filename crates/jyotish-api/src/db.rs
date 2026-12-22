@@ -112,6 +112,8 @@ impl Db {
     pub fn open(path: &str) -> Result<Db, String> {
         let conn = Connection::open(path).map_err(e)?;
         conn.pragma_update(None, "journal_mode", "WAL").map_err(e)?;
+        // Safe with WAL; a power cut can lose at most the last few counts.
+        conn.pragma_update(None, "synchronous", "NORMAL").map_err(e)?;
         conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(e)?;
         Self::init(conn)
     }
@@ -203,15 +205,19 @@ impl Db {
             .map_err(e)
     }
 
-    /// The one key whose prefix starts with `prefix`, or an error naming the
-    /// matches.
+    /// The one key whose prefix starts with `prefix` (at least 8 characters,
+    /// case-sensitive), or an error naming the matches.
     fn by_prefix(conn: &Connection, prefix: &str) -> Result<KeyRow, String> {
+        if prefix.chars().count() < 8 {
+            return Err(format!(
+                "Give at least 8 characters of the key's prefix (as `admin list` shows), not {prefix:?}."
+            ));
+        }
         let mut stmt = conn
-            .prepare(&format!("SELECT {KEY_COLS} FROM keys WHERE prefix LIKE ?1 || '%' ESCAPE '\\'"))
+            .prepare(&format!("SELECT {KEY_COLS} FROM keys WHERE substr(prefix, 1, length(?1)) = ?1"))
             .map_err(e)?;
-        let escaped = prefix.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
         let rows: Vec<KeyRow> =
-            stmt.query_map([escaped], row_to_key).map_err(e)?.collect::<Result<_, _>>().map_err(e)?;
+            stmt.query_map([prefix], row_to_key).map_err(e)?.collect::<Result<_, _>>().map_err(e)?;
         match rows.len() {
             0 => Err(format!("No key starts with {prefix}.")),
             1 => Ok(rows.into_iter().next().unwrap()),
@@ -374,6 +380,36 @@ mod tests {
     use crate::keys;
 
     const NOW: i64 = 1_797_811_200; // 2026-12-21 00:00 UTC
+
+    #[test]
+    fn writes_are_synced_normally_in_wal_mode() {
+        let dir = std::env::temp_dir().join(format!("jyotish-db-sync-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Db::open(dir.join("k.db").to_str().unwrap()).unwrap();
+        let sync: i64 = db.conn.lock().unwrap().query_row("PRAGMA synchronous", [], |r| r.get(0)).unwrap();
+        assert_eq!(sync, 1, "NORMAL");
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn prefixes_must_be_long_enough_and_match_case() {
+        let db = Db::open_in_memory().unwrap();
+        let key = db.create_key("a@example.com", Tier::Free, true, NOW).unwrap();
+        for short in ["", "jrs_", "jrs_ab"] {
+            assert!(db.revoke(short, NOW).is_err(), "{short:?}");
+        }
+        let p = keys::prefix(&key);
+        let flipped: String = p
+            .chars()
+            .map(|c| if c.is_ascii_uppercase() { c.to_ascii_lowercase() } else { c.to_ascii_uppercase() })
+            .collect();
+        if flipped[4..] != p[4..] {
+            assert!(db.revoke(&flipped, NOW).is_err(), "a different-case prefix must not match");
+        }
+        assert!(db.find(&key).unwrap().unwrap().revoked_at.is_none());
+        assert!(db.revoke(&p, NOW).is_ok());
+    }
 
     #[test]
     fn generated_keys_are_unique_and_well_formed() {

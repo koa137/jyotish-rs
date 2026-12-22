@@ -39,12 +39,26 @@ pub fn run(db: &Db, args: &[String], now: i64) -> Result<String, String> {
     let rest = &args[1..];
     match cmd.as_str() {
         "issue" => {
+            // Only `--email <address>` and `--tier <tier>`, each once, with a value.
+            let mut i = 0;
+            while i < rest.len() {
+                let ok = matches!(rest[i].as_str(), "--email" | "--tier")
+                    && rest.get(i + 1).is_some_and(|v| !v.starts_with("--"))
+                    && rest.iter().filter(|a| *a == &rest[i]).count() == 1;
+                if !ok {
+                    return usage();
+                }
+                i += 2;
+            }
             let Some(email) = flag(rest, "--email")? else { return usage() };
             let t = match flag(rest, "--tier")? {
                 Some(t) => tier(t)?,
                 None => Tier::Free,
             };
             let email = email.trim().to_lowercase();
+            if !crate::signup::looks_like_email(&email) {
+                return Err(format!("{email} doesn't look like an email address.\n\n{USAGE}"));
+            }
             let key = db.create_key(&email, t, true, now)?;
             Ok(format!(
                 "Issued a {} key for {email} (any previous key for this address is revoked):\n\n    {key}\n\n\
@@ -135,6 +149,20 @@ mod tests {
         assert_eq!(row.tier, Tier::Premium);
         assert!(row.activated_at.is_some());
         assert!(run(&db, &args("issue --email x@example.com --tier gold"), NOW).is_err());
+    }
+
+    #[test]
+    fn issue_refuses_malformed_arguments() {
+        let db = Db::open_in_memory().unwrap();
+        for bad in [
+            "issue --email --tier premium",
+            "issue --email not-an-address",
+            "issue --email a@example.com --teir premium",
+            "issue --email a@example.com extra",
+        ] {
+            assert!(run(&db, &args(bad), NOW).is_err(), "{bad}");
+        }
+        assert!(db.list().unwrap().is_empty());
     }
 
     #[test]

@@ -30,6 +30,10 @@ pub(crate) struct Keys {
     minute: Mutex<HashMap<i64, (i64, u32)>>,
     /// The last day the store was pruned.
     pruned: Mutex<String>,
+    /// Per-IP sign-up POSTs this minute.
+    pub(crate) signup_gate: crate::signup::SignupGate,
+    /// Sign-ups being processed.
+    pub(crate) signup_tasks: Arc<tokio::sync::Semaphore>,
 }
 
 impl Keys {
@@ -41,6 +45,8 @@ impl Keys {
             anon: Mutex::new((String::new(), HashMap::new())),
             minute: Mutex::new(HashMap::new()),
             pruned: Mutex::new(String::new()),
+            signup_gate: Default::default(),
+            signup_tasks: Arc::new(tokio::sync::Semaphore::new(crate::signup::SIGNUP_TASKS)),
         }
     }
 }
@@ -119,9 +125,12 @@ pub(crate) async fn check(State(state): State<AppState>, req: Request, next: Nex
     {
         let mut pruned = lock(&keys.pruned);
         if *pruned != day {
-            if let Err(e) = keys.db.prune(now) {
-                tracing::error!("pruning the key store: {e}");
-            }
+            let db = keys.db.clone();
+            tokio::task::spawn_blocking(move || {
+                if let Err(e) = db.prune(now) {
+                    tracing::error!("pruning the key store: {e}");
+                }
+            });
             *pruned = day.clone();
         }
     }
@@ -129,11 +138,17 @@ pub(crate) async fn check(State(state): State<AppState>, req: Request, next: Nex
     let auth = req.headers().get(header::AUTHORIZATION).map(|v| v.to_str().unwrap_or("").trim().to_string());
     let (limit, count, prefix) = match auth {
         Some(auth) => {
-            let token = auth.strip_prefix("Bearer ").map(str::trim).unwrap_or(&auth);
-            match keyed(&keys, config, token, now, &day) {
-                Ok(Ok(v)) => v,
-                Ok(Err(refusal)) => return refusal,
-                Err(e) => return internal(e),
+            let token = match auth.split_once(' ') {
+                Some((scheme, rest)) if scheme.eq_ignore_ascii_case("bearer") => rest.trim(),
+                _ => auth.as_str(),
+            };
+            // The key store does disk I/O: keep it off the async workers.
+            let (k, c, t, d) = (keys.clone(), state.config.clone(), token.to_string(), day.clone());
+            match tokio::task::spawn_blocking(move || keyed(&k, &c, &t, now, &d)).await {
+                Ok(Ok(Ok(v))) => v,
+                Ok(Ok(Err(refusal))) => return refusal,
+                Ok(Err(e)) => return internal(e),
+                Err(e) => return internal(e.to_string()),
             }
         }
         None => {
@@ -157,9 +172,12 @@ pub(crate) async fn check(State(state): State<AppState>, req: Request, next: Nex
                 *n += 1;
                 *n
             };
-            if let Err(e) = keys.db.take(ANONYMOUS, &day, u32::MAX) {
-                tracing::error!("counting anonymous usage: {e}");
-            }
+            let (db, d) = (keys.db.clone(), day.clone());
+            tokio::task::spawn_blocking(move || {
+                if let Err(e) = db.take(ANONYMOUS, &d, u32::MAX) {
+                    tracing::error!("counting anonymous usage: {e}");
+                }
+            });
             (config.anon_per_day, count, None)
         }
     };

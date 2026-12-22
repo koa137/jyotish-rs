@@ -25,7 +25,7 @@ const PER_IP_PER_DAY: u32 = 5;
 
 /// Whether `s` has an email address's shape: one `@`, a dot in the domain,
 /// no spaces, at most 254 characters.
-fn looks_like_email(s: &str) -> bool {
+pub(crate) fn looks_like_email(s: &str) -> bool {
     let Some((local, domain)) = s.split_once('@') else { return false };
     s.len() <= 254
         && !local.is_empty()
@@ -56,13 +56,19 @@ pub(crate) async fn signup(State(state): State<AppState>, req: Request) -> Respo
     if !honeypot {
         let ip = client_ip(&state.config, &headers, peer);
         let config = state.config.clone();
-        // Everything else happens after the answer, so its timing can't tell
-        // a known address from a new one.
-        tokio::task::spawn_blocking(move || {
-            if let Err(e) = issue(&keys, &config, &email, &ip) {
-                tracing::error!("sign-up failed: {e}");
-            }
-        });
+        // Cheap guards before any database work: a per-IP rate and a cap on
+        // sign-ups in progress. Either way the answer is the same 202.
+        let permit = keys.signup_tasks.clone().try_acquire_owned().ok();
+        if let (Some(permit), true) = (permit, keys.signup_gate.allow(&ip, keys.clock.now())) {
+            // Everything else happens after the answer, so its timing can't
+            // tell a known address from a new one.
+            tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                if let Err(e) = issue(&keys, &config, &email, &ip) {
+                    tracing::error!("sign-up failed: {e}");
+                }
+            });
+        }
     }
     (StatusCode::ACCEPTED, Json(json!({ "message": "Check your email for your API key." }))).into_response()
 }
@@ -100,4 +106,45 @@ fn message(config: &Config, key: &str, tier: Tier) -> String {
          the old one when you first use it.\n",
         config.signup_url
     )
+}
+
+/// Sign-up POSTs one IP may make in a minute before they're ignored (still
+/// answered 202): a cheap guard in front of the database work.
+const POSTS_PER_IP_PER_MINUTE: u32 = 10;
+/// Sign-ups processed at once; more are ignored while these finish.
+pub(crate) const SIGNUP_TASKS: usize = 4;
+
+/// Per-IP sign-up POSTs in the current minute, in memory.
+#[derive(Default)]
+pub(crate) struct SignupGate(std::sync::Mutex<(i64, std::collections::HashMap<String, u32>)>);
+
+impl SignupGate {
+    /// Count a sign-up POST from `ip` at `now`; false once the IP has made
+    /// its quota this minute.
+    pub(crate) fn allow(&self, ip: &str, now: i64) -> bool {
+        let minute = now.div_euclid(60);
+        let mut g = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        if minute > g.0 {
+            *g = (minute, std::collections::HashMap::new());
+        }
+        let n = g.1.entry(ip.to_string()).or_insert(0);
+        *n += 1;
+        *n <= POSTS_PER_IP_PER_MINUTE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sign_up_posts_are_gated_per_ip_per_minute() {
+        let gate = SignupGate::default();
+        for _ in 0..10 {
+            assert!(gate.allow("1.1.1.1", 600));
+        }
+        assert!(!gate.allow("1.1.1.1", 659));
+        assert!(gate.allow("2.2.2.2", 659));
+        assert!(gate.allow("1.1.1.1", 660));
+    }
 }

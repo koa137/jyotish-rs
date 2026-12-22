@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::extract::{DefaultBodyLimit, Request};
-use axum::http::{header, HeaderValue, StatusCode};
+use axum::http::{header, HeaderName, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
@@ -267,6 +267,19 @@ async fn log_request(req: Request, next: Next) -> Response {
     res
 }
 
+/// Problems with the configuration worth logging at startup.
+pub fn startup_warnings(config: &Config) -> Vec<String> {
+    let mut w = Vec::new();
+    if config.require_keys && config.resend_api_key.is_none() {
+        w.push(
+            "Keys are required but RESEND_API_KEY isn't set: key emails (with their addresses and keys) \
+             are printed to stdout instead of sent."
+                .to_string(),
+        );
+    }
+    w
+}
+
 /// The API router. With `require_keys`, it opens the key database at
 /// `db_path` (exiting if it can't) and emails keys through Resend, or prints
 /// them without `RESEND_API_KEY`.
@@ -301,6 +314,19 @@ pub fn app_with(
         .with_state(state)
         .layer(DefaultBodyLimit::max(max_body))
         .layer(middleware::from_fn(finish))
-        .layer(CorsLayer::new().allow_origin(Any).allow_methods(Any).allow_headers(Any))
+        .layer(
+            CorsLayer::new()
+                .allow_origin(Any)
+                .allow_methods(Any)
+                // `*` doesn't cover Authorization, so name it; and let browser
+                // apps read their remaining quota.
+                .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION])
+                .expose_headers([
+                    header::RETRY_AFTER,
+                    HeaderName::from_static("x-ratelimit-limit"),
+                    HeaderName::from_static("x-ratelimit-remaining"),
+                    HeaderName::from_static("x-ratelimit-reset"),
+                ]),
+        )
         .layer(middleware::from_fn(log_request))
 }
