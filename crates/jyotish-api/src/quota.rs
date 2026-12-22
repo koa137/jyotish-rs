@@ -23,7 +23,6 @@ use crate::{error, keys, AppState, Clock, Config};
 pub(crate) struct Keys {
     pub(crate) db: Arc<Db>,
     pub(crate) clock: Arc<dyn Clock>,
-    #[allow(dead_code)] // the sign-up endpoint sends keys with it
     pub(crate) mailer: Arc<dyn Mailer>,
     /// Today's no-key requests per client IP: (day, counts).
     anon: Mutex<(String, HashMap<String, u32>)>,

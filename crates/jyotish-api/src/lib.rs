@@ -24,6 +24,7 @@ pub mod keys;
 pub mod mail;
 mod quota;
 mod routes;
+mod signup;
 pub mod validate;
 
 /// Where the server's source code is (AGPL §13).
