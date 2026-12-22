@@ -15,7 +15,8 @@ async fn main() {
     let port: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8080);
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await.expect("bind the port");
     tracing::info!("jyotish-api {} listening on port {port}", env!("CARGO_PKG_VERSION"));
-    axum::serve(listener, app(config)).with_graceful_shutdown(shutdown()).await.expect("serve");
+    let app = app(config).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    axum::serve(listener, app).with_graceful_shutdown(shutdown()).await.expect("serve");
 }
 
 /// Resolves on Ctrl-C or SIGTERM, so in-flight requests finish first.

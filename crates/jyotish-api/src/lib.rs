@@ -21,6 +21,8 @@ use tower_http::cors::{Any, CorsLayer};
 
 pub mod db;
 pub mod keys;
+pub mod mail;
+mod quota;
 mod routes;
 pub mod validate;
 
@@ -43,6 +45,26 @@ pub struct Config {
     pub max_concurrent: usize,
     /// Requests allowed to wait for a calculation slot; beyond this, 503.
     pub max_queue: usize,
+    /// Require API keys and enforce quotas (the hosted server). Off by
+    /// default, so a self-hosted server needs no keys or database.
+    pub require_keys: bool,
+    /// The key database (SQLite file).
+    pub db_path: String,
+    /// Requests per UTC day without a key, per client IP.
+    pub anon_per_day: u32,
+    pub free_per_day: u32,
+    pub free_per_min: u32,
+    pub premium_per_day: u32,
+    pub premium_per_min: u32,
+    /// A request header holding the real client IP, trusted only when set
+    /// (e.g. `CF-Connecting-IP` behind Cloudflare).
+    pub trust_proxy_header: Option<String>,
+    /// Where people get a free key (named in the no-key limit message).
+    pub signup_url: String,
+    /// The From address of key emails.
+    pub email_from: String,
+    /// Resend's API key; without it, key emails are printed to stdout.
+    pub resend_api_key: Option<String>,
 }
 
 impl Default for Config {
@@ -54,6 +76,17 @@ impl Default for Config {
             max_search_years: 10,
             max_concurrent: 4,
             max_queue: 32,
+            require_keys: false,
+            db_path: "jyotish-api.db".into(),
+            anon_per_day: 5,
+            free_per_day: 1000,
+            free_per_min: 60,
+            premium_per_day: 50_000,
+            premium_per_min: 600,
+            trust_proxy_header: None,
+            signup_url: "https://jyotish-rs.org/api".into(),
+            email_from: "jyotish-rs API <api@jyotish-rs.org>".into(),
+            resend_api_key: None,
         }
     }
 }
@@ -61,10 +94,17 @@ impl Default for Config {
 impl Config {
     /// Read `JYOTISH_EPHE_PATH`, `JYOTISH_MAX_BODY`, `JYOTISH_TIMEOUT_SECS`,
     /// `JYOTISH_MAX_SEARCH_YEARS`, `JYOTISH_MAX_CONCURRENT` and
-    /// `JYOTISH_MAX_QUEUE`; anything absent or unparsable keeps its default.
+    /// `JYOTISH_MAX_QUEUE`, and for keys `JYOTISH_REQUIRE_KEYS`, `JYOTISH_DB`,
+    /// `JYOTISH_ANON_PER_DAY`, `JYOTISH_FREE_PER_DAY`, `JYOTISH_FREE_PER_MIN`,
+    /// `JYOTISH_PREMIUM_PER_DAY`, `JYOTISH_PREMIUM_PER_MIN`,
+    /// `JYOTISH_TRUST_PROXY_HEADER`, `JYOTISH_SIGNUP_URL`, `JYOTISH_EMAIL_FROM`
+    /// and `RESEND_API_KEY`; anything absent or unparsable keeps its default.
     pub fn from_env() -> Self {
         fn var<T: std::str::FromStr>(name: &str) -> Option<T> {
             std::env::var(name).ok()?.trim().parse().ok()
+        }
+        fn text(name: &str) -> Option<String> {
+            std::env::var(name).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
         }
         let d = Config::default();
         Config {
@@ -74,16 +114,44 @@ impl Config {
             max_search_years: var("JYOTISH_MAX_SEARCH_YEARS").unwrap_or(d.max_search_years),
             max_concurrent: var::<usize>("JYOTISH_MAX_CONCURRENT").unwrap_or(d.max_concurrent).max(1),
             max_queue: var("JYOTISH_MAX_QUEUE").unwrap_or(d.max_queue),
+            require_keys: std::env::var("JYOTISH_REQUIRE_KEYS")
+                .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes")),
+            db_path: text("JYOTISH_DB").unwrap_or(d.db_path),
+            anon_per_day: var("JYOTISH_ANON_PER_DAY").unwrap_or(d.anon_per_day),
+            free_per_day: var("JYOTISH_FREE_PER_DAY").unwrap_or(d.free_per_day),
+            free_per_min: var("JYOTISH_FREE_PER_MIN").unwrap_or(d.free_per_min),
+            premium_per_day: var("JYOTISH_PREMIUM_PER_DAY").unwrap_or(d.premium_per_day),
+            premium_per_min: var("JYOTISH_PREMIUM_PER_MIN").unwrap_or(d.premium_per_min),
+            trust_proxy_header: text("JYOTISH_TRUST_PROXY_HEADER"),
+            signup_url: text("JYOTISH_SIGNUP_URL").unwrap_or(d.signup_url),
+            email_from: text("JYOTISH_EMAIL_FROM").unwrap_or(d.email_from),
+            resend_api_key: text("RESEND_API_KEY"),
         }
     }
 }
 
-/// Shared server state: the config and the calculation slots.
+/// The current time, in Unix seconds (a seam so tests can move time).
+pub trait Clock: Send + Sync {
+    fn now(&self) -> i64;
+}
+
+/// The system clock.
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now(&self) -> i64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    }
+}
+
+/// Shared server state: the config, the calculation slots, and (when keys
+/// are required) the key store and quota counters.
 #[derive(Clone)]
 pub struct AppState {
     pub config: Arc<Config>,
     slots: Arc<Semaphore>,
     waiting: Arc<AtomicUsize>,
+    pub(crate) keys: Option<Arc<quota::Keys>>,
 }
 
 impl AppState {
@@ -92,6 +160,7 @@ impl AppState {
             slots: Arc::new(Semaphore::new(config.max_concurrent)),
             waiting: Arc::new(AtomicUsize::new(0)),
             config: Arc::new(config),
+            keys: None,
         }
     }
 }
@@ -191,16 +260,42 @@ async fn log_request(req: Request, next: Next) -> Response {
     let (method, path) = (req.method().clone(), req.uri().path().to_string());
     let start = Instant::now();
     let res = next.run(req).await;
-    tracing::info!("{method} {path} {} {:.1}ms", res.status().as_u16(), start.elapsed().as_secs_f64() * 1e3);
+    let key = res.extensions().get::<quota::KeyPrefix>().map(|k| format!(" key={}", k.0)).unwrap_or_default();
+    tracing::info!("{method} {path} {} {:.1}ms{key}", res.status().as_u16(), start.elapsed().as_secs_f64() * 1e3);
     res
 }
 
-/// The API router.
+/// The API router. With `require_keys`, it opens the key database at
+/// `db_path` (exiting if it can't) and emails keys through Resend, or prints
+/// them without `RESEND_API_KEY`.
 pub fn app(config: Config) -> Router {
+    let (db, mailer): (Option<Arc<db::Db>>, Arc<dyn mail::Mailer>) = if config.require_keys {
+        let db = db::Db::open(&config.db_path)
+            .unwrap_or_else(|e| panic!("can't open the key database {}: {e}", config.db_path));
+        (Some(Arc::new(db)), mail::from_config(&config))
+    } else {
+        (None, Arc::new(mail::StdoutMailer))
+    };
+    app_with(config, db, Arc::new(SystemClock), mailer)
+}
+
+/// The API router with an explicit key store, clock and mailer (for tests).
+/// The key store is used only when `config.require_keys` is set.
+pub fn app_with(
+    config: Config,
+    db: Option<Arc<db::Db>>,
+    clock: Arc<dyn Clock>,
+    mailer: Arc<dyn mail::Mailer>,
+) -> Router {
     let max_body = config.max_body;
-    let state = AppState::new(config);
+    let mut state = AppState::new(config);
+    if state.config.require_keys {
+        let db = db.expect("a key database when keys are required");
+        state.keys = Some(Arc::new(quota::Keys::new(db, clock, mailer)));
+    }
     routes::router()
         .fallback(|| async { error(StatusCode::NOT_FOUND, "No such endpoint; see /v1/options and the docs.") })
+        .layer(middleware::from_fn_with_state(state.clone(), quota::check))
         .with_state(state)
         .layer(DefaultBodyLimit::max(max_body))
         .layer(middleware::from_fn(finish))
