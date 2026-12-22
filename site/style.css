@@ -514,3 +514,20 @@ h1 em, h2 em {
   .dl-grid { grid-template-columns: 1fr; margin-top: 44px; }
   .dl-card { padding: 20px; }
 }
+
+/* Themes section: one large preview and a row of theme chips. */
+.themes { margin-top: 120px; }
+.theme-viewer { margin-top: 34px; }
+.theme-viewer .shot { width: 100%; height: auto; display: block; }
+.theme-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 22px; }
+.theme-chip {
+  display: inline-flex; align-items: center; gap: 9px; padding: 9px 16px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: var(--bg-2); color: var(--muted);
+  font: 500 14px/1 var(--sans); cursor: pointer; transition: color .2s, border-color .2s;
+}
+.theme-chip:hover { color: var(--fg); }
+.theme-chip[aria-pressed="true"] { color: var(--fg); border-color: var(--accent); }
+.theme-chip i {
+  width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255,255,255,.18);
+  background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%);
+}
