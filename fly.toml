@@ -2,7 +2,7 @@
 # Deploy from the repository root with `fly deploy`; see docs/API.md.
 
 app = "jyotish-rs-api"
-primary_region = "lhr"
+primary_region = "iad"
 
 [build]
   dockerfile = "Dockerfile"
