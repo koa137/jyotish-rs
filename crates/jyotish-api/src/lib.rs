@@ -20,6 +20,7 @@ use tokio::sync::Semaphore;
 use tower_http::cors::{Any, CorsLayer};
 
 pub mod admin;
+pub mod billing;
 pub mod db;
 pub mod keys;
 pub mod mail;
