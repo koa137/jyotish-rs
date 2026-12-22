@@ -1081,17 +1081,24 @@ function App() {
         <div class={["flex flex-col gap-5 p-5", { hidden: !showContent() }]}>
           {/* Open charts, one tab each. */}
           <Show when={tabs().length > 0}>
-            <div class="-mb-2 flex items-center gap-1 overflow-x-auto" role="tablist" aria-label="Open charts">
+            <div
+              class="-mb-2 flex items-end gap-1 overflow-x-auto border-b border-line px-1"
+              role="tablist"
+              aria-label="Open charts"
+            >
               <For each={tabs()} keyed={(t) => t.id}>
                 {(t) => (
                   <div
                     role="tab"
                     aria-selected={t().id === activeId() ? "true" : "false"}
                     class={[
-                      "group flex max-w-[14rem] shrink-0 cursor-pointer items-center gap-1 rounded-lg py-1 pl-3 pr-1 text-[0.82rem] font-medium",
+                      // Browser-style tabs: the active one sits in front, joined
+                      // to the strip's bottom line; the others are recessed.
+                      "group -mb-px flex max-w-[15rem] shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border py-1.5 pl-3 pr-1.5 text-[0.85rem] font-medium",
                       {
-                        "bg-accent-soft text-accent ring-1 ring-accent/40": t().id === activeId(),
-                        "text-muted hover:bg-panel-2 hover:text-fg": t().id !== activeId(),
+                        "border-line border-b-panel bg-panel text-fg shadow-[0_-1px_6px_rgba(0,0,0,0.04)]":
+                          t().id === activeId(),
+                        "border-transparent text-muted hover:bg-panel-2 hover:text-fg": t().id !== activeId(),
                       },
                     ]}
                     title={`${tabTitle(t().birth)} · ${t().birth.place} · ${t().birth.date} ${t().birth.time}${t().birth.chartId ? "" : " · unsaved"}`}
@@ -1101,6 +1108,22 @@ function App() {
                       if (e.button === 1) closeChart(t().id);
                     }}
                   >
+                    {/* A small North Indian chart: the square with its diamond. */}
+                    <svg
+                      class={[
+                        "h-3.5 w-3.5 shrink-0",
+                        { "text-accent": t().id === activeId(), "text-faint": t().id !== activeId() },
+                      ]}
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.4"
+                      aria-hidden="true"
+                    >
+                      <rect x="1.5" y="1.5" width="13" height="13" rx="1.5" />
+                      <path d="M8 1.5 14.5 8 8 14.5 1.5 8Z" />
+                      <path d="M1.5 1.5l13 13M14.5 1.5l-13 13" stroke-width="0.9" opacity="0.6" />
+                    </svg>
                     <span class={["truncate", { italic: !t().birth.chartId }]}>{tabTitle(t().birth)}</span>
                     <button
                       class="grid h-5 w-5 shrink-0 place-items-center rounded text-[0.95rem] leading-none text-faint hover:bg-line hover:text-fg"
@@ -1117,7 +1140,7 @@ function App() {
                 )}
               </For>
               <button
-                class="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[1.05rem] text-muted hover:bg-panel-2 hover:text-fg"
+                class="mb-1 ml-0.5 grid h-7 w-7 shrink-0 place-items-center self-center rounded-lg text-[1.1rem] text-muted hover:bg-panel-2 hover:text-fg"
                 title="New chart"
                 aria-label="New chart"
                 onClick={newChart}
