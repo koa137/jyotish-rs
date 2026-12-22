@@ -5,6 +5,24 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [1.6.0] - 2026-12-22
+
+### Added
+- **Themes** (View → Theme): recolour the whole app. **System** keeps today's look and follows
+  your Mac's or PC's light or dark setting. The others are **Parchment** (cream and gold),
+  **Saffron** (ivory and saffron), **Lotus** (blush and rose), **Midnight** (navy and gold),
+  **Tulsi** (forest green and brass) and **Eclipse** (charcoal and copper). Each has a matching
+  chart palette.
+- Chart Theme has a new **Match Theme** option, so the charts follow the app theme. Choosing a
+  theme switches the charts back to matching; picking a chart theme of your own still overrides
+  it.
+
+### Changed
+- Open charts appear as browser-style tabs, each with a small chart icon.
+- Dropdowns have a cleaner, modern look.
+- On chart cards the varga picker is left-aligned, and **Rasi** and **AP** form one toggle group
+  of the same height.
+
 ## [1.5.1] - 2026-12-22
 
 ### Changed
