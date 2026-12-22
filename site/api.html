@@ -25,7 +25,9 @@
   <style>
     .api-form { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 22px auto 0; max-width: 520px; }
     .api-status { text-align: center; }
-    .premium-row { margin: 34px auto 0; max-width: 620px; }
+    .premium-row { margin: 34px auto 0; max-width: 940px; }
+    .free-note { text-align: center; color: var(--muted); font-size: 0.92rem; margin: 10px 0 0; }
+    .free-note b { color: var(--fg); font-weight: 600; }
     .premium-row h2 { font: 600 0.78rem var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); text-align: center; margin: 0 0 14px; }
     .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
     .plan {
@@ -102,10 +104,22 @@
         <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off" /></label></div>
         <button class="btn btn-primary" type="submit">Get a free key</button>
       </form>
+      <p class="free-note"><b>Free key:</b> 1,000 requests a day · no card needed · or try 5 a day without a key</p>
       <p class="api-status" id="signup-status" role="status"></p>
-      <div class="premium-row" id="premium-row" hidden>
-        <h2>Premium</h2>
+      <div class="premium-row" id="premium-row">
+        <h2>Plans</h2>
         <div class="plans">
+          <div class="plan">
+            <span class="name">Free</span>
+            <span class="price">$0<small>/ forever</small></span>
+            <span class="note">Just an email, no card</span>
+            <ul>
+              <li>1,000 requests a day</li>
+              <li>60 requests a minute</li>
+              <li>Every endpoint and option</li>
+            </ul>
+            <a class="btn btn-ghost" id="get-free" href="#signup">Get a free key</a>
+          </div>
           <div class="plan" id="plan-monthly" hidden>
             <span class="name">Monthly</span>
             <span class="price">$29<small>/ month</small></span>
@@ -118,10 +132,10 @@
             <a class="btn btn-ghost" id="buy-monthly" href="#">Subscribe monthly</a>
           </div>
           <div class="plan best" id="plan-yearly" hidden>
-            <span class="badge">2 months free</span>
+            <span class="badge">Save $58</span>
             <span class="name">Yearly</span>
             <span class="price">$290<small>/ year</small></span>
-            <span class="note">About $24 a month</span>
+            <span class="note">About $24 a month, billed yearly</span>
             <ul>
               <li>50,000 requests a day</li>
               <li>600 requests a minute</li>
@@ -197,9 +211,14 @@
         });
         return true;
       };
+      // The Free card's button takes you to the email field.
+      document.getElementById("get-free").addEventListener("click", (e) => {
+        e.preventDefault();
+        form.scrollIntoView({ behavior: "smooth", block: "center" });
+        form.email.focus({ preventScroll: true });
+      });
       const monthly = buy("buy-monthly", PAYMENT_LINK_MONTHLY);
       const yearly = buy("buy-yearly", PAYMENT_LINK_YEARLY);
-      document.getElementById("premium-row").hidden = !(monthly || yearly);
       // Until checkout is set up, premium is arranged by email.
       if (monthly || yearly) document.getElementById("premium-ask").remove();
       if (PORTAL_URL) {
