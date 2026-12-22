@@ -63,21 +63,26 @@ endpoint is in every tier, and tiers differ only in how much.
 ### Keys
 
 - **Format:** `jrs_` followed by 32 random characters (URL-safe base62) from a cryptographic RNG.
-- **Storage:** only a SHA-256 hash of each key is stored, plus its first 8 characters as a display
-  prefix.
+- **Storage:** only a SHA-256 hash of each key is stored, plus a display prefix: `jrs_` and the next
+  8 characters, 12 in all *(my call)*. Admin commands that take a prefix refuse an ambiguous one and
+  list the matches.
+- **One active key per email address** *(my call)*. Quotas count **per address**, not per key, so a
+  new key doesn't reset the day's count.
 - **Each key has:** an id, the hash, the prefix, the email, the tier (`free` / `premium`),
   `created_at`, `activated_at` and `revoked_at`.
-- **Never logged or kept in plain text:** keys, emails and request bodies. The per-request log
-  line may include the key's prefix.
+- **Never logged:** keys, email addresses and request bodies never appear in logs or output (the
+  per-request log line may show a key's display prefix). Email addresses are stored readably only in
+  the `keys` table, because sending keys, `admin list` and `admin forget` need them.
 
 ### Sign-up: `POST /v1/keys` with `{"email": "..."}`
 
 - **Response:** always `202` with "Check your email", whether or not the address is already
   registered, so the endpoint doesn't reveal who has signed up.
-- **What happens:** a free key is created and emailed.
+- **What happens:** a free key is created and emailed; a new address's first key is active at once.
 - **An address that already has a key:** a new key is emailed, *pending*. It becomes active on its
-  first use, which revokes that address's previous key. So "I lost my key" is just signing up
-  again, and someone typing your address can't break your working key; they'd only send you a
+  first use, which revokes that address's previous key, and it **takes the previous key's tier**,
+  so a premium customer recovering a lost key stays premium *(my call)*. So "I lost my key" is just
+  signing up again, and someone typing your address can't break your working key; they'd only send you a
   spare one.
 - **Abuse guards:**
   - at most 3 sign-up emails per address per day and 5 sign-ups per IP per day (more gets the
@@ -99,7 +104,7 @@ Subcommands of the same binary, working on the same database:
 
 | Command | Does |
 | --- | --- |
-| `jyotish-api admin issue --email <e> [--tier premium]` | Create an active key and print it (for premium customers or testing) |
+| `jyotish-api admin issue --email <e> [--tier premium]` | Create an active key and print it (for premium customers or testing); the address's existing key is revoked |
 | `jyotish-api admin revoke <prefix>` | Revoke a key |
 | `jyotish-api admin set-tier <prefix> <free\|premium>` | Upgrade or downgrade a key |
 | `jyotish-api admin list` | Keys: prefix, email, tier, created, last day used, revoked |
@@ -110,13 +115,14 @@ Subcommands of the same binary, working on the same database:
 
 - **SQLite** at `JYOTISH_DB` (default `jyotish-api.db` in the working directory; the Docker image
   uses `/data/jyotish-api.db` on a volume), in WAL mode.
-- **Tables:** `keys`, `usage` (key id or anonymous, UTC day, count) and `signups` (for the sign-up
-  limits).
+- **Tables:** `keys`, `usage` (email address or anonymous, UTC day, count) and `signups` (for the
+  sign-up limits). `signups` stores SHA-256 hashes of the IP and the address with the time, never
+  the raw values *(my call)*.
 - **Anonymous daily counts are per IP and kept in memory.** Persisting them would mean storing
   IPs; only the anonymous daily total goes in `usage`.
-- **Key daily counts are persisted,** so a restart doesn't reset them.
+- **Address daily counts are persisted,** so a restart doesn't reset them.
 - **Retention:** `usage` rows older than 400 days and `signups` rows older than 2 days are
-  deleted daily.
+  deleted daily. `admin forget` also deletes the address's `usage` rows.
 
 ### Keys on or off
 
@@ -126,7 +132,9 @@ Subcommands of the same binary, working on the same database:
 
 ### Sign-up page
 
-- **Where:** `site/api.html`, served at `jyotish-rs.org/api`.
+- **Where:** `site/api.html`, served at `jyotish-rs.org/api` — but until stage 3 it lives at
+  `site-drafts/api.html`, outside `site/`, so a routine site deploy can't publish a form that posts
+  to an API that doesn't exist yet. Stage 3 moves it in *(my call)*.
 - **What it has:**
   - one sentence on what the API is;
   - the tiers and their limits;
@@ -152,7 +160,7 @@ Subcommands of the same binary, working on the same database:
 - **Admin:** issue, revoke, set-tier and forget work; usage shows the counts.
 - **Keys off:** no auth, no counting, `/v1/keys` is a 404.
 - **Proxy header:** trusted only when configured.
-- **Restarts:** counts survive a restart (key daily usage).
+- **Restarts:** counts survive a restart (address daily usage); a new key doesn't reset the count.
 
 ## Non-goals
 
