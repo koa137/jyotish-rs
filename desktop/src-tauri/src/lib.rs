@@ -316,9 +316,14 @@ struct AppSettings {
     /// Charts draw planet (and, on the wheel, sign) glyphs instead of names.
     #[serde(default)]
     planet_symbols: Option<bool>,
-    /// Chart colours: "light" (default), "dark", "midnight", "ink" or "cosmic".
+    /// Chart colours: "match" (follow the app theme; the default), "light",
+    /// "dark", "midnight", "ink", "cosmic" or "parchment".
     #[serde(default)]
     chart_theme: Option<String>,
+    /// Whole-app colours: "system" (follow the OS; the default), "parchment",
+    /// "saffron", "lotus", "midnight", "tulsi" or "eclipse".
+    #[serde(default)]
+    theme: Option<String>,
     /// Customizable dashboard workspaces, stored as an opaque JSON blob — the
     /// backend does not model the layout, the frontend validates it via
     /// `parseDashboard`.
@@ -927,6 +932,8 @@ struct MenuChecks {
     planet_symbols: CheckMenuItem<Wry>,
     /// View → Chart Theme (a radio group).
     chart_theme: Vec<(String, CheckMenuItem<Wry>)>,
+    /// View → Theme (a radio group).
+    app_theme: Vec<(String, CheckMenuItem<Wry>)>,
 }
 
 /// Check exactly the item whose id equals `selected`, unchecking the rest.
@@ -1078,6 +1085,13 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "label-karakas" => {
             let on = app.state::<MenuChecks>().label_karakas.is_checked().unwrap_or(false);
             let _ = app.emit("menu-label-karakas", on);
+        }
+        _ if id.starts_with("apptheme:") => {
+            let checks = app.state::<MenuChecks>();
+            check_only(&checks.app_theme, id);
+            // Picking a theme makes the charts match it again.
+            check_only(&checks.chart_theme, "theme:match");
+            let _ = app.emit("menu-app-theme", &id["apptheme:".len()..]);
         }
         _ if id.starts_with("theme:") => {
             check_only(&app.state::<MenuChecks>().chart_theme, id);
@@ -1399,18 +1413,43 @@ pub fn run() {
             let mut theme_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
             let mut theme_builder = SubmenuBuilder::new(handle, "Chart Theme");
             for (key, label) in [
+                ("match", "Match Theme"),
                 ("light", "Light"),
                 ("dark", "Dark"),
                 ("midnight", "Midnight"),
                 ("ink", "Ink"),
                 ("cosmic", "Cosmic"),
+                ("parchment", "Parchment"),
+                ("saffron", "Saffron"),
+                ("lotus", "Lotus"),
+                ("tulsi", "Tulsi"),
+                ("eclipse", "Eclipse"),
             ] {
                 let id = format!("theme:{key}");
-                let item = CheckMenuItemBuilder::with_id(&id, label).checked(key == "light").build(handle)?;
+                let item = CheckMenuItemBuilder::with_id(&id, label).checked(key == "match").build(handle)?;
                 theme_builder = theme_builder.item(&item);
                 theme_items.push((id, item));
             }
             let theme_menu = theme_builder.build()?;
+
+            // View → Theme: the whole app's colours (checkable radio group).
+            let mut app_theme_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
+            let mut app_theme_builder = SubmenuBuilder::new(handle, "Theme");
+            for (key, label) in [
+                ("system", "System"),
+                ("parchment", "Parchment"),
+                ("saffron", "Saffron"),
+                ("lotus", "Lotus"),
+                ("midnight", "Midnight"),
+                ("tulsi", "Tulsi"),
+                ("eclipse", "Eclipse"),
+            ] {
+                let id = format!("apptheme:{key}");
+                let item = CheckMenuItemBuilder::with_id(&id, label).checked(key == "system").build(handle)?;
+                app_theme_builder = app_theme_builder.item(&item);
+                app_theme_items.push((id, item));
+            }
+            let app_theme_menu = app_theme_builder.build()?;
 
             // Calculation → Chara Karakas → 8 / 7 (checkable radio group).
             let mut karaka_items: Vec<(String, CheckMenuItem<Wry>)> = Vec::new();
@@ -1521,6 +1560,7 @@ pub fn run() {
                 label_karakas: label_karakas.clone(),
                 planet_symbols: planet_symbols.clone(),
                 chart_theme: theme_items,
+                app_theme: app_theme_items,
             });
 
             // View holds only display options; everything that changes the
@@ -1528,6 +1568,7 @@ pub fn run() {
             let view_menu = SubmenuBuilder::new(handle, "View")
                 .item(&style_menu)
                 .item(&font_menu)
+                .item(&app_theme_menu)
                 .item(&theme_menu)
                 .separator()
                 .item(&label_nakshatras)
@@ -1601,7 +1642,8 @@ pub fn run() {
             let _ = checks.label_nakshatras.set_checked(saved.chart_nakshatras.unwrap_or(false));
             let _ = checks.label_karakas.set_checked(saved.chart_karakas.unwrap_or(false));
             let _ = checks.planet_symbols.set_checked(saved.planet_symbols.unwrap_or(false));
-            check_only(&checks.chart_theme, &format!("theme:{}", saved.chart_theme.as_deref().unwrap_or("light")));
+            check_only(&checks.chart_theme, &format!("theme:{}", saved.chart_theme.as_deref().unwrap_or("match")));
+            check_only(&checks.app_theme, &format!("apptheme:{}", saved.theme.as_deref().unwrap_or("system")));
             check_only(&checks.arudha, &format!("arudha:{}", saved.arudha_mode.as_deref().unwrap_or("degree")));
             Ok(())
         })

@@ -1,5 +1,6 @@
 import type { ChartConfiguration, ChartType, Plugin } from "chart.js";
 import type { BalaChartData } from "./shadbalaChart";
+import { isDarkTheme } from "./theme";
 
 // Categorical slots, stepped per mode (validated against the panel surfaces:
 // #ffffff light, #1c1c22 dark).
@@ -13,7 +14,10 @@ export interface BalaTheme {
   muted: string;
   line: string;
 }
-const dark = () => matchMedia("(prefers-color-scheme: dark)").matches;
+/** Whether the app is showing dark colours: the theme's (View → Theme), or
+ * the OS appearance under the System theme. */
+const dark = () =>
+  isDarkTheme(document.documentElement.dataset.theme) ?? matchMedia("(prefers-color-scheme: dark)").matches;
 export const readBalaTheme = (): BalaTheme => {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string) => css.getPropertyValue(name).trim();

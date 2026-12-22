@@ -4,6 +4,8 @@ import { nowInZone } from "./lib/nowInZone";
 import { parsePrashnaPlace, prashnaMoment, type PrashnaPlace } from "./lib/prashna";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { appThemeOf, chartThemeFor, chartThemeOf, isDarkTheme, type AppTheme } from "./lib/theme";
 import "vedic-astrology-chart-solid/styles";
 import "./App.css";
 import { nodeWire } from "./lib/node";
@@ -117,13 +119,29 @@ function App() {
   const [arudhaMode, setArudhaMode] = createSignal<ArudhaMode>("degree");
   // Chart text size multiplier (drives the --vedic-font-scale CSS variable).
   const [fontScale, setFontScale] = createSignal(1);
-  // Chart colours (View → Chart Theme): applied through a data attribute that
-  // App.css keys the themes on. "light" keeps the chart's own colours.
-  const [chartTheme, setChartTheme] = createSignal("light");
-  createEffect(chartTheme, (t) => {
-    if (t === "light") delete document.documentElement.dataset.chartTheme;
-    else document.documentElement.dataset.chartTheme = t;
+  // Whole-app colours (View → Theme): "system" follows the OS light/dark
+  // setting; the others are keyed on a data attribute in App.css, and set the
+  // window's title bar to match.
+  const [appTheme, setAppTheme] = createSignal<AppTheme>("system");
+  createEffect(appTheme, (t) => {
+    if (t === "system") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = t;
+    const dark = isDarkTheme(t);
+    getCurrentWindow()
+      .setTheme(dark === null ? null : dark ? "dark" : "light")
+      .catch(() => {});
   });
+  // Chart colours (View → Chart Theme): "match" follows the app theme; the
+  // palette is applied through a data attribute App.css keys the chart themes
+  // on ("light" keeps the chart component's own colours).
+  const [chartTheme, setChartTheme] = createSignal("match");
+  createEffect(
+    () => chartThemeFor(chartTheme(), appTheme()),
+    (t) => {
+      if (t === "light") delete document.documentElement.dataset.chartTheme;
+      else document.documentElement.dataset.chartTheme = t;
+    },
+  );
   const [outerPlanets, setOuterPlanets] = createSignal(false);
   // Special lagnas / upagrahas drawn on every chart, and their picker.
   const [specialPoints, setSpecialPoints] = createSignal<string[]>([]);
@@ -552,6 +570,7 @@ function App() {
           arudhaMode: arudhaMode(),
           fontScale: fontScale(),
           chartTheme: chartTheme(),
+          theme: appTheme(),
           outerPlanets: outerPlanets(),
           specialPoints: specialPoints(),
           chartNakshatras: chartNakshatras(),
@@ -847,6 +866,13 @@ function App() {
       flush();
       saveSettings();
     });
+    // Picking a theme makes the charts match it again.
+    listen<string>("menu-app-theme", (e) => {
+      setAppTheme(appThemeOf(e.payload));
+      setChartTheme("match");
+      flush();
+      saveSettings();
+    });
     listen<string>("menu-font-scale", (e) => {
       // Payload is the scale, e.g. "1.2". Only the display changes — no re-cast.
       setFontScale(Number(e.payload) || 1);
@@ -940,6 +966,7 @@ function App() {
         arudhaMode?: string;
         fontScale?: number;
         chartTheme?: string;
+        theme?: string;
         outerPlanets?: boolean;
         specialPoints?: unknown;
         chartNakshatras?: boolean;
@@ -966,7 +993,8 @@ function App() {
       if (s.vargaMethods) setVargaMethods(s.vargaMethods);
       if (s.arudhaMode === "sign" || s.arudhaMode === "degree" || s.arudhaMode === "rao") setArudhaMode(s.arudhaMode);
       if (typeof s.fontScale === "number" && s.fontScale > 0) setFontScale(s.fontScale);
-      if (["light", "dark", "midnight", "ink", "cosmic"].includes(s.chartTheme ?? "")) setChartTheme(s.chartTheme!);
+      setChartTheme(chartThemeOf(s.chartTheme));
+      setAppTheme(appThemeOf(s.theme));
       setOuterPlanets(s.outerPlanets === true);
       setChartNakshatras(s.chartNakshatras === true);
       setChartKarakas(s.chartKarakas === true);
@@ -1054,17 +1082,24 @@ function App() {
         <div class={["flex flex-col gap-5 p-5", { hidden: !showContent() }]}>
           {/* Open charts, one tab each. */}
           <Show when={tabs().length > 0}>
-            <div class="-mb-2 flex items-center gap-1 overflow-x-auto" role="tablist" aria-label="Open charts">
+            <div
+              class="-mb-2 flex items-end gap-1 overflow-x-auto border-b border-line px-1"
+              role="tablist"
+              aria-label="Open charts"
+            >
               <For each={tabs()} keyed={(t) => t.id}>
                 {(t) => (
                   <div
                     role="tab"
                     aria-selected={t().id === activeId() ? "true" : "false"}
                     class={[
-                      "group flex max-w-[14rem] shrink-0 cursor-pointer items-center gap-1 rounded-lg py-1 pl-3 pr-1 text-[0.82rem] font-medium",
+                      // Browser-style tabs: the active one sits in front, joined
+                      // to the strip's bottom line; the others are recessed.
+                      "group -mb-px flex max-w-[15rem] shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border py-1.5 pl-3 pr-1.5 text-[0.85rem] font-medium",
                       {
-                        "bg-accent-soft text-accent ring-1 ring-accent/40": t().id === activeId(),
-                        "text-muted hover:bg-panel-2 hover:text-fg": t().id !== activeId(),
+                        "border-line border-b-panel bg-panel text-fg shadow-[0_-1px_6px_rgba(0,0,0,0.04)]":
+                          t().id === activeId(),
+                        "border-transparent text-muted hover:bg-panel-2 hover:text-fg": t().id !== activeId(),
                       },
                     ]}
                     title={`${tabTitle(t().birth)} · ${t().birth.place} · ${t().birth.date} ${t().birth.time}${t().birth.chartId ? "" : " · unsaved"}`}
@@ -1074,6 +1109,22 @@ function App() {
                       if (e.button === 1) closeChart(t().id);
                     }}
                   >
+                    {/* A small North Indian chart: the square with its diamond. */}
+                    <svg
+                      class={[
+                        "h-3.5 w-3.5 shrink-0",
+                        { "text-accent": t().id === activeId(), "text-faint": t().id !== activeId() },
+                      ]}
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.4"
+                      aria-hidden="true"
+                    >
+                      <rect x="1.5" y="1.5" width="13" height="13" rx="1.5" />
+                      <path d="M8 1.5 14.5 8 8 14.5 1.5 8Z" />
+                      <path d="M1.5 1.5l13 13M14.5 1.5l-13 13" stroke-width="0.9" opacity="0.6" />
+                    </svg>
                     <span class={["truncate", { italic: !t().birth.chartId }]}>{tabTitle(t().birth)}</span>
                     <button
                       class="grid h-5 w-5 shrink-0 place-items-center rounded text-[0.95rem] leading-none text-faint hover:bg-line hover:text-fg"
@@ -1090,7 +1141,7 @@ function App() {
                 )}
               </For>
               <button
-                class="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[1.05rem] text-muted hover:bg-panel-2 hover:text-fg"
+                class="mb-1 ml-0.5 grid h-7 w-7 shrink-0 place-items-center self-center rounded-lg text-[1.1rem] text-muted hover:bg-panel-2 hover:text-fg"
                 title="New chart"
                 aria-label="New chart"
                 onClick={newChart}

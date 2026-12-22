@@ -322,7 +322,10 @@ export function CompareView(props: {
                     <button
                       class={[
                         "rounded-md border border-line px-3 py-1 text-[0.8rem]",
-                        { "bg-accent text-white border-transparent": metric() === id, "text-muted": metric() !== id },
+                        {
+                          "bg-accent text-on-accent border-transparent": metric() === id,
+                          "text-muted": metric() !== id,
+                        },
                       ]}
                       onClick={() => setMetric(id)}
                     >
@@ -346,7 +349,7 @@ export function CompareView(props: {
                         class={[
                           "rounded-md border border-line px-3 py-1 text-[0.8rem]",
                           {
-                            "bg-accent text-white border-transparent": houseSystem() === id,
+                            "bg-accent text-on-accent border-transparent": houseSystem() === id,
                             "text-muted": houseSystem() !== id,
                           },
                         ]}

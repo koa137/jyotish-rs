@@ -16,8 +16,12 @@ export function BalaChart(p: { data: BalaChartData }): JSX.Element {
     const mq = matchMedia("(prefers-color-scheme: dark)");
     const onScheme = () => setTheme(readBalaTheme());
     mq.addEventListener("change", onScheme);
+    // A theme change (View → Theme) also recolours the chart.
+    const themeWatch = new MutationObserver(onScheme);
+    themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     return () => {
       mq.removeEventListener("change", onScheme);
+      themeWatch.disconnect();
       chart?.destroy();
       chart = undefined;
     };

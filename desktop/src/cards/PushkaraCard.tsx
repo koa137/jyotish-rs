@@ -21,7 +21,7 @@ const TD = "px-1.5 py-[0.2rem] whitespace-nowrap align-top";
  * soft tint for any other Pushkara navamsa. */
 const CHIP: Record<PushkaraKind, { cls: string; mark: string }> = {
   "Pushkara bhaga": {
-    cls: "rounded-md bg-accent px-1.5 py-px text-[0.76rem] font-bold text-white shadow",
+    cls: "rounded-md bg-accent px-1.5 py-px text-[0.76rem] font-bold text-on-accent shadow",
     mark: "◆ ",
   },
   "Pushkara vargottama": {

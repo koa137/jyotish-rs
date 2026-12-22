@@ -79,7 +79,7 @@ export function ConditionalPanel(p: {
               </For>
             </select>
             <button
-              class="rounded-md bg-accent px-2.5 py-1 text-[0.72rem] font-semibold text-white"
+              class="rounded-md bg-accent px-2.5 py-1 text-[0.72rem] font-semibold text-on-accent"
               onClick={() => p.onUse(r().recommended, r().recommendedSeed)}
             >
               Use {r().recommended} from {r().recommendedSeed}
