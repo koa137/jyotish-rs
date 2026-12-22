@@ -5,9 +5,12 @@ use crate::quota::day_of;
 
 /// The admin commands, for errors and `--help`.
 pub const USAGE: &str = "Usage: jyotish-api admin <command>
-  issue --email <address> [--tier free|premium]   create an active key and print it
+  issue --email <address> [--tier free|premium|premium+] [--per-day N --per-min M]
+                                                   create an active key and print it
+                                                   (premium+ needs its own --per-day/--per-min)
   revoke <prefix>                                  revoke a key
-  set-tier <prefix> <free|premium>                 change a key's tier
+  set-tier <prefix> <tier> [--per-day N --per-min M]  change a key's tier
+  set-limits <prefix> <per-day> <per-min>          change a premium+ key's limits
   list                                             every key (prefix, address, tier, dates, status)
   usage [--days N]                                 requests per day (default 30 days)
   forget <address>                                 delete an address's keys and usage
@@ -22,7 +25,7 @@ fn date(t: i64) -> String {
 }
 
 fn tier(s: &str) -> Result<Tier, String> {
-    Tier::parse(s).ok_or_else(|| format!("Tier must be free or premium, not {s}.\n\n{USAGE}"))
+    Tier::parse(s).ok_or_else(|| format!("Tier must be free, premium or premium+, not {s}.\n\n{USAGE}"))
 }
 
 /// The value after `--name`, if present.
@@ -33,35 +36,77 @@ fn flag<'a>(args: &'a [String], name: &str) -> Result<Option<&'a str>, String> {
     }
 }
 
+/// `--flag value` pairs from `args`: each of `allowed` at most once, each
+/// with a value that isn't itself a flag; anything else is a usage error.
+fn options<'a>(
+    args: &'a [String],
+    allowed: &[&str],
+) -> Result<std::collections::HashMap<&'a str, &'a str>, String> {
+    let mut out = std::collections::HashMap::new();
+    let mut i = 0;
+    while i < args.len() {
+        let (flag, value) = (args[i].as_str(), args.get(i + 1));
+        match value {
+            Some(v) if allowed.contains(&flag) && !v.starts_with("--") && !out.contains_key(flag) => {
+                out.insert(flag, v.as_str());
+            }
+            _ => return usage(),
+        }
+        i += 2;
+    }
+    Ok(out)
+}
+
+fn number(s: &str) -> Result<u32, String> {
+    s.parse().map_err(|_| format!("{s} isn't a whole number.\n\n{USAGE}"))
+}
+
+/// `--per-day` and `--per-min`, both or neither.
+fn limits_from(opts: &std::collections::HashMap<&str, &str>) -> Result<Option<(u32, u32)>, String> {
+    match (opts.get("--per-day"), opts.get("--per-min")) {
+        (Some(d), Some(m)) => Ok(Some((number(d)?, number(m)?))),
+        (None, None) => Ok(None),
+        _ => Err(format!("Give both --per-day and --per-min.\n\n{USAGE}")),
+    }
+}
+
+fn limits_text(limits: Option<(u32, u32)>) -> String {
+    limits.map(|(d, m)| format!(" ({d}/day, {m}/minute)")).unwrap_or_default()
+}
+
 /// Run an admin command (`args` after `admin`); the text to print.
 pub fn run(db: &Db, args: &[String], now: i64) -> Result<String, String> {
     let Some(cmd) = args.first() else { return usage() };
     let rest = &args[1..];
     match cmd.as_str() {
         "issue" => {
-            // Only `--email <address>` and `--tier <tier>`, each once, with a value.
-            let mut i = 0;
-            while i < rest.len() {
-                let ok = matches!(rest[i].as_str(), "--email" | "--tier")
-                    && rest.get(i + 1).is_some_and(|v| !v.starts_with("--"))
-                    && rest.iter().filter(|a| *a == &rest[i]).count() == 1;
-                if !ok {
-                    return usage();
-                }
-                i += 2;
-            }
-            let Some(email) = flag(rest, "--email")? else { return usage() };
-            let t = match flag(rest, "--tier")? {
+            let opts = options(rest, &["--email", "--tier", "--per-day", "--per-min"])?;
+            let Some(email) = opts.get("--email") else { return usage() };
+            let t = match opts.get("--tier") {
                 Some(t) => tier(t)?,
                 None => Tier::Free,
             };
+            let custom = limits_from(&opts)?;
+            match (t, custom) {
+                (Tier::PremiumPlus, None) => {
+                    return Err(format!("premium+ needs --per-day and --per-min.\n\n{USAGE}"))
+                }
+                (Tier::Free | Tier::Premium, Some(_)) => {
+                    return Err(format!("Only premium+ keys take --per-day and --per-min.\n\n{USAGE}"))
+                }
+                _ => {}
+            }
             let email = email.trim().to_lowercase();
             if !crate::signup::looks_like_email(&email) {
                 return Err(format!("{email} doesn't look like an email address.\n\n{USAGE}"));
             }
             let key = db.create_key(&email, t, true, now)?;
+            if let Some((d, m)) = custom {
+                db.set_limits(&crate::keys::prefix(&key), d, m)?;
+            }
+            let limits = custom.map(|(d, m)| format!(" ({d}/day, {m}/minute)")).unwrap_or_default();
             Ok(format!(
-                "Issued a {} key for {email} (any previous key for this address is revoked):\n\n    {key}\n\n\
+                "Issued a {} key{limits} for {email} (any previous key for this address is revoked):\n\n    {key}\n\n\
                  It is shown only now; give it to its owner.",
                 t.as_str()
             ))
@@ -72,9 +117,16 @@ pub fn run(db: &Db, args: &[String], now: i64) -> Result<String, String> {
             Ok(format!("Revoked {} ({}).", row.prefix, row.email))
         }
         "set-tier" => {
-            let [prefix, t] = rest else { return usage() };
-            let row = db.set_tier(prefix, tier(t)?)?;
-            Ok(format!("{} ({}) is now {}.", row.prefix, row.email, row.tier.as_str()))
+            let [prefix, t, flags @ ..] = rest else { return usage() };
+            let opts = options(flags, &["--per-day", "--per-min"])?;
+            let row = db.set_tier(prefix, tier(t)?, limits_from(&opts)?)?;
+            Ok(format!("{} ({}) is now {}{}.", row.prefix, row.email, row.tier.as_str(), limits_text(row.limits)))
+        }
+        "set-limits" => {
+            let [prefix, d, m] = rest else { return usage() };
+            let (d, m) = (number(d)?, number(m)?);
+            let row = db.set_limits(prefix, d, m)?;
+            Ok(format!("{} ({}) now allows {d} requests a day and {m} a minute.", row.prefix, row.email))
         }
         "list" => {
             if !rest.is_empty() {
@@ -82,8 +134,8 @@ pub fn run(db: &Db, args: &[String], now: i64) -> Result<String, String> {
             }
             let rows = db.list()?;
             let mut out = format!(
-                "{:<12}  {:<32}  {:<7}  {:<10}  {:<10}  {}\n",
-                "prefix", "address", "tier", "created", "last used", "status"
+                "{:<12}  {:<32}  {:<8}  {:<10}  {:<10}  {:<8}  {}\n",
+                "prefix", "address", "tier", "created", "last used", "status", "limits"
             );
             for (k, last) in rows {
                 let status = if k.revoked_at.is_some() {
@@ -93,8 +145,9 @@ pub fn run(db: &Db, args: &[String], now: i64) -> Result<String, String> {
                 } else {
                     "pending"
                 };
+                let limits = k.limits.map(|(d, m)| format!("{d}/day {m}/min")).unwrap_or_default();
                 out += &format!(
-                    "{:<12}  {:<32}  {:<7}  {:<10}  {:<10}  {status}\n",
+                    "{:<12}  {:<32}  {:<8}  {:<10}  {:<10}  {status:<8}  {limits}\n",
                     k.prefix,
                     k.email,
                     k.tier.as_str(),
@@ -112,11 +165,16 @@ pub fn run(db: &Db, args: &[String], now: i64) -> Result<String, String> {
             if rest.len() != if flag(rest, "--days")?.is_some() { 2 } else { 0 } {
                 return usage();
             }
-            let mut out =
-                format!("{:<10}  {:>9}  {:>9}  {:>9}  busiest keys\n", "day", "no key", "free", "premium");
+            let mut out = format!(
+                "{:<10}  {:>9}  {:>9}  {:>9}  {:>9}  busiest keys\n",
+                "day", "no-key", "free", "premium", "premium+"
+            );
             for d in db.usage(days, &day_of(now))? {
                 let top = d.top.iter().map(|(p, n)| format!("{p} {n}")).collect::<Vec<_>>().join(", ");
-                out += &format!("{:<10}  {:>9}  {:>9}  {:>9}  {top}\n", d.day, d.anonymous, d.free, d.premium);
+                out += &format!(
+                    "{:<10}  {:>9}  {:>9}  {:>9}  {:>9}  {top}\n",
+                    d.day, d.anonymous, d.free, d.premium, d.premium_plus
+                );
             }
             Ok(out)
         }
@@ -163,6 +221,35 @@ mod tests {
             assert!(run(&db, &args(bad), NOW).is_err(), "{bad}");
         }
         assert!(db.list().unwrap().is_empty());
+    }
+
+    #[test]
+    fn premium_plus_needs_and_shows_its_limits() {
+        let db = Db::open_in_memory().unwrap();
+        assert!(run(&db, &args("issue --email c@example.com --tier premium+"), NOW).is_err());
+        assert!(
+            run(&db, &args("issue --email c@example.com --tier premium --per-day 5 --per-min 1"), NOW).is_err()
+        );
+        let out =
+            run(&db, &args("issue --email c@example.com --tier premium+ --per-day 250000 --per-min 2000"), NOW)
+                .unwrap();
+        assert!(out.contains("250000") && out.contains("2000"), "{out}");
+        let key = out.split_whitespace().find(|w| crate::keys::looks_like_key(w)).unwrap();
+        let p = crate::keys::prefix(key);
+        run(&db, &args(&format!("set-limits {p} 500000 3000")), NOW).unwrap();
+        assert_eq!(db.find(key).unwrap().unwrap().limits, Some((500_000, 3_000)));
+        let list = run(&db, &args("list"), NOW).unwrap();
+        assert!(list.contains("premium+") && list.contains("500000/day"), "{list}");
+        run(&db, &args(&format!("set-tier {p} free")), NOW).unwrap();
+        assert_eq!(db.find(key).unwrap().unwrap().limits, None);
+        assert!(run(&db, &args(&format!("set-tier {p} premium+")), NOW).is_err());
+        run(&db, &args(&format!("set-tier {p} premium+ --per-day 7 --per-min 2")), NOW).unwrap();
+        assert_eq!(db.find(key).unwrap().unwrap().limits, Some((7, 2)));
+        db.take("c@example.com", "2026-12-22", 100).unwrap();
+        let usage = run(&db, &args("usage --days 1"), NOW).unwrap();
+        assert!(usage.lines().next().unwrap().contains("premium+"), "{usage}");
+        let today = usage.lines().find(|l| l.starts_with("2026-12-22")).unwrap();
+        assert_eq!(today.split_whitespace().nth(4), Some("1"), "{usage}");
     }
 
     #[test]

@@ -161,3 +161,15 @@ async fn bad_signup_bodies_are_400() {
     req.headers_mut().insert("x-test-ip", "1.1.1.1".parse().unwrap());
     assert_eq!(go(&h, req).await.status(), 400);
 }
+
+#[tokio::test]
+async fn a_premium_plus_replacement_key_keeps_its_limits() {
+    let h = harness();
+    let old = h.db.create_key("c@example.com", Tier::PremiumPlus, true, NOON).unwrap();
+    h.db.set_limits(&jyotish_api::keys::prefix(&old), 250_000, 2_000).unwrap();
+    go(&h, signup(json!({ "email": "c@example.com" }), "1.1.1.1")).await;
+    let body = nth_mail(&h, 1).await.unwrap().2;
+    assert!(body.contains("250000") && body.contains("2000"), "{body}");
+    let res = go(&h, chart(&key_in(&body))).await;
+    assert_eq!(res.headers()["x-ratelimit-limit"], "250000");
+}

@@ -240,3 +240,16 @@ async fn counts_survive_a_restart() {
     assert_eq!(go(&h, chart("1.2.3.4", Some(&key))).await.status(), 429);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn premium_plus_uses_the_keys_own_limits() {
+    let h = harness(Config { premium_per_day: 1000, ..keyed_config() });
+    let key = h.db.create_key("c@example.com", Tier::PremiumPlus, true, NOON).unwrap();
+    h.db.set_limits(&jyotish_api::keys::prefix(&key), 3, 100).unwrap();
+    for _ in 0..3 {
+        let res = go(&h, chart("1.2.3.4", Some(&key))).await;
+        assert_eq!(res.status(), 200);
+        assert_eq!(header(&res, "x-ratelimit-limit").as_deref(), Some("3"));
+    }
+    assert_eq!(go(&h, chart("1.2.3.4", Some(&key))).await.status(), 429);
+}

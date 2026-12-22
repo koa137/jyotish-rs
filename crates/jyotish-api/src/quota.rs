@@ -100,10 +100,13 @@ fn too_many(message: String, retry_after: i64) -> Response {
     res
 }
 
-fn limits(config: &Config, tier: Tier) -> (u32, u32) {
-    match tier {
-        Tier::Free => (config.free_per_day, config.free_per_min),
-        Tier::Premium => (config.premium_per_day, config.premium_per_min),
+/// A key's (per day, per minute) limits: its tier's, or a premium+ key's
+/// own (falling back to premium's if it somehow has none).
+pub(crate) fn limits(config: &Config, tier: Tier, own: Option<(u32, u32)>) -> (u32, u32) {
+    match (tier, own) {
+        (Tier::PremiumPlus, Some(l)) => l,
+        (Tier::Free, _) => (config.free_per_day, config.free_per_min),
+        (Tier::Premium | Tier::PremiumPlus, _) => (config.premium_per_day, config.premium_per_min),
     }
 }
 
@@ -215,7 +218,7 @@ fn keyed(
         keys.db.activate(row.id, now)?;
         row = keys.db.find(token)?.ok_or("the key vanished while activating")?;
     }
-    let (per_day, per_min) = limits(config, row.tier);
+    let (per_day, per_min) = limits(config, row.tier, row.limits);
     let minute = now.div_euclid(60);
     {
         let mut m = lock(&keys.minute);
