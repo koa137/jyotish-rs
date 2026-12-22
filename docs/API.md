@@ -49,7 +49,7 @@ above. The hosted API at `api.jyotish-rs.org` turns keys on (`JYOTISH_REQUIRE_KE
 | --- | --- |
 | No key | 5 a day per IP address, to try it out |
 | Free key | 1,000 a day and 60 a minute |
-| Premium key | 50,000 a day and 600 a minute |
+| Premium key | 50,000 a day and 600 a minute; $29 a month or $290 a year |
 | Premium+ key | Limits agreed per customer; contact jyotishrustapp@gmail.com |
 
 Get a free key at [jyotish-rs.org/api](https://jyotish-rs.org/api): enter your email and the key is
@@ -69,6 +69,13 @@ curl -H "Authorization: Bearer jrs_…" https://api.jyotish-rs.org/v1/health
 - Sign-up: `POST /v1/keys` with `{"email": "..."}` always answers `202` ("check your email"), so it
   never reveals who has signed up. At most 3 key emails per address and 5 sign-ups per IP a day.
 
+**Premium.** Buy it on [jyotish-rs.org/api](https://jyotish-rs.org/api): checkout is Stripe's,
+with the email address of your key (if you have none yet, a premium key is created and emailed).
+When the payment goes through, your key moves to the premium limits; cancel or change your card in
+Stripe's customer portal (linked from the page and the emails), and when the subscription ends the
+key goes back to the free limits. A card that's failing keeps premium while Stripe retries it.
+Premium+ is arranged by email and isn't affected by subscriptions.
+
 **Privacy.** Keys are stored only as SHA-256 hashes. Email addresses are used only to send keys and
 important notices about the API, are never shared, and are never logged; sign-up limits use hashed
 IPs and addresses kept for two days, and the no-key allowance counts IPs in memory only. To have an
@@ -87,6 +94,8 @@ address deleted, email jyotishrustapp@gmail.com.
 | `RESEND_API_KEY` | none | [Resend](https://resend.com) key for sending key emails; without it they're printed to stdout |
 | `JYOTISH_EMAIL_FROM` | `jyotish-rs API <api@jyotish-rs.org>` | The From address of key emails |
 | `JYOTISH_SIGNUP_URL` | `https://jyotish-rs.org/api` | Where the no-key limit message sends people |
+| `STRIPE_WEBHOOK_SECRET` | none | Stripe's webhook signing secret. With it, `POST /v1/billing/stripe` receives `checkout.session.completed`, `customer.subscription.updated` and `customer.subscription.deleted`; no Stripe secret key is ever needed |
+| `JYOTISH_BILLING_PORTAL_URL` | none | Stripe's customer-portal login link, put in billing emails |
 
 In Docker, keep the database on a volume: `docker run -v jyotish-data:/data -e JYOTISH_REQUIRE_KEYS=true …`.
 
@@ -100,7 +109,7 @@ Manage keys with the same program (it uses `JYOTISH_DB`):
 | `jyotish-api admin set-limits <prefix> <per-day> <per-min>` | Change a premium+ key's limits |
 | `jyotish-api admin list` | Every key: prefix, address, tier, created, last used, status |
 | `jyotish-api admin usage [--days N]` | Requests per day: without a key, free, premium, premium+, and the busiest keys |
-| `jyotish-api admin forget <address>` | Delete an address's keys and usage |
+| `jyotish-api admin forget <address>` | Delete an address's keys, usage and subscription records (also delete the customer in Stripe's dashboard) |
 
 ## Requests
 

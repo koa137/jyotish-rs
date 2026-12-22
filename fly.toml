@@ -13,7 +13,8 @@ primary_region = "iad"
   JYOTISH_TRUST_PROXY_HEADER = "Fly-Client-IP"
   JYOTISH_DB = "/data/jyotish-api.db"
   RUST_LOG = "info"
-  # Set as secrets, not here: RESEND_API_KEY.
+  # Set as secrets, not here: RESEND_API_KEY, STRIPE_WEBHOOK_SECRET.
+  # JYOTISH_BILLING_PORTAL_URL = "https://billing.stripe.com/p/login/..."  (add once created)
 
 [[mounts]]
   source = "jyotish_data"
