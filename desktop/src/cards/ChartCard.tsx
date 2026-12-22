@@ -247,7 +247,7 @@ export function ChartCard(p: { config: ChartCardConfig; onConfig: (c: ChartCardC
               });
             }}
           >
-            <div class="mb-3 flex w-full items-center justify-center gap-2">
+            <div class="mb-3 flex w-full items-center justify-start gap-2">
               <select
                 class={`${SELECT} min-w-0 shrink`}
                 value={selectValue()}
