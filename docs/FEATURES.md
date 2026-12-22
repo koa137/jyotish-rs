@@ -86,6 +86,10 @@ All with unlimited drill-down and JHora's actual-solar-motion years.
 - **Yogas** — about 160 of JHora's yogas in its ten groups (Pancha
   Mahapurusha, solar, lunar, Nabhasa, raja, raja sambandha, dhana, daridra,
   pravrajya and others), each with its definition and results.
+- **Raman's yogas** — the 300 combinations of B.V. Raman's *Three Hundred
+  Important Combinations*, with his results; where his definition differs
+  from JHora's, both are shown. Any yoga can be checked in any divisional
+  chart, and sex-specific yogas use the chart's recorded sex.
 - **Chakras** — Sarvatobhadra, Kota, Kalachakra, Sudarsana, Shoola, Surya and
   Chandra Kalanala, and Tripataki, with natal planets and current transits.
 - Varga presiding deities (BPHS).
