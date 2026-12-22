@@ -19,6 +19,8 @@ use serde_json::json;
 use tokio::sync::Semaphore;
 use tower_http::cors::{Any, CorsLayer};
 
+pub mod db;
+pub mod keys;
 mod routes;
 pub mod validate;
 

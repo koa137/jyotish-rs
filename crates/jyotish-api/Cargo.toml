@@ -16,6 +16,10 @@ tower-http = { version = "0.6", features = ["cors"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 tracing = "0.1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+sha2 = "0.10"
+rand = "0.9"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]
