@@ -11,7 +11,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::Response;
 
@@ -118,7 +118,13 @@ fn internal(e: String) -> Response {
 /// The quota middleware.
 pub(crate) async fn check(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let Some(keys) = state.keys.clone() else { return next.run(req).await };
-    if exempt(req.uri().path()) {
+    // Exempt paths, and wrong methods (answered 405 without running), aren't
+    // counted. City search is the only counted GET; every other counted
+    // endpoint is POST.
+    let path = req.uri().path();
+    let right_method =
+        if path == "/v1/cities" { req.method() == Method::GET } else { req.method() == Method::POST };
+    if exempt(path) || !right_method {
         return next.run(req).await;
     }
     let config = &state.config;
