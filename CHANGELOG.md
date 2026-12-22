@@ -5,6 +5,12 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [1.5.1] - 2026-12-22
+
+### Changed
+- The Deities card and Compare's deity metric now use the app's calculation engine, the same one
+  behind the new jyotish-rs API. The deities themselves are unchanged.
+
 ## [1.5.0] - 2026-12-20
 
 ### Added
