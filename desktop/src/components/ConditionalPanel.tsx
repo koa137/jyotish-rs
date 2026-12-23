@@ -67,7 +67,7 @@ export function ConditionalPanel(p: {
           <div class="mt-2 mb-2 flex flex-wrap items-center gap-2">
             <select
               class={`cursor-pointer px-2 py-1 text-[0.72rem] ${CONTROL}`}
-              title="How house-based conditions are reckoned"
+              title="How houses are reckoned, for the conditions and for kendras/trines from the Moon, lagna and Sun"
               onChange={(e) => p.onHouseRule(e.currentTarget.value as HouseRule)}
             >
               <For each={HOUSE_RULES}>

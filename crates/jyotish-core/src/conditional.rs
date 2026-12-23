@@ -261,6 +261,22 @@ impl Chart<'_> {
         }
     }
 
+    /// [`Self::house_holds`] counted from another point (the Moon or the
+    /// Sun): whole signs from its sign, or equal houses with it at the middle
+    /// of the 1st. From the lagna it is `house_holds` itself.
+    fn house_holds_from(&self, from: f64, lon: f64, test: impl Fn(usize) -> bool) -> bool {
+        if from == self.p.lagna {
+            return self.house_holds(lon, test);
+        }
+        let (ws, chalit) = (sign_house(from, lon), bhava_chalit(lon, from) + 1);
+        match self.rule {
+            HouseRule::Sign => test(ws),
+            HouseRule::Chalit => test(chalit),
+            HouseRule::Either => test(ws) || test(chalit),
+            HouseRule::Rao => test(ws) && near_bhava(lon - from, &test),
+        }
+    }
+
     /// "WS-H4 / ch-H5" style label for a graha's houses.
     fn houses_label(&self, lon: f64) -> String {
         let (w, c) = (self.ws(lon), self.chalit(lon));
@@ -593,10 +609,8 @@ fn seed_factors(c: &Chart, seed: SeedPoint) -> Vec<Factor> {
         Graha::ALL
             .iter()
             .copied()
-            .filter(|&g| {
-                let h = sign_house(from, c.lon(g));
-                houses.contains(&h) && !(h == 1 && Some(g) == seed_graha(seed))
-            })
+            .filter(|&g| Some(g) != seed_graha(seed) || from != c.lon(g))
+            .filter(|&g| c.house_holds_from(from, c.lon(g), |h| houses.contains(&h)))
             .collect()
     };
     let names = |gs: &[Graha]| gs.iter().map(|g| g.to_string()).collect::<Vec<_>>().join(", ");
@@ -620,7 +634,9 @@ fn seed_factors(c: &Chart, seed: SeedPoint) -> Vec<Factor> {
                     // Neecha bhanga: Mars (lord of Scorpio) or Venus (lord of
                     // Taurus) in a kendra from the Moon or the lagna.
                     if [Graha::Mars, Graha::Venus].iter().any(|&g| {
-                        [moon, lg].iter().any(|&from| [1, 4, 7, 10].contains(&sign_house(from, c.lon(g))))
+                        [moon, lg]
+                            .iter()
+                            .any(|&from| c.house_holds_from(from, c.lon(g), |h| [1, 4, 7, 10].contains(&h)))
                     }) {
                         f.push(factor("Neecha bhanga", 1.0));
                     }
@@ -941,6 +957,31 @@ mod tests {
         // A real graha in a kendra (Saturn in Libra) still counts, and is the only one named.
         let f = moon_labels("10 Li 00");
         assert!(f.iter().any(|l| l == "Kendras from the Moon occupied (Saturn)"), "{f:?}");
+    }
+
+    #[test]
+    fn kendras_from_the_moon_follow_the_house_rule() {
+        // Moon at 28 Ar; Saturn at 2 Cn is 4th from it by sign but only 64°
+        // ahead, so 3rd by equal houses centred on the Moon. No other graha
+        // is in a kendra sign from Aries.
+        let p = chart(
+            "18 Vi 00",
+            [
+                "10 Ta 00", "28 Ar 00", "10 Ge 00", "20 Ta 00", "10 Le 00", "10 Pi 00", "2 Cn 00", "5 Cn 00",
+                "5 Cp 00",
+            ],
+            &[],
+        );
+        let labels = |rule| assess(&p, rule).seeds[0].factors.iter().map(|f| f.label.clone()).collect::<Vec<_>>();
+        let by_sign = labels(HouseRule::Sign);
+        assert!(by_sign.iter().any(|l| l == "Kendras from the Moon occupied (Saturn)"), "{by_sign:?}");
+        let rao = labels(HouseRule::Rao);
+        assert!(rao.iter().any(|l| l == "No grahas in kendras from the Moon"), "{rao:?}");
+        // By chalit alone, the Sun (12° ahead of the Moon) is in its 1st house
+        // and Jupiter (102° ahead, in Leo) in its 4th, though neither is in a
+        // kendra sign from Aries.
+        let chalit = labels(HouseRule::Chalit);
+        assert!(chalit.iter().any(|l| l == "Kendras from the Moon occupied (Sun, Jupiter)"), "{chalit:?}");
     }
 
     #[test]
