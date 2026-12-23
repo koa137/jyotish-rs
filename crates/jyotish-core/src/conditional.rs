@@ -627,7 +627,10 @@ fn seed_factors(c: &Chart, seed: SeedPoint) -> Vec<Factor> {
                 }
                 _ => {}
             }
-            let kendras = occupied(moon, &[1, 4, 7, 10]);
+            // Rahu and Ketu in kendras don't strengthen the Moon; only the
+            // seven grahas do.
+            let mut kendras = occupied(moon, &[1, 4, 7, 10]);
+            kendras.retain(|&g| !matches!(g, Graha::Rahu | Graha::Ketu));
             if kendras.is_empty() {
                 f.push(factor("No grahas in kendras from the Moon", -1.0));
             } else {
@@ -915,6 +918,29 @@ mod tests {
         assert!(!sg.iter().any(|l| l.contains("sign's edge")), "{sg:?}");
         assert!(sg.iter().any(|l| l.starts_with("Pushkara vargottama")), "{sg:?}");
         assert!(moon_at("29 Sc 40").iter().any(|l| l.contains("sign's edge")));
+    }
+
+    #[test]
+    fn nodes_in_kendras_do_not_strengthen_the_moon() {
+        // Moon in Aries; Rahu in Cancer and Ketu in Capricorn are its only
+        // kendra occupants. Everything else sits outside the kendras.
+        let moon_labels = |saturn: &str| {
+            let p = chart(
+                "18 Vi 00",
+                [
+                    "10 Ta 00", "10 Ar 00", "10 Ge 00", "20 Ta 00", "10 Le 00", "10 Pi 00", saturn, "5 Cn 00",
+                    "5 Cp 00",
+                ],
+                &[],
+            );
+            assess(&p, HouseRule::Sign).seeds[0].factors.iter().map(|f| f.label.clone()).collect::<Vec<_>>()
+        };
+        let f = moon_labels("10 Sg 00");
+        assert!(f.iter().any(|l| l == "No grahas in kendras from the Moon"), "{f:?}");
+        assert!(!f.iter().any(|l| l.starts_with("Kendras from the Moon occupied")), "{f:?}");
+        // A real graha in a kendra (Saturn in Libra) still counts, and is the only one named.
+        let f = moon_labels("10 Li 00");
+        assert!(f.iter().any(|l| l == "Kendras from the Moon occupied (Saturn)"), "{f:?}");
     }
 
     #[test]
