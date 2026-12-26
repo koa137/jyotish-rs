@@ -51,9 +51,16 @@ while :; do
     r=$(vt "$API/analyses/$(cat "$meta/$name.id")")
     pause
     if [ "$(jq -r .data.attributes.status <<<"$r")" = completed ]; then
+      # Report the file's latest result, the one its VirusTotal page shows.
+      # Re-uploading a known file can return its first analysis, which would
+      # ignore a later reanalysis; fall back to this upload's analysis.
+      stats=$(jq .data.attributes.stats <<<"$r")
+      latest=$(vt "$API/files/$(cat "$meta/$name.sha")" | jq '.data.attributes.last_analysis_stats // empty') || latest=
+      pause
+      [ -n "$latest" ] && stats=$latest
       # Engines that gave a verdict; "flagged" is malicious or suspicious.
-      flagged=$(jq '.data.attributes.stats | .malicious + .suspicious' <<<"$r")
-      total=$(jq '.data.attributes.stats | .malicious + .suspicious + .undetected + .harmless' <<<"$r")
+      flagged=$(jq '.malicious + .suspicious' <<<"$stats")
+      total=$(jq '.malicious + .suspicious + .undetected + .harmless' <<<"$stats")
       echo "$flagged of $total engines flagged it" >"$meta/$name.res"
       echo "$name: $(cat "$meta/$name.res")"
     else
