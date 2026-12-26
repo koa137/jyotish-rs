@@ -86,6 +86,15 @@ export function ConditionalPanel(p: {
             </button>
           </div>
 
+          <p
+            role="note"
+            class="mb-2 rounded-md border border-line bg-accent/10 px-2 py-1.5 text-[0.7rem] leading-snug text-fg"
+          >
+            <b>Use your own judgement.</b> The strength scores for the controlling planets and the dasha seed are
+            automated and can get it wrong. Read the factors and weigh the chart yourself before relying on the
+            suggestion.
+          </p>
+
           <p class="mb-1.5 text-[0.68rem] leading-snug text-faint">
             ✓ = condition met. A conditional dasha overrides Vimshottari when its controlling planet scores{" "}
             {r().threshold} or more. Click a row for the factors.
