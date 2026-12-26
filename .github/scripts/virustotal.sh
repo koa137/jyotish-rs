@@ -32,8 +32,24 @@ for f in "$dir"/*; do
 done
 [ "${#installers[@]}" -gt 0 ] || { echo "::warning::No installers found in $TAG."; exit 0; }
 
+# "N of M engines flagged it" from VirusTotal's stats; "flagged" is malicious
+# or suspicious, out of the engines that gave a verdict.
+result() {
+  jq -r '"\(.malicious + .suspicious) of \(.malicious + .suspicious + .undetected + .harmless) engines flagged it"'
+}
+
 for name in "${installers[@]}"; do
   shasum -a 256 "$dir/$name" | cut -d' ' -f1 >"$meta/$name.sha"
+  # A file VirusTotal already knows (a re-run) isn't uploaded again: it would
+  # be refused, or return the first analysis. Use its latest result instead,
+  # the one its page shows, which includes any reanalysis done on the site.
+  known=$(vt "$API/files/$(cat "$meta/$name.sha")" 2>/dev/null | jq -c '.data.attributes.last_analysis_stats // empty') || known=
+  pause
+  if [ -n "$known" ] && [ "$(jq '.malicious + .suspicious + .undetected + .harmless' <<<"$known")" -gt 0 ]; then
+    result <<<"$known" >"$meta/$name.res"
+    echo "$name: already on VirusTotal, $(cat "$meta/$name.res")"
+    continue
+  fi
   # Installers are over 32 MB, so they go to a one-off upload address.
   url=$(vt "$API/files/upload_url" | jq -r .data)
   pause
@@ -51,17 +67,7 @@ while :; do
     r=$(vt "$API/analyses/$(cat "$meta/$name.id")")
     pause
     if [ "$(jq -r .data.attributes.status <<<"$r")" = completed ]; then
-      # Report the file's latest result, the one its VirusTotal page shows.
-      # Re-uploading a known file can return its first analysis, which would
-      # ignore a later reanalysis; fall back to this upload's analysis.
-      stats=$(jq .data.attributes.stats <<<"$r")
-      latest=$(vt "$API/files/$(cat "$meta/$name.sha")" | jq '.data.attributes.last_analysis_stats // empty') || latest=
-      pause
-      [ -n "$latest" ] && stats=$latest
-      # Engines that gave a verdict; "flagged" is malicious or suspicious.
-      flagged=$(jq '.malicious + .suspicious' <<<"$stats")
-      total=$(jq '.malicious + .suspicious + .undetected + .harmless' <<<"$stats")
-      echo "$flagged of $total engines flagged it" >"$meta/$name.res"
+      jq .data.attributes.stats <<<"$r" | result >"$meta/$name.res"
       echo "$name: $(cat "$meta/$name.res")"
     else
       pending=1
