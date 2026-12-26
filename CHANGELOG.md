@@ -5,6 +5,26 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [1.6.1] - 2026-12-25
+
+### Changed
+- **Conditional dashas, controlling-planet strength:**
+  - A debilitated planet now scores −6, mirroring exaltation's +6.
+  - With Neecha Bhanga Raja Yoga (the lord of its sign, or the planet exalted there, in a kendra
+    from the lagna or the Moon), debilitation instead counts as +2.
+  - Conjunction, exchange or a strong aspect with the 1st or 5th lord now adds strength, the
+    same way the 9th and 10th lords do.
+  - Pushkara counts for less: bhaga +3, Pushkara vargottama +2, Pushkara navamsa +1.
+- **Conditional dashas, dasha seed:** the Moon, lagna and Sun checks (planets in kendras from the
+  Moon, kendras and trikonas from the lagna, trines from the Sun, and the Moon's neecha bhanga)
+  now follow the panel's House rule instead of counting by sign only.
+- The conditional dashas panel now reminds you that its strength scores are automated, and that
+  your own judgement of the chart should have the final say.
+
+### Fixed
+- Rahu and Ketu no longer count as planets in kendras from the Moon, so they no longer
+  strengthen the Moon as the dasha seed.
+
 ## [1.6.0] - 2026-12-22
 
 ### Added
