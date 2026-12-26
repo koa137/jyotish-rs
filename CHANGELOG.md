@@ -5,6 +5,18 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [1.6.2] - 2026-12-25
+
+### Fixed
+- **Conditional dashas, Neecha Bhanga Raja Yoga:** more ways to qualify. Besides the lord of the
+  debilitated planet's sign, or the planet exalted there, in a kendra from the lagna or the Moon,
+  debilitation is now also cancelled by:
+  - the lord of the planet's exaltation sign in such a kendra;
+  - the planet exalted in its sign conjunct it.
+- When the Moon is the cancelling planet it now counts only from the lagna. Before, it was always
+  "in a kendra from the Moon", which cancelled every debilitated Jupiter, and Mars in Cancer.
+- The strength factor now says why the debilitation is cancelled.
+
 ## [1.6.1] - 2026-12-25
 
 ### Changed
