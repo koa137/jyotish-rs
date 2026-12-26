@@ -352,20 +352,39 @@ impl Chart<'_> {
 
     /// A partner too weak to lend strength: debilitated, combust, within 1° of
     /// its sign's edge, or a dark Moon.
-    /// Neecha Bhanga Raja Yoga for a debilitated graha (Raman's rule): the
-    /// lord of its sign, or the graha exalted there, in a kendra from the
-    /// lagna or the Moon (houses by the house rule). Returns that canceller.
-    fn neecha_bhanga(&self, g: Graha) -> Option<Graha> {
+    /// Neecha Bhanga Raja Yoga for a debilitated graha, described by what
+    /// cancels it. Any of these counts (kendras by the house rule):
+    /// - the lord of its sign in a kendra from the lagna or the Moon;
+    /// - the graha exalted in its sign in such a kendra (Raman's rule is
+    ///   these two);
+    /// - the lord of its exaltation sign in such a kendra;
+    /// - the graha exalted in its sign conjunct it.
+    ///
+    /// A Moon canceller counts only from the lagna.
+    fn neecha_bhanga(&self, g: Graha) -> Option<String> {
         if g.index() >= 7 || self.dignity(g) != Dignity::Debilitated {
             return None;
         }
         let sign = self.signs[g.index()];
         let exalted_there = Graha::ALL.iter().copied().take(7).find(|q| EXALTATION[q.index()].0 == sign);
-        [Some(Rashi::ALL[sign].lord()), exalted_there].into_iter().flatten().find(|&q| {
-            [self.p.lagna, self.lon(Graha::Moon)]
-                .iter()
-                .any(|&from| self.house_holds_from(from, self.lon(q), |h| [1, 4, 7, 10].contains(&h)))
-        })
+        // The Moon is always in the 1st from itself, so a Moon canceller
+        // (Cancer's lord, for Mars and Jupiter) counts from the lagna only.
+        let in_kendra = |q: Graha| {
+            let froms: &[f64] =
+                if q == Graha::Moon { &[self.p.lagna] } else { &[self.p.lagna, self.lon(Graha::Moon)] };
+            froms.iter().any(|&from| self.house_holds_from(from, self.lon(q), |h| [1, 4, 7, 10].contains(&h)))
+        };
+        let candidates = [
+            (Some(Rashi::ALL[sign].lord()), "lord of its sign"),
+            (exalted_there, "exalted in its sign"),
+            (Some(Rashi::ALL[EXALTATION[g.index()].0].lord()), "lord of its exaltation sign"),
+        ];
+        if let Some((q, why)) =
+            candidates.iter().find_map(|&(q, why)| q.filter(|&q| q != g && in_kendra(q)).map(|q| (q, why)))
+        {
+            return Some(format!("{q}, {why}, in a kendra"));
+        }
+        exalted_there.filter(|&q| self.conjunct(g, q)).map(|q| format!("conjunct {q}, exalted in its sign"))
     }
 
     fn feeble(&self, g: Graha) -> bool {
@@ -961,7 +980,14 @@ mod tests {
                 "1 Ge 00",
             ],
         );
-        assert_eq!(f[0], ("Debilitated, cancelled by Neecha Bhanga Raja Yoga (Saturn)".to_string(), 2.0));
+        assert_eq!(
+            f[0],
+            (
+                "Debilitated, cancelled by Neecha Bhanga Raja Yoga (Saturn, lord of its sign, in a kendra)"
+                    .to_string(),
+                2.0
+            )
+        );
         assert!(!f.iter().any(|(l, w)| l.contains("debilitation") && *w < 0.0), "{f:?}");
         // At deep debilitation (5 Cp) the yoga still cancels the extra penalty.
         let f = jupiter_in(
@@ -972,6 +998,77 @@ mod tests {
             ],
         );
         assert!(!f.iter().any(|(l, _)| l == "At deep debilitation"), "{f:?}");
+    }
+
+    /// Venus's first strength factor (its dignity) in a chart given as lagna
+    /// then Su Mo Ma Me Ju Ve Sa Ra Ke.
+    fn venus_dignity(lagna: &str, g: [&str; 9]) -> (String, f64) {
+        let a = assess(&chart(lagna, g, &[]), HouseRule::Sign);
+        let k = a.checks.iter().find(|k| k.controller == Graha::Venus).unwrap();
+        (k.factors[0].label.clone(), k.factors[0].weight)
+    }
+
+    #[test]
+    fn the_lord_of_the_exaltation_sign_in_a_kendra_cancels_debilitation() {
+        // Venus debilitated in Virgo. Mercury (Virgo's lord, exalted there) is
+        // in Libra: 12th from the Scorpio lagna, 11th from the Sagittarius
+        // Moon. Jupiter, lord of Pisces (Venus's exaltation sign), is in
+        // Taurus, the 7th from the lagna.
+        let g = [
+            "25 Le 00", "19 Sg 00", "3 Le 00", "10 Li 00", "18 Ta 00", "20 Vi 00", "8 Ta 00", "1 Cn 00", "1 Cp 00",
+        ];
+        assert_eq!(
+            venus_dignity("18 Sc 00", g),
+            ("Debilitated, cancelled by Neecha Bhanga Raja Yoga (Jupiter, lord of its exaltation sign, in a kendra)".into(), 2.0)
+        );
+        // With Jupiter in Aries (6th from the lagna, 5th from the Moon) nothing cancels it.
+        let mut g = g;
+        g[4] = "18 Ar 00";
+        assert_eq!(venus_dignity("18 Sc 00", g), ("Debilitated".into(), -6.0));
+    }
+
+    #[test]
+    fn conjunction_with_the_graha_exalted_there_cancels_debilitation() {
+        // Venus debilitated in Virgo, conjunct Mercury exalted there. Neither
+        // Mercury nor Jupiter is in a kendra from the Scorpio lagna or the
+        // Capricorn Moon.
+        let g = [
+            "25 Le 00", "19 Cp 00", "3 Le 00", "11 Vi 00", "18 Pi 00", "20 Vi 00", "8 Ta 00", "1 Cn 00", "1 Cp 00",
+        ];
+        assert_eq!(
+            venus_dignity("18 Sc 00", g),
+            (
+                "Debilitated, cancelled by Neecha Bhanga Raja Yoga (conjunct Mercury, exalted in its sign)".into(),
+                2.0
+            )
+        );
+    }
+
+    #[test]
+    fn the_moon_as_canceller_counts_only_from_the_lagna() {
+        // Jupiter debilitated in Capricorn: the Moon rules Cancer, its
+        // exaltation sign. The Moon in Aries is 12th from the Taurus lagna,
+        // so it cancels nothing, though it is "1st from the Moon".
+        let f = jupiter_in(
+            "18 Ta 00",
+            [
+                "12 Ge 00", "11 Ar 00", "10 Pi 00", "20 Ge 00", "12 Cp 00", "10 Ta 00", "10 Ge 00", "1 Sg 00",
+                "1 Ge 00",
+            ],
+        );
+        assert_eq!(f[0], ("Debilitated".to_string(), -6.0));
+        // The Moon in Leo, 4th from the lagna, does cancel it.
+        let f = jupiter_in(
+            "18 Ta 00",
+            [
+                "12 Ge 00", "11 Le 00", "10 Pi 00", "20 Ge 00", "12 Cp 00", "10 Ta 00", "10 Ge 00", "1 Sg 00",
+                "1 Ge 00",
+            ],
+        );
+        assert_eq!(
+            f[0],
+            ("Debilitated, cancelled by Neecha Bhanga Raja Yoga (Moon, lord of its exaltation sign, in a kendra)".into(), 2.0)
+        );
     }
 
     #[test]
