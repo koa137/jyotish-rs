@@ -32,10 +32,12 @@ for f in "$dir"/*; do
 done
 [ "${#installers[@]}" -gt 0 ] || { echo "::warning::No installers found in $TAG."; exit 0; }
 
-# "N of M engines flagged it" from VirusTotal's stats; "flagged" is malicious
-# or suspicious, out of the engines that gave a verdict.
+# "N of M engines flagged it" from VirusTotal's stats, counted the way its
+# page does: N engines called the file malicious, out of the M that gave a
+# verdict. A "suspicious" verdict (a weaker heuristic) isn't counted, as the
+# page's headline doesn't count it either.
 result() {
-  jq -r '"\(.malicious + .suspicious) of \(.malicious + .suspicious + .undetected + .harmless) engines flagged it"'
+  jq -r '"\(.malicious) of \(.malicious + .suspicious + .undetected + .harmless) engines flagged it"'
 }
 
 for name in "${installers[@]}"; do
