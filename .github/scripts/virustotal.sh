@@ -32,8 +32,26 @@ for f in "$dir"/*; do
 done
 [ "${#installers[@]}" -gt 0 ] || { echo "::warning::No installers found in $TAG."; exit 0; }
 
+# "N of M engines flagged it" from VirusTotal's stats, counted the way its
+# page does: N engines called the file malicious, out of the M that gave a
+# verdict. A "suspicious" verdict (a weaker heuristic) isn't counted, as the
+# page's headline doesn't count it either.
+result() {
+  jq -r '"\(.malicious) of \(.malicious + .suspicious + .undetected + .harmless) engines flagged it"'
+}
+
 for name in "${installers[@]}"; do
   shasum -a 256 "$dir/$name" | cut -d' ' -f1 >"$meta/$name.sha"
+  # A file VirusTotal already knows (a re-run) isn't uploaded again: it would
+  # be refused, or return the first analysis. Use its latest result instead,
+  # the one its page shows, which includes any reanalysis done on the site.
+  known=$(vt "$API/files/$(cat "$meta/$name.sha")" 2>/dev/null | jq -c '.data.attributes.last_analysis_stats // empty') || known=
+  pause
+  if [ -n "$known" ] && [ "$(jq '.malicious + .suspicious + .undetected + .harmless' <<<"$known")" -gt 0 ]; then
+    result <<<"$known" >"$meta/$name.res"
+    echo "$name: already on VirusTotal, $(cat "$meta/$name.res")"
+    continue
+  fi
   # Installers are over 32 MB, so they go to a one-off upload address.
   url=$(vt "$API/files/upload_url" | jq -r .data)
   pause
@@ -51,10 +69,7 @@ while :; do
     r=$(vt "$API/analyses/$(cat "$meta/$name.id")")
     pause
     if [ "$(jq -r .data.attributes.status <<<"$r")" = completed ]; then
-      # Engines that gave a verdict; "flagged" is malicious or suspicious.
-      flagged=$(jq '.data.attributes.stats | .malicious + .suspicious' <<<"$r")
-      total=$(jq '.data.attributes.stats | .malicious + .suspicious + .undetected + .harmless' <<<"$r")
-      echo "$flagged of $total engines flagged it" >"$meta/$name.res"
+      jq .data.attributes.stats <<<"$r" | result >"$meta/$name.res"
       echo "$name: $(cat "$meta/$name.res")"
     else
       pending=1
