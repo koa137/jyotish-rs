@@ -5,6 +5,11 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [1.6.3] - 2026-12-25
+
+### Changed
+- A fresh build of 1.6.2, with no changes to the app. Updating is optional.
+
 ## [1.6.2] - 2026-12-25
 
 ### Fixed
