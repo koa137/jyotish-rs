@@ -204,9 +204,9 @@ fn edge_factor(lon: f64, gandanta: f64) -> Option<Factor> {
 /// most, then a vargottama Pushkara navamsa (which also cancels the sign-edge
 /// weakness, see [`edge_factor`]), then any other Pushkara navamsa. A point
 /// counts once, at its strongest.
-const PUSHKARA_BHAGA_WEIGHT: f64 = 5.0;
-const PUSHKARA_VARGOTTAMA_WEIGHT: f64 = 4.0;
-const PUSHKARA_NAVAMSA_WEIGHT: f64 = 1.5;
+const PUSHKARA_BHAGA_WEIGHT: f64 = 3.0;
+const PUSHKARA_VARGOTTAMA_WEIGHT: f64 = 2.0;
+const PUSHKARA_NAVAMSA_WEIGHT: f64 = 1.0;
 
 /// The Pushkara strength of a point, if it is in a Pushkara spot.
 fn pushkara_factor(lon: f64, patel: bool) -> Option<Factor> {
@@ -352,6 +352,22 @@ impl Chart<'_> {
 
     /// A partner too weak to lend strength: debilitated, combust, within 1° of
     /// its sign's edge, or a dark Moon.
+    /// Neecha Bhanga Raja Yoga for a debilitated graha (Raman's rule): the
+    /// lord of its sign, or the graha exalted there, in a kendra from the
+    /// lagna or the Moon (houses by the house rule). Returns that canceller.
+    fn neecha_bhanga(&self, g: Graha) -> Option<Graha> {
+        if g.index() >= 7 || self.dignity(g) != Dignity::Debilitated {
+            return None;
+        }
+        let sign = self.signs[g.index()];
+        let exalted_there = Graha::ALL.iter().copied().take(7).find(|q| EXALTATION[q.index()].0 == sign);
+        [Some(Rashi::ALL[sign].lord()), exalted_there].into_iter().flatten().find(|&q| {
+            [self.p.lagna, self.lon(Graha::Moon)]
+                .iter()
+                .any(|&from| self.house_holds_from(from, self.lon(q), |h| [1, 4, 7, 10].contains(&h)))
+        })
+    }
+
     fn feeble(&self, g: Graha) -> bool {
         let deg = normalize_degrees(self.lon(g)) % 30.0;
         self.dignity(g) == Dignity::Debilitated
@@ -371,9 +387,23 @@ fn base_factor(d: Dignity) -> Factor {
         Dignity::NeutralSign => ("Neutral sign", 0.0),
         Dignity::EnemySign => ("Enemy's sign", -1.0),
         Dignity::WorstEnemySign => ("Great enemy's sign", -2.0),
-        Dignity::Debilitated => ("Debilitated", -3.0),
+        Dignity::Debilitated => ("Debilitated", -6.0),
     };
     Factor { label: label.into(), weight }
+}
+
+/// What a debilitated graha with Neecha Bhanga Raja Yoga scores instead of
+/// the debilitation penalty.
+const NEECHA_BHANGA_WEIGHT: f64 = 2.0;
+
+/// The dignity factor, with Neecha Bhanga Raja Yoga replacing debilitation.
+fn dignity_factor(c: &Chart, g: Graha) -> Factor {
+    match c.neecha_bhanga(g) {
+        Some(by) => {
+            factor(format!("Debilitated, cancelled by Neecha Bhanga Raja Yoga ({by})"), NEECHA_BHANGA_WEIGHT)
+        }
+        None => base_factor(c.dignity(g)),
+    }
 }
 
 fn factor(label: impl Into<String>, weight: f64) -> Factor {
@@ -386,14 +416,15 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
     let lon = c.lon(g);
     let node = matches!(g, Graha::Rahu | Graha::Ketu);
     let dig = c.dignity(g);
-    let mut f = vec![base_factor(dig)];
+    let bhanga = c.neecha_bhanga(g).is_some();
+    let mut f = vec![dignity_factor(c, g)];
 
     if i < 7 {
         let deep = EXALTATION[i].1;
         if dig == Dignity::Exalted && separation(lon, deep) <= 2.0 {
             f.push(factor("At deep exaltation", 1.0));
         }
-        if dig == Dignity::Debilitated && separation(lon, deep + 180.0) <= 2.0 {
+        if dig == Dignity::Debilitated && !bhanga && separation(lon, deep + 180.0) <= 2.0 {
             f.push(factor("At deep debilitation", -1.0));
         }
     }
@@ -416,21 +447,33 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
         f.push(factor("Retrograde", -1.0));
     }
 
-    // Association with the 9th or 10th lord (Rao: "extra strong"). Counted once,
-    // at its strongest form; a feeble partner lends half.
-    let mut partners: Vec<Graha> = c.lords_of(9);
-    partners.extend(c.lords_of(10));
+    // Association with the 9th or 10th lord (Rao: "extra strong"), or with the
+    // 1st or 5th lord. Counted once, at its strongest form; a feeble partner
+    // lends half.
+    const LORD_HOUSES: [usize; 4] = [1, 5, 9, 10];
+    let mut partners: Vec<Graha> = Vec::new();
+    for h in LORD_HOUSES {
+        for p in c.lords_of(h) {
+            if !partners.contains(&p) {
+                partners.push(p);
+            }
+        }
+    }
     // The other node is never a partner: Rahu and Ketu share a sign in some
     // vargas, which is not an association.
     partners.retain(|&p| p != g && !(node && matches!(p, Graha::Rahu | Graha::Ketu)));
-    partners.dedup();
     // Rao (Example 10): an enemy lord afflicts rather than strengthens.
     partners.retain(|&p| {
         node || !matches!(compound_relationship(g, p, &c.signs), Relationship::Enemy | Relationship::WorstEnemy)
     });
     let mut best: Option<Factor> = None;
     for &p in &partners {
-        let which = if c.lords_of(9).contains(&p) { "9th" } else { "10th" };
+        let which = match LORD_HOUSES.iter().find(|&&h| c.lords_of(h).contains(&p)) {
+            Some(1) => "1st",
+            Some(5) => "5th",
+            Some(9) => "9th",
+            _ => "10th",
+        };
         let cand = if c.conjunct(g, p) {
             Some((format!("Conjunct the {which} lord {p}"), 2.0))
         } else if !node && c.sign_exchange(g, p) {
@@ -453,8 +496,8 @@ fn strength_factors(c: &Chart, g: Graha) -> Vec<Factor> {
     }
     f.extend(best);
 
-    // Parivartana with any other of the seven grahas (the 9th and 10th lords
-    // count above, as association). Rao leaves a plain rasi exchange out of his
+    // Parivartana with any other of the seven grahas (the 1st, 5th, 9th and
+    // 10th lords count above, as association). Rao leaves a plain rasi exchange out of his
     // judgement (Example 29), so it counts for less than a chalit house
     // exchange; a feeble partner lends half.
     if !node {
@@ -685,7 +728,7 @@ fn seed_factors(c: &Chart, seed: SeedPoint) -> Vec<Factor> {
             }
         }
         SeedPoint::Sun => {
-            f.push(base_factor(c.dignity(Graha::Sun)));
+            f.push(dignity_factor(c, Graha::Sun));
             f.extend(edge_factor(sun, -1.5));
             f.extend(pushkara_factor(sun, c.p.pushkara_patel));
             let trines = occupied(sun, &[1, 5, 9]);
@@ -887,11 +930,77 @@ mod tests {
         f.iter().filter(|(l, _)| l.starts_with("Pushkara")).cloned().collect()
     }
 
+    /// Jupiter's strength factors in a chart given as lagna then Su Mo Ma Me
+    /// Ju Ve Sa Ra Ke.
+    fn jupiter_in(lagna: &str, g: [&str; 9]) -> Vec<(String, f64)> {
+        jupiter_factors(&assess(&chart(lagna, g, &[]), HouseRule::Sign))
+    }
+
+    #[test]
+    fn debilitation_mirrors_exaltation() {
+        // Jupiter debilitated in Capricorn; Saturn (its lord) and Mars (exalted
+        // there) are in no kendra from the Taurus lagna or the Aries Moon.
+        let f = jupiter_in(
+            "18 Ta 00",
+            [
+                "12 Ge 00", "11 Ar 00", "10 Pi 00", "20 Ge 00", "12 Cp 00", "10 Ta 00", "10 Ge 00", "1 Sg 00",
+                "1 Ge 00",
+            ],
+        );
+        assert_eq!(f[0], ("Debilitated".to_string(), -6.0));
+    }
+
+    #[test]
+    fn neecha_bhanga_raja_yoga_turns_debilitation_into_strength() {
+        // As above, but Saturn, Capricorn's lord, is in Leo: a kendra from the
+        // Taurus lagna.
+        let f = jupiter_in(
+            "18 Ta 00",
+            [
+                "12 Ge 00", "11 Ar 00", "10 Pi 00", "20 Ge 00", "12 Cp 00", "10 Ta 00", "10 Le 00", "1 Sg 00",
+                "1 Ge 00",
+            ],
+        );
+        assert_eq!(f[0], ("Debilitated, cancelled by Neecha Bhanga Raja Yoga (Saturn)".to_string(), 2.0));
+        assert!(!f.iter().any(|(l, w)| l.contains("debilitation") && *w < 0.0), "{f:?}");
+        // At deep debilitation (5 Cp) the yoga still cancels the extra penalty.
+        let f = jupiter_in(
+            "18 Ta 00",
+            [
+                "12 Ge 00", "11 Ar 00", "10 Pi 00", "20 Ge 00", "5 Cp 00", "10 Ta 00", "10 Le 00", "1 Sg 00",
+                "1 Ge 00",
+            ],
+        );
+        assert!(!f.iter().any(|(l, _)| l == "At deep debilitation"), "{f:?}");
+    }
+
+    #[test]
+    fn association_with_the_1st_and_5th_lords_adds_strength() {
+        // Aries lagna: Mars rules the 1st, the Sun the 5th. Jupiter in
+        // Sagittarius, conjunct each in turn.
+        let with_mars = jupiter_in(
+            "18 Ar 00",
+            [
+                "5 Le 00", "11 Cn 00", "20 Sg 00", "20 Le 00", "12 Sg 00", "10 Ge 00", "10 Ta 00", "1 Vi 00",
+                "1 Pi 00",
+            ],
+        );
+        assert!(with_mars.contains(&("Conjunct the 1st lord Mars".to_string(), 2.0)), "{with_mars:?}");
+        let with_sun = jupiter_in(
+            "18 Ar 00",
+            [
+                "26 Sg 00", "11 Cn 00", "20 Ge 00", "20 Le 00", "12 Sg 00", "10 Ge 00", "10 Ta 00", "1 Vi 00",
+                "1 Pi 00",
+            ],
+        );
+        assert!(with_sun.contains(&("Conjunct the 5th lord Sun".to_string(), 2.0)), "{with_sun:?}");
+    }
+
     #[test]
     fn pushkara_navamsa_adds_some_strength() {
         // 21 Sg 02: the Libra navamsa of Sagittarius, a Pushkara navamsa.
         let f = jupiter_factors(&example_1_with_jupiter_at("21 Sg 02"));
-        assert_eq!(pushkara_of(&f), [("Pushkara navamsa".to_string(), 1.5)]);
+        assert_eq!(pushkara_of(&f), [("Pushkara navamsa".to_string(), 1.0)]);
         // 12 Sg 00 is in no Pushkara spot.
         assert!(pushkara_of(&jupiter_factors(&example_1_with_jupiter_at("12 Sg 00"))).is_empty());
     }
@@ -900,7 +1009,7 @@ mod tests {
     fn pushkara_bhaga_counts_most_and_does_not_stack_with_its_navamsa() {
         // Sagittarius' bhaga is its 23rd degree (22–23°), inside the Libra navamsa.
         let f = jupiter_factors(&example_1_with_jupiter_at("22 Sg 30"));
-        assert_eq!(pushkara_of(&f), [("Pushkara bhaga".to_string(), 5.0)]);
+        assert_eq!(pushkara_of(&f), [("Pushkara bhaga".to_string(), 3.0)]);
     }
 
     #[test]
@@ -909,10 +1018,10 @@ mod tests {
         // which is Pushkara: no edge penalty, and the vargottama bonus.
         let f = jupiter_factors(&example_1_with_jupiter_at("29 Sg 40"));
         assert!(!f.iter().any(|(l, _)| l.contains("sign's edge")), "{f:?}");
-        assert_eq!(pushkara_of(&f), [("Pushkara vargottama (cancels the sign-edge weakness)".to_string(), 4.0)]);
+        assert_eq!(pushkara_of(&f), [("Pushkara vargottama (cancels the sign-edge weakness)".to_string(), 2.0)]);
         // Away from an edge it is plain "Pushkara vargottama": Taurus 15°.
         let f = jupiter_factors(&example_1_with_jupiter_at("15 Ta 00"));
-        assert_eq!(pushkara_of(&f), [("Pushkara vargottama".to_string(), 4.0)]);
+        assert_eq!(pushkara_of(&f), [("Pushkara vargottama".to_string(), 2.0)]);
     }
 
     #[test]
