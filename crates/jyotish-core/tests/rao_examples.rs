@@ -296,8 +296,9 @@ const DASHA_EXCEPTIONS: &[(u32, &str)] = &[
     (8, "Rahu at 29° Cancer takes the sign-edge penalty, which Rao ignores; and Jupiter is 1.5° short of the 7th bhava"),
     // Pushkara strength is our addition; Rao's paper doesn't score it.
     (6, "Pushkara: deeply combust Mercury at 9°17' Virgo gains from its Pushkara navamsa and overtakes Jupiter"),
-    (11, "Pushkara: Rahu at 10°37' Scorpio is in the Pushkara bhaga and overtakes Mars"),
     (29, "Pushkara: Mercury at 8°24' Taurus gains from its Pushkara navamsa and overtakes Mars"),
+    // Association with the 1st and 5th lords is also our addition.
+    (15, "1st lord: retrograde Mercury conjunct the lagna lord Sun reaches the threshold; Rao calls him not strong"),
 ];
 
 /// Examples where the seed differs from Rao's, and why.
