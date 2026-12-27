@@ -669,10 +669,12 @@ fn condition(c: &Chart, scheme: &DashaScheme) -> (bool, String) {
 
 fn seed_factors(c: &Chart, seed: SeedPoint) -> Vec<Factor> {
     let (sun, moon, lg) = (c.lon(Graha::Sun), c.lon(Graha::Moon), c.p.lagna);
+    // Only the seven grahas lend a seed support; Rahu and Ketu don't.
     let occupied = |from: f64, houses: &[usize]| -> Vec<Graha> {
         Graha::ALL
             .iter()
             .copied()
+            .filter(|g| !matches!(g, Graha::Rahu | Graha::Ketu))
             .filter(|&g| Some(g) != seed_graha(seed) || from != c.lon(g))
             .filter(|&g| c.house_holds_from(from, c.lon(g), |h| houses.contains(&h)))
             .collect()
@@ -698,10 +700,7 @@ fn seed_factors(c: &Chart, seed: SeedPoint) -> Vec<Factor> {
                 }),
                 _ => {}
             }
-            // Rahu and Ketu in kendras don't strengthen the Moon; only the
-            // seven grahas do.
-            let mut kendras = occupied(moon, &[1, 4, 7, 10]);
-            kendras.retain(|&g| !matches!(g, Graha::Rahu | Graha::Ketu));
+            let kendras = occupied(moon, &[1, 4, 7, 10]);
             if kendras.is_empty() {
                 f.push(factor("No grahas in kendras from the Moon", -1.0));
             } else {
@@ -726,9 +725,7 @@ fn seed_factors(c: &Chart, seed: SeedPoint) -> Vec<Factor> {
             } else if in_gandanta(lg) {
                 f.push(factor("Lagna in gandanta", -1.5));
             }
-            // As for the Moon, only the seven grahas lend support.
-            let mut support = occupied(lg, &KENDRA_TRIKONA);
-            support.retain(|&g| !matches!(g, Graha::Rahu | Graha::Ketu));
+            let support = occupied(lg, &KENDRA_TRIKONA);
             if !support.is_empty() {
                 let w = (0.5 * support.len() as f64).min(2.0);
                 f.push(factor(format!("Grahas in kendras/trikonas ({})", names(&support)), w));
@@ -1179,6 +1176,26 @@ mod tests {
         assert!(!f.iter().any(|l| l.starts_with("Grahas in kendras/trikonas")), "{f:?}");
         let f = lagna_labels("10 Li 00");
         assert!(f.iter().any(|l| l == "Grahas in kendras/trikonas (Saturn)"), "{f:?}");
+    }
+
+    #[test]
+    fn nodes_in_trines_do_not_strengthen_the_sun() {
+        // Sun in Aries; Rahu in Leo is its only trine occupant.
+        let sun_labels = |saturn: &str| {
+            let p = chart(
+                "15 Vi 00",
+                [
+                    "15 Ar 00", "10 Ge 00", "10 Vi 00", "20 Ta 00", "10 Sc 00", "10 Pi 00", saturn, "15 Le 00",
+                    "15 Aq 00",
+                ],
+                &[],
+            );
+            assess(&p, HouseRule::Sign).seeds[2].factors.iter().map(|f| f.label.clone()).collect::<Vec<_>>()
+        };
+        let f = sun_labels("10 Cp 00");
+        assert!(!f.iter().any(|l| l.starts_with("Grahas in trines")), "{f:?}");
+        let f = sun_labels("10 Sg 00");
+        assert!(f.iter().any(|l| l == "Grahas in trines from the Sun (Saturn)"), "{f:?}");
     }
 
     #[test]
