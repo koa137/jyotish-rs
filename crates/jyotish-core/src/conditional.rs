@@ -418,11 +418,13 @@ const NEECHA_BHANGA_WEIGHT: f64 = 2.0;
 /// The dignity factor, with Neecha Bhanga Raja Yoga replacing debilitation.
 fn dignity_factor(c: &Chart, g: Graha) -> Factor {
     match c.neecha_bhanga(g) {
-        Some(by) => {
-            factor(format!("Debilitated, cancelled by Neecha Bhanga Raja Yoga ({by})"), NEECHA_BHANGA_WEIGHT)
-        }
+        Some(by) => neecha_bhanga_factor(&by, NEECHA_BHANGA_WEIGHT),
         None => base_factor(c.dignity(g)),
     }
+}
+
+fn neecha_bhanga_factor(by: &str, weight: f64) -> Factor {
+    factor(format!("Debilitated, cancelled by Neecha Bhanga Raja Yoga ({by})"), weight)
 }
 
 fn factor(label: impl Into<String>, weight: f64) -> Factor {
@@ -687,22 +689,13 @@ fn seed_factors(c: &Chart, seed: SeedPoint) -> Vec<Factor> {
             }
             match c.dignity(Graha::Moon) {
                 Dignity::Exalted | Dignity::Moolatrikona | Dignity::Own => f.push(factor("Strong in sign", 1.0)),
-                Dignity::Debilitated => {
-                    if separation(moon, 213.0) <= 5.0 {
-                        f.push(factor("Deep debilitation", -2.0));
-                    } else {
-                        f.push(factor("Debilitated", -1.0));
-                    }
-                    // Neecha bhanga: Mars (lord of Scorpio) or Venus (lord of
-                    // Taurus) in a kendra from the Moon or the lagna.
-                    if [Graha::Mars, Graha::Venus].iter().any(|&g| {
-                        [moon, lg]
-                            .iter()
-                            .any(|&from| c.house_holds_from(from, c.lon(g), |h| [1, 4, 7, 10].contains(&h)))
-                    }) {
-                        f.push(factor("Neecha bhanga", 1.0));
-                    }
-                }
+                // Neecha Bhanga Raja Yoga cancels the penalty, deep or not. It
+                // adds nothing more: an exalted Moon only scores 1 here.
+                Dignity::Debilitated => f.push(match c.neecha_bhanga(Graha::Moon) {
+                    Some(by) => neecha_bhanga_factor(&by, 0.0),
+                    None if separation(moon, 213.0) <= 5.0 => factor("Deep debilitation", -2.0),
+                    None => factor("Debilitated", -1.0),
+                }),
                 _ => {}
             }
             // Rahu and Ketu in kendras don't strengthen the Moon; only the
@@ -733,7 +726,9 @@ fn seed_factors(c: &Chart, seed: SeedPoint) -> Vec<Factor> {
             } else if in_gandanta(lg) {
                 f.push(factor("Lagna in gandanta", -1.5));
             }
-            let support = occupied(lg, &KENDRA_TRIKONA);
+            // As for the Moon, only the seven grahas lend support.
+            let mut support = occupied(lg, &KENDRA_TRIKONA);
+            support.retain(|&g| !matches!(g, Graha::Rahu | Graha::Ketu));
             if !support.is_empty() {
                 let w = (0.5 * support.len() as f64).min(2.0);
                 f.push(factor(format!("Grahas in kendras/trikonas ({})", names(&support)), w));
@@ -1163,6 +1158,55 @@ mod tests {
         // A real graha in a kendra (Saturn in Libra) still counts, and is the only one named.
         let f = moon_labels("10 Li 00");
         assert!(f.iter().any(|l| l == "Kendras from the Moon occupied (Saturn)"), "{f:?}");
+    }
+
+    #[test]
+    fn nodes_in_kendras_and_trikonas_do_not_strengthen_the_lagna() {
+        // Aries lagna; Rahu in Cancer and Ketu in Capricorn are its only
+        // kendra or trikona occupants.
+        let lagna_labels = |saturn: &str| {
+            let p = chart(
+                "15 Ar 00",
+                [
+                    "10 Ta 00", "10 Ge 00", "10 Vi 00", "20 Ta 00", "10 Sc 00", "10 Pi 00", saturn, "15 Cn 00",
+                    "15 Cp 00",
+                ],
+                &[],
+            );
+            assess(&p, HouseRule::Sign).seeds[1].factors.iter().map(|f| f.label.clone()).collect::<Vec<_>>()
+        };
+        let f = lagna_labels("10 Aq 00");
+        assert!(!f.iter().any(|l| l.starts_with("Grahas in kendras/trikonas")), "{f:?}");
+        let f = lagna_labels("10 Li 00");
+        assert!(f.iter().any(|l| l == "Grahas in kendras/trikonas (Saturn)"), "{f:?}");
+    }
+
+    #[test]
+    fn neecha_bhanga_cancels_the_moon_seeds_debilitation() {
+        // Moon in Scorpio, Gemini lagna. The other grahas sit outside the
+        // kendras from both unless placed there.
+        let dignity = |moon: &str, mars: &str| -> Vec<(String, f64)> {
+            let p = chart(
+                "15 Ge 00",
+                ["10 Cp 00", moon, mars, "20 Cp 00", "10 Li 00", "10 Cp 00", "10 Ar 00", "15 Cn 00", "15 Cp 00"],
+                &[],
+            );
+            assess(&p, HouseRule::Sign).seeds[0]
+                .factors
+                .iter()
+                .filter(|f| {
+                    f.label.to_lowercase().contains("debilitat") || f.label.to_lowercase().contains("bhanga")
+                })
+                .map(|f| (f.label.clone(), f.weight))
+                .collect()
+        };
+        assert_eq!(dignity("15 Sc 00", "10 Cn 00"), [("Debilitated".to_string(), -1.0)]);
+        assert_eq!(dignity("3 Sc 00", "10 Cn 00"), [("Deep debilitation".to_string(), -2.0)]);
+        // Mars in Leo is 10th from the Moon: one factor, naming the reason,
+        // and no deep-debilitation penalty left over.
+        let label = "Debilitated, cancelled by Neecha Bhanga Raja Yoga (Mars, lord of its sign, in a kendra)";
+        assert_eq!(dignity("15 Sc 00", "10 Le 00"), [(label.to_string(), 0.0)]);
+        assert_eq!(dignity("3 Sc 00", "10 Le 00"), [(label.to_string(), 0.0)]);
     }
 
     #[test]
