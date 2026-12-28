@@ -1,6 +1,6 @@
 {
   "name": "desktop",
-  "version": "1.6.3",
+  "version": "1.7.0",
   "description": "jyotish-rs desktop app",
   "type": "module",
   "scripts": {

@@ -5,6 +5,22 @@ What changed in each release of the jyotish-rs app. Every release needs a sectio
 the section as the release notes and in the in-app update, and refuses to release a version
 without one.
 
+## [1.7.0] - 2026-12-28
+
+### Added
+- **Yogas by rasi, bhava chalit or both:** a new choice on the Yogas card, for JHora's and Raman's
+  yogas in any divisional chart. Every yoga is tagged Rasi, Chalit or Rasi + Chalit.
+  - In the chalit, a planet's house is its bhava, planets are conjunct when they share a bhava, and
+    houses from the Moon or another planet are counted by degree.
+  - Dignity, lordship, exchanges and aspects go by sign in both.
+  - The card now shows both by default. Choose "Rasi only" for the yogas as they were before.
+
+### Fixed
+- **Conditional dashas, dasha seed:**
+  - Rahu and Ketu no longer count as support for the lagna or the Sun, matching the Moon.
+  - Neecha Bhanga Raja Yoga now fully cancels a deeply debilitated Moon's penalty, and the factor
+    says what cancels it.
+
 ## [1.6.3] - 2026-12-25
 
 ### Changed
