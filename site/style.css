@@ -438,6 +438,8 @@ h1 em, h2 em {
 .dl-meta { margin-top: 16px !important; font-size: 14px; color: var(--faint) !important; }
 .dl-meta a { color: var(--accent); text-decoration: none; }
 .dl-meta #dl-version:not(:empty)::after { content: " · "; }
+.dl-meta .gh-link { margin: 0 10px; white-space: nowrap; }
+.dl-meta .gh-link svg { vertical-align: -2px; margin-right: 6px; }
 .first-launch { max-width: 560px; margin: 18px auto 0; text-align: left; color: var(--muted); font-size: 14px; }
 .first-launch summary { cursor: pointer; text-align: center; color: var(--faint); list-style: none; }
 .first-launch summary::-webkit-details-marker { display: none; }
