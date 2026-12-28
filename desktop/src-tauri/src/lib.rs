@@ -235,8 +235,8 @@ fn get_shadbala(birth: BirthInput) -> Result<ShadbalaResponse, String> {
 }
 
 #[tauri::command]
-fn get_yogas(birth: BirthInput, varga: Option<String>) -> Result<Vec<YogaRow>, String> {
-    jyotish_service::get_yogas(birth, varga)
+fn get_yogas(birth: BirthInput, varga: Option<String>, houses: Option<String>) -> Result<Vec<YogaRow>, String> {
+    jyotish_service::get_yogas(birth, varga, houses)
 }
 
 #[tauri::command]

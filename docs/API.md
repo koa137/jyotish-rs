@@ -188,7 +188,7 @@ Longitudes are sidereal degrees (0 = 0° Aries) unless `ayanamsa` is `Tropical`.
 | `POST /v1/rasi-dasha/strengths` | `birth`, `system`, `varga`? | The sign strengths a rasi dasha uses |
 | `POST /v1/patyayini` | `birth`, `annualDays`? | Patyayini dasha |
 | `POST /v1/shadbala` | `birth` | Shadbala, bhava bala, vimsopaka, vaiseshikamsa |
-| `POST /v1/yogas` | `birth`, `varga`? | Yogas present: JHora's and B.V. Raman's, in any varga |
+| `POST /v1/yogas` | `birth`, `varga`?, `houses`? | Yogas present: JHora's and B.V. Raman's, in any varga. `houses`: `rasi` (default), `chalit`, or `both`; each yoga's `houses` lists which it holds in |
 | `POST /v1/bhava-chalit` | `birth`, `varga` | Bhava chalit houses |
 | `POST /v1/chakras` | `birth` | Sarvatobhadra, Kota, Kalachakra and the other chakras |
 | `POST /v1/graha-details` | `birth` | Avasthas, mrityu bhagas, drekkana natures, taras … |

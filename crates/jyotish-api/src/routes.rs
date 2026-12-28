@@ -205,9 +205,10 @@ endpoint!(patyayini, ["birth", "annualDays"], "birth", |b, m| {
     move || svc::get_patyayini(b, days)
 });
 endpoint!(shadbala, ["birth"], "birth", |b, _m| move || svc::get_shadbala(b));
-endpoint!(yogas, ["birth", "varga"], "birth", |b, m| {
-    let varga = arg!(m, "varga");
-    move || svc::get_yogas(b, varga)
+endpoint!(yogas, ["birth", "varga", "houses"], "birth", |b, m| {
+    validate::yoga_houses(&m)?;
+    let (varga, houses) = (arg!(m, "varga"), arg!(m, "houses"));
+    move || svc::get_yogas(b, varga, houses)
 });
 endpoint!(bhava_chalit, ["birth", "varga"], "birth", |b, m| {
     let varga = arg!(m, "varga");

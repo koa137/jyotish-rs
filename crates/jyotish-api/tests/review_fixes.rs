@@ -95,6 +95,7 @@ async fn typos_and_nonsense_in_nested_options_are_refused() {
         ),
         ("/v1/rasi-dasha", json!({ "birth": b, "system": "Narayana", "grahaOptions": { "taraSesham": "bogus" } })),
         ("/v1/dasha/conditional", json!({ "birth": b, "varga": "D1", "houseRule": "bogus" })),
+        ("/v1/yogas", json!({ "birth": b, "houses": "bogus" })),
     ])
     .await;
 }

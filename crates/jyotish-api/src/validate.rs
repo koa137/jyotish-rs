@@ -312,6 +312,15 @@ pub fn house_rule(map: &Map<String, Value>) -> Result<(), String> {
     }
 }
 
+/// How yogas read houses, if given.
+pub fn yoga_houses(map: &Map<String, Value>) -> Result<(), String> {
+    match map.get("houses") {
+        None | Some(Value::Null) => Ok(()),
+        Some(Value::String(s)) if ["rasi", "chalit", "both"].contains(&s.as_str()) => Ok(()),
+        Some(v) => Err(format!("houses must be rasi, chalit or both, not {v}.")),
+    }
+}
+
 /// A dasha period to divide: finite, in order, within 1000 years of birth,
 /// and at least a day long.
 pub fn span(start: f64, end: f64) -> Result<(), String> {

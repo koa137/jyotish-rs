@@ -69,7 +69,7 @@ fn main() {
         ("/v1/rasi-dasha/strengths", time(20, || svc::rasi_dasha_strengths(birth(), "Narayana".into(), None))),
         ("/v1/patyayini", time(20, || svc::get_patyayini(birth(), None))),
         ("/v1/shadbala", time(20, || svc::get_shadbala(birth()))),
-        ("/v1/yogas", time(20, || svc::get_yogas(birth(), None))),
+        ("/v1/yogas", time(20, || svc::get_yogas(birth(), None, None))),
         ("/v1/bhava-chalit", time(20, || svc::get_bhava_chalit(birth(), "D1".into()))),
         ("/v1/chakras", time(20, || svc::get_chakras(birth()))),
         ("/v1/graha-details", time(20, || svc::graha_details(birth()))),

@@ -90,6 +90,8 @@ All with unlimited drill-down and JHora's actual-solar-motion years.
   Important Combinations*, with his results; where his definition differs
   from JHora's, both are shown. Any yoga can be checked in any divisional
   chart, and sex-specific yogas use the chart's recorded sex.
+- **Yogas by rasi or bhava chalit** — read houses and conjunctions by sign, by
+  bhava, or both, with each yoga marked by where it holds.
 - **Chakras** — Sarvatobhadra, Kota, Kalachakra, Sudarsana, Shoola, Surya and
   Chandra Kalanala, and Tripataki, with natal planets and current transits.
 - Varga presiding deities (BPHS).

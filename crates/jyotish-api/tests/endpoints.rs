@@ -90,7 +90,16 @@ async fn every_endpoint_matches_the_service() {
         ),
         ("/v1/patyayini", json!({ "birth": b }), val(svc::get_patyayini(bi(), None).unwrap())),
         ("/v1/shadbala", json!({ "birth": b }), val(svc::get_shadbala(bi()).unwrap())),
-        ("/v1/yogas", json!({ "birth": b, "varga": "D9" }), val(svc::get_yogas(bi(), Some("D9".into())).unwrap())),
+        (
+            "/v1/yogas",
+            json!({ "birth": b, "varga": "D9" }),
+            val(svc::get_yogas(bi(), Some("D9".into()), None).unwrap()),
+        ),
+        (
+            "/v1/yogas",
+            json!({ "birth": b, "houses": "both" }),
+            val(svc::get_yogas(bi(), None, Some("both".into())).unwrap()),
+        ),
         (
             "/v1/bhava-chalit",
             json!({ "birth": b, "varga": "D1" }),
