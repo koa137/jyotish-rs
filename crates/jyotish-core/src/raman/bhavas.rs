@@ -103,7 +103,7 @@ fn second_house(r: &mut R) {
         let n = r.cx.c.d9[b];
         n == DEBIL[b] || NATURAL[b - 1][LORDS[n] - 1] == 4
     };
-    if r.malefic(l2) && (r.s(l2) == r.cx.c.gulika || (bad_navamsa(r, l2) && malefic_mate(r, l2))) {
+    if r.malefic(l2) && (r.cx.at[l2] == r.cx.gulika || (bad_navamsa(r, l2) && malefic_mate(r, l2))) {
         r.add(
             "169",
             "Speech",
@@ -155,7 +155,7 @@ fn second_house(r: &mut R) {
             &[7, l2],
         );
     }
-    if r.house(8) == 2 && rel_house(r, r.cx.c.mandi) == 2 {
+    if r.house(8) == 2 && rel_house(r, r.cx.mandi) == 2 {
         r.add("174", "Speech", "Sarpaganda", "Rahu in the 2nd with Maandi", "Bitten by a snake", &[8]);
     }
     let no_benefic_on_2nd = r.in_house(2).iter().all(|&b| !r.benefic(b)) && !r.benefic_aspects_house(2);
@@ -320,7 +320,7 @@ fn home_and_mother(r: &mut R) {
         g.dedup();
         g
     };
-    if group.len() > 1 && group.iter().all(|&b| r.s(b) == r.s(l4)) {
+    if group.len() > 1 && group.iter().all(|&b| r.cx.together(b, l4)) {
         r.add(
             "188",
             "Home",
@@ -479,7 +479,7 @@ fn home_and_mother(r: &mut R) {
             &[7, 3, 8, l10],
         );
     }
-    if r.with(l4, 7) && r.with(l4, 8) && r.s(l4) == r.cx.c.mandi && malefic_aspect(r, l4) {
+    if r.with(l4, 7) && r.with(l4, 8) && r.cx.at[l4] == r.cx.mandi && malefic_aspect(r, l4) {
         r.add(
             "204",
             "Home",
@@ -739,9 +739,8 @@ fn children(r: &mut R) {
             &[8, l5, 5],
         );
     }
-    let malefic_in =
-        |r: &R, from_sign: usize| r.malefics().into_iter().any(|m| crate::yogas::rel(from_sign, r.s(m)) == 4);
-    if malefic_in(r, r.s(5)) && malefic_in(r, r.cx.lagna()) {
+    let malefics = r.malefics();
+    if malefics.iter().any(|&m| r.from(5, m) == 5) && malefics.iter().any(|&m| r.house(m) == 5) {
         r.add(
             "230",
             "Children",

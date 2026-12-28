@@ -2935,13 +2935,28 @@ pub struct YogaRow {
     pub source: String,
     /// The JHora yoga a Raman yoga restates with a different definition.
     pub differs_from: Option<String>,
+    /// The house reckonings searched that it holds in: "rasi", "chalit".
+    pub houses: Vec<&'static str>,
 }
 
 /// The yogas JHora and Raman's *Three Hundred Important Combinations* find
 /// in a chart: the rasi chart, or with `varga` (e.g. "D10") that divisional
 /// chart, whose signs then stand in for the rasi chart's in every test.
-pub fn get_yogas(birth: BirthInput, varga: Option<String>) -> Result<Vec<YogaRow>, String> {
-    use jyotish_core::yogas::{yogas, Sex, YogaChart};
+///
+/// `houses` picks how houses and conjunctions are read: "rasi" (the default)
+/// by sign, "chalit" by bhava, or "both" for the yogas found by either.
+pub fn get_yogas(
+    birth: BirthInput,
+    varga: Option<String>,
+    houses: Option<String>,
+) -> Result<Vec<YogaRow>, String> {
+    use jyotish_core::yogas::{compare_houses, yogas, ChalitPlaces, Sex, YogaChart};
+    let (by_rasi, by_chalit) = match houses.as_deref() {
+        None | Some("rasi") => (true, false),
+        Some("chalit") => (false, true),
+        Some("both") => (true, true),
+        Some(other) => return Err(format!("Unknown yoga houses {other}")),
+    };
     let read = match varga.as_deref() {
         None | Some("D1") => Varga::D1,
         Some(code) => varga_from_code(code).ok_or_else(|| format!("Unknown divisional chart {code}"))?,
@@ -2983,12 +2998,28 @@ pub fn get_yogas(birth: BirthInput, varga: Option<String>) -> Result<Vec<YogaRow
         upagraha_options(&birth),
     )
     .map_err(|e| e.to_string())?;
-    let special_sign = |name: &str| {
-        specials
-            .iter()
-            .find(|p| p.name == name)
-            .map(|p| (read_lon(p.longitude).rem_euclid(360.0) / 30.0) as usize % 12)
-            .ok_or_else(|| format!("{name} unavailable"))
+    let special_lon = |name: &str| {
+        specials.iter().find(|p| p.name == name).map(|p| p.longitude).ok_or_else(|| format!("{name} unavailable"))
+    };
+    let special_sign =
+        |name: &str| special_lon(name).map(|lon| (read_lon(lon).rem_euclid(360.0) / 30.0) as usize % 12);
+    let chalit = if by_chalit {
+        let extra = [
+            special_lon("Gulika")?,
+            special_lon("Maandi")?,
+            special_lon("Hora Lagna")?,
+            special_lon("Ghati Lagna")?,
+        ];
+        let h = chalit_houses_with(&birth, &chart, read, &extra);
+        Some(ChalitPlaces {
+            bodies: std::array::from_fn(|b| h[b]),
+            gulika: h[10],
+            mandi: h[11],
+            hora_lagna: h[12],
+            ghati_lagna: h[13],
+        })
+    } else {
+        None
     };
     // Dasavarga Vaiseshikamsa counts, from every graha's Shodasavarga signs.
     let mut vsigns = [[0usize; 9]; 16];
@@ -3048,17 +3079,24 @@ pub fn get_yogas(birth: BirthInput, varga: Option<String>) -> Result<Vec<YogaRow
         combust,
         retro,
         a12: arudhas[11].index(),
+        chalit: None,
     };
-    Ok(yogas(&input)
+    let rasi = if by_rasi { yogas(&input) } else { Vec::new() };
+    let chalit = if by_chalit { yogas(&YogaChart { chalit, ..input }) } else { Vec::new() };
+    Ok(compare_houses(rasi, chalit)
         .into_iter()
-        .map(|y| YogaRow {
-            group: y.group.into(),
-            name: y.name,
-            definition: y.definition,
-            result: y.result,
-            planets: y.planets.into_iter().map(String::from).collect(),
-            source: y.source,
-            differs_from: y.differs_from.map(String::from),
+        .map(|f| YogaRow {
+            group: f.yoga.group.into(),
+            name: f.yoga.name,
+            definition: f.yoga.definition,
+            result: f.yoga.result,
+            planets: f.yoga.planets.into_iter().map(String::from).collect(),
+            source: f.yoga.source,
+            differs_from: f.yoga.differs_from.map(String::from),
+            houses: [("rasi", f.rasi), ("chalit", f.chalit)]
+                .into_iter()
+                .filter_map(|(name, holds)| holds.then_some(name))
+                .collect(),
         })
         .collect())
 }
@@ -3131,15 +3169,23 @@ pub fn bhava_signs(birth: &BirthInput, chart: &Chart, v: Varga, extra: &[f64]) -
 /// Each graha's chalit house (0 = the first) from the lagna's bhava, by the
 /// configured method — equal houses from the lagna's middle if that fails.
 pub fn chalit_houses(birth: &BirthInput, chart: &Chart, v: Varga) -> [usize; 9] {
-    match bhava_signs(birth, chart, v, &[]) {
-        Ok(signs) => std::array::from_fn(|g| (signs[g + 1] + 12 - signs[0]) % 12),
-        Err(_) => {
-            let method = varga_method(birth, v);
-            let at = |lon: f64| varga_position_with(lon, v, method, varga_options(birth)).longitude();
-            let lagna = at(chart.lagna.longitude);
-            std::array::from_fn(|g| jyotish_core::bhava_chalit(at(chart.grahas[g].longitude), lagna))
-        }
+    let houses = chalit_houses_with(birth, chart, v, &[]);
+    std::array::from_fn(|g| houses[g + 1])
+}
+
+/// The same for the lagna (0), Sun..Ketu, then `extra` rasi longitudes.
+fn chalit_houses_with(birth: &BirthInput, chart: &Chart, v: Varga, extra: &[f64]) -> Vec<usize> {
+    if let Ok(signs) = bhava_signs(birth, chart, v, extra) {
+        return signs.iter().map(|s| (s + 12 - signs[0]) % 12).collect();
     }
+    let method = varga_method(birth, v);
+    let at = |lon: f64| varga_position_with(lon, v, method, varga_options(birth)).longitude();
+    let lagna = at(chart.lagna.longitude);
+    let mut lons = [chart.lagna.longitude; 10];
+    for p in &chart.grahas {
+        lons[p.graha as usize + 1] = p.longitude;
+    }
+    lons.iter().chain(extra).map(|&lon| jyotish_core::bhava_chalit(at(lon), lagna)).collect()
 }
 
 /// The bhava (chalit) chakra of a chart in a divisional chart, as JHora's
@@ -5852,7 +5898,7 @@ mod tests {
     #[test]
     fn yogas_are_found_and_described() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
-        let ys = get_yogas(delhi_1990(), None).unwrap();
+        let ys = get_yogas(delhi_1990(), None, None).unwrap();
         assert!(!ys.is_empty());
         for y in &ys {
             assert!(!y.name.is_empty() && !y.definition.is_empty() && !y.result.is_empty(), "{y:?}");
@@ -5865,20 +5911,45 @@ mod tests {
         // Raman's catalogue is read too.
         assert!(ys.iter().any(|y| y.source.starts_with("Raman ")));
         // "D1" is the rasi chart.
-        let d1: Vec<_> = get_yogas(delhi_1990(), Some("D1".into())).unwrap().into_iter().map(|y| y.name).collect();
+        let d1: Vec<_> =
+            get_yogas(delhi_1990(), Some("D1".into()), None).unwrap().into_iter().map(|y| y.name).collect();
         assert_eq!(d1, ys.iter().map(|y| y.name.clone()).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn yogas_by_rasi_chalit_or_both_say_where_they_hold() {
+        let _guard = SIDEREAL_LOCK.lock().unwrap();
+        for v in ["D1", "D9", "D10"] {
+            let get = |h: Option<&str>| get_yogas(delhi_1990(), Some(v.into()), h.map(String::from)).unwrap();
+            let key = |y: &YogaRow| format!("{y:?}").split(", houses:").next().unwrap().to_string();
+            let keys = |ys: &[YogaRow]| ys.iter().map(key).collect::<Vec<_>>();
+            let (rasi, chalit, both) = (get(Some("rasi")), get(Some("chalit")), get(Some("both")));
+            assert_eq!(keys(&get(None)), keys(&rasi), "{v}: rasi is the default");
+            assert!(rasi.iter().all(|y| y.houses == ["rasi"]) && chalit.iter().all(|y| y.houses == ["chalit"]));
+            // Both lists exactly what each finds alone, marked with where.
+            for (one, name) in [(&rasi, "rasi"), (&chalit, "chalit")] {
+                let mut marked: Vec<_> = both.iter().filter(|y| y.houses.contains(&name)).map(key).collect();
+                let mut alone = keys(one);
+                marked.sort();
+                alone.sort();
+                assert_eq!(marked, alone, "{v} {name}");
+            }
+            assert!(both.iter().any(|y| y.houses == ["rasi", "chalit"]), "{v}");
+            assert!(both.iter().any(|y| y.houses.len() == 1), "{v}: some yogas depend on the houses");
+        }
+        assert!(get_yogas(delhi_1990(), None, Some("bogus".into())).is_err());
     }
 
     #[test]
     fn yogas_read_a_divisional_chart_and_the_recorded_sex() {
         let _guard = SIDEREAL_LOCK.lock().unwrap();
         let names = |b: BirthInput, v: Option<&str>| -> Vec<String> {
-            get_yogas(b, v.map(String::from)).unwrap().into_iter().map(|y| y.name).collect()
+            get_yogas(b, v.map(String::from), None).unwrap().into_iter().map(|y| y.name).collect()
         };
         let rasi = names(delhi_1990(), None);
         let d10 = names(delhi_1990(), Some("D10"));
         assert_ne!(rasi, d10, "the dasamsa has its own yogas");
-        assert!(get_yogas(delhi_1990(), Some("D99".into())).is_err());
+        assert!(get_yogas(delhi_1990(), Some("D99".into()), None).is_err());
         // Sex-specific readings are labelled only while the sex is unrecorded.
         let labelled = |ns: &[String]| ns.iter().any(|n| n.contains("(for a "));
         for v in [None, Some("D2"), Some("D3"), Some("D7"), Some("D9"), Some("D10"), Some("D12")] {

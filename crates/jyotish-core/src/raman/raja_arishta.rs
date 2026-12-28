@@ -233,7 +233,7 @@ pub(super) fn raja(r: &mut R) {
 pub(super) fn arishta(r: &mut R) {
     let [l1, l3, l6, l7, l8] = [1, 3, 6, 7, 8].map(|n| r.lord(n));
     let house_of = |r: &R, sign: usize| rel(r.cx.lagna(), sign) + 1;
-    let mandi = r.cx.c.mandi;
+    let mandi = r.cx.mandi;
     let malefic_aspect = |r: &R, b: usize| r.malefics().into_iter().any(|m| r.aspects(m, b));
     if (house_of(r, mandi) == 3 && r.house(8) == 3) || (r.house(3) == 3 && r.cx.c.d60[3] == PUREESHAKA) {
         r.add(
@@ -331,7 +331,7 @@ pub(super) fn arishta(r: &mut R) {
             &[vec![l6, 6, 8], beheader].concat(),
         );
     }
-    let moon_mates = [7, 8].into_iter().any(|m| r.with(2, m)) || r.s(2) == mandi;
+    let moon_mates = [7, 8].into_iter().any(|m| r.with(2, m)) || r.cx.at[2] == mandi;
     if r.aspects(l1, 2) && r.in_dusthana(2) && moon_mates {
         r.add(
             "274",
@@ -342,7 +342,7 @@ pub(super) fn arishta(r: &mut R) {
             &[2, l1],
         );
     }
-    let mars_companions = [8, 7].into_iter().any(|m| r.with(3, m)) || r.s(3) == mandi;
+    let mars_companions = [8, 7].into_iter().any(|m| r.with(3, m)) || r.cx.at[3] == mandi;
     if (l6 == 3 || l8 == 3) && l3 != 3 && r.with(3, l3) && mars_companions && r.cruel_d60(3) {
         r.add(
             "275",

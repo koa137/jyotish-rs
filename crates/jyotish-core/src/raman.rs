@@ -10,7 +10,7 @@
 //!   is with a malefic, and the Moon while waxing. Everything else is malefic.
 //! - "Aspect" is graha drishti (full aspects: the 7th, plus Mars 4/8, Jupiter
 //!   5/9, Saturn 3/10); the nodes cast none. "Joins", "with", "associated"
-//!   mean the same sign.
+//!   mean the same sign, or the same bhava when houses come from the chalit.
 //! - Vaiseshikamsa is the Dasavarga count: two or more vargas in own,
 //!   exaltation or moolatrikona sign (Paarijaata upwards); Uttamamsa is 3,
 //!   Gopuramsa 4, Simhasanamsa 5, Paaraavatamsa (Parvatamsa) 6.
@@ -86,7 +86,7 @@ impl R<'_, '_> {
     }
     /// House (1-based) of body `b` counted from body `from`.
     fn from(&self, from: usize, b: usize) -> usize {
-        rel(self.s(from), self.s(b)) + 1
+        self.cx.from(from, b) + 1
     }
     fn lord(&self, n: usize) -> usize {
         self.cx.lord_of(n)
@@ -100,7 +100,7 @@ impl R<'_, '_> {
         LORDS[self.cx.c.d9[b]]
     }
     fn with(&self, a: usize, b: usize) -> bool {
-        a != b && self.s(a) == self.s(b)
+        a != b && self.cx.together(a, b)
     }
     /// Body `p` aspects the sign `sign` (graha drishti; nodes none).
     fn aspects_sign(&self, p: usize, sign: usize) -> bool {
@@ -271,8 +271,8 @@ fn general(r: &mut R) {
     }
     // Vanchana Chora Bheethi: three alternative combinations.
     let lagna_malefics: Vec<usize> = r.malefics().into_iter().filter(|&b| r.house(b) == 1).collect();
-    let gulika_house = rel(r.cx.lagna(), r.cx.c.gulika) + 1;
-    let gulika_with = |r: &R, b: usize| r.s(b) == r.cx.c.gulika;
+    let gulika_house = rel(r.cx.lagna(), r.cx.gulika) + 1;
+    let gulika_with = |r: &R, b: usize| r.cx.at[b] == r.cx.gulika;
     let kendra_lord_with_gulika = [4, 7, 10].iter().any(|&n| gulika_with(r, r.lord(n)));
     let kona_lord_with_gulika = [5, 9].iter().any(|&n| gulika_with(r, r.lord(n)));
     let l1 = r.lord(1);
@@ -721,7 +721,7 @@ fn speech(r: &mut R) {
         );
     }
     let malefic_mates: Vec<usize> = r.malefics().into_iter().filter(|&m| r.with(l2, m)).collect();
-    let sun_mandi_2nd = r.house(1) == 2 && rel(r.cx.lagna(), r.cx.c.mandi) == 1;
+    let sun_mandi_2nd = r.house(1) == 2 && rel(r.cx.lagna(), r.cx.mandi) == 1;
     if (r.house(l2) == 10 && !malefic_mates.is_empty()) || sun_mandi_2nd {
         r.add(
             "158",
@@ -766,6 +766,7 @@ mod tests {
             d60: [3; 10],
             combust: [false; 10],
             retro: [false; 10],
+            chalit: None,
             a12: d1[0],
         }
     }
