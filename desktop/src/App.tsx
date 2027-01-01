@@ -1080,13 +1080,11 @@ function App() {
           </div>
         </Show>
         <div class={["flex flex-col gap-5 p-5", { hidden: !showContent() }]}>
-          {/* Open charts, one tab each. */}
+          {/* Open charts, one tab each. Tabs shrink to fit rather than scroll:
+              overflow-x-auto would also make the strip scroll vertically by the
+              1px its tabs overlap the bottom line. */}
           <Show when={tabs().length > 0}>
-            <div
-              class="-mb-2 flex items-end gap-1 overflow-x-auto border-b border-line px-1"
-              role="tablist"
-              aria-label="Open charts"
-            >
+            <div class="-mb-2 flex items-end gap-1 border-b border-line px-1" role="tablist" aria-label="Open charts">
               <For each={tabs()} keyed={(t) => t.id}>
                 {(t) => (
                   <div
@@ -1095,7 +1093,7 @@ function App() {
                     class={[
                       // Browser-style tabs: the active one sits in front, joined
                       // to the strip's bottom line; the others are recessed.
-                      "group -mb-px flex max-w-[15rem] shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border py-1.5 pl-3 pr-1.5 text-[0.85rem] font-medium",
+                      "group -mb-px flex min-w-0 max-w-[15rem] cursor-pointer overflow-hidden items-center gap-2 rounded-t-[10px] border py-1.5 pl-3 pr-1.5 text-[0.85rem] font-medium",
                       {
                         "border-line border-b-panel bg-panel text-fg shadow-[0_-1px_6px_rgba(0,0,0,0.04)]":
                           t().id === activeId(),
@@ -1150,8 +1148,8 @@ function App() {
               </button>
             </div>
           </Show>
-          {/* Top-level content tabs. */}
-          <div class="flex gap-1 overflow-x-auto border-b border-line">
+          {/* Top-level content tabs; the tools wrap in a narrow window. */}
+          <div class="flex flex-wrap gap-1 border-b border-line">
             <For
               each={
                 [
